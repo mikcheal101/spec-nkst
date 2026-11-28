@@ -623,7 +623,7 @@ describe('Churches', () => {
     }
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => {
-      expect(toastMock.error).toHaveBeenCalledWith('Operation failed')
+      expect(toastMock.error).toHaveBeenCalledWith('string error')
     })
   })
 

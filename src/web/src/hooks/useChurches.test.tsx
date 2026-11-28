@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus } from './useChurches'
+import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
 
 vi.mock('../services/api', () => ({
   churchApi: {
@@ -12,6 +12,10 @@ vi.mock('../services/api', () => ({
     update: vi.fn(),
     delete: vi.fn(),
     getSubChurches: vi.fn(),
+    listAdminAssignments: vi.fn(),
+    assignAdmin: vi.fn(),
+    changeAdminAssignment: vi.fn(),
+    removeAdminAssignment: vi.fn(),
   },
   peopleApi: {
     hasChurchAdmin: vi.fn(),
@@ -170,5 +174,43 @@ describe('useChurchesAdminStatus', () => {
     const { result } = renderHook(() => useChurchesAdminStatus([1]), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.size).toBe(1))
     expect(result.current.get(1)).toBe(false)
+  })
+})
+
+describe('sub-church admin assignment mutations refresh hierarchy state', () => {
+  function expectHierarchyInvalidated(spy: ReturnType<typeof vi.spyOn>) {
+    const keys = spy.mock.calls.map((call) => (call[0] as { queryKey?: unknown[] })?.queryKey)
+    expect(keys).toContainEqual(['subchurch-admin-assignments', 1])
+    expect(keys).toContainEqual(['church-admin-status'])
+    expect(keys).toContainEqual(['churches'])
+    expect(keys).toContainEqual(['church'])
+    expect(keys).toContainEqual(['sub-churches'])
+  }
+
+  it('assign invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.assignAdmin).mockResolvedValueOnce({ data: { assignmentId: 1 } } as any)
+    const { result } = renderHook(() => useAssignSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync({ assigneeUserId: 5, reason: 'test' } as any)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
+  })
+
+  it('change invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.changeAdminAssignment).mockResolvedValueOnce({ data: { assignmentId: 1 } } as any)
+    const { result } = renderHook(() => useChangeSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync({ assignmentId: 1, data: { assigneeUserId: 6, reason: 'test' } } as any)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
+  })
+
+  it('remove invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.removeAdminAssignment).mockResolvedValueOnce({ data: {} } as any)
+    const { result } = renderHook(() => useRemoveSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync(1)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
   })
 })

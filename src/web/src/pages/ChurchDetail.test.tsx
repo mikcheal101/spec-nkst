@@ -42,6 +42,10 @@ vi.mock('../hooks/useChurches', () => ({
   useSubChurches: vi.fn(() => ({
     data: [{ id: 3, name: 'Branch Church', address: '789 Branch St' }],
   })),
+  useSubChurchAdminAssignments: vi.fn(() => ({ data: [], isLoading: false })),
+  useAssignSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useChangeSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useRemoveSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 vi.mock('../hooks/usePeople', () => ({
   useChurchMembers: vi.fn(() => ({
@@ -61,7 +65,7 @@ vi.mock('../services/api', () => ({
 }))
 
 import ChurchDetail from './ChurchDetail'
-import { useChurch, useUpdateChurch } from '../hooks/useChurches'
+import { useChurch, useUpdateChurch, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from '../hooks/useChurches'
 import { useChurchMembers } from '../hooks/usePeople'
 import { useAuth } from '../context/AuthContext'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
@@ -81,6 +85,10 @@ beforeEach(() => {
   mockMutateAsync.mockResolvedValue(undefined)
   vi.mocked(useChurch).mockReturnValue({ data: defaultChurchData, isLoading: false } as any)
   vi.mocked(useUpdateChurch).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useSubChurchAdminAssignments).mockReturnValue({ data: [], isLoading: false } as any)
+  vi.mocked(useAssignSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
+  vi.mocked(useChangeSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
+  vi.mocked(useRemoveSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
   vi.mocked(useChurchMembers).mockReturnValue({
     data: { content: [
       { id: 1, firstName: 'John', lastName: 'Doe', admin: true, church: { id: 1, name: 'Grace Church' } },
@@ -89,6 +97,7 @@ beforeEach(() => {
   } as any)
   vi.mocked(useAuth).mockReturnValue({
     user: { username: 'admin', permissions: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_create_church', 'can_delete_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings'], churchId: '1', roles: ['ADMIN'] },
+    hasPermission: vi.fn(() => true),
     login: vi.fn(), logout: vi.fn(), loading: false,
   } as any)
 })
@@ -789,6 +798,7 @@ describe('ChurchDetail', () => {
   it('visiblePositions with limited permissions shows fewer cards', () => {
     vi.mocked(useAuth).mockReturnValue({
       user: { username: 'user', permissions: ['can_read_pastor', 'can_read_members', 'can_read_church'], churchId: '1', roles: ['USER'] },
+      hasPermission: vi.fn(() => false),
       login: vi.fn(), logout: vi.fn(), loading: false,
     } as any)
     render(<ChurchDetail />)
@@ -800,6 +810,7 @@ describe('ChurchDetail', () => {
   it('visiblePositions with no position permissions', () => {
     vi.mocked(useAuth).mockReturnValue({
       user: { username: 'user', permissions: ['can_read_members'], churchId: '1', roles: ['USER'] },
+      hasPermission: vi.fn(() => false),
       login: vi.fn(), logout: vi.fn(), loading: false,
     } as any)
     render(<ChurchDetail />)
@@ -811,6 +822,7 @@ describe('ChurchDetail', () => {
   it('sub churches and members hidden without read permissions', () => {
     vi.mocked(useAuth).mockReturnValue({
       user: { username: 'user', permissions: ['can_read_pastor'], churchId: '1', roles: ['USER'] },
+      hasPermission: vi.fn(() => false),
       login: vi.fn(), logout: vi.fn(), loading: false,
     } as any)
     render(<ChurchDetail />)

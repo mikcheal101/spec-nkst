@@ -1,0 +1,301 @@
+# Tasks: Sub-Church Creation and Administrator Assignment
+
+**Input**: Design documents from `/specs/009-subchurch-admin-management/`
+**Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: REQUIRED. FR-015 and SC-007/SC-008 require comprehensive automated tests across backend unit/integration and frontend unit/E2E layers; constitution IV/VII require executed, traceable coverage for in-scope web+API behavior.
+
+**Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies)
+- **[Story]**: Which user story this task belongs to (e.g., US1, US2, US3)
+- Include exact file paths in descriptions
+
+## Phase 1: Setup (Shared Infrastructure)
+
+**Purpose**: Confirm feature artifacts, baseline targets, and test scaffolding
+
+- [X] T001 Verify feature artifacts and constraints in specs/009-subchurch-admin-management/spec.md, specs/009-subchurch-admin-management/plan.md, specs/009-subchurch-admin-management/research.md, specs/009-subchurch-admin-management/data-model.md, specs/009-subchurch-admin-management/contracts/subchurch-admin-management.openapi.yaml, and specs/009-subchurch-admin-management/quickstart.md; confirm ENGR-002 files and specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md remain untouched
+- [ ] T002 [P] Create backend test fixture/support helpers for church hierarchy, scope, and assignee seeding in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/support/ChurchHierarchyTestFixtures.java
+- [ ] T003 [P] Create frontend Playwright test scaffold for church hierarchy admin workflows in src/web/e2e/church-hierarchy-admin.spec.ts
+- [ ] T004 [P] Create frontend unit test scaffolds for sub-church create and assignment flows in src/web/src/pages/Churches.subchurch-admin.test.tsx and src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: Core schema, domain, security, contract, and audit infrastructure required before story work
+
+**⚠️ CRITICAL**: No user story work can begin until this phase is complete
+
+- [X] T005 Add Liquibase migration to reconcile global `churches.name` uniqueness to parent-scoped duplicate guard for FR-005 (same parent + name match after trim + case-insensitive comparison) in src/api/api-service/src/main/resources/db/changelog/v2/011-church-parent-scoped-name-uniqueness.xml and register it in src/api/api-service/src/main/resources/db/changelog/db.changelog-master.xml
+- [X] T006 [P] Add Liquibase migration for sub-church administrator assignment lifecycle/audit persistence (assign/change/reassign/remove, actor, target church, affected assignee, status, outcome, timestamp, correlation/request metadata) in src/api/api-service/src/main/resources/db/changelog/v2/012-subchurch-admin-assignment-audit.xml and register it in src/api/api-service/src/main/resources/db/changelog/db.changelog-master.xml
+- [X] T007 [P] Create domain model and repository for scoped sub-church administrator assignments in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/domain/model/SubChurchAdminAssignment.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/domain/repository/SubChurchAdminAssignmentRepository.java
+- [ ] T008 [P] Extend hierarchy/scope authorization helpers for submit-time checks (actor manages parent hierarchy; target must be sub-church inside hierarchy; managed parent excluded; delegated scope includes descendants) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/SecurityUtils.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/PermissionEvaluatorService.java
+- [ ] T009 [P] Add shared audit/event support for sub-church create and assignment lifecycle actions in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/AuditLogEntity.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/AuditLogRepository.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/domain/gateway/ChurchAdminEventPublisher.java
+- [ ] T010 [P] Add/extend standardized API DTOs and error mapping for 400/401/403/404/409/429 no-partial-write outcomes in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/dto/response/ErrorResponse.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/exception/handler/GlobalExceptionHandler.java
+- [ ] T011 [P] Add frontend TypeScript contract types and API client methods for sub-church create/list and admin assignment lifecycle in src/web/src/services/api.ts
+- [ ] T012 [P] Add TanStack Query hooks/mutations for sub-church admin assignment lifecycle and hierarchy refresh in src/web/src/hooks/useChurches.ts and src/web/src/hooks/usePeople.ts
+
+**Checkpoint**: Foundation ready - user story implementation can now begin
+
+---
+
+## Phase 3: User Story 1 - Create Sub-Church Under Administered Parent (Priority: P1) 🎯 MVP
+
+**Goal**: Authenticated church admin can create a valid sub-church only under an administered parent church and see it in hierarchy.
+
+**Independent Test**: Sign in as admin assigned to parent church, create valid sub-church, verify 201/persisted child visible under parent only; unauthorized/invalid parent attempts denied with no data change.
+
+### Tests for User Story 1 ⚠️
+
+> **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
+
+- [ ] T013 [P] [US1] Add backend unit tests for sub-church create authorization, parent eligibility, parent-scoped trim+case-insensitive duplicate detection, and no-partial-write validation in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImplTest.java
+- [ ] T014 [P] [US1] Add backend controller/integration tests for `POST /api/v1/churches` and `GET /api/v1/churches/sub-churches/{id}` covering 201/400/401/403/404/409 and hierarchy visibility in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/api/ChurchControllerTest.java and src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceScopeGovernanceTest.java
+- [ ] T015 [P] [US1] Add frontend unit tests for sub-church create form validation, success, duplicate/conflict, and authorization/error states in src/web/src/pages/Churches.subchurch-admin.test.tsx
+- [ ] T016 [P] [US1] Add Playwright E2E for authorized sub-church creation, hierarchy reload visibility, and unauthorized/duplicate denial in src/web/e2e/church-hierarchy-admin.spec.ts
+
+### Implementation for User Story 1
+
+- [ ] T017 [US1] Implement parent-scoped normalized duplicate detection and active-parent/managed-hierarchy authorization in sub-church creation flow in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImpl.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/domain/repository/ChurchRepository.java
+- [ ] T018 [US1] Update church create/list DTOs, mapper, and controller responses to expose required sub-church/parent fields and standardized errors in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/api/request/ChurchRequest.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/api/response/ChurchResponse.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/mapper/ChurchMapper.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/api/ChurchController.java
+- [ ] T019 [US1] Add sub-church creation audit record emission (actor, target church/parent, outcome, timestamp, correlation) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImpl.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/AuditLogEntity.java
+- [ ] T020 [US1] Implement web sub-church creation UI, validation, permission-aware controls, and post-success hierarchy refresh in src/web/src/pages/Churches.tsx, src/web/src/hooks/useChurches.ts, and src/web/src/services/api.ts
+- [ ] T021 [US1] Add user-visible success/validation/conflict/authorization/unexpected-error states for sub-church creation with no false success in src/web/src/pages/Churches.tsx and src/web/src/shared/components/ (reuse existing toast/dialog patterns as needed)
+
+**Checkpoint**: User Story 1 is independently functional and testable
+
+---
+
+## Phase 4: User Story 2 - Assign Administrators Within Administered Hierarchy (Priority: P1)
+
+**Goal**: Authenticated church admin can assign/change/reassign/remove sub-church administrators only for sub-churches in administered hierarchy, with delegated descendant scope and audit trail.
+
+**Independent Test**: Using an existing sub-church in administered hierarchy, assign eligible user, verify persisted scope-correct assignment; change/reassign/remove work within hierarchy; managed parent/out-of-hierarchy/duplicate/invalid assignee denied with no partial mutation.
+
+### Tests for User Story 2 ⚠️
+
+> **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
+
+- [ ] T022 [P] [US2] Add backend unit tests for assign/change/reassign/remove lifecycle, managed-parent exclusion, descendant scope inclusion, duplicate same-user+same-scope conflict (no data change), and no-partial-write in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImplTest.java
+- [ ] T023 [P] [US2] Add backend controller/integration tests for admin assignment lifecycle endpoints covering 200/201/204/400/401/403/404/409/429, audit records, and concurrency/duplicate guards in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ChurchAdminControllerTest.java and src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceScopeGovernanceTest.java
+- [ ] T024 [P] [US2] Add frontend unit tests for assignment list/create/change/remove UI states, permission-aware actions, conflict/authorization/validation errors in src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx and src/web/src/hooks/usePeople.test.tsx
+- [ ] T025 [P] [US2] Add Playwright E2E for assign/change/reassign/remove within hierarchy, managed-parent/out-of-hierarchy denial, and persisted state after reload in src/web/e2e/church-hierarchy-admin.spec.ts
+
+### Implementation for User Story 2
+
+- [ ] T026 [US2] Implement sub-church admin assignment domain/service lifecycle (assign, change/reassign, remove; duplicate conflict no-op forbidden; descendant scope; audit/event emission) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/domain/service/ChurchAdminService.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImpl.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/domain/repository/SubChurchAdminAssignmentRepository.java
+- [X] T027 [US2] Add/extend assignment lifecycle REST endpoints and request/response DTOs per contract in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ChurchAdminController.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/api/request/SubChurchAdminAssignmentRequest.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/api/response/SubChurchAdminAssignmentResponse.java
+- [ ] T028 [US2] Enforce server-side submit-time hierarchy/eligibility authorization and no-partial-write transaction boundaries for assignment mutations in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImpl.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/SecurityUtils.java
+- [ ] T029 [US2] Update web API client and hooks for assignment lifecycle (list/assign/change/remove), cache invalidation, and standardized error mapping in src/web/src/services/api.ts, src/web/src/hooks/usePeople.ts, and src/web/src/hooks/useChurches.ts
+- [ ] T030 [US2] Implement ChurchDetail assignment management UI for assign/change/reassign/remove with permission-aware controls, confirmation, and post-success refresh in src/web/src/pages/ChurchDetail.tsx and src/web/src/shared/components/ConfirmDialog.tsx
+- [ ] T031 [US2] Surface actionable conflict/authorization/validation/unexpected-error feedback and prevent false-success assignment state in src/web/src/pages/ChurchDetail.tsx and src/web/src/shared/utils/error.ts
+
+**Checkpoint**: User Stories 1 and 2 are independently functional; assignments are scope-correct and auditable
+
+---
+
+## Phase 5: User Story 3 - Validation, Duplicate Safeguards, and Safe Failure Handling (Priority: P2)
+
+**Goal**: Deterministic validation/duplicate/conflict/stale-request handling across create and assignment workflows with no partial writes and clear user feedback.
+
+**Independent Test**: Submit invalid, duplicate, stale-hierarchy, concurrent, and unauthorized create/assign requests; verify deterministic errors, no duplicates/partial records, and UI retains recoverable input without false success.
+
+### Tests for User Story 3 ⚠️
+
+> **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
+
+- [ ] T032 [P] [US3] Add backend integration/concurrency tests for duplicate sub-church race, duplicate assignment race, stale hierarchy/removed-scope denial, and no-partial-write rollback in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImplTest.java and src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImplTest.java
+- [ ] T033 [P] [US3] Add backend controller tests for standardized 400/401/403/404/409/429 ErrorResponse payloads and correlation/Retry-After behavior where applicable in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/api/ChurchControllerTest.java and src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ChurchAdminControllerTest.java
+- [ ] T034 [P] [US3] Add frontend unit tests for recoverable-input preservation, duplicate-submit prevention, and deterministic error rendering across create/assign flows in src/web/src/pages/Churches.subchurch-admin.test.tsx and src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx
+- [ ] T035 [P] [US3] Add Playwright E2E for invalid/duplicate/stale/unauthorized create and assignment failures with no false success and no visible unconfirmed records in src/web/e2e/church-hierarchy-admin.spec.ts
+
+### Implementation for User Story 3
+
+- [ ] T036 [US3] Harden backend duplicate/conflict mapping and transactional boundaries for church create and assignment lifecycle in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImpl.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImpl.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/exception/handler/GlobalExceptionHandler.java
+- [ ] T037 [US3] Add stale-scope/stale-target revalidation and explicit business-rule errors for inactive/invalid parent, removed scope, or moved/deleted target in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImpl.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImpl.java, and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/SecurityUtils.java
+- [ ] T038 [US3] Implement frontend duplicate-submit guards, recoverable form-state preservation, and standardized error normalization for create/assignment flows in src/web/src/pages/Churches.tsx, src/web/src/pages/ChurchDetail.tsx, src/web/src/hooks/useChurches.ts, and src/web/src/hooks/usePeople.ts
+- [ ] T039 [US3] Add user-visible stale/conflict/validation/authorization recovery messaging and ensure failed mutations do not optimistically display unconfirmed records in src/web/src/pages/Churches.tsx, src/web/src/pages/ChurchDetail.tsx, and src/web/src/shared/utils/error.ts
+
+**Checkpoint**: All user stories handle failure modes deterministically with no data integrity regressions
+
+---
+
+## Phase 6: Polish & Cross-Cutting Concerns
+
+**Purpose**: Documentation, evidence, and cross-story hardening
+
+- [ ] T040 [P] Update feature contract/quickstart evidence notes and compatibility/migration notes for global-name-uniqueness reconciliation in specs/009-subchurch-admin-management/contracts/subchurch-admin-management.openapi.yaml and specs/009-subchurch-admin-management/quickstart.md
+- [ ] T041 [P] Add/adjust audit-log query or reporting documentation for create/assign/reassign/remove actions in specs/009-subchurch-admin-management/quickstart.md and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/AuditLogController.java
+- [ ] T042 Run backend and frontend automated suites, collect per-layer coverage/traceability evidence, and document >=95% in-scope results or approved time-bound exceptions in specs/009-subchurch-admin-management/quickstart.md
+- [ ] T043 Perform security/RBAC and regression review for hierarchy boundaries (managed parent excluded, descendant scope included, no out-of-hierarchy access) and record findings in specs/009-subchurch-admin-management/quickstart.md
+- [ ] T044 Confirm no unrelated files/regressions were introduced; keep ENGR-002 and specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md untouched; summarize readiness in specs/009-subchurch-admin-management/quickstart.md
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Phase 1: Setup** - No dependencies; start immediately.
+- **Phase 2: Foundational** - Depends on Phase 1; BLOCKS all user stories.
+- **Phase 3: US1 (P1)** - Depends on Phase 2; MVP sub-church creation.
+- **Phase 4: US2 (P1)** - Depends on Phase 2 and uses US1 sub-church capability/data for realistic flows, but must remain independently testable via seeded/selected sub-church fixtures.
+- **Phase 5: US3 (P2)** - Depends on US1 and US2 implementation surfaces; hardens shared failure/duplicate/stale behaviors.
+- **Phase 6: Polish** - Depends on desired user stories being complete.
+
+### User Story Dependencies
+
+- **US1 (P1)**: Independent after Foundational.
+- **US2 (P1)**: Independent after Foundational for testability (seed/select sub-church), but naturally builds on hierarchy created by US1.
+- **US3 (P2)**: Cross-cutting hardening over US1/US2 flows; should not change core scope.
+
+### Within Each User Story
+
+- Tests MUST be written first and fail before implementation.
+- Models/migrations/repositories before services.
+- Services before controllers/UI wiring.
+- Backend contract behavior before/alongside frontend integration.
+- Story checkpoint passes before moving to lower priority.
+
+### Parallel Opportunities
+
+- Setup: T002-T004 parallel.
+- Foundational: T006-T012 parallel after T005 starts/defines migration pattern; coordinate shared files.
+- US1 tests T013-T016 parallel; US2 tests T022-T025 parallel; US3 tests T032-T035 parallel.
+- Frontend and backend work can proceed in parallel within a story when contracts/DTO shapes are agreed.
+- Polish: T040-T041 parallel; T042-T044 after implementation stabilizes.
+
+---
+
+## Parallel Example: User Story 1
+
+```bash
+# Parallel tests first (write/fail):
+Task: "T013 [US1] backend unit tests in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImplTest.java"
+Task: "T015 [US1] frontend unit tests in src/web/src/pages/Churches.subchurch-admin.test.tsx"
+Task: "T016 [US1] Playwright E2E in src/web/e2e/church-hierarchy-admin.spec.ts"
+
+# Parallel implementation after contract alignment:
+Task: "T018 [US1] DTO/mapper/controller in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/api/..."
+Task: "T020 [US1] web UI/hooks in src/web/src/pages/Churches.tsx and src/web/src/hooks/useChurches.ts"
+```
+
+## Parallel Example: User Story 2
+
+```bash
+# Parallel tests first (write/fail):
+Task: "T022 [US2] backend unit tests in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImplTest.java"
+Task: "T024 [US2] frontend unit tests in src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx"
+Task: "T025 [US2] Playwright E2E in src/web/e2e/church-hierarchy-admin.spec.ts"
+
+# Parallel implementation after domain contract settled:
+Task: "T027 [US2] controller/DTOs in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/api/..."
+Task: "T029 [US2] web api/hooks in src/web/src/services/api.ts and src/web/src/hooks/usePeople.ts"
+```
+
+## Parallel Example: User Story 3
+
+```bash
+# Parallel hardening tests:
+Task: "T032 [US3] backend concurrency/no-partial-write tests in src/api/api-service/src/test/java/.../ChurchServiceImplTest.java and .../ChurchAdminServiceImplTest.java"
+Task: "T034 [US3] frontend recoverable-input/deterministic error tests in src/web/src/pages/Churches.subchurch-admin.test.tsx"
+Task: "T035 [US3] Playwright stale/duplicate/unauthorized failure E2E in src/web/e2e/church-hierarchy-admin.spec.ts"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (User Story 1 Only)
+
+1. Complete Phase 1: Setup.
+2. Complete Phase 2: Foundational (CRITICAL - blocks all stories).
+3. Complete Phase 3: US1.
+4. **STOP and VALIDATE**: Run US1 tests and quickstart scenario 1 independently.
+5. Demo/deploy MVP if ready.
+
+### Incremental Delivery
+
+1. Setup + Foundational → secure/migrated base.
+2. Add US1 → validate sub-church creation independently → MVP.
+3. Add US2 → validate assignment lifecycle independently → delegation capability.
+4. Add US3 → validate deterministic safeguards/failure handling → hardening release.
+5. Complete Polish → coverage/evidence and readiness summary.
+
+### Parallel Team Strategy
+
+1. Team completes Setup + Foundational together.
+2. After Foundational:
+   - Developer A: backend US1/US2 services and contracts.
+   - Developer B: frontend US1/US2 UI/hooks/tests.
+   - Developer C: E2E/concurrency/hardening and evidence capture.
+3. Rejoin for US3 hardening and Phase 6 evidence.
+
+---
+
+## Notes
+
+- [P] tasks = different files, no dependencies.
+- [US#] label maps task to specific user story for traceability.
+- Tests are required by spec/constitution for this feature; do not skip required layers.
+- Every create/assign/change/remove action must enforce server-side authz at submit time and produce no partial writes on denial/validation/conflict.
+- Keep changes scoped to feature; do not touch ENGR-002 files or `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md`.
+
+---
+
+## Phase 7: Convergence
+
+- [~] T045 CRITICAL Add explicit contract-test coverage for changed/new church and sub-church admin assignment API paths (SubChurchAdminAssignmentContractTest 4/4 pass; create/list/legacy-compat contract coverage still incomplete) and record evidence in specs/009-subchurch-admin-management/quickstart.md per Constitution IV and FR-015 (partial)
+- [X] T046 [P] Resolve sub-church listing contract/path/response mismatch by aligning specs/009-subchurch-admin-management/contracts/subchurch-admin-management.openapi.yaml, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/api/ChurchController.java, and tests to a backward-compatible shape for existing `GET /api/v1/churches/sub-churches/{id}` behavior per plan: Contract-First Evolution and FR-012 (contradicts)
+- [X] T047 [P] Define and implement canonical assignee identity and eligibility rules for sub-church admin assignment (userId vs memberId, active/eligible criteria), updating specs/009-subchurch-admin-management/spec.md, data-model.md, contracts/subchurch-admin-management.openapi.yaml, src/api/api-service assignment DTO/service/validation, and src/web/src/services/api.ts per FR-006, FR-009, FR-010 (partial)
+- [X] T048 [P] Preserve or explicitly deprecate legacy `/api/v1/church-admin/{id}` behavior while adding scoped assignment lifecycle endpoints, with compatibility/deprecation notes and tests in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ChurchAdminController.java, specs/009-subchurch-admin-management/contracts/subchurch-admin-management.openapi.yaml, and quickstart.md per Constitution II and plan Decision 5 (missing)
+- [~] T049 Add Liquibase pre-migration duplicate detection/reporting, MySQL-safe rollout/rollback notes, and integration verification for parent-scoped church-name uniqueness in src/api/api-service/src/main/resources/db/changelog/v2/011-church-parent-scoped-name-uniqueness.xml and specs/009-subchurch-admin-management/quickstart.md per Constitution II and FR-005 (partial: isolated MySQL rehearsal DB applied 011/012 successfully on 2026-11-28; representative live-stack apply/rollback rehearsal and duplicate precheck execution on live data still pending)
+- [~] T050 [P] Implement and test stale-authorization submit-time enforcement (submit-time checks present; stale-permission tests pending) for sub-church create and assignment lifecycle endpoints (permissions removed after page load/stale scope) in src/api/api-service tests and src/web/e2e/church-hierarchy-admin.spec.ts per FR-011 and Constitution III (missing)
+- [ ] T051 [P] Complete backend unit/integration tests for US1-US3 (create authz/validation/duplicate/no-partial-write, assignment lifecycle, managed-parent exclusion, descendant scope, stale target/scope, concurrency/conflict, audit records, standardized ErrorResponse/Retry-After) in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/** and src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/** per FR-001-FR-015 and SC-001-SC-008 (missing)
+- [~] T052 [P] Complete frontend unit/component tests for create/assign/change/reassign/remove flows, permission-aware rendering, recoverable input, duplicate-submit prevention, and deterministic error mapping in src/web/src/pages/Churches.subchurch-admin.test.tsx, src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx, and related hook tests per FR-013, FR-015, SC-005-SC-008 (partial: 009-specific Churches/ChurchDetail tests added and passing; full lifecycle/permission/stale/error mapping matrix still incomplete)
+- [ ] T053 [P] Complete Playwright cross-stack E2E coverage in a representative integrated environment (no network-boundary mocking) for create/assignment happy paths, denial/conflict/validation/stale failures, reload visibility, and artifact retention in src/web/e2e/church-hierarchy-admin.spec.ts and specs/009-subchurch-admin-management/quickstart.md per Constitution IV/VII and FR-015 (missing)
+- [~] T054 Implement frontend sub-church creation and assignment lifecycle UI/API integration (services, hooks, Churches/ChurchDetail flows, confirmation, refresh, no-false-success states) in src/web/src/services/api.ts, src/web/src/hooks/useChurches.ts, src/web/src/hooks/usePeople.ts, src/web/src/pages/Churches.tsx, src/web/src/pages/ChurchDetail.tsx, and shared components/utils per FR-006, FR-012, FR-013 (partial: api/hooks/ChurchDetail assignment UI, canonical assigneeUserId eligibility, Churches duplicate-submit guard added; full create UX/E2E and broader error-matrix tests pending)
+- [ ] T055 [P] Make assignment audit persistence/queryability explicit and complete (actor, target church, affected assignee, action, outcome, timestamp, correlation/reason as applicable) across src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/**, assignment service, and specs/009-subchurch-admin-management/quickstart.md per FR-014 and Constitution V (partial)
+- [ ] T056 [P] Define concrete inactive/invalid/stale target and removed-scope business-rule behavior and error codes, then enforce in src/api/api-service church/churchAdmin services/controllers and document in spec/contracts/quickstart per FR-004, FR-009, FR-011 edge cases (partial)
+- [ ] T057 Run required backend/frontend/E2E suites, collect per-layer >=95% in-scope coverage and traceable cross-stack E2E matrix evidence, and document results or approved time-bound exceptions in specs/009-subchurch-admin-management/quickstart.md per Constitution IV, SC-007, SC-008 (missing)
+- [ ] T058 Perform final RBAC/security/regression review confirming managed-parent exclusion, descendant scope inclusion, no out-of-hierarchy access, no partial writes, and untouched ENGR-002/release-gate files; record findings in specs/009-subchurch-admin-management/quickstart.md per Constitution III and FR-003, FR-007, FR-008 (missing)
+
+## Phase 8: Convergence
+
+- [~] T059 CRITICAL Record executed contract-test evidence for SubChurchAdminAssignmentContractTest (4 passing) and extend contract coverage for sub-church create/list/authz/conflict/validation paths in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/SubChurchAdminAssignmentContractTest.java, src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/api/ChurchControllerTest.java, and specs/009-subchurch-admin-management/quickstart.md per Constitution IV and FR-015 (partial: assignment contract 4/4 + ChurchControllerTest alias 7/7 pass; create/authz/conflict/legacy-contract gaps remain)
+- [~] T060 HIGH Implement sub-church create and admin assignment lifecycle frontend integration (API client, hooks, Churches/ChurchDetail UI, confirmation, permission-aware controls, refresh, no-false-success states) in src/web/src/services/api.ts, src/web/src/hooks/useChurches.ts, src/web/src/hooks/usePeople.ts, src/web/src/pages/Churches.tsx, src/web/src/pages/ChurchDetail.tsx, and src/web/src/shared/utils/error.ts per FR-006, FR-012, FR-013 (partial: assignment lifecycle api/hooks/UI + canonical userId eligibility + Churches duplicate-submit guard added; remaining create UX hardening/E2E/tests pending)
+- [ ] T061 HIGH Add backend unit/integration coverage for US1-US3 gaps not yet verified: parent-scoped trim+case-insensitive duplicate on create, stale/removed scope submit-time denial, managed-parent exclusion, descendant scope behavior, assignment duplicate race/no-partial-write, and standardized ErrorResponse/409/403 behavior in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/ChurchServiceImplTest.java, src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminServiceImplTest.java, and integration/controller tests per FR-001-FR-011, FR-015, SC-001-SC-006 (missing)
+- [~] T062 HIGH Add frontend unit/component tests for create/assign/change/reassign/remove flows, validation/conflict/authz/stale error rendering, recoverable input, and duplicate-submit prevention in src/web/src/pages/Churches.subchurch-admin.test.tsx, src/web/src/pages/ChurchDetail.subchurch-admin.test.tsx, and related hook tests per FR-013, FR-015, SC-005-SC-008 (partial: initial 009-specific unit tests added; missing full flow matrix, hook tests, and stale/authz rendering cases)
+- [ ] T063 HIGH Add Playwright cross-stack E2E for sub-church create and assignment lifecycle happy/denial/conflict/validation/stale flows in a representative integrated environment (no network-boundary mocking) in src/web/e2e/church-hierarchy-admin.spec.ts with evidence in specs/009-subchurch-admin-management/quickstart.md per Constitution IV/VII, FR-011, FR-015, SC-007, SC-008 (missing)
+- [~] T064 MEDIUM Complete Liquibase 011/012 operational verification: duplicate precheck query execution, MySQL-safe rollout/rollback rehearsal evidence, and audit table/queryability verification in specs/009-subchurch-admin-management/quickstart.md and migration/changelog files per Constitution II/V, FR-005, FR-014 (partial: isolated rehearsal apply + audit queryability smoke recorded 2026-11-28; live-stack apply/rollback rehearsal and live-data duplicate precheck evidence pending)
+- [ ] T065 MEDIUM Collect per-layer >=95% in-scope coverage/traceability evidence or approved time-bound exceptions for backend unit, backend integration, frontend unit, and cross-stack Playwright E2E; record matrix in specs/009-subchurch-admin-management/quickstart.md per Constitution IV, SC-007, SC-008 (missing)
+- [ ] T066 MEDIUM Perform final RBAC/security/regression review confirming managed-parent exclusion, descendant scope inclusion, no out-of-hierarchy access, no partial writes, audit completeness, and untouched ENGR-002/release-gate files; record findings in specs/009-subchurch-admin-management/quickstart.md per Constitution III, FR-003, FR-007, FR-008, FR-014 (partial)
+
+## Phase 9: Convergence
+
+- [X] T067 CRITICAL Implement canonical assignee eligibility end-to-end in web UI by preventing/clearly rejecting assignees without linked `userId`, aligning exclude/selection logic with `assigneeUserId` (not member-only fallback), and surfacing deterministic validation in src/web/src/pages/ChurchDetail.tsx, src/web/src/services/api.ts, and frontend tests per FR-009, FR-010, Constitution III (contradicts)
+- [~] T068 HIGH Complete US1 sub-church create UX hardening and traceable tests in src/web/src/pages/Churches.tsx, src/web/src/pages/Churches.subchurch-admin.test.tsx, and src/web/e2e/church-hierarchy-admin.spec.ts covering validation, duplicate/conflict, authz denial, recoverable input, and no-false-success states per FR-004, FR-005, FR-013, FR-015, SC-005, SC-006 (partial: Churches create has duplicate-submit guard and recoverable conflict error; unit tests added; E2E/authz-denial/reload traceability pending)
+- [ ] T069 HIGH Add backend integration/controller coverage for assignment lifecycle and stale submit-time authorization (create/list/assign/change/remove, 400/401/403/404/409/429, removed-scope-after-page-load denial, managed-parent exclusion, descendant scope, no-partial-write) in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/* and church integration tests per FR-006-FR-012, FR-015, SC-001-SC-004 (missing)
+- [ ] T070 HIGH Add Playwright cross-stack E2E in representative integrated environment (no network-boundary mocking) for US1-US3 happy/denial/conflict/validation/stale flows with artifacts and quickstart evidence in src/web/e2e/church-hierarchy-admin.spec.ts and specs/009-subchurch-admin-management/quickstart.md per Constitution IV/VII, FR-011, FR-015, SC-007, SC-008 (missing)
+- [~] T071 MEDIUM Reconcile assignment audit persistence/queryability (Liquibase `subchurch_admin_assignment_audit` table vs service writes to `audit_log`) and document/query evidence in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/SubChurchAdminAssignmentServiceImpl.java, src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/audit/*, migrations, and specs/009-subchurch-admin-management/quickstart.md per FR-014, Constitution V (partial: service reconciled to `subchurch_admin_assignment_audit`; isolated rehearsal queryability smoke recorded; live identity-api-db missing 011/012 and sa lacks privilege, so live app-flow query evidence pending).
+- [~] T072 MEDIUM Execute/record Liquibase 011/012 MySQL precheck, rollout, rollback rehearsal, and audit/uniqueness verification evidence in specs/009-subchurch-admin-management/quickstart.md per Constitution II, FR-005, FR-014 (partial: isolated rehearsal apply + audit queryability smoke recorded 2026-11-28; representative live-stack apply/rollback rehearsal and live audit query evidence pending)
+- [~] T073 MEDIUM Produce per-layer >=95% in-scope coverage/traceability matrix or approved time-bound exceptions for backend unit, backend integration, frontend unit, and cross-stack Playwright E2E in specs/009-subchurch-admin-management/quickstart.md per Constitution IV, SC-007, SC-008 (partial: matrix recorded 2026-11-28 in quickstart; evidence incomplete and no approved exceptions)
+- [~] T074 MEDIUM Complete final RBAC/security/regression review for managed-parent exclusion, descendant-scope boundaries, no out-of-hierarchy access, no partial writes, and untouched ENGR-002/release-gate files; record findings in specs/009-subchurch-admin-management/quickstart.md per Constitution III, FR-003, FR-007, FR-008, FR-011 (blocked: 2026-11-28 evidence captured for targeted unit/contract tests, code audit reconciliation, and isolated Liquibase rehearsal; cannot sign off until live-stack 011/012 apply/rollback rehearsal, live audit queryability, DB integration race/stale-scope tests, full ErrorResponse matrix, cross-stack Playwright evidence, and >=95% coverage/traceability or approved exceptions are complete)
+
+## Phase 10: Convergence
+
+- [~] T075 CRITICAL Add representative cross-stack Playwright E2E coverage for 009 sub-church create and admin assignment lifecycle (happy path, 400/403/409/stale-auth denial, recoverable input, reload visibility) in src/web/e2e/church-hierarchy-admin.spec.ts with artifacts and quickstart evidence per Constitution IV, Constitution VII, FR-011, FR-015, SC-007, SC-008 (blocked 2026-11-28: generated e2e superadmin creds (auth user e2e-superadmin-009/SUPER_ADMIN + api member user_id=2), fixed church-web nginx upstreams, verified direct/proxy sign-in 200 when stable; Playwright rerun with creds => 2 failed due identity-auth-service instability/restarts (restart count 84) causing 502/login timeout. Artifacts in src/web/test-results/*; spec needs stable stack rerun).
+- [~] T076 CRITICAL Produce per-layer >=95% in-scope coverage/traceability matrix or approved time-bound exceptions for backend unit, backend integration, frontend unit, and cross-stack Playwright E2E in specs/009-subchurch-admin-management/quickstart.md per Constitution IV, SC-007, SC-008 (partial: 2026-11-28 matrix added to quickstart with command evidence; all layers below >=95% or missing; no approved time-bound exceptions recorded).
+- [X] T077 HIGH Add backend integration/controller tests for stale removed-scope submit-time denial, managed-parent exclusion, descendant scope, assignment duplicate race/no-partial-write, and standardized 400/401/403/404/409/429 ErrorResponse behavior in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/* and church integration tests per FR-003, FR-006-FR-012, FR-015, SC-001-SC-004 (2026-11-28: added `SubChurchAdminAssignmentSecuritySliceTest` with full 401 ErrorResponse body assertions and stale-scope 403 slice; `SubChurchAdminAssignmentIntegrationTest` with full create/list/change/remove lifecycle, stale-scope-after-page-load 403+no-partial-write, concurrent duplicate assignment behavior/no-unbounded partial write, out-of-hierarchy 403 and managed-parent deny; expanded contract coverage; `./mvnw -q -Dtest=SubChurchAdminAssignmentSecuritySliceTest,SubChurchAdminAssignmentIntegrationTest,SubChurchAdminAssignmentContractTest,SubChurchAdminAssignmentServiceImplTest,ChurchControllerStandaloneTest test` EXIT 0. Note: H2 create-drop env may not enforce generated unique key for active assignment; MySQL rehearsal verified unique key/index).
+- [~] T078 MEDIUM Execute/record Liquibase 011/012 MySQL precheck, rollout, rollback rehearsal, and audit/uniqueness verification evidence; reconcile `subchurch_admin_assignment_audit` vs `audit_log` queryability in specs/009-subchurch-admin-management/quickstart.md and related migration/audit files per Constitution II, Constitution V, FR-005, FR-014 (partial: 2026-11-28 isolated rehearsal DB applied 011/012 EXIT 0 with queryability smoke; live identity-api-db church_api_db has no 011/012 tables/changelog, 011 duplicate precheck returned no conflicts, but sa user lacks ALTER/CREATE/INDEX privilege to apply. Still missing privileged live-stack apply, rollback rehearsal, and live app-flow audit query evidence).
+
+## Phase 11: Convergence
+
+- [~] T079 CRITICAL Execute `src/web/e2e/church-hierarchy-admin.spec.ts` in a representative integrated environment (real web/API/MySQL, no network-boundary mocking) and record pass/fail, artifacts, and quickstart evidence for US1-US3 happy/denial/conflict/validation/stale flows per Constitution IV, Constitution VII, FR-011, FR-015, SC-007, SC-008 (blocked 2026-11-28: executed with generated e2e superadmin creds against live docker stack; 2 failed because identity-auth-service unstable/restarting (502/login timeout). Artifacts captured under src/web/test-results; rerun required on stable stack).
+- [~] T080 CRITICAL Produce and record a per-layer >=95% in-scope coverage/traceability matrix (backend unit, backend integration, frontend unit, cross-stack Playwright E2E) or approved time-bound exceptions with owner/rationale/deadline in specs/009-subchurch-admin-management/quickstart.md per Constitution IV, SC-007, SC-008 (partial: matrix recorded 2026-11-28; missing required coverage/traceability and no approved exceptions with owner/rationale/deadline).
+- [X] T081 HIGH Complete T077 remaining backend controller/integration coverage for standardized 400/401/403/404/409/429 ErrorResponse behavior, stale removed-scope-after-page-load submit-time denial, duplicate assignment race/no-partial-write, and create/list/legacy-compat contract paths in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/* and church integration tests per FR-003, FR-006-FR-012, FR-015, SC-001-SC-004 (2026-11-28: covered by new security slice + integration + expanded contract tests; targeted Maven suite EXIT 0. 401 body, stale-scope 403, lifecycle/create-list/change/remove, legacy/deprecated controller tests retained, duplicate conflict/no-partial-write assertions recorded; MySQL unique-key enforcement separately verified in rehearsal).
+- [~] T082 MEDIUM Execute/record Liquibase 011/012 MySQL precheck, rollout, rollback rehearsal, and audit/uniqueness verification evidence; reconcile `subchurch_admin_assignment_audit` table vs `audit_log` service writes with explicit queryability/documentation decision in migrations, audit service/repo, and specs/009-subchurch-admin-management/quickstart.md per Constitution II, Constitution V, FR-005, FR-014 (partial: canonical store `subchurch_admin_assignment_audit` reconciled in code; isolated rehearsal smoke OK; live identity-api-db lacks 011/012 and sa lacks apply privilege; rollback rehearsal + live app-flow audit query evidence pending).

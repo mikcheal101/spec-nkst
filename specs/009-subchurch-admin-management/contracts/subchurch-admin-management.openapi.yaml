@@ -1,0 +1,416 @@
+openapi: 3.0.3
+info:
+  title: Sub-Church Creation and Administrator Assignment API
+  version: 1.0.0
+  description: |
+    Contracts for authenticated church administrators to create sub-churches under
+    administered parent churches and manage sub-church administrator assignments
+    within administered hierarchy. Error responses use standardized ErrorResponse.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/churches:
+    post:
+      summary: Create sub-church under administered parent church
+      operationId: createSubChurch
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSubChurchRequest'
+      responses:
+        '201':
+          description: Sub-church created and attached to parent church
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/churches/sub-churches/{id}:
+    get:
+      summary: List sub-churches under an administered parent church (existing compatible path)
+      operationId: listSubChurches
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Sub-church page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/churches/{parentChurchId}/sub-churches:
+    get:
+      summary: List sub-churches under an administered parent church (alias, backward-compatible)
+      operationId: listSubChurchesByParent
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ParentChurchId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Sub-church page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchPageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/churches/{churchId}/admin-assignments:
+    get:
+      summary: List administrator assignments for a sub-church in administered hierarchy
+      operationId: listSubChurchAdminAssignments
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+      responses:
+        '200':
+          description: Active and/or historical assignments as allowed by design
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubChurchAdminAssignmentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      summary: Assign administrator to sub-church in administered hierarchy
+      operationId: assignSubChurchAdministrator
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubChurchAdminAssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubChurchAdminAssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/v1/churches/{churchId}/admin-assignments/{assignmentId}:
+    put:
+      summary: Change/reassign sub-church administrator within same authorized hierarchy
+      operationId: changeSubChurchAdministratorAssignment
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/AssignmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubChurchAdminAssignmentRequest'
+      responses:
+        '200':
+          description: Assignment changed/reassigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubChurchAdminAssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    delete:
+      summary: Remove sub-church administrator assignment
+      operationId: removeSubChurchAdministratorAssignment
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/AssignmentId'
+      responses:
+        '204':
+          description: Assignment removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ParentChurchId:
+      in: path
+      name: parentChurchId
+      required: true
+      schema:
+        type: integer
+        format: int64
+    ChurchId:
+      in: path
+      name: churchId
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AssignmentId:
+      in: path
+      name: assignmentId
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Page:
+      in: query
+      name: page
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      in: query
+      name: size
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    CreateSubChurchRequest:
+      type: object
+      additionalProperties: false
+      required: [name, address, parentChurchId]
+      properties:
+        name:
+          type: string
+          description: Required. Duplicate when same parent and name matches after trim + case-insensitive comparison.
+        address:
+          type: string
+        telNumber:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+          format: email
+          nullable: true
+        parentChurchId:
+          type: integer
+          format: int64
+          description: Must be an existing parent church administered by the actor.
+    ChurchResponse:
+      type: object
+      additionalProperties: true
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+        telNumber:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+          nullable: true
+        status:
+          type: string
+        churchType:
+          type: string
+        parentChurch:
+          type: object
+          nullable: true
+          additionalProperties: true
+    ChurchPageResponse:
+      type: object
+      additionalProperties: true
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChurchResponse'
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+    SubChurchAdminAssignmentRequest:
+      type: object
+      additionalProperties: false
+      required: [assigneeUserId]
+      properties:
+        assigneeUserId:
+          type: integer
+          format: int64
+          description: Canonical assignee identity. Must be an existing userId linked to an eligible Member record; server resolves and validates eligibility.
+        reason:
+          type: string
+          nullable: true
+          description: Optional operator reason for audit trail.
+    SubChurchAdminAssignmentResponse:
+      type: object
+      additionalProperties: true
+      properties:
+        assignmentId:
+          type: integer
+          format: int64
+        churchId:
+          type: integer
+          format: int64
+        assigneeUserId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [ACTIVE, REMOVED, SUPERSEDED]
+        scopeIncludesDescendants:
+          type: boolean
+          default: true
+        assignedBy:
+          type: integer
+          format: int64
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
+        correlationId:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+          nullable: true
+  responses:
+    BadRequest:
+      description: Validation failure or malformed request; no partial mutation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Authentication required/invalid/expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated but not authorized for target hierarchy/scope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Target church/assignment/assignee not found or not visible.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Duplicate sub-church, duplicate assignment, stale/concurrent conflict; no partial mutation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Request throttled.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

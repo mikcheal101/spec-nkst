@@ -27,11 +27,6 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(DataIntegrityViolationException exception, HttpServletRequest request) {
-        log.warn("Database conflict: {}", exception.getMostSpecificCause() != null ? exception.getMostSpecificCause().getMessage() : exception.getMessage());
-        return build(HttpStatus.CONFLICT, "CONFLICT", "A record with these details already exists.", request, null);
-    }
 
     @ExceptionHandler(ProfileContactConflictException.class)
     public ResponseEntity<ErrorResponse> handleProfileContactConflict(ProfileContactConflictException ex, HttpServletRequest request) {
@@ -84,6 +79,29 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.RateLimitException.class)
     public ResponseEntity<ErrorResponse> handleRateLimit(com.mikkytrionze.churchmanagement.shared.exception.RateLimitException ex, HttpServletRequest request) {
         return build(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", ex.getMessage(), request, Map.of("retryAfterSeconds", ex.getRetryAfterSeconds()));
+    }
+
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(com.mikkytrionze.churchmanagement.shared.exception.ConflictException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        String message = "Request conflicts with existing data";
+        String code = "CONFLICT";
+        String raw = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        if (raw != null) {
+            String lower = raw.toLowerCase();
+            if (lower.contains("uk_church_parent_normalized_name") || lower.contains("duplicate")) {
+                message = "A sub-church with the same name already exists under the selected parent church.";
+                code = "SUBCHURCH_DUPLICATE";
+            } else if (lower.contains("uk_scaa_active_church_assignee")) {
+                message = "Administrator assignment already exists for this user and church scope.";
+                code = "ASSIGNMENT_DUPLICATE";
+            }
+        }
+        return build(HttpStatus.CONFLICT, code, message, request, null);
     }
 
     @ExceptionHandler(Exception.class)

@@ -2,23 +2,29 @@ package com.mikkytrionze.churchmanagement.church.application.service;
 
 import com.mikkytrionze.churchmanagement.church.application.mapper.ChurchMapper;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
-import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
+import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
+import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -27,17 +33,16 @@ import java.util.Objects;
 public class ChurchServiceImpl implements ChurchService {
 
     private final ChurchRepository churchRepository;
-    private final com.mikkytrionze.churchmanagement.shared.security.SecurityUtils securityUtils;
+    private final SecurityUtils securityUtils;
+    private final ChurchCreateAuditService churchCreateAuditService;
 
     @Override
     @CacheEvict(value = "churches", beforeInvocation = true, allEntries = true)
     public void deleteChurch(Long id) throws ResourceNotFoundException {
         log.info("Deleting church with id: {}", id);
-
+        securityUtils.assertChurchScope(id);
         Church church = getChurchById(id);
-
         church.setDeleted(true);
-
         churchRepository.save(church);
     }
 
@@ -53,14 +58,42 @@ public class ChurchServiceImpl implements ChurchService {
     @Override
     public ChurchResponse createChurch(ChurchRequest churchRequest) {
         log.info("Creating a church entity with name: {}", churchRequest.getName());
+        validateChurchRequest(churchRequest);
 
-        Church parentChurch = churchRequest.getParentChurchId() == null ? null : churchRepository.findById(churchRequest.getParentChurchId()).orElse(null);
-
-        if (parentChurch != null && !"ACTIVE".equalsIgnoreCase(parentChurch.getStatus())) {
-            throw new IllegalArgumentException("Parent church must be active");
+        Church parentChurch = null;
+        if (churchRequest.getParentChurchId() != null) {
+            parentChurch = churchRepository.findById(churchRequest.getParentChurchId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + churchRequest.getParentChurchId()));
+            if (!securityUtils.hasChurchScope(parentChurch.getId(), true) || !securityUtils.isSuperAdmin() && !securityUtils.canManageParentForCreate(parentChurch.getId())) {
+                // super admins can create; church admins must manage parent hierarchy
+                if (!securityUtils.isSuperAdmin()) {
+                    throw new AccessDeniedException("Church scope denied");
+                }
+            }
+            if (!securityUtils.isSuperAdmin()) {
+                // create sub-church allowed under administered parent hierarchy (parent itself allowed as anchor)
+                if (!securityUtils.hasChurchScope(parentChurch.getId(), true)) {
+                    throw new AccessDeniedException("Church scope denied");
+                }
+            }
+            if (parentChurch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(parentChurch.getStatus())) {
+                throw new IllegalArgumentException("Parent church must be active");
+            }
+            if (churchRepository.existsDuplicateNameInParent(parentChurch.getId(), churchRequest.getName())) {
+                auditSubChurchCreate(null, parentChurch.getId(), "FAILURE", "SUBCHURCH_DUPLICATE");
+                throw new ConflictException("SUBCHURCH_DUPLICATE", "A sub-church with the same name already exists under the selected parent church.");
+            }
+        } else {
+            if (!securityUtils.isSuperAdmin()) {
+                throw new AccessDeniedException("Only super admins can create parent churches");
+            }
+            if (churchRepository.existsDuplicateNameInParent(null, churchRequest.getName())) {
+                throw new ConflictException("CHURCH_DUPLICATE", "A church with the same name already exists.");
+            }
         }
+
         Church church = Church.builder()
-                .name(churchRequest.getName().toUpperCase())
+                .name(churchRequest.getName().trim().toUpperCase())
                 .address(churchRequest.getAddress())
                 .emailAddress(churchRequest.getEmailAddress())
                 .telNumber(churchRequest.getTelNumber())
@@ -68,8 +101,14 @@ public class ChurchServiceImpl implements ChurchService {
                 .churchType(parentChurch == null ? "PARENT" : "SUB_CHURCH")
                 .parentChurch(parentChurch)
                 .build();
-        Church savedChurch = churchRepository.save(church);
-        return ChurchMapper.toResponse(savedChurch);
+        try {
+            Church savedChurch = churchRepository.save(church);
+            auditSubChurchCreate(savedChurch.getId(), parentChurch == null ? null : parentChurch.getId(), "SUCCESS", null);
+            return ChurchMapper.toResponse(savedChurch);
+        } catch (DataIntegrityViolationException e) {
+            auditSubChurchCreate(null, parentChurch == null ? null : parentChurch.getId(), "FAILURE", "CONFLICT");
+            throw e;
+        }
     }
 
     @Override
@@ -77,26 +116,36 @@ public class ChurchServiceImpl implements ChurchService {
     @CachePut(value = "churches", key = "#id")
     public ChurchResponse updateChurch(Long id, ChurchRequest churchRequest) throws DataIntegrityViolationException {
         log.info("Updating a church with id: {}", id);
+        validateChurchRequest(churchRequest);
+        securityUtils.assertChurchScope(id);
 
         Church existingChurch = getChurchById(id);
-
-        boolean nameExists = existingChurch.getName().equalsIgnoreCase(churchRequest.getName());
-        boolean nameExistsInDb = churchRepository.existsByName(churchRequest.getName());
-
-        if(!nameExists && nameExistsInDb) {
-            throw new DataIntegrityViolationException(
-                    String.format("A church with the name: '%s' already exists", churchRequest.getName()));
-        }
-
-        // get the new parent church
         Long existingParentId = existingChurch.getParentChurch() != null ? existingChurch.getParentChurch().getId() : null;
-        boolean requestingParentChurchChange = !Objects.equals(churchRequest.getParentChurchId(), existingParentId);
-        if (churchRequest.getParentChurchId() != null && requestingParentChurchChange) {
-            Church parentChurch = churchRepository.findById(churchRequest.getParentChurchId()).orElse(null);
-            existingChurch.setParentChurch(parentChurch);
+        Long requestedParentId = churchRequest.getParentChurchId();
+        boolean requestingParentChurchChange = !Objects.equals(requestedParentId, existingParentId);
+        if (requestingParentChurchChange && !securityUtils.isSuperAdmin()) {
+            throw new AccessDeniedException("Only super admins can re-parent churches");
         }
 
-        existingChurch.setName(churchRequest.getName().toUpperCase());
+        Church targetParent = existingChurch.getParentChurch();
+        if (requestingParentChurchChange) {
+            targetParent = requestedParentId == null ? null : churchRepository.findById(requestedParentId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + requestedParentId));
+            if (targetParent != null && targetParent.getStatus() != null && !"ACTIVE".equalsIgnoreCase(targetParent.getStatus())) {
+                throw new IllegalArgumentException("Parent church must be active");
+            }
+            existingChurch.setParentChurch(targetParent);
+        }
+
+        boolean duplicate = targetParent == null
+                ? churchRepository.existsDuplicateNameInParentExcludingId(null, churchRequest.getName(), id)
+                : churchRepository.existsDuplicateNameInParentExcludingId(targetParent.getId(), churchRequest.getName(), id);
+        if (duplicate) {
+            throw new ConflictException(targetParent == null ? "CHURCH_DUPLICATE" : "SUBCHURCH_DUPLICATE",
+                    targetParent == null ? "A church with the same name already exists." : "A sub-church with the same name already exists under the selected parent church.");
+        }
+
+        existingChurch.setName(churchRequest.getName().trim().toUpperCase());
         existingChurch.setAddress(churchRequest.getAddress());
         existingChurch.setEmailAddress(churchRequest.getEmailAddress());
         existingChurch.setTelNumber(churchRequest.getTelNumber());
@@ -106,7 +155,7 @@ public class ChurchServiceImpl implements ChurchService {
             if (!isAllowedTransition(current, next)) throw new IllegalArgumentException("Invalid church status transition: " + current + " -> " + next);
             existingChurch.setStatus(next);
             if (!"ACTIVE".equals(next)) {
-                existingChurch.getSubChurches().forEach(sc -> { if (isAllowedTransition(sc.getStatus()==null?"ACTIVE":sc.getStatus().toUpperCase(), next)) sc.setStatus(next); });
+                existingChurch.getSubChurches().forEach(sc -> { if (isAllowedTransition(sc.getStatus() == null ? "ACTIVE" : sc.getStatus().toUpperCase(), next)) sc.setStatus(next); });
             }
         }
         existingChurch.setChurchType(existingChurch.getParentChurch() == null ? "PARENT" : "SUB_CHURCH");
@@ -118,24 +167,10 @@ public class ChurchServiceImpl implements ChurchService {
     @Override
     public Page<ChurchResponse> getChurches(Pageable pageable) {
         log.info("Fetching all the churches with pagination: {}", pageable);
-        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-        boolean superAdmin = auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
         Page<Church> churchPage = churchRepository.findAll(pageable);
-        if (superAdmin) return churchPage.map(ChurchMapper::toResponse);
-        // filter to explicitly scoped churches only
-        var scoped = churchPage.getContent().stream().filter(c -> securityUtils.hasChurchScope(c.getId())).toList();
-        return new org.springframework.data.domain.PageImpl<>(scoped.stream().map(ChurchMapper::toResponse).toList(), pageable, scoped.size());
-    }
-
-    private boolean isAllowedTransition(String current, String next) {
-        if (current.equals(next)) return true;
-        return switch (current) {
-            case "ACTIVE" -> java.util.Set.of("SUSPENDED","INACTIVE","ARCHIVED").contains(next);
-            case "SUSPENDED" -> java.util.Set.of("ACTIVE","INACTIVE","ARCHIVED").contains(next);
-            case "INACTIVE" -> java.util.Set.of("ACTIVE","ARCHIVED").contains(next);
-            case "ARCHIVED" -> false;
-            default -> false;
-        };
+        if (securityUtils.isSuperAdmin()) return churchPage.map(ChurchMapper::toResponse);
+        var scoped = churchPage.getContent().stream().filter(c -> securityUtils.hasChurchScope(c.getId(), true)).toList();
+        return new PageImpl<>(scoped.stream().map(ChurchMapper::toResponse).toList(), pageable, scoped.size());
     }
 
     @Override
@@ -155,8 +190,31 @@ public class ChurchServiceImpl implements ChurchService {
         if (id == null) {
             throw new IllegalArgumentException("Church Id is required!");
         }
-
         return churchRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException(Church.class.getName(), id));
+    }
+
+    private void validateChurchRequest(ChurchRequest request) {
+        if (request == null) throw new IllegalArgumentException("Church request is required");
+        if (request.getName() == null || request.getName().trim().isEmpty()) throw new IllegalArgumentException("Church name is required!");
+        if (request.getAddress() == null || request.getAddress().trim().isEmpty()) throw new IllegalArgumentException("Address is required!");
+    }
+
+    private boolean isAllowedTransition(String current, String next) {
+        if (current.equals(next)) return true;
+        return switch (current) {
+            case "ACTIVE" -> java.util.Set.of("SUSPENDED", "INACTIVE", "ARCHIVED").contains(next);
+            case "SUSPENDED" -> java.util.Set.of("ACTIVE", "INACTIVE", "ARCHIVED").contains(next);
+            case "INACTIVE" -> java.util.Set.of("ACTIVE", "ARCHIVED").contains(next);
+            case "ARCHIVED" -> false;
+            default -> false;
+        };
+    }
+
+    private void auditSubChurchCreate(Long churchId, Long parentChurchId, String outcome, String reasonCode) {
+        String correlationId = MDC.get("correlationId");
+        if (correlationId == null || correlationId.isBlank()) correlationId = UUID.randomUUID().toString();
+        churchCreateAuditService.record(new ChurchCreateAuditService.ChurchCreateAudit(
+                churchId, parentChurchId, outcome, reasonCode, securityUtils.getCurrentUserIdOrNull(), correlationId));
     }
 }

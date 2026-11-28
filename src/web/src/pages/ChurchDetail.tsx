@@ -3,11 +3,13 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
-import { useChurch, useUpdateChurch, useSubChurches } from '../hooks/useChurches'
+import { useChurch, useUpdateChurch, useSubChurches, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from '../hooks/useChurches'
 import { useChurchMembers } from '../hooks/usePeople'
 import { unwrap } from '../hooks/useApi'
-import { type PositionHolder, type Church, type Person, peopleApi, ChurchRequest } from '../services/api'
+import { type PositionHolder, type Church, type Person, type SubChurchAdminAssignmentResponse, peopleApi, ChurchRequest } from '../services/api'
+import { getActionableErrorMessage } from '../shared/utils/error'
 import Skeleton from '../shared/components/Skeleton'
+import ConfirmDialog from '../shared/components/ConfirmDialog'
 
 // ─── Inline SVG icons ───
 
@@ -179,11 +181,13 @@ function AssignPersonModal({
   excludeIds,
   onAssign,
   onClose,
+  requireLinkedUser = false,
 }: {
   title: string
   excludeIds: Set<number>
-  onAssign: (person: Person) => void
+  onAssign: (person: Person) => void | Promise<void>
   onClose: () => void
+  requireLinkedUser?: boolean
 }) {
   const [filters, setFilters] = useState({ name: '', email: '', phone: '' })
   const [results, setResults] = useState<Person[]>([])
@@ -207,7 +211,11 @@ function AssignPersonModal({
       const searchStr = [trimmed.name, trimmed.email, trimmed.phone].filter(Boolean).join(' ')
       const data = await unwrap(peopleApi.list({ search: searchStr || undefined }))
       const peopleList = 'content' in data ? data.content : data
-      setResults(peopleList.filter((p) => !excludeIds.has(Number(p.id))))
+      setResults(peopleList.filter((p) => {
+        const linkedUserId = Number((p as any).userId)
+        const excludeKey = requireLinkedUser && Number.isFinite(linkedUserId) && linkedUserId > 0 ? linkedUserId : Number(p.id)
+        return !excludeIds.has(excludeKey)
+      }))
       setSearched(true)
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Search failed')
@@ -221,13 +229,19 @@ function AssignPersonModal({
   const paged = results.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
 
   async function handleAssign(person: Person) {
+    const linkedUserId = Number((person as any).userId)
+    if (requireLinkedUser && (!Number.isFinite(linkedUserId) || linkedUserId <= 0)) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      return
+    }
     setAssigning(person.id)
     try {
       await onAssign(person)
       showSuccessToast(`${person.firstName} ${person.lastName} assigned`)
       onClose()
     } catch (err) {
-      showErrorToast(err instanceof Error ? err.message : 'Failed to assign')
+      const message = err instanceof Error ? err.message : 'Failed to assign'
+      if (message !== 'ASSIGNEE_USER_LINK_REQUIRED') showErrorToast(message)
     } finally {
       setAssigning(null)
     }
@@ -275,12 +289,12 @@ function AssignPersonModal({
               </thead>
               <tbody>
                 {paged.map((p) => (
-                  <tr key={p.userId}>
-                    <td>{p.firstName} {p.lastName}</td>
-                    <td>{p.email || '—'}</td>
-                    <td>{p.phoneNumber || '—'}</td>
+                  <tr key={p.id}>
+                    <td>{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span style={{marginLeft:'0.5rem', fontSize:'0.75rem', color:'var(--color-text-muted)'}}>(no linked user)</span> : null}</td>
+                    <td>{p.email || p.emailAddress || '—'}</td>
+                    <td>{p.phoneNumber || p.tel || '—'}</td>
                     <td className="st-actions-td">
-                      <button className="btn btn-primary btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id}>
+                      <button className="btn btn-primary btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
                         {assigning === p.id ? '…' : <><IconUserPlus /> Assign</>}
                       </button>
                     </td>
@@ -383,7 +397,7 @@ type PositionKey = 'pastors' | 'elders' | 'deacons'
 
 export default function ChurchDetail() {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, hasPermission } = useAuth()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const churchId = id ? Number(id) : null
@@ -398,6 +412,15 @@ export default function ChurchDetail() {
 
   const [assignTarget, setAssignTarget] = useState<PositionKey | null>(null)
   const [editHolder, setEditHolder] = useState<{ holder: PositionHolder; key: PositionKey } | null>(null)
+  const [showAssignAdmin, setShowAssignAdmin] = useState(false)
+  const [changeTarget, setChangeTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
+
+  const { data: adminAssignments = [], isLoading: assignmentsLoading } = useSubChurchAdminAssignments(churchId)
+  const assignAdminMut = useAssignSubChurchAdmin(churchId ?? 0)
+  const changeAdminMut = useChangeSubChurchAdmin(churchId ?? 0)
+  const removeAdminMut = useRemoveSubChurchAdmin(churchId ?? 0)
+  const canManageAssignments = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE'])
 
   const buildUpdate = useCallback(
     (overrides: Partial<ChurchRequest>) => {
@@ -427,6 +450,58 @@ export default function ChurchDetail() {
       id: church.id,
       data: buildUpdate({ [key]: [...(church[key] ?? []), holder] }),
     })
+  }
+
+  function getLinkedAssigneeUserId(person: Person): number | null {
+    const raw = (person as any).userId
+    if (raw === undefined || raw === null || raw === '') return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n > 0 ? n : null
+  }
+
+  async function handleAssignAdmin(person: Person) {
+    if (!churchId) return
+    const assigneeUserId = getLinkedAssigneeUserId(person)
+    if (!assigneeUserId) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      throw new Error('ASSIGNEE_USER_LINK_REQUIRED')
+    }
+    try {
+      await assignAdminMut.mutateAsync({ assigneeUserId, reason: 'Assigned from ChurchDetail' })
+      showSuccessToast('Administrator assigned')
+      setShowAssignAdmin(false)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to assign administrator'))
+      throw err
+    }
+  }
+
+  async function handleChangeAdmin(person: Person) {
+    if (!churchId || !changeTarget) return
+    const assigneeUserId = getLinkedAssigneeUserId(person)
+    if (!assigneeUserId) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      throw new Error('ASSIGNEE_USER_LINK_REQUIRED')
+    }
+    try {
+      await changeAdminMut.mutateAsync({ assignmentId: changeTarget.assignmentId, data: { assigneeUserId, reason: 'Reassigned from ChurchDetail' } })
+      showSuccessToast('Administrator assignment updated')
+      setChangeTarget(null)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to change assignment'))
+      throw err
+    }
+  }
+
+  async function handleRemoveAdmin() {
+    if (!churchId || !removeTarget) return
+    try {
+      await removeAdminMut.mutateAsync(removeTarget.assignmentId)
+      showSuccessToast('Administrator assignment removed')
+      setRemoveTarget(null)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to remove assignment'))
+    }
   }
 
   async function handleEdit(key: PositionKey, updated: PositionHolder) {
@@ -598,6 +673,33 @@ export default function ChurchDetail() {
         </CollapsibleCard>
         )}
 
+        {canManageAssignments && (
+        <CollapsibleCard title="Sub-Church Administrators" count={adminAssignments.length}>
+          {assignmentsLoading ? <p style={{padding:'0.75rem'}}>Loading...</p> : (
+          <>
+          <div style={{display:'flex', justifyContent:'flex-end', marginBottom:'0.75rem'}}>
+            <button className="btn btn-primary btn-sm" onClick={() => setShowAssignAdmin(true)}><IconUserPlus /> Assign Admin</button>
+          </div>
+          <SearchableTable
+            data={adminAssignments as any[]}
+            columns={[
+              { key: 'assigneeUserId', header: 'Assignee User ID' },
+              { key: 'status', header: 'Status' },
+              { key: 'scopeType', header: 'Scope', render: (a: any) => a.scopeIncludesDescendants ? 'Sub-church + descendants' : a.scopeType },
+              { key: 'createdAt', header: 'Assigned At', render: (a: any) => a.createdAt ? new Date(a.createdAt).toLocaleString() : '—' },
+            ]}
+            searchKeys={['assigneeUserId','status','scopeType']}
+            searchPlaceholder="Search assignments…"
+            emptyMessage="No admin assignments"
+            actions={[
+              { label: 'Change', icon: <IconEdit />, onClick: (a: any) => setChangeTarget(a as SubChurchAdminAssignmentResponse) },
+              { label: 'Remove', icon: <IconTrash />, onClick: (a: any) => setRemoveTarget(a as SubChurchAdminAssignmentResponse) },
+            ]}
+          />
+          </>)}
+        </CollapsibleCard>
+        )}
+
         {user?.permissions?.includes('can_read_members') && (
         <CollapsibleCard title="Members" count={membersList.length}>
           <SearchableTable
@@ -648,6 +750,37 @@ export default function ChurchDetail() {
           onClose={() => setEditHolder(null)}
         />
       )}
+
+      {showAssignAdmin && (
+        <AssignPersonModal
+          title="Sub-Church Administrator"
+          excludeIds={new Set(adminAssignments.filter(a => a.status === 'ACTIVE').map(a => Number(a.assigneeUserId)).filter(Boolean))}
+          onAssign={handleAssignAdmin}
+          onClose={() => setShowAssignAdmin(false)}
+          requireLinkedUser
+        />
+      )}
+
+      {changeTarget && (
+        <AssignPersonModal
+          title={`Change Assignment #${changeTarget.assignmentId}`}
+          excludeIds={new Set([Number(changeTarget.assigneeUserId)].filter(Boolean))}
+          onAssign={handleChangeAdmin}
+          onClose={() => setChangeTarget(null)}
+          requireLinkedUser
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!removeTarget}
+        title="Remove Administrator Assignment"
+        message={removeTarget ? `Remove assignment for user ${removeTarget.assigneeUserId} from this sub-church?` : ''}
+        onConfirm={handleRemoveAdmin}
+        onCancel={() => setRemoveTarget(null)}
+        confirmLabel="Remove"
+        danger
+        loading={removeAdminMut.isPending}
+      />
     </div>
   )
 }

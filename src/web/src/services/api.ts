@@ -21,9 +21,23 @@ const DASHBOARD_API_BASE = import.meta.env.VITE_DASHBOARD_API_URL || API_BASE
 const PAYMENT_API_BASE = import.meta.env.VITE_PAYMENT_API_URL || API_BASE
 const WORKFLOW_API_BASE = import.meta.env.VITE_WORKFLOW_API_URL || API_BASE
 
+export interface ApiErrorMeta {
+  status?: number
+  code?: string
+  correlationId?: string
+  retryAfter?: string | null
+  details?: Record<string, unknown>
+}
+
 export interface ApiResponse<T = unknown> {
   data?: T
   error?: string
+  errorMeta?: ApiErrorMeta
+}
+
+function newCorrelationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `web-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 let isRefreshing = false
@@ -86,6 +100,11 @@ async function request<T>(
   }
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
+  }
+  // Propagate a stable correlation id so backend audit/error records can be traced
+  // back to the originating user action (FR-014 / observability).
+  if (!headers['X-Correlation-ID']) {
+    headers['X-Correlation-ID'] = newCorrelationId()
   }
 
   try {
@@ -155,8 +174,16 @@ async function request<T>(
       body = text
     }
     if (!res.ok) {
-      const serverMsg = (body as Record<string, unknown>)?.message as string || (body as Record<string, unknown>)?.error as string
-      if (serverMsg) return { error: serverMsg }
+      const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+      const serverMsg = payload.message as string || payload.error as string
+      const errorMeta: ApiErrorMeta = {
+        status: res.status,
+        code: typeof payload.code === 'string' ? payload.code : undefined,
+        correlationId: typeof payload.correlationId === 'string' ? payload.correlationId : (res.headers.get?.('X-Correlation-ID') ?? undefined),
+        retryAfter: res.headers.get?.('Retry-After') ?? undefined,
+        details: payload.details && typeof payload.details === 'object' ? payload.details as Record<string, unknown> : undefined,
+      }
+      if (serverMsg) return { error: serverMsg, errorMeta }
       const statusMessages: Record<number, string> = {
         400: 'Invalid request. Please check your input.',
         401: 'Invalid username or password.',
@@ -165,7 +192,7 @@ async function request<T>(
         409: 'Conflict. The request could not be processed.',
         429: 'Too many requests. Please slow down.',
       }
-      return { error: statusMessages[res.status] || `Request failed (${res.status})` }
+      return { error: statusMessages[res.status] || `Request failed (${res.status})`, errorMeta }
     }
     return { data: (body as Record<string, unknown>)?.data as T ?? body as T }
   } catch {
@@ -467,6 +494,25 @@ export interface ChurchRequest {
   deacons?: Omit<PositionHolder, 'position'>[]
 }
 
+export interface SubChurchAdminAssignmentRequest {
+  assigneeUserId: number
+  reason?: string
+}
+
+export interface SubChurchAdminAssignmentResponse {
+  assignmentId: number
+  churchId: number
+  assigneeUserId: number
+  assigneeMemberId?: number | null
+  status: string
+  scopeType: string
+  scopeIncludesDescendants: boolean
+  assignedBy?: number | null
+  createdAt?: string
+  updatedAt?: string
+  removedAt?: string | null
+}
+
 export interface PageResponse<T> {
   content: T[]
   totalPages: number
@@ -500,6 +546,18 @@ export const churchApi = {
   },
   delete(id: number) {
     return request(`/api/v1/churches/${id}`, { method: 'DELETE' }, CHURCH_API_BASE)
+  },
+  listAdminAssignments(churchId: number) {
+    return request<SubChurchAdminAssignmentResponse[]>(`/api/v1/churches/${churchId}/admin-assignments`, {}, CHURCH_API_BASE)
+  },
+  assignAdmin(churchId: number, data: SubChurchAdminAssignmentRequest) {
+    return request<SubChurchAdminAssignmentResponse>(`/api/v1/churches/${churchId}/admin-assignments`, { method: 'POST', body: JSON.stringify(data) }, CHURCH_API_BASE)
+  },
+  changeAdminAssignment(churchId: number, assignmentId: number, data: SubChurchAdminAssignmentRequest) {
+    return request<SubChurchAdminAssignmentResponse>(`/api/v1/churches/${churchId}/admin-assignments/${assignmentId}`, { method: 'PUT', body: JSON.stringify(data) }, CHURCH_API_BASE)
+  },
+  removeAdminAssignment(churchId: number, assignmentId: number) {
+    return request(`/api/v1/churches/${churchId}/admin-assignments/${assignmentId}`, { method: 'DELETE' }, CHURCH_API_BASE)
   },
 }
 

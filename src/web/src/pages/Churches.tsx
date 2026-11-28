@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext'
 import { SearchableSelect } from '../shared/components'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
+import { getActionableErrorMessage } from '../shared/utils/error'
 import type { Church, ChurchRequest } from '../services/api'
 
 const IconPlus = () => (
@@ -126,6 +127,7 @@ export default function Churches() {
   const [editTarget, setEditTarget] = useState<Church | null>(null)
   const [form, setForm] = useState<FormData>(emptyForm)
   const [deleteTarget, setDeleteTarget] = useState<Church | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   const churches = data?.content ?? []
   const totalElements = data?.totalElements ?? 0
@@ -151,6 +153,7 @@ export default function Churches() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (submitting || createMut.isPending || updateMut.isPending) return
     if (!form.name.trim() || !form.address.trim()) {
       toast.error(t('validation.requiredFields'))
       return
@@ -160,6 +163,7 @@ export default function Churches() {
       address: form.address.trim(),
       parentChurchId: form.parentChurchId,
     }
+    setSubmitting(true)
     try {
       if (editTarget) {
         await updateMut.mutateAsync({ id: editTarget.id, data: payload })
@@ -170,7 +174,9 @@ export default function Churches() {
       }
       setShowForm(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Operation failed')
+      toast.error(getActionableErrorMessage(err, 'Operation failed'))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -562,9 +568,9 @@ export default function Churches() {
               </div>
               <div className="mf-footer">
                 <button type="button" className="mf-btn mf-btn-cancel" onClick={() => { setShowForm(false); setEditTarget(null) }}><IconX /> {t('common.cancel')}</button>
-                <button type="submit" className="mf-btn mf-btn-save" disabled={updateMut.isPending || createMut.isPending}>
-                  {(updateMut.isPending || createMut.isPending) && <span className="mf-spinner" />}
-                  {updateMut.isPending || createMut.isPending ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
+                <button type="submit" className="mf-btn mf-btn-save" disabled={submitting || updateMut.isPending || createMut.isPending}>
+                  {(submitting || updateMut.isPending || createMut.isPending) && <span className="mf-spinner" />}
+                  {(submitting || updateMut.isPending || createMut.isPending) ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
                 </button>
               </div>
             </form>

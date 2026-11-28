@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query'
-import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse } from '../services/api'
+import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse, type SubChurchAdminAssignmentRequest, type SubChurchAdminAssignmentResponse } from '../services/api'
 import { unwrap } from './useApi'
 
 export function useChurches(page: number, size = 10, search?: string, sort?: string) {
@@ -30,7 +30,11 @@ export function useCreateChurch() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: ChurchRequest) => unwrap(churchApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['churches'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['churches'] })
+      qc.invalidateQueries({ queryKey: ['church'] })
+      qc.invalidateQueries({ queryKey: ['sub-churches'] })
+    },
   })
 }
 
@@ -95,4 +99,45 @@ export function useChurchesAdminStatus(churchIds: number[]) {
     if (r.data) map.set(r.data.id, r.data.hasAdmin)
   })
   return map
+}
+
+
+export function useSubChurchAdminAssignments(churchId: number | null) {
+  return useQuery<SubChurchAdminAssignmentResponse[]>({
+    queryKey: ['subchurch-admin-assignments', churchId],
+    queryFn: () => unwrap(churchApi.listAdminAssignments(churchId!)),
+    enabled: churchId !== null,
+  })
+}
+
+function invalidateHierarchyAfterAssignment(qc: ReturnType<typeof useQueryClient>, churchId: number) {
+  qc.invalidateQueries({ queryKey: ['subchurch-admin-assignments', churchId] })
+  qc.invalidateQueries({ queryKey: ['church-admin-status'] })
+  qc.invalidateQueries({ queryKey: ['churches'] })
+  qc.invalidateQueries({ queryKey: ['church'] })
+  qc.invalidateQueries({ queryKey: ['sub-churches'] })
+}
+
+export function useAssignSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: SubChurchAdminAssignmentRequest) => unwrap(churchApi.assignAdmin(churchId, data)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
+}
+
+export function useChangeSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ assignmentId, data }: { assignmentId: number; data: SubChurchAdminAssignmentRequest }) => unwrap(churchApi.changeAdminAssignment(churchId, assignmentId, data)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
+}
+
+export function useRemoveSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (assignmentId: number) => unwrap(churchApi.removeAdminAssignment(churchId, assignmentId)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
 }

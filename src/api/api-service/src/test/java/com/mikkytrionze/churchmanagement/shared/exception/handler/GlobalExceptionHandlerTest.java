@@ -121,7 +121,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/conflict")
         public String conflict() {
-            throw new DataIntegrityViolationException("duplicate");
+            throw new DataIntegrityViolationException("generic constraint violation");
         }
 
         @GetMapping("/not-found")

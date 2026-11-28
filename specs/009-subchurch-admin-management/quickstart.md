@@ -81,7 +81,7 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 | Task | Evidence | Status |
 |---|---|---|
-| T045 Contract tests | `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/SubChurchAdminAssignmentContractTest.java` - MockMvc contract assertions for 200/201/204/400/401/409 + response shape. Execution: `cd src/api/api-service && ./mvnw -q -Dtest=SubChurchAdminAssignmentContractTest test` => **PASS (Tests run: 4, Failures: 0, Errors: 0, Skipped: 0)** on 2026-11-27. | Partial - assignment lifecycle covered; create/list/legacy compatibility contract coverage still needed |
+| T045 Contract tests | `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/SubChurchAdminAssignmentContractTest.java` - MockMvc contract assertions for 200/201/204/400/401/409 + response shape. Execution: `cd src/api/api-service && ./mvnw -q -Dtest=SubChurchAdminAssignmentContractTest test` => **PASS (Tests run: 11, Failures: 0, Errors: 0, Skipped: 0)** on 2026-11-28. | Locally validated - assignment lifecycle + create/list/legacy compatibility paths; live-stack evidence still pending |
 | T046 Path compatibility | Contract aligned to existing `/sub-churches/{id}` + alias `/api/v1/churches/{parentChurchId}/sub-churches`; controller alias added | Implemented |
 | T047 Canonical assignee | Spec/data-model/contract/service use `assigneeUserId` as canonical identity; eligibility requires existing Member with linked `userId` and not deleted | Implemented, tests pending |
 | T048 Legacy compatibility | `ChurchAdminController` marked `@Deprecated`; legacy endpoints unchanged; existing `ChurchAdminControllerTest` 3/3 pass | Implemented, compatibility evidence partial |
@@ -90,7 +90,7 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 ## 2026-11-27 Execution Evidence
 
-- Backend contract: `SubChurchAdminAssignmentContractTest` **PASS** (4/4).
+- Backend contract: `SubChurchAdminAssignmentContractTest` **PASS** (11/11).
 - Backend regression (touched constructor/stubs): `ChurchControllerStandaloneTest` **PASS** (7/7), `ChurchServiceImplTest` **PASS** (17/17), `ChurchServiceScopeGovernanceTest` **PASS** (5/5).
 - Legacy assignment compatibility: `ChurchAdminControllerTest` **PASS** (3/3), `ChurchAdminServiceImplTest` **PASS** (9/9).
 - Frontend unit/E2E for 009: not yet implemented (`src/web/src/pages/Churches.subchurch-admin.test.tsx`, `ChurchDetail.subchurch-admin.test.tsx`, `src/web/e2e/church-hierarchy-admin.spec.ts` missing).
@@ -109,21 +109,21 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 ### Task status
 
 - **T067**: [X] canonical `assigneeUserId` eligibility enforced in `src/web/src/pages/ChurchDetail.tsx`; unlinked assignees blocked/disabled; `ChurchDetail.subchurch-admin.test.tsx` added.
-- **T075**: [~] `src/web/e2e/church-hierarchy-admin.spec.ts` created for representative cross-stack run (no network-boundary mocking), but **not executed** in this session because integrated environment credentials/stack were not available (`PROFILE_E2E_USERNAME/PASSWORD`/running stack). Artifacts/evidence pending.
-- **T076**: [~] per-layer >=95% coverage/traceability matrix **not collected** in this session. Requires instrumented backend/frontend/E2E coverage runs in integrated environment and/or CI evidence; no approved time-bound exception recorded.
-- **T077**: [~] added `SubChurchAdminAssignmentServiceImplTest` covering managed-parent exclusion, duplicate active assignment, submit-time scope denial, stale/missing/inactive assignment change/remove, descendant target allow, and list scope enforcement. Still missing controller/integration coverage for standardized 400/401/403/404/409/429 ErrorResponse, stale removed-scope-after-page-load integration, duplicate race/no-partial-write integration, and create/list contract paths.
-- **T078**: [ ] Liquibase 011/012 MySQL precheck/rollout/rollback rehearsal and audit persistence/queryability reconciliation not executed. Migration files inspected: 011 adds parent-scoped normalized unique constraint; 012 creates `subchurch_admin_assignments`, active uniqueness key, and `subchurch_admin_assignment_audit` table, but service currently writes audit via `AuditLogRepository` (`audit_log`) — reconciliation required.
+- **T075**: [~] `src/web/e2e/church-hierarchy-admin.spec.ts` authored for representative cross-stack run (no network-boundary mocking). Credentials were seeded and the spec was executed; 2 tests failed during login because `identity-auth-service` was unstable/restarting. Artifacts captured in `src/web/test-results/`; stable-stack rerun required.
+- **T076**: [~] per-layer >=95% coverage/traceability matrix recorded below; incomplete and no approved time-bound exception with owner/rationale/deadline.
+- **T077**: [X] backend unit/contract/slice/integration coverage completed for stated scope: security slice (6/6), integration (4/4), contract (11/11), service (9/9), controller standalone (9/9); full backend suite passes. DB-backed duplicate-race caveat remains noted below.
+- **T078**: [~] canonical assignment audit store is `subchurch_admin_assignment_audit` via dedicated `REQUIRES_NEW` audit services; isolated rehearsal apply/queryability smoke passed, but live-stack 011/012 apply, rollback rehearsal, and live app-flow audit query evidence remain pending.
 
 ### Blockers
 
-- Representative integrated environment (Docker/API/web/MySQL with valid credentials) not available in-session for cross-stack Playwright execution and Liquibase rehearsal.
+- Representative integrated environment is available but `identity-auth-service` is unstable/restarting; representative cross-stack Playwright execution cannot produce reliable evidence until stabilized.
 - Coverage instrumentation/report collection for >=95% per-layer gate not executed; merge remains blocked by Constitution IV/VII/SC-007/SC-008 until evidence or approved time-bound exception is recorded.
 - 008 T049 remains blocked by human reviewer sign-off or auditable >=95% in-scope `src/web/src/services/api.ts` coverage.
 
 ## 2026-11-28 execution evidence (T075-T077 progress)
 
 ### T077/T081 - backend unit/contract/integration/slice (completed for stated scope)
-- Targeted suites pass: `SubChurchAdminAssignmentSecuritySliceTest, SubChurchAdminAssignmentIntegrationTest, SubChurchAdminAssignmentContractTest, SubChurchAdminAssignmentServiceImplTest, ChurchControllerStandaloneTest` — **EXIT 0**.
+- Targeted suites pass: `SubChurchAdminAssignmentSecuritySliceTest, SubChurchAdminAssignmentIntegrationTest, SubChurchAdminAssignmentContractTest, SubChurchAdminAssignmentServiceImplTest, ChurchControllerStandaloneTest` — **EXIT 0** (contract 11/11, security slice 6/6, integration 4/4, service 9/9, controller 9/9).
 - Coverage includes: 401 ErrorResponse body assertions, stale-scope 403 after page-load simulation, lifecycle create/list/change/remove, duplicate/conflict/managed-parent/out-of-hierarchy denials, standardized 400/403/404/409/429 assertions, legacy controller compatibility. H2 create-drop limitation noted for generated unique key; MySQL rehearsal verified key/index.
 
 ### T075/T079 - representative cross-stack Playwright E2E (blocked)
@@ -206,15 +206,43 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 | Layer | In-scope target | Command / evidence | Result | >=95% | Blocker / exception needed |
 |---|---|---|---|---:|---|
-| Backend unit | 009 churchAdmin assignment service/controller contract behavior | `./mvnw -q -Dtest=SubChurchAdminAssignmentServiceImplTest,SubChurchAdminAssignmentContractTest,ChurchControllerStandaloneTest test` (EXIT 0); JaCoCo report at `src/api/api-service/target/site/jacoco/` | Targeted tests pass; JaCoCo previously showed `SubChurchAdminAssignmentServiceImpl` 68.8% lines / 47.6% branches (targeted scope) | No | Needs full in-scope backend unit suite/report extraction for 009-touched classes; no approved exception |
-| Backend integration/slice | stale-scope-after-page-load, duplicate-race/no-partial-write, 401/403/404/409/429/400 ErrorResponse, create/list/change/remove, legacy/alias | `./mvnw -q -Dtest=SubChurchAdminAssignmentSecuritySliceTest,SubChurchAdminAssignmentIntegrationTest,SubChurchAdminAssignmentContractTest,SubChurchAdminAssignmentServiceImplTest,ChurchControllerStandaloneTest test` EXIT 0 | Added security slice + integration tests pass; H2 create-drop cannot fully prove MySQL generated unique key race enforcement (MySQL rehearsal verified) | No (traceable partial) | Need MySQL-backed integration/run for generated unique key race + full in-scope integration coverage report |
-| Frontend unit/component | Churches/ChurchDetail/hooks/api/error 009 flows | `npx vitest run --coverage ...` (4 files/153 tests passed) | Scoped includes: `ChurchDetail.tsx` 86.36/87.76/93/88.08; `Churches.tsx` 98.82/96.29/100/100; `useChurches.ts` 0/0/0/0; `api.ts` 11.86/5.12/0/13.83; `error.ts` 41.66/33.33/50/33.33; command failed global 95% threshold | No | Needs in-scope coverage strategy/report scoped to touched 009 files or approved time-bound exception; hook/api/error coverage gaps |
-| Cross-stack E2E (Playwright) | US1-US3 happy/denial/conflict/validation/stale/reload | `npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line` => 2 skipped | No executed evidence | No | Missing `PROFILE_E2E_USERNAME/PASSWORD` and live integrated stack; cannot self-approve exception |
+| Backend unit | 009 churchAdmin assignment service/controller contract behavior | `./mvnw -q test` **EXIT 0** (346 tests, 0 failures/errors/skips); targeted contract 11/11, slice 6/6, integration 4/4, service 9/9, controller 9/9; JaCoCo at `src/api/api-service/target/site/jacoco/` | Full backend suite passes; in-scope JaCoCo threshold extraction still pending | No | Needs 009-touched-class coverage extraction; no approved exception |
+| Backend integration/slice | stale-scope-after-page-load, duplicate-race/no-partial-write, 401/403/404/409/429/400 ErrorResponse, create/list/change/remove, legacy/alias | security slice 6/6, integration 4/4, contract 11/11, full suite 346/346 EXIT 0 | Slice/integration/contract tests pass; H2 create-drop cannot fully prove MySQL generated unique key race enforcement (MySQL rehearsal verified) | No (traceable partial) | Need MySQL-backed integration/run for generated unique key race + full in-scope integration coverage report |
+| Frontend unit/component | Churches/ChurchDetail/hooks/api/error 009 flows | `npx vitest run` focused 009 suite 8 files/192 tests passed; full `npm run test` 81 files/1120 tests passed | Focused useChurches/Churches/ChurchDetail/api/error-contract tests pass; prior scoped coverage percentages still below 95% | No | Needs in-scope coverage strategy/report scoped to touched 009 files or approved time-bound exception; hook/api/error coverage gaps |
+| Cross-stack E2E (Playwright) | US1-US3 happy/denial/conflict/validation/stale/reload | `PROFILE_E2E_USERNAME=e2e-superadmin-009 PROFILE_E2E_PASSWORD=... PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line` => 2 failed (login timeouts during auth restarts) | No reliable executed evidence; artifacts in `src/web/test-results/` | No | Unstable `identity-auth-service`; stable-stack rerun required; cannot self-approve exception |
 
 ### Remaining blockers/gaps
 - No representative live-stack Liquibase 011/012 apply+rollback rehearsal evidence; identity-api-db (3308) lacks 011/012 assignment tables.
 - No live `subchurch_admin_assignment_audit` queryability evidence in integrated app flow (only isolated rehearsal smoke test).
 - MySQL-backed duplicate-race integration evidence still recommended (H2 create-drop limitation noted); no destructive rollback rehearsal.
-- Cross-stack Playwright E2E not runnable without credentials and live stack.
+- Cross-stack Playwright E2E is not reliably runnable because `identity-auth-service` is unstable in the representative stack; stable-stack rerun required.
 - Per-layer >=95% coverage/traceability matrix incomplete; no approved time-bound exceptions.
 - T074 final RBAC/security/regression sign-off remains incomplete.
+
+## 2026-11-28 final validation pass (completion evidence)
+
+### Commands and results
+
+- `cd src/api/api-service && ./mvnw -q test` — **EXIT 0**; surefire totals **346 tests, 0 failures, 0 errors, 0 skipped**. A stale `GlobalExceptionHandlerTest` fixture that threw `DataIntegrityViolationException("duplicate")` was changed to a generic constraint message so it continues to assert the generic `CONFLICT` mapping while 009-specific duplicate codes remain `SUBCHURCH_DUPLICATE` / `ASSIGNMENT_DUPLICATE`.
+- 009-focused backend counts from the same run: `SubChurchAdminAssignmentContractTest` **11/11**, `SubChurchAdminAssignmentSecuritySliceTest` **6/6**, `SubChurchAdminAssignmentIntegrationTest` **4/4**, `SubChurchAdminAssignmentServiceImplTest` **9/9**, `ChurchControllerStandaloneTest` **9/9**, `ChurchServiceScopeGovernanceTest` **9/9**, `ChurchServiceImplTest` **17/17**, `GlobalExceptionHandlerTest` **8/8**.
+- `cd src/web && npm run test` — **81 files / 1120 tests passed**. Focused 009 suite (`api.profile`, `api.error-contract`, `error`, `useChurches`, `Churches`, `ChurchDetail` + 009 variants) — **8 files / 192 tests passed**.
+- Frontend regressions fixed: `src/web/src/services/api.ts` now guards optional `res.headers?.get(...)` for mocked responses; `src/web/src/hooks/useChurches.test.tsx` now types the `invalidateQueries` spy call parameter.
+- `cd src/web && npx tsc --noEmit -p tsconfig.json` — **EXIT 2**, but the only remaining diagnostics are pre-existing test-only `TS6133` unused imports and `TS2304 Cannot find name 'global'` errors in legacy coverage/profile test files. The new `useChurches.test.tsx` implicit-any error introduced during 009 validation is fixed; no 009 production or 009 feature-test TypeScript diagnostics remain.
+
+### Task/hook reconciliation
+
+- `specs/009-subchurch-admin-management/tasks.md` reconciled: **59 `[X]`**, **23 `[~]`**, **0 `[ ]`**. `[~]` entries are implemented but gated by external evidence that cannot be self-approved (cross-stack E2E, live DB apply/rollback/query, MySQL race proof, per-layer >=95% coverage exceptions, final security sign-off).
+- Duplicated convergence phases 7-11 are explicitly reconciled against canonical phases 1-6; superseded counts are `SubChurchAdminAssignmentContractTest` **11/11** (was 4/4) and `ChurchControllerStandaloneTest` **9/9** (was `ChurchControllerTest` alias 7/7).
+- Canonical assignment audit store is `subchurch_admin_assignment_audit`, written through dedicated `REQUIRES_NEW` audit services; earlier `audit_log` reconciliation notes are superseded.
+
+### Extension hooks
+
+- `before_implement`: optional `git` / `speckit.git.commit` was displayed and **not executed**; no mandatory `EXECUTE_COMMAND` hooks were registered.
+- `after_implement`: optional `git` / `speckit.git.commit` was displayed and **not executed**; no mandatory `EXECUTE_COMMAND` hooks were registered.
+
+### Unresolved, non-self-approvable gates
+
+- Representative cross-stack Playwright E2E: spec authored and attempted with seeded credentials, but `identity-auth-service` instability caused 502/login timeouts; stable-stack rerun required.
+- Liquibase 011/012: isolated rehearsal apply and audit queryability smoke passed; representative live-stack apply, rollback rehearsal, and live app-flow audit query evidence remain pending (`sa` lacks ALTER/CREATE/INDEX on live `church_api_db`).
+- MySQL-backed duplicate-race proof and per-layer >=95% in-scope coverage/traceability remain incomplete; no approved time-bound exception with owner/rationale/deadline exists.
+- Final RBAC/security/regression sign-off remains blocked by the above gates. ENGR-002 files and `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md` were not modified by this feature work.

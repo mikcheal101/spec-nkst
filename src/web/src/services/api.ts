@@ -179,8 +179,8 @@ async function request<T>(
       const errorMeta: ApiErrorMeta = {
         status: res.status,
         code: typeof payload.code === 'string' ? payload.code : undefined,
-        correlationId: typeof payload.correlationId === 'string' ? payload.correlationId : (res.headers.get?.('X-Correlation-ID') ?? undefined),
-        retryAfter: res.headers.get?.('Retry-After') ?? undefined,
+        correlationId: typeof payload.correlationId === 'string' ? payload.correlationId : (res.headers?.get?.('X-Correlation-ID') ?? undefined),
+        retryAfter: res.headers?.get?.('Retry-After') ?? undefined,
         details: payload.details && typeof payload.details === 'object' ? payload.details as Record<string, unknown> : undefined,
       }
       if (serverMsg) return { error: serverMsg, errorMeta }

@@ -179,7 +179,7 @@ describe('useChurchesAdminStatus', () => {
 
 describe('sub-church admin assignment mutations refresh hierarchy state', () => {
   function expectHierarchyInvalidated(spy: ReturnType<typeof vi.spyOn>) {
-    const keys = spy.mock.calls.map((call) => (call[0] as { queryKey?: unknown[] })?.queryKey)
+    const keys = spy.mock.calls.map((call: readonly unknown[]) => (call[0] as { queryKey?: unknown[] })?.queryKey)
     expect(keys).toContainEqual(['subchurch-admin-assignments', 1])
     expect(keys).toContainEqual(['church-admin-status'])
     expect(keys).toContainEqual(['churches'])

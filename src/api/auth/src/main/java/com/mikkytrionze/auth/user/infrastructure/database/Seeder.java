@@ -58,6 +58,10 @@ public class Seeder {
         for (CanonicalBaseline.PermissionSeed seed : baseline.permissions()) {
             Optional<Permission> existing = permissionRepository.findByKey(seed.key());
             if (existing.isEmpty()) existing = permissionRepository.findByLegacyAlias(seed.legacyAlias());
+            // Legacy rows only populated `name` (which held the alias) before the canonical
+            // key/resource/action columns existed. Match on that name so reconciliation
+            // updates the existing row instead of inserting a duplicate `permissions.name`.
+            if (existing.isEmpty()) existing = permissionRepository.findByName(seed.legacyAlias());
             if (existing.isEmpty() && seed.resource() != null && seed.action() != null) {
                 existing = permissionRepository.findByResourceAndAction(seed.resource(), seed.action());
             }

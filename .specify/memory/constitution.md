@@ -1,3 +1,23 @@
+<!--
+Sync Impact Report
+- Version change: 1.2.0 -> 1.3.0
+- Modified principles:
+  - II. Contract-First Evolution & Backward Compatibility (NON-NEGOTIABLE) -> added schema/entity alignment pre-check before adding migrations/generated columns
+  - IV. Comprehensive Test Execution & 95% Coverage Mandate (NON-NEGOTIABLE) -> clarified active-development fast scoped runs vs final release-gate evidence
+  - VII. Automated UX & QA Tests for All Web User-Facing Features (NON-NEGOTIABLE) -> clarified execution cadence (targeted during active dev, full required E2E at release gate)
+- Added sections:
+  - Development Workflow & Quality Gates > Verification Cadence & Release Gates (NON-NEGOTIABLE)
+- Removed sections:
+  - None
+- Templates requiring updates:
+  - ✅ .specify/templates/plan-template.md (reviewed - Constitution Check remains generic; no change required)
+  - ✅ .specify/templates/spec-template.md (reviewed - no change required)
+  - ✅ .specify/templates/tasks-template.md (reviewed - no change required)
+  - ⚠ .specify/templates/commands/*.md (directory not present; no command template files to update)
+  - ✅ README.md / docs/quickstart.md (reviewed - no constitution-specific operational cadence references requiring update)
+- Follow-up TODOs:
+  - TODO(RATIFICATION_DATE): confirm original adoption date
+-->
 # church-management-system Constitution
 
 ## Project
@@ -5,9 +25,9 @@
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 1.2.0 |
+| **Constitution Version** | 1.3.0 |
 | **Ratified** | TODO(RATIFICATION_DATE): confirm original adoption date |
-| **Last Amended** | 2026-11-23 |
+| **Last Amended** | 2026-11-28 |
 
 ---
 
@@ -33,23 +53,38 @@ New frameworks, runtimes, storage engines, or cross-cutting platform dependencie
 
 ### II. Contract-First Evolution & Backward Compatibility (NON-NEGOTIABLE)
 
-All external/internal APIs, service contracts, Kafka topics/event schemas, shared DTOs/protobufs, and consumer-affecting database schemas MUST be treated as versioned contracts.
+All external/internal APIs, service contracts, Kafka topics/event schemas, shared DTOs/protobufs, and
+consumer-affecting database schemas MUST be treated as versioned contracts.
 
-Backward compatibility on all breaking schema/API migrations is mandatory by default. No breaking API, event, schema, persistence contract, or client-visible behavior change may be merged without:
+Before adding a database migration, generated column, index, or constraint, developers MUST verify existing
+database columns, JPA/entity mappings, repository contracts, and current migration history for schema/entity
+alignment. Migrations MUST be additive, necessary, and aligned to the actual persisted model; redundant or
+misaligned schema changes MUST NOT be introduced.
+
+Backward compatibility on all breaking schema/API migrations is mandatory by default. No breaking API,
+event, schema, persistence contract, or client-visible behavior change may be merged without:
 
 1. a written compatibility/impact analysis;
-2. an explicit migration plan (e.g. expand/contract, dual-read/dual-write, versioned endpoint/topic/schema, or equivalent safe strategy);
+2. an explicit migration plan (e.g. expand/contract, dual-read/dual-write, versioned endpoint/topic/schema,
+   or equivalent safe strategy);
 3. rollout sequencing, verification steps, and a tested rollback plan;
 4. consumer/stakeholder communication and migration timeline; and
 5. automated contract/integration coverage validating old and new behavior during any compatibility window.
 
-HTTP/gRPC APIs MUST remain compatible for existing clients unless a new major version is introduced and affected consumers are migrated or explicitly supported.
+HTTP/gRPC APIs MUST remain compatible for existing clients unless a new major version is introduced and
+affected consumers are migrated or explicitly supported.
 
-Database schema changes MUST be forward-compatible across rolling deployments. Destructive operations (drop/rename/type narrowing/constraint tightening with data risk) MUST follow expand-contract and include safe data migration/backfill steps where needed.
+Database schema changes MUST be forward-compatible across rolling deployments. Destructive operations
+(drop/rename/type narrowing/constraint tightening with data risk) MUST follow expand-contract and include
+safe data migration/backfill steps where needed.
 
-Kafka producers and consumers MUST handle schema evolution safely. Event changes MUST be additive or versioned; consumers MUST tolerate unknown fields/versioned payloads per contract; producers MUST NOT silently change message semantics.
+Kafka producers and consumers MUST handle schema evolution safely. Event changes MUST be additive or
+versioned; consumers MUST tolerate unknown fields/versioned payloads per contract; producers MUST NOT
+silently change message semantics.
 
-**Rationale**: Contract discipline prevents deployment-order failures, consumer breakage, and data loss across microservices and asynchronous integrations.
+**Rationale**: Contract discipline prevents deployment-order failures, consumer breakage, and data loss across
+microservices and asynchronous integrations. Verifying schema/entity alignment before migration work prevents
+avoidable churn, broken fresh-install migrations, and drift between persistence and domain models.
 
 ---
 
@@ -73,21 +108,56 @@ Input validation, output encoding/serialization safety, secure defaults, and dep
 
 ### IV. Comprehensive Test Execution & 95% Coverage Mandate (NON-NEGOTIABLE)
 
-All production changes MUST include a risk-appropriate automated test strategy and all required test layers MUST be properly executed (not skipped, not disabled, not pending) for the in-scope change before merge. Test-first/TDD is REQUIRED for new behavior and bug fixes whenever practical: define/update tests, verify failure for the intended reason, implement, then refactor while keeping tests green.
+All production changes MUST include a risk-appropriate automated test strategy. During active feature
+implementation, teams MUST prioritize core functionality, targeted tests for touched behavior, and fast scoped
+test runs that provide rapid feedback. Before feature completion, release-gate verification, or merge, all
+required in-scope test layers MUST be properly executed (not skipped, not disabled, not pending) with auditable
+evidence. Test-first/TDD is REQUIRED for new behavior and bug fixes whenever practical: define/update tests,
+verify failure for the intended reason, implement, then refactor while keeping tests green.
 
-**Quality gate: minimum 95% test coverage for in-scope production code in every component touched by a change**, enforced per required test layer with auditable evidence in CI/review:
+**Active development (fast feedback):** Developers SHOULD run the smallest relevant unit/integration/contract
+subset for touched files and scenarios during iteration. Repeated full coverage matrices, full cross-stack E2E
+runs, and convergence/audit loops MUST NOT block incremental implementation when core tasks and targeted tests
+are still in progress.
 
-- **Unit tests**: MUST be executed and MUST achieve >=95% line/statement coverage and >=95% branch coverage for in-scope units/modules where tooling supports branch metrics (otherwise >=95% line/statement coverage plus explicit branch-risk review). Unit tests MUST cover business logic, validation, mapping, state transitions, and error/edge handling.
+**Final release gate (mandatory):** minimum 95% test coverage for in-scope production code in every component
+touched by a change, enforced per required test layer with auditable evidence in CI/review:
 
-- **Integration tests**: MUST be executed and MUST achieve >=95% coverage of in-scope integration surfaces (routes/controllers/endpoints, repositories/data access, service wiring, messaging adapters, configuration boundaries, external dependency adapters, MySQL/MongoDB/Redis/Kafka interactions where in scope). Integration tests MUST exercise real or production-representative dependencies where feasible (e.g. Testcontainers, local emulators, or approved harnesses).
+- **Unit tests**: MUST be executed and MUST achieve >=95% line/statement coverage and >=95% branch coverage
+  for in-scope units/modules where tooling supports branch metrics (otherwise >=95% line/statement coverage plus
+  explicit branch-risk review). Unit tests MUST cover business logic, validation, mapping, state transitions,
+  and error/edge handling.
 
-- **Contract tests**: MUST be executed and MUST achieve >=95% coverage of in-scope public contract paths, including success, validation/error, authorization, idempotency (where relevant), and backward-compatibility scenarios for changed APIs/events/schemas/protobufs.
+- **Integration tests**: MUST be executed and MUST achieve >=95% coverage of in-scope integration surfaces
+  (routes/controllers/endpoints, repositories/data access, service wiring, messaging adapters, configuration
+  boundaries, external dependency adapters, MySQL/MongoDB/Redis/Kafka interactions where in scope). Integration
+  tests MUST exercise real or production-representative dependencies where feasible (e.g. Testcontainers, local
+  emulators, or approved harnesses).
 
-- **End-to-end (E2E) tests**: MUST be executed and MUST achieve >=95% coverage of in-scope critical user journeys, business workflows, and cross-component scenarios affected by the change, run against an integrated environment representative of production behavior for the changed flow.
-  - For the **web application (`src/web/`)**: E2E coverage MUST include in-scope user journeys across supported browsers/environments as applicable.
-  - For the **cross-platform mobile application (`src/mobile/`)**: E2E coverage MUST include in-scope user journeys on supported iOS and Android targets (simulators/emulators and/or devices as appropriate) with platform-specific behavior validated where applicable.
-  - **Cross-stack E2E (frontend-to-API and mobile-to-API)**: For any feature that spans the web or mobile client and one or more backend API services, E2E tests MUST exercise the full request/response flow from the client layer through to the API (`src/api/`) and back. These tests MUST run against a representative integrated environment (e.g. real or Testcontainers-backed services, approved staging harness) — mocking at the network boundary is insufficient for cross-stack E2E coverage. Cross-stack E2E scenarios MUST cover the critical happy paths, key error/failure paths, and any authorization-sensitive flows introduced or modified by the feature. Where a feature touches both web and mobile clients, cross-stack E2E coverage MUST be provided for both.
-  - Where quantitative E2E instrumentation is not technically reliable, teams MUST provide a traceable E2E coverage matrix demonstrating >=95% coverage of in-scope acceptance criteria/journeys (including browser/platform coverage for affected web/mobile flows and cross-stack flows where applicable) and MUST NOT claim compliance without that evidence.
+- **Contract tests**: MUST be executed and MUST achieve >=95% coverage of in-scope public contract paths,
+  including success, validation/error, authorization, idempotency (where relevant), and backward-compatibility
+  scenarios for changed APIs/events/schemas/protobufs.
+
+- **End-to-end (E2E) tests**: MUST be executed and MUST achieve >=95% coverage of in-scope critical user
+  journeys, business workflows, and cross-component scenarios affected by the change, run against an integrated
+  environment representative of production behavior for the changed flow.
+  - For the **web application (`src/web/`)**: E2E coverage MUST include in-scope user journeys across
+    supported browsers/environments as applicable.
+  - For the **cross-platform mobile application (`src/mobile/`)**: E2E coverage MUST include in-scope user
+    journeys on supported iOS and Android targets (simulators/emulators and/or devices as appropriate) with
+    platform-specific behavior validated where applicable.
+  - **Cross-stack E2E (frontend-to-API and mobile-to-API)**: For any feature that spans the web or mobile
+    client and one or more backend API services, E2E tests MUST exercise the full request/response flow from the
+    client layer through to the API (`src/api/`) and back. These tests MUST run against a representative
+    integrated environment (e.g. real or Testcontainers-backed services, approved staging harness) — mocking at
+    the network boundary is insufficient for cross-stack E2E coverage. Cross-stack E2E scenarios MUST cover the
+    critical happy paths, key error/failure paths, and any authorization-sensitive flows introduced or modified by
+    the feature. Where a feature touches both web and mobile clients, cross-stack E2E coverage MUST be provided
+    for both.
+  - Where quantitative E2E instrumentation is not technically reliable, teams MUST provide a traceable E2E
+    coverage matrix demonstrating >=95% coverage of in-scope acceptance criteria/journeys (including browser/
+    platform coverage for affected web/mobile flows and cross-stack flows where applicable) and MUST NOT claim
+    compliance without that evidence.
 
 **Coverage tooling by component:**
 
@@ -99,13 +169,21 @@ All production changes MUST include a risk-appropriate automated test strategy a
 
 Coverage reports for each required layer MUST be retained and reviewable in CI/PR.
 
-Exclusions MUST be narrow, documented, and justified (generated code or truly unreachable defensive branches only when justified) and MUST NOT be used to bypass meaningful coverage. Disabled/skipped tests are prohibited unless covered by a time-bound, approved exception.
+Exclusions MUST be narrow, documented, and justified (generated code or truly unreachable defensive branches
+only when justified) and MUST NOT be used to bypass meaningful coverage. Disabled/skipped tests are prohibited
+unless covered by a time-bound, approved exception.
 
-Bug fixes MUST include executed regression tests. Contract/schema changes MUST include executed compatibility tests. Security-sensitive changes MUST include executed negative and authorization tests.
+Bug fixes MUST include executed regression tests. Contract/schema changes MUST include executed compatibility
+tests. Security-sensitive changes MUST include executed negative and authorization tests.
 
-CI and local verification gates MUST fail on any test failure, missing required test layer execution, or coverage below 95% for any required in-scope test layer. A result below 95% MUST block merge unless a time-bound, approved exception is documented with owner, rationale, risk assessment, and remediation date.
+CI and local verification gates MUST fail on any test failure, missing required test layer execution, or
+coverage below 95% for any required in-scope test layer at release-gate/merge time. A result below 95% MUST
+block merge unless a time-bound, approved exception is documented with owner, rationale, risk assessment, and
+remediation date.
 
-**Rationale**: Failures occur at unit, integration, contract, and workflow boundaries; executing and evidencing high coverage across all layers provides confidence in correctness, compatibility, and regression control.
+**Rationale**: Fast scoped feedback accelerates active development, but failures occur at unit, integration,
+contract, and workflow boundaries; executing and evidencing high coverage across all layers at release gate
+provides confidence in correctness, compatibility, and regression control.
 
 ---
 
@@ -196,7 +274,7 @@ Every user-facing feature, UI workflow, and public-facing interaction in the web
 
 - Playwright MUST be used for all web UX/QA E2E tests. No alternative E2E tool may be introduced without a constitution amendment.
 - Tests MUST be written in TypeScript and stored in `src/web/e2e/` alongside existing test files.
-- Tests MUST run in CI on every PR and block merge on any failure.
+- During active feature implementation, targeted Playwright runs for touched workflows SHOULD be used for fast feedback; full in-scope web UX/QA E2E coverage MUST be executed and pass before feature completion, release-gate verification, or merge, and MUST block merge on any failure.
 - Tests MUST produce HTML and JUnit reports retained as CI artifacts.
 - Tests MUST include visual regression checks for critical workflows using Playwright's `expect(page).toMatchSnapshot()` or equivalent.
 
@@ -232,14 +310,43 @@ Every user-facing feature, UI workflow, and public-facing interaction in the web
 
 ## Development Workflow & Quality Gates
 
-Work SHOULD follow spec-driven flow where applicable (spec → plan → tasks → implement → verify) with constitution compliance checked during planning and review.
+Work SHOULD follow spec-driven flow where applicable (spec → plan → tasks → implement → verify) with
+constitution compliance checked during planning and review.
 
 **Feature branching & spec creation (NON-NEGOTIABLE for `/speckit.specify`)**:
 
-- Every spec created using `/speckit.specify` MUST be created on a new feature branch; the command MUST NOT create or update feature specs directly on long-lived shared branches (`main`, `master`, `staging`, `develop`, or equivalent protected integration branches) unless an explicitly approved, documented exception is recorded.
-- The new feature branch MUST be created from the current branch by default. If the user explicitly requests a different base, the base MUST be `staging` or another explicitly named branch; the selected base MUST be recorded in the command/spec context.
-- Before writing spec artifacts, `/speckit.specify` MUST ensure the working tree is on the correct new feature branch (or create/switch to it through the approved `before_specify` hook/script flow). If branch creation/switching cannot be completed safely, the command MUST stop and report the blocker instead of writing spec files on an unintended branch.
-- The spec directory/feature metadata MAY follow the active Spec Kit feature-directory conventions, but branch isolation is mandatory regardless of directory naming.
+- Every spec created using `/speckit.specify` MUST be created on a new feature branch; the command MUST NOT
+  create or update feature specs directly on long-lived shared branches (`main`, `master`, `staging`,
+  `develop`, or equivalent protected integration branches) unless an explicitly approved, documented exception
+  is recorded.
+- The new feature branch MUST be created from the current branch by default. If the user explicitly requests a
+  different base, the base MUST be `staging` or another explicitly named branch; the selected base MUST be
+  recorded in the command/spec context.
+- Before writing spec artifacts, `/speckit.specify` MUST ensure the working tree is on the correct new feature
+  branch (or create/switch to it through the approved `before_specify` hook/script flow). If branch creation/
+  switching cannot be completed safely, the command MUST stop and report the blocker instead of writing spec
+  files on an unintended branch.
+- The spec directory/feature metadata MAY follow the active Spec Kit feature-directory conventions, but branch
+  isolation is mandatory regardless of directory naming.
+
+### Verification Cadence & Release Gates (NON-NEGOTIABLE)
+
+Active feature development and final release-gate verification MUST be explicitly separated:
+
+- **During active feature implementation**: Teams MUST prioritize core functionality, targeted tests for
+  touched behavior, and schema/entity alignment. Before adding migrations or generated columns, developers MUST
+  verify existing database columns and JPA mappings. Fast scoped test runs (targeted unit, integration,
+  contract, or Playwright tests for touched files/workflows) SHOULD be used for rapid feedback. Repeated
+  audit/convergence loops, full per-layer coverage matrix generation, and full release-gate evidence collection
+  MUST NOT be required mid-build while core feature tasks and targeted tests are still incomplete.
+- **At feature completion / release gate**: Once core feature tasks and targeted tests pass, teams MUST run
+  convergence/audit checks and complete release-gate verification before merge. This includes all required
+  in-scope test layers, per-layer >=95% coverage evidence or approved time-bound exceptions, Liquibase
+  rollout/rollback rehearsals where schema changes are in scope, full cross-stack E2E runs where applicable,
+  and quickstart/compliance sign-off evidence required by the feature artifacts.
+- **No weakening of controls**: Deferring heavy verification to feature completion does NOT waive, reduce, or
+  defer the final obligation. Missing release-gate evidence remains merge-blocking unless a time-bound, approved
+  exception is documented with owner, rationale, risk assessment, and remediation date.
 
 PRs MUST include:
 - change summary and risk assessment;
@@ -250,13 +357,19 @@ PRs MUST include:
 
 1. lint/static analysis (ESLint/Checkstyle/SpotBugs as applicable) and type checks — blocking on violations;
 2. Semgrep SAST scan — blocking on findings at or above the configured severity threshold;
-3. SCA dependency vulnerability scan (npm audit/Snyk or OWASP Dependency-Check as applicable) — blocking on critical/high CVEs unless formally risk-accepted;
-4. execution and pass of all required in-scope automated test layers (unit, integration, contract, E2E as applicable);
-5. >=95% coverage evidence for each required in-scope test layer (unit, integration, contract, E2E or traceable journey matrix) or an approved time-bound exception;
+3. SCA dependency vulnerability scan (npm audit/Snyk or OWASP Dependency-Check as applicable) — blocking on
+   critical/high CVEs unless formally risk-accepted;
+4. execution and pass of all required in-scope automated test layers (unit, integration, contract, E2E as
+   applicable);
+5. >=95% coverage evidence for each required in-scope test layer (unit, integration, contract, E2E or
+   traceable journey matrix) or an approved time-bound exception;
 6. security/RBAC verification for protected surfaces; and
-7. backward-compatibility review and migration verification for any API/event/schema/persistence contract change.
+7. backward-compatibility review and migration verification for any API/event/schema/persistence contract
+   change.
 
-Code review MUST explicitly confirm constitution compliance. Non-compliance MUST be remediated before merge unless formally approved as a temporary exception (documented with owner, rationale, risk, and remediation deadline).
+Code review MUST explicitly confirm constitution compliance. Non-compliance MUST be remediated before merge
+unless formally approved as a temporary exception (documented with owner, rationale, risk, and remediation
+deadline).
 
 ---
 
@@ -276,4 +389,4 @@ Compliance MUST be reviewed in planning and PR review. Exceptions MUST be rare, 
 
 ---
 
-**Version**: 1.2.0 | **Ratified**: TODO(RATIFICATION_DATE): confirm original adoption date | **Last Amended**: 2026-11-23
+**Version**: 1.3.0 | **Ratified**: TODO(RATIFICATION_DATE): confirm original adoption date | **Last Amended**: 2026-11-28

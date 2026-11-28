@@ -4,6 +4,7 @@ import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
+import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,11 +31,12 @@ class ChurchServiceScopeGovernanceTest {
 
     @Mock ChurchRepository churchRepository;
     @Mock SecurityUtils securityUtils;
+    @Mock ChurchCreateAuditService churchCreateAuditService;
     ChurchServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ChurchServiceImpl(churchRepository, securityUtils);
+        service = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService);
         SecurityContextHolder.clearContext();
     }
 
@@ -51,8 +53,8 @@ class ChurchServiceScopeGovernanceTest {
         Church a = Church.builder().id(1L).name("A").address("a").status("ACTIVE").build();
         Church b = Church.builder().id(2L).name("B").address("b").status("ACTIVE").build();
         when(churchRepository.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(a,b), PageRequest.of(0,10), 2));
-        when(securityUtils.hasChurchScope(1L)).thenReturn(true);
-        when(securityUtils.hasChurchScope(2L)).thenReturn(false);
+        when(securityUtils.hasChurchScope(1L, true)).thenReturn(true);
+        when(securityUtils.hasChurchScope(2L, true)).thenReturn(false);
 
         Page<ChurchResponse> result = service.getChurches(PageRequest.of(0,10));
         assertEquals(1, result.getContent().size());
@@ -62,6 +64,7 @@ class ChurchServiceScopeGovernanceTest {
     @Test
     void createChurch_rejectsInactiveParent() {
         Church parent = Church.builder().id(10L).name("P").address("p").status("SUSPENDED").build();
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.findById(10L)).thenReturn(Optional.of(parent));
         ChurchRequest req = ChurchRequest.builder().name("Child").address("addr").parentChurchId(10L).build();
 
@@ -84,7 +87,7 @@ class ChurchServiceScopeGovernanceTest {
     void updateChurch_appliesAllowedTransition() {
         Church existing = Church.builder().id(1L).name("A").address("a").status("ACTIVE").build();
         when(churchRepository.findById(1L)).thenReturn(Optional.of(existing));
-        when(churchRepository.existsByName("A")).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(isNull(), eq("A"), eq(1L))).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenAnswer(i -> i.getArgument(0));
         ChurchRequest req = ChurchRequest.builder().name("A").address("a2").status("SUSPENDED").build();
 
@@ -92,5 +95,78 @@ class ChurchServiceScopeGovernanceTest {
         var captor = org.mockito.ArgumentCaptor.forClass(Church.class);
         verify(churchRepository).save(captor.capture());
         assertEquals("SUSPENDED", captor.getValue().getStatus());
+    }
+
+    @Test
+    void createChurch_rejectsParentChurchCreationForNonSuperAdmin() {
+        ChurchRequest req = ChurchRequest.builder().name("Root").address("addr").build();
+
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class, () -> service.createChurch(req));
+
+        assertTrue(ex.getMessage().contains("Only super admins"));
+        verify(churchRepository, never()).save(any());
+    }
+
+    @Test
+    void createChurch_rejectsUnmanagedParentAtSubmitTime() {
+        Church parent = Church.builder().id(10L).name("P").address("p").status("ACTIVE").build();
+        when(churchRepository.findById(10L)).thenReturn(Optional.of(parent));
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.hasChurchScope(10L, true)).thenReturn(true);
+        when(securityUtils.canManageParentForCreate(10L)).thenReturn(false);
+        ChurchRequest req = ChurchRequest.builder().name("Child").address("addr").parentChurchId(10L).build();
+
+        assertThrows(AccessDeniedException.class, () -> service.createChurch(req));
+
+        verify(churchRepository, never()).save(any());
+        verifyNoInteractions(churchCreateAuditService);
+    }
+
+    @Test
+    void createChurch_rejectsParentScopedDuplicateAndAuditsFailure() {
+        Church parent = Church.builder().id(10L).name("P").address("p").status("ACTIVE").build();
+        when(churchRepository.findById(10L)).thenReturn(Optional.of(parent));
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.hasChurchScope(10L, true)).thenReturn(true);
+        when(securityUtils.canManageParentForCreate(10L)).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParent(10L, " child ")).thenReturn(true);
+        ChurchRequest req = ChurchRequest.builder().name(" child ").address("addr").parentChurchId(10L).build();
+
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.createChurch(req));
+
+        assertEquals("SUBCHURCH_DUPLICATE", ex.getCode());
+        verify(churchRepository, never()).save(any());
+        var auditCaptor = org.mockito.ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
+        verify(churchCreateAuditService).record(auditCaptor.capture());
+        assertEquals("FAILURE", auditCaptor.getValue().outcome());
+        assertEquals("SUBCHURCH_DUPLICATE", auditCaptor.getValue().reasonCode());
+    }
+
+    @Test
+    void createChurch_allowsAdminParentScopeAndAuditsSuccess() {
+        Church parent = Church.builder().id(10L).name("P").address("p").status("ACTIVE").build();
+        when(churchRepository.findById(10L)).thenReturn(Optional.of(parent));
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.hasChurchScope(10L, true)).thenReturn(true);
+        when(securityUtils.canManageParentForCreate(10L)).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParent(10L, " Branch ")).thenReturn(false);
+        when(churchRepository.save(any(Church.class))).thenAnswer(i -> {
+            Church c = i.getArgument(0);
+            c.setId(11L);
+            return c;
+        });
+        ChurchRequest req = ChurchRequest.builder().name(" Branch ").address("addr").parentChurchId(10L).build();
+
+        ChurchResponse response = service.createChurch(req);
+
+        assertEquals(11L, response.getId());
+        assertEquals("SUB_CHURCH", response.getChurchType());
+        var churchCaptor = org.mockito.ArgumentCaptor.forClass(Church.class);
+        verify(churchRepository).save(churchCaptor.capture());
+        assertSame(parent, churchCaptor.getValue().getParentChurch());
+        var auditCaptor = org.mockito.ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
+        verify(churchCreateAuditService).record(auditCaptor.capture());
+        assertEquals("SUCCESS", auditCaptor.getValue().outcome());
+        assertEquals(11L, auditCaptor.getValue().churchId());
     }
 }

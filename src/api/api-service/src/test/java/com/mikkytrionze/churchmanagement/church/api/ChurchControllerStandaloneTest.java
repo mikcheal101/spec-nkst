@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import java.util.List;
@@ -37,7 +38,9 @@ class ChurchControllerStandaloneTest {
 
     private final MemberService memberService = mock(MemberService.class);
 
-    private final ChurchController churchController = new ChurchController(churchService, memberService);
+    private final SubChurchAdminAssignmentService subChurchAdminAssignmentService = mock(SubChurchAdminAssignmentService.class);
+
+    private final ChurchController churchController = new ChurchController(churchService, memberService, subChurchAdminAssignmentService);
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -172,5 +175,48 @@ class ChurchControllerStandaloneTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].firstName").value("Jane"));
+    }
+
+    @Test
+    void shouldGetSubChurchesByParentAliasPath() throws Exception {
+        ChurchResponse response = ChurchResponse.builder().id(2L).name("Child").address("Addr").build();
+        Page<ChurchResponse> page = new PageImpl<>(List.of(response), PageRequest.of(0, 20), 1);
+        when(churchService.getSubChurches(eq(1L), any(Pageable.class))).thenReturn(page);
+
+        mockMvc.perform(get("/api/v1/churches/1/sub-churches").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Child"));
+    }
+
+    @Test
+    void shouldListAssignChangeRemoveSubChurchAdminAssignments() throws Exception {
+        com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse resp =
+                com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse.builder()
+                        .assignmentId(11L).churchId(5L).assigneeUserId(100L).status("ACTIVE").scopeIncludesDescendants(true).build();
+        when(subChurchAdminAssignmentService.list(5L)).thenReturn(List.of(resp));
+        when(subChurchAdminAssignmentService.assign(eq(5L), any())).thenReturn(resp);
+        com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse changed = com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse.builder()
+                .assignmentId(11L).churchId(5L).assigneeUserId(101L).status("ACTIVE").scopeIncludesDescendants(true).build();
+        when(subChurchAdminAssignmentService.change(eq(5L), eq(11L), any())).thenReturn(changed);
+
+        mockMvc.perform(get("/api/v1/churches/5/admin-assignments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].assignmentId").value(11));
+
+        mockMvc.perform(post("/api/v1/churches/5/admin-assignments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeUserId\":100,\"reason\":\"assign\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        mockMvc.perform(put("/api/v1/churches/5/admin-assignments/11")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assigneeUserId\":101,\"reason\":\"change\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assigneeUserId").value(101));
+
+        mockMvc.perform(delete("/api/v1/churches/5/admin-assignments/11"))
+                .andExpect(status().isNoContent());
     }
 }

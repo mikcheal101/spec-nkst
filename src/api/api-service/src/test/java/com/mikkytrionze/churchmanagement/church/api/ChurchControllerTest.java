@@ -37,6 +37,9 @@ class ChurchControllerTest {
     @MockitoBean
     private ChurchService churchService;
 
+    @MockitoBean
+    private com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService subChurchAdminAssignmentService;
+
     private ObjectMapper objectMapper;
 
     @BeforeEach
@@ -154,5 +157,18 @@ class ChurchControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].name").value("Church I"));
+    }
+
+    @Test
+    void shouldGetSubChurchesByParentAlias() throws Exception {
+        PageRequest pageRequest = PageRequest.of(0, 20);
+        ChurchResponse churchResponse = ChurchResponse.builder().id(2L).name("Sub").address("A").build();
+        Page<ChurchResponse> page = new PageImpl<>(List.of(churchResponse));
+        when(churchService.getSubChurches(10L, pageRequest)).thenReturn(page);
+
+        mockMvc.perform(get("/api/v1/churches/10/sub-churches").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Sub"));
     }
 }

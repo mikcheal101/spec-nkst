@@ -30,11 +30,14 @@ class ChurchServiceImplTest {
     @Mock
     private com.mikkytrionze.churchmanagement.shared.security.SecurityUtils securityUtils;
 
+    @Mock
+    private ChurchCreateAuditService churchCreateAuditService;
+
     private ChurchServiceImpl churchService;
 
     @BeforeEach
     void setUp() {
-        churchService = new ChurchServiceImpl(churchRepository, securityUtils);
+        churchService = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService);
     }
 
     @Test
@@ -74,7 +77,7 @@ class ChurchServiceImplTest {
         Page<Church> churchPage = new PageImpl<>(List.of(church));
 
         when(churchRepository.findAll(pageable)).thenReturn(churchPage);
-        when(securityUtils.hasChurchScope(1L)).thenReturn(true);
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
 
         Page<ChurchResponse> result = churchService.getChurches(pageable);
 
@@ -96,6 +99,8 @@ class ChurchServiceImplTest {
                 .address("456 Oak St")
                 .build();
 
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParent(isNull(), anyString())).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(savedChurch);
 
         ChurchResponse result = churchService.createChurch(request);
@@ -122,7 +127,9 @@ class ChurchServiceImplTest {
                 .parentChurch(parentChurch)
                 .build();
 
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.findById(1L)).thenReturn(Optional.of(parentChurch));
+        when(churchRepository.existsDuplicateNameInParent(eq(1L), anyString())).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(savedChurch);
 
         ChurchResponse result = churchService.createChurch(request);
@@ -152,7 +159,7 @@ class ChurchServiceImplTest {
                 .build();
 
         when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
-        when(churchRepository.existsByName("Updated Church")).thenReturn(false);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(isNull(), eq("Updated Church"), eq(churchId))).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(updatedChurch);
 
         ChurchResponse result = churchService.updateChurch(churchId, request);
@@ -177,9 +184,9 @@ class ChurchServiceImplTest {
                 .build();
 
         when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
-        when(churchRepository.existsByName("Existing Church")).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(isNull(), eq("Existing Church"), eq(churchId))).thenReturn(true);
 
-        assertThrows(DataIntegrityViolationException.class,
+        assertThrows(com.mikkytrionze.churchmanagement.shared.exception.ConflictException.class,
                 () -> churchService.updateChurch(churchId, request));
     }
 
@@ -239,9 +246,10 @@ class ChurchServiceImplTest {
                 .parentChurch(parent)
                 .build();
 
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
         when(churchRepository.findById(newParentId)).thenReturn(Optional.of(parent));
-        when(churchRepository.existsByName("Updated Church")).thenReturn(false);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(eq(newParentId), eq("Updated Church"), eq(churchId))).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(updatedChurch);
 
         ChurchResponse result = churchService.updateChurch(churchId, request);
@@ -276,7 +284,7 @@ class ChurchServiceImplTest {
                 .build();
 
         when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
-        when(churchRepository.existsByName("Updated Church")).thenReturn(false);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(eq(parentId), eq("Updated Church"), eq(churchId))).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(updatedChurch);
 
         ChurchResponse result = churchService.updateChurch(churchId, request);
@@ -308,8 +316,9 @@ class ChurchServiceImplTest {
                 .parentChurch(parent)
                 .build();
 
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
-        when(churchRepository.existsByName("Updated Church")).thenReturn(false);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(isNull(), eq("Updated Church"), eq(churchId))).thenReturn(false);
         when(churchRepository.save(any(Church.class))).thenReturn(updatedChurch);
 
         ChurchResponse result = churchService.updateChurch(churchId, request);

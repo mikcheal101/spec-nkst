@@ -19,9 +19,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +42,7 @@ class SeederIntegrationTest {
     @Mock PermissionRepository permissionRepository;
     @Mock RoleRepository roleRepository;
     @Mock UserRepository userRepository;
+    @Mock TransactionTemplate transactionTemplate;
 
     private final Map<Long, Permission> permStore = new LinkedHashMap<>();
     private final Map<Long, Role> roleStore = new LinkedHashMap<>();
@@ -50,6 +53,11 @@ class SeederIntegrationTest {
 
     @BeforeEach
     void wireStatefulRepos() {
+        lenient().doAnswer(invocation -> {
+            Consumer<Object> action = invocation.getArgument(0);
+            action.accept(null);
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
         lenient().when(passwordEncoder.encode(anyString())).thenReturn("hashed");
 
         lenient().when(permissionRepository.findByKey(anyString())).thenAnswer(i -> permStore.values().stream().filter(p -> Objects.equals(p.getKey(), i.getArgument(0))).findFirst());
@@ -86,7 +94,7 @@ class SeederIntegrationTest {
     @Test
     void seeder_isIdempotent_andReconcilesCanonicalBaseline() throws Exception {
         CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper());
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
 
         seeder.seedDatabase().run();
         Snapshot first = snapshot();
@@ -130,7 +138,7 @@ class SeederIntegrationTest {
         }
         int legacyCount = permStore.size();
 
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper());
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
         seeder.seedDatabase().run();
         seeder.seedDatabase().run();
 

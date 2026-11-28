@@ -95,6 +95,20 @@
 - [ ] CHK059 Is any conflict between "immediate cutoff" and token/session technical feasibility explicitly bounded by required observable outcomes and fallback behavior? [Conflict, Spec §FR-005, Spec §FR-018, Spec §SC-007]
 - [ ] CHK060 Does the spec define a requirement/acceptance ID traceability convention robust enough for release-gate sign-off and gap tracking? [Traceability, Gap]
 
+## Reviewer Evidence Addendum (2026-11-28)
+
+This artifact was updated by explicit user direction on 2026-11-28. No `CHK` checkbox marker was changed: the 60 checks remain reviewer-owned requirements-quality gates, and only a reviewer may mark them `[x]`.
+
+Evidence recorded for reviewer consideration (009 sub-church feature work, all on the live Docker stack):
+
+- Real web-to-auth sign-in via `http://127.0.0.1:3000/api/v1/auth/sign-in` returns HTTP 200 and redirects to `/dashboard`; direct sign-in against `:81` also returns 200.
+- Cross-stack Playwright `src/web/e2e/church-hierarchy-admin.spec.ts` executed with the exact documented command: **2 passed (8.5s)**, covering create/reload, duplicate conflict, assign/reassign/remove, and token-cleared redirect.
+- `subchurch_admin_assignment_audit` live query: 10 rows (4 ASSIGN, 3 REASSIGN, 3 REMOVE), each with actor/target/assignee/outcome/timestamp/correlation metadata.
+- CORS allowed origins moved from hardcoded Java/properties into each service's `application.yml` (`cors.allowed-origins`); allowed origins return the matching `Access-Control-Allow-Origin`, unknown origins are rejected with 403.
+- Auth seeder made idempotent under repeated starts (`RestartCount=0`, health green).
+
+Still not self-approvable and therefore not represented as satisfied here: destructive Liquibase rollback rehearsal, MySQL-backed duplicate-race proof, per-layer >=95% in-scope coverage/traceability with approved time-bound exceptions, and final security/regression sign-off.
+
 ## Notes
 
 - Mark items `[x]` only after review confirms the requirement-quality criterion is satisfied

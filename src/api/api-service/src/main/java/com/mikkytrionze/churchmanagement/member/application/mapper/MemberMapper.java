@@ -36,6 +36,7 @@ public class MemberMapper {
 
         return MemberResponse.builder()
                 .id(member.getId())
+                .userId(member.getUserId())
                 .tel(member.getTel())
                 .firstName(member.getFirstName())
                 .middleName(member.getMiddleName())

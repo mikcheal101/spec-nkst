@@ -30,6 +30,7 @@ public class WebSecurityConfig {
     private final AuthEntryPoint authEntryPoint;
     private final AuthTokenFilter authTokenFilter;
     private final RequestTimingFilter requestTimingFilter;
+    private final CorsProperties corsProperties;
 
     @Bean
     public AuthenticationManager authenticationManager(
@@ -45,7 +46,7 @@ public class WebSecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:3000"));
+        configuration.setAllowedOrigins(corsProperties.getAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);

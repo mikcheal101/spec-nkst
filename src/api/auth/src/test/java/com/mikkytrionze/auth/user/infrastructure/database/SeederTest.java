@@ -17,8 +17,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -32,6 +34,7 @@ class SeederTest {
     @Mock RoleRepository roleRepository;
     @Mock UserRepository userRepository;
     @Mock CanonicalBaselineLoader baselineLoader;
+    @Mock TransactionTemplate transactionTemplate;
 
     @Test
     void seedDatabase_reconcilesFromBaseline() throws Exception {
@@ -55,7 +58,13 @@ class SeederTest {
         when(userRepository.findAll()).thenAnswer(i -> List.of(User.builder().id(1L).username("super-admin").rootSuperAdmin(true).accountStatus(com.mikkytrionze.auth.user.domain.model.AccountStatus.ACTIVE).build()));
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, baselineLoader, new ObjectMapper());
+        doAnswer(invocation -> {
+            Consumer<Object> action = invocation.getArgument(0);
+            action.accept(null);
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
+
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, baselineLoader, new ObjectMapper(), transactionTemplate);
         CommandLineRunner runner = seeder.seedDatabase();
         runner.run(new String[]{});
 

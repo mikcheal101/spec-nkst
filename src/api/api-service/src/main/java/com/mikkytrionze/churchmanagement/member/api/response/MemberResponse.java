@@ -13,6 +13,8 @@ import lombok.NoArgsConstructor;
 @Builder(toBuilder = true)
 public class MemberResponse {
     private Long id;
+    /** Linked identity-service user id; needed to determine assignee eligibility. */
+    private Long userId;
     private String tel;
     private String firstName;
     private String middleName;

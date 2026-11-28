@@ -2,10 +2,12 @@
 ## Web Authentication End-to-End Verification
 
 **Spec:** `specs/ENGR-002-web-auth-e2e-verification.md`
-**Status:** Ready for implementation
-**Last Updated:** 2026-11-20
+**Status:** Implementation artifacts present; fresh full-suite execution evidence pending (reconciled 2026-11-28)
+**Last Updated:** 2026-11-28
 
 > **Correction:** The web has no public registration. Only a church admin can create a user/member from the protected `/admins` or `/settings` screens. This plan contains no self-registration page, link, helper, or test. Mobile self-registration is out of scope.
+
+> **Reconciliation (2026-11-28):** The earlier constraint that ENGR-002 files remain untouched was lifted by explicit user direction. The planned deliverables `src/web/e2e/auth-lifecycle.spec.ts`, `src/web/e2e/auth-ux.spec.ts`, and the `src/web/tests/README.md` coverage entry are present; the `test:e2e:e2e` script is configured. Running the suites and retaining a passing report remains an open acceptance gate — do not infer pass status from file presence.
 
 ---
 
@@ -268,4 +270,4 @@ against the Docker Compose stack with all services healthy, and the Playwright H
 
 ---
 
-**Version:** 1.1.0 | **Status:** Ready for implementation | **Last Updated:** 2026-11-20
+**Version:** 1.2.0 | **Status:** Implementation artifacts present; fresh full-suite execution evidence pending | **Last Updated:** 2026-11-28

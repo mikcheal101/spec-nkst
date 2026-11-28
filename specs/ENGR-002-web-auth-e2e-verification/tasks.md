@@ -3,8 +3,10 @@
 **Spec:** `ENGR-002-web-auth-e2e-verification.md`
 **Plan:** `ENGR-002-web-auth-e2e-verification-plan.md`
 **Constitution:** Principle VII requires automated UX & QA tests in Playwright for ALL web user-facing features
-**Status:** Ready for implementation
-**Last Updated:** 2026-11-20
+**Status:** Implementation artifacts present; fresh full-suite execution evidence pending (reconciled 2026-11-28)
+**Last Updated:** 2026-11-28
+
+> **Reconciliation (2026-11-28):** The earlier constraint that ENGR-002 files remain untouched was lifted by explicit user direction. Task deliverables are present in the repository, but the acceptance items that require passing E2E/UX runs remain open until a fresh report is captured and retained.
 
 ---
 

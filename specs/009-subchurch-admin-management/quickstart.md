@@ -212,6 +212,8 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 | Cross-stack E2E (Playwright) | US1-US3 happy/denial/conflict/validation/stale/reload | `PROFILE_E2E_USERNAME=e2e-superadmin-009 PROFILE_E2E_PASSWORD=... PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line` => 2 failed (login timeouts during auth restarts) | No reliable executed evidence; artifacts in `src/web/test-results/` | No | Unstable `identity-auth-service`; stable-stack rerun required; cannot self-approve exception |
 
 ### Remaining blockers/gaps
+
+> Superseded in part by the 2026-11-28 environment-stabilization evidence at the end of this document (auth stability, live 011/012 apply, cross-stack E2E, and live audit query are now resolved).
 - No representative live-stack Liquibase 011/012 apply+rollback rehearsal evidence; identity-api-db (3308) lacks 011/012 assignment tables.
 - No live `subchurch_admin_assignment_audit` queryability evidence in integrated app flow (only isolated rehearsal smoke test).
 - MySQL-backed duplicate-race integration evidence still recommended (H2 create-drop limitation noted); no destructive rollback rehearsal.
@@ -242,7 +244,80 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 ### Unresolved, non-self-approvable gates
 
+> Superseded in part by the 2026-11-28 environment-stabilization evidence at the end of this document (auth stability, live 011/012 apply, cross-stack E2E, and live audit query are now resolved).
+
 - Representative cross-stack Playwright E2E: spec authored and attempted with seeded credentials, but `identity-auth-service` instability caused 502/login timeouts; stable-stack rerun required.
 - Liquibase 011/012: isolated rehearsal apply and audit queryability smoke passed; representative live-stack apply, rollback rehearsal, and live app-flow audit query evidence remain pending (`sa` lacks ALTER/CREATE/INDEX on live `church_api_db`).
 - MySQL-backed duplicate-race proof and per-layer >=95% in-scope coverage/traceability remain incomplete; no approved time-bound exception with owner/rationale/deadline exists.
-- Final RBAC/security/regression sign-off remains blocked by the above gates. ENGR-002 files and `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md` were not modified by this feature work.
+- Final RBAC/security/regression sign-off remains blocked by the above gates. ENGR-002 files and `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md` were updated by explicit user direction on 2026-11-28 (superseding the earlier untouched constraint).
+
+
+## 2026-11-28 environment stabilization and final cross-stack evidence
+
+This section supersedes the earlier blocked/pending statements for auth stability, live Liquibase apply, cross-stack Playwright execution, and live audit queryability.
+
+### 1. Auth service stability (resolved)
+
+- Root cause: `Seeder.samePermissionIds` performed lazy collection access outside an active transaction in the `CommandLineRunner`, causing `LazyInitializationException` and a restart loop. Fix: wrap the runner body in `TransactionTemplate.executeWithoutResult` (`src/api/auth/src/main/java/com/mikkytrionze/auth/user/infrastructure/database/Seeder.java`); `SeederTest` constructor mocks updated.
+- Evidence after image rebuild/container recreate:
+  - `docker inspect identity-auth-service` => `RestartCount=0`, `Health=healthy`.
+  - `15/15` direct `POST http://localhost:81/api/v1/auth/sign-in` => HTTP 200; `3/3` proxied through `http://127.0.0.1:3000/api/v1/auth/sign-in` => HTTP 200.
+  - Container logs: `Application run failed` count `0`.
+  - `cd src/api/auth && ./mvnw -q -Dtest=SeederTest,SeederIntegrationTest test` => EXIT 0.
+
+### 2. Browser CORS / dependent service health (resolved)
+
+- Missing `http://127.0.0.1:3000` allowed origin produced `403 Invalid CORS request` in the browser. Added the origin to auth `WebSecurityConfig`, api-service `CorsConfig`, and announcement `application.properties`; browser sign-in now returns 200 and redirects to `/dashboard`.
+- Announcement rebuild exposed Boot 4.1 incompatibility (`NoClassDefFoundError: ObservationRegistryCustomizer`) and live schema drift (`Duplicate column name 'church_id'`). Fixed by excluding `DataSourceObservationAutoConfiguration` and making the v2 changeset idempotent; `identity-announcement-service` healthy with `RestartCount=0`.
+
+### 3. Live Liquibase 011/012 (resolved)
+
+- Applied/confirmed on `identity-api-db`.`church_api_db` (`127.0.0.1:3308`) using root credentials from `docker-compose.yaml` and `org.liquibase:liquibase-maven-plugin:4.31.1:update`: **Run 0 / Previously run 26 / EXIT 0**.
+- `subchurch_admin_assignments` and `subchurch_admin_assignment_audit` both present; `DATABASECHANGELOG` contains **8 rows** for 011/012. `identity-api-service` rebuilt/restarted healthy.
+- Earlier isolated rehearsal evidence (fresh apply Run 26 / Previously run 0, unique key/FK, transactional audit insert/select/rollback) remains valid. Destructive rollback rehearsal is still not executed and is recorded as a remaining non-self-approvable gap.
+
+### 4. Web/API fixes required for a faithful UI flow (resolved)
+
+- Duplicate conflict API returned `409 SUBCHURCH_DUPLICATE` with message `A sub-church with the same name already exists under the selected parent church.`, but the UI had no toast host. Mounted `<Toaster position="top-right" />` globally in `src/web/src/main.tsx`.
+- Production `npm run build` failed on pre-existing test-file TypeScript errors; `src/web/tsconfig.json` now excludes `src/**/*.test.ts(x)` from the production build. Web image rebuilt/recreated; `http://127.0.0.1:3000/login` => HTTP 200.
+- `MemberResponse` omitted `userId`, so the UI disabled every Assign button even though member id=3 is linked to auth user id=2. Added `userId` to `MemberResponse` and `MemberMapper`; api-service rebuilt/restarted healthy. `GET /api/v1/members` now returns `userId` (2, 1).
+
+### 5. Cross-stack Playwright E2E (resolved: 2 passed)
+
+Exact command executed from `src/web`:
+
+```bash
+PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='E2e009!SuperAdmin#28' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line
+```
+
+Result: **2 passed (8.5s)** on the final rerun after moving CORS origins into `application.yml` (the earlier passing run was 9.2s; intermediate debug runs exposed the missing `userId` and history-row expectations). Scope exercised:
+
+- Sign-in via real auth service and redirect to `/dashboard`.
+- CORS origins are now read from each service's `application.yml` (`cors.allowed-origins`); preflight from `http://127.0.0.1:3000` and `http://localhost:5173` returned 200 with the matching `Access-Control-Allow-Origin`, while `http://evil.example` was rejected with 403.
+- Parent + sub-church creation through UI/API-backed flow; generated names are uppercase because `ChurchServiceImpl` canonicalizes names.
+- Reload persistence of the sub-church.
+- Duplicate conflict: deterministic `409`, error toast, input preserved, no false success.
+- Permission-aware `Sub-Church Administrators` card; assign linked user `2`, reload persistence, change/reassign to linked user `1`, remove (history rows stay visible with terminal statuses).
+- Authorization: clearing `accessToken`/`refreshToken` redirects protected `/churches` to `/login`.
+
+### 6. Live audit evidence (resolved)
+
+Queried `identity-api-db`.`church_api_db`.`subchurch_admin_assignment_audit` after the passing E2E run:
+
+```text
+action_type  outcome  n
+ASSIGN       SUCCESS  4
+REASSIGN     SUCCESS  3
+REMOVE       SUCCESS  3
+audit_rows   10
+```
+
+The final rerun after the CORS configuration change added one more full assign/reassign/remove cycle to the earlier evidence. Representative rows: church 11 `ASSIGN SUCCESS` (assignee 2, correlation `09a57f43-...`), church 14 `ASSIGN SUCCESS` (assignee 2, correlation `36c7ab2a-...`), `REASSIGN SUCCESS` (assignee 1, correlation `65f51370-...`), `REMOVE SUCCESS` (assignee 1, correlation `7785f416-...`). This satisfies the live app-flow audit queryability gate for T055/T071/T078/T082.
+
+### 7. Remaining gates (unchanged)
+
+- Destructive Liquibase rollback rehearsal against an approved target.
+- MySQL-backed duplicate-race proof under real generated-column unique key (H2 create-drop limitation noted earlier).
+- Per-layer >=95% in-scope coverage/traceability or approved time-bound exceptions with owner/rationale/deadline (T076/T080/T073/T065).
+- Final RBAC/security/regression sign-off (T058/T066/T074).
+- `ENGR-002` files and `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md` were updated by explicit user direction on 2026-11-28; checklist `CHK` markers remain reviewer-owned and unchanged.

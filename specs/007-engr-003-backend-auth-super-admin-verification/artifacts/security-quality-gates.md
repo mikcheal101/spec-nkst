@@ -57,7 +57,8 @@ Summary from `npm audit --json`: **13 vulnerabilities total (7 high, 4 moderate,
 - Tracked ENGR-002 files: `specs/ENGR-002-web-auth-e2e-verification-plan.md`, `specs/ENGR-002-web-auth-e2e-verification.md`, `specs/ENGR-002-web-auth-e2e-verification/tasks.md`.
 - `git diff --name-only -- 'specs/ENGR-002*' 'specs/002-*'`: **no output**.
 - `git status --short -- 'specs/ENGR-002*' 'specs/002-*'`: **no output**.
-- Result: **No tracked ENGR-002 modifications detected**.
+- Result (historical snapshot): **No tracked ENGR-002 modifications detected**.
+- **Superseded 2026-11-28:** ENGR-002 files were updated by explicit user direction and are included in the current change set. Re-run this check before using the historical "untouched" result as release evidence.
 
 ## Phase 5 Convergence Alignment (T075, 2026-11-23)
 
@@ -76,7 +77,7 @@ T070 and T075 are **NOT fully verified** and remain **[ ]** in `tasks.md`.
 **Complete evidence captured:**
 - Frontend typecheck/build PASS (`npm run -s build`, includes `tsc -b`).
 - Frontend SCA executed previously: `npm audit --json` triaged — 13 vulns (7 high, 4 moderate, 2 low, 0 critical), `fixAvailable=true`; remediation guidance documented above.
-- ENGR-002 untouched confirmed (`git diff/status` for `specs/ENGR-002*`/`specs/002-*` clean).
+- ENGR-002 untouched was confirmed at the time of the T070/T075 snapshot (`git diff/status` for `specs/ENGR-002*`/`specs/002-*` clean); this is superseded by the 2026-11-28 user-directed ENGR-002 update.
 - 2026-11-23 docs/config alignment pass recorded; no false closure of CI/security gates.
 
 **Missing / CI blockers (must be resolved before [X]):**

@@ -8,7 +8,7 @@ Tasks: `specs/007-engr-003-backend-auth-super-admin-verification/tasks.md`
 
 ## Executive Status
 
-ENGR-003 implementation and verification are **partially complete / not release-ready**. Backend full suites pass (auth 199/199, api-service 285/285, announcement 6/6). Frontend Vitest passes (50 files/1028 tests) but global coverage is below 95%; `api.ts` and `Settings.tsx` have documented, **unapproved** exceptions. Playwright T065-T069 are **PARTIAL (Chromium-only 14/14 pass)** on localhost:3000; Firefox/WebKit/Edge are blocked by browser install DNS ENOTFOUND, so those tasks remain **[ ]**. T070/T071 remain **unchecked** due CI/tooling, coverage, and artifact gaps. `checklists/release-gate.md` remains **unchecked** (reviewer-owned). ENGR-002 is untouched.
+ENGR-003 implementation and verification are **partially complete / not release-ready**. Backend full suites pass (auth 199/199, api-service 285/285, announcement 6/6). Frontend Vitest passes (50 files/1028 tests) but global coverage is below 95%; `api.ts` and `Settings.tsx` have documented, **unapproved** exceptions. Playwright T065-T069 are **PARTIAL (Chromium-only 14/14 pass)** on localhost:3000; Firefox/WebKit/Edge are blocked by browser install DNS ENOTFOUND, so those tasks remain **[ ]**. T070/T071 remain **unchecked** due CI/tooling, coverage, and artifact gaps. `checklists/release-gate.md` remains **unchecked** (reviewer-owned; a 2026-11-28 evidence addendum was added without changing markers). ENGR-002 files were updated by explicit user direction on 2026-11-28 (previously untouched).
 
 ## Implementation Status (evidence-reconciled 2026-11-22)
 
@@ -78,7 +78,8 @@ See `artifacts/security-quality-gates.md` for detailed triage. Summary:
 
 - `git diff --name-only -- 'specs/ENGR-002*' 'specs/002-*'`: **no output**.
 - `git status --short -- 'specs/ENGR-002*' 'specs/002-*'`: **no output**.
-- Result: **ENGR-002 remains untouched (no tracked modifications detected).**
+- Result at the time of the 2026-11-23 snapshot: **ENGR-002 remained untouched (no tracked modifications detected).**
+- **Superseded 2026-11-28:** ENGR-002 files were updated by explicit user direction and are part of the current change set; re-run the diff/status check for current release evidence.
 
 ## FR / SC / Gap Mapping (current evidence)
 

@@ -2,7 +2,7 @@
 
 **Title:** End-to-End Authentication Lifecycle Verification (Web → Auth Service)
 **Author:** nkst-sys Engineering
-**Status:** Draft
+**Status:** Implementation artifacts present; fresh full-suite execution evidence pending (reconciled 2026-11-28)
 **Scope:** `src/web/` (React/Vite frontend) + `src/api/auth/` (Spring Boot auth service, port 81). Read-only verification — no production behavior is modified. Mobile is explicitly out of scope.
 **Related Services:** auth service (`:81`), Redis (token blacklist), MySQL `church_auth_db` (user + refresh token persistence)
 
@@ -337,6 +337,16 @@ Confirm `npm run test:e2e` picks up `tests/auth-lifecycle.spec.ts` (automatic vi
 - [ ] `tests/README.md` reflects the new coverage area.
 - [ ] Playwright HTML report (`test-results/`) is retained as a CI artifact.
 
+### 9.1 Repository-state reconciliation (2026-11-28)
+
+The earlier constraint that ENGR-002 artifacts remain untouched was lifted by explicit user direction on 2026-11-28. Current repository state:
+
+- `src/web/e2e/auth-lifecycle.spec.ts` and `src/web/e2e/auth-ux.spec.ts` exist and are registered by `src/web/playwright.config.ts` (`testDir: '.'`, `testMatch: ['e2e/**/*.spec.ts', 'tests/**/*.spec.ts']`).
+- `src/web/package.json` exposes `test:e2e`, `test:e2e:e2e` (e2e-only), and `test:all` scripts for these suites.
+- `src/web/tests/README.md` documents both coverage areas.
+- No registration page, link, or self-service flow is asserted by these suites.
+- A fresh full-suite execution on the current Docker stack has **not** been captured in this reconciliation, so the Section 9 acceptance items that require passing runs remain open. Do not mark them satisfied on file presence alone.
+
 ---
 
 ## 10. Out of Scope
@@ -350,4 +360,4 @@ Confirm `npm run test:e2e` picks up `tests/auth-lifecycle.spec.ts` (automatic vi
 
 ---
 
-**Version:** 1.1.0 | **Status:** Draft | **Last Updated:** 2026-11-20
+**Version:** 1.2.0 | **Status:** Implementation artifacts present; fresh full-suite execution evidence pending | **Last Updated:** 2026-11-28

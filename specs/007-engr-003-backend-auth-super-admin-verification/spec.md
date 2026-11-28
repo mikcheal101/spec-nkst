@@ -197,7 +197,7 @@ As a security and platform reviewer, I need a documented audit of dynamic permis
 
 ## Assumptions
 
-- ENGR-002 remains unchanged; this specification closes backend verification and governance gaps and may reference ENGR-002 behavior but does not modify its scope.
+- ENGR-002 remained unchanged at specification time; this specification closes backend verification and governance gaps and may reference ENGR-002 behavior without modifying its scope. **Superseded 2026-11-28:** ENGR-002 files were updated by explicit user direction.
 - "Super Admin" corresponds to the existing highest-privilege governance role concept in the platform (`SUPER_ADMIN` / `SUPER ADMIN`) unless product governance defines an equivalent replacement.
 - The current web client is the primary UI in scope; mobile-specific behavior is out of scope except where shared backend contracts are affected.
 - Organization/tenant lifecycle management maps to church/sub-church governance in the current domain; where entities/endpoints are incomplete, the gap analysis must document the missing capability and implementation plan must resolve it.

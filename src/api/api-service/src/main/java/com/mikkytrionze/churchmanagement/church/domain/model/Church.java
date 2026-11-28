@@ -23,7 +23,7 @@ import java.util.List;
 public class Church extends Auditable {
 
     @EqualsAndHashCode.Include
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false)
     private String name;
 
     @Column(nullable = false)

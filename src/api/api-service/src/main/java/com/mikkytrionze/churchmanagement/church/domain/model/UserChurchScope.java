@@ -11,4 +11,6 @@ public class UserChurchScope extends Identity {
     private Long userId;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name="church_id", nullable=false)
     private Church church;
+    @Column(name = "scope_role", length = 64)
+    private String scopeRole;
 }

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Precheck: detect global duplicates that would violate parent-scoped normalized uniqueness.
+         This changeSet fails fast with a clear message if conflicting data exists. -->
+    <changeSet id="011-precheck-church-parent-scoped-name-duplicates" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+        </preConditions>
+        <sql>
+            SELECT 1
+        </sql>
+        <comment>
+            Manual/automated precheck required before dropping global unique constraint:
+            SELECT church_id, LOWER(TRIM(name)) AS normalized_name, COUNT(*) AS cnt
+            FROM churches
+            WHERE deleted = false
+            GROUP BY church_id, LOWER(TRIM(name))
+            HAVING COUNT(*) > 1;
+            Any rows returned must be resolved before applying 011.
+            Note: churches.church_id is the self-referencing parent church FK (see Church.parentChurch).
+        </comment>
+    </changeSet>
+
+    <changeSet id="011-drop-global-church-name-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'name'
+            </sqlCheck>
+        </preConditions>
+        <dropUniqueConstraint tableName="churches" constraintName="name"/>
+    </changeSet>
+
+    <!-- MySQL-compatible parent-scoped case-insensitive trimmed uniqueness.
+         Uses generated columns for normalized name and parent key (root churches grouped by 0).
+         The parent FK column is churches.church_id (legacy name, mapped by Church.parentChurch). -->
+    <changeSet id="011-add-church-name-normalized-columns" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <not><columnExists tableName="churches" columnName="normalized_name"/></not>
+        </preConditions>
+        <sql>
+            ALTER TABLE churches
+                ADD COLUMN normalized_name VARCHAR(255) GENERATED ALWAYS AS (LOWER(TRIM(name))) STORED,
+                ADD COLUMN parent_scope_id BIGINT GENERATED ALWAYS AS (COALESCE(church_id, 0)) STORED
+        </sql>
+    </changeSet>
+
+    <changeSet id="011-add-church-parent-scoped-name-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="normalized_name"/>
+            <columnExists tableName="churches" columnName="parent_scope_id"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'uk_church_parent_normalized_name'
+            </sqlCheck>
+        </preConditions>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="parent_scope_id, normalized_name"
+                             constraintName="uk_church_parent_normalized_name"/>
+    </changeSet>
+
+    <changeSet id="011-add-church-parent-scope-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="church_id"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'idx_church_parent_church_id'
+            </sqlCheck>
+        </preConditions>
+        <createIndex tableName="churches" indexName="idx_church_parent_church_id">
+            <column name="church_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

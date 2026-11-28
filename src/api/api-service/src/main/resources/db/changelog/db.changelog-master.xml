@@ -10,4 +10,6 @@
 
     <include file="v2/009-create-user-church-scopes-table.xml" relativeToChangelogFile="true"/>
     <include file="v2/010-alter-churches-lifecycle-fields.xml" relativeToChangelogFile="true"/>
+    <include file="v2/011-church-parent-scoped-name-uniqueness.xml" relativeToChangelogFile="true"/>
+    <include file="v2/012-subchurch-admin-assignment-audit.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

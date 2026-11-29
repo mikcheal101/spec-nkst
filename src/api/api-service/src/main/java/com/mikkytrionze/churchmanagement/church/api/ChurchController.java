@@ -8,6 +8,7 @@ import com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdmin
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class ChurchController {
     private final ChurchService churchService;
     private final MemberService memberService;
     private final SubChurchAdminAssignmentService subChurchAdminAssignmentService;
+    private final SecurityUtils securityUtils;
 
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'CHURCH', 'VIEW')")
@@ -91,6 +93,7 @@ public class ChurchController {
     public ResponseEntity<Page<MemberResponse>> fetchChurchAdmins(
             @PathVariable("churchId") Long churchId,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
+        securityUtils.assertChurchScope(churchId);
         Page<MemberResponse> admins = this.memberService.fetchProspectiveAdmins(churchId, pageable);
         return ResponseEntity.ok().body(admins);
     }

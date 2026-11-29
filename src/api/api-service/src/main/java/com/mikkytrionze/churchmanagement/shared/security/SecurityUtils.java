@@ -3,6 +3,8 @@ package com.mikkytrionze.churchmanagement.shared.security;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
@@ -12,6 +14,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,6 +25,7 @@ public class SecurityUtils {
     private final MemberRepository memberRepository;
     private final ChurchRepository churchRepository;
     private final UserChurchScopeRepository userChurchScopeRepository;
+    private final SubChurchAdminAssignmentRepository assignmentRepository;
 
     public boolean isSuperAdmin() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -64,6 +68,7 @@ public class SecurityUtils {
             Member member = getCurrentMemberOrNull();
             if (member == null || member.getUserId() == null) return false;
             if (userChurchScopeRepository.existsByUserIdAndChurchId(member.getUserId(), churchId)) return true;
+            if (hasActiveAssignmentForChurch(member.getUserId(), churchId)) return true;
             if (!includeDescendants) return false;
             return isWithinAdministeredHierarchy(member.getUserId(), churchId);
         } catch (Exception e) {
@@ -73,10 +78,7 @@ public class SecurityUtils {
 
     public boolean isWithinAdministeredHierarchy(Long userId, Long targetChurchId) {
         if (userId == null || targetChurchId == null) return false;
-        Set<Long> managedParentIds = new HashSet<>();
-        userChurchScopeRepository.findByUserId(userId).forEach(s -> {
-            if (s.getChurch() != null && s.getChurch().getId() != null) managedParentIds.add(s.getChurch().getId());
-        });
+        Set<Long> managedParentIds = administeredChurchIds(userId);
         if (managedParentIds.isEmpty()) return false;
         Long current = targetChurchId;
         Set<Long> seen = new HashSet<>();
@@ -94,7 +96,8 @@ public class SecurityUtils {
         if (isSuperAdmin()) return true;
         Member member = getCurrentMemberOrNull();
         if (member == null || member.getUserId() == null) return false;
-        if (userChurchScopeRepository.existsByUserIdAndChurchId(member.getUserId(), targetChurchId)) {
+        if (userChurchScopeRepository.existsByUserIdAndChurchId(member.getUserId(), targetChurchId)
+                || hasActiveAssignmentForChurch(member.getUserId(), targetChurchId)) {
             // Explicitly scoped church: allow only if it is a sub-church target, not managed parent assignment target
             Church target = churchRepository.findById(targetChurchId).orElse(null);
             return target != null && target.getParentChurch() != null;
@@ -102,6 +105,45 @@ public class SecurityUtils {
         Church target = churchRepository.findById(targetChurchId).orElse(null);
         if (target == null || target.getParentChurch() == null) return false;
         return isWithinAdministeredHierarchy(member.getUserId(), targetChurchId);
+    }
+
+    /**
+     * Active sub-church administrator assignments are authoritative scopes in their own right:
+     * the assignee manages the assigned sub-church and every descendant beneath it. They are
+     * unioned with explicit {@code user_church_scopes} grants, never subtracted from them.
+     */
+    private Set<Long> administeredChurchIds(Long userId) {
+        Set<Long> churchIds = new HashSet<>();
+        if (userId == null) return churchIds;
+        userChurchScopeRepository.findByUserId(userId).forEach(scope -> {
+            if (scope.getChurch() != null && scope.getChurch().getId() != null) {
+                churchIds.add(scope.getChurch().getId());
+            }
+        });
+        activeAssignments(userId).forEach(assignment -> {
+            Long churchId = assignmentChurchId(assignment);
+            if (churchId != null) churchIds.add(churchId);
+        });
+        return churchIds;
+    }
+
+    private boolean hasActiveAssignmentForChurch(Long userId, Long churchId) {
+        if (userId == null || churchId == null) return false;
+        return activeAssignments(userId).stream()
+                .map(this::assignmentChurchId)
+                .anyMatch(churchId::equals);
+    }
+
+    private List<SubChurchAdminAssignment> activeAssignments(Long userId) {
+        return assignmentRepository.findByAssigneeUserIdAndStatus(userId, SubChurchAdminAssignment.Status.ACTIVE).stream()
+                .filter(assignment -> assignment != null
+                        && assignment.getStatus() == SubChurchAdminAssignment.Status.ACTIVE)
+                .toList();
+    }
+
+    private Long assignmentChurchId(SubChurchAdminAssignment assignment) {
+        if (assignment == null || assignment.getChurch() == null) return null;
+        return assignment.getChurch().getId();
     }
 
     public void assertChurchScope(Long churchId) {

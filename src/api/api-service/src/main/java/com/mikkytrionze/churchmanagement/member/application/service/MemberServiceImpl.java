@@ -192,6 +192,7 @@ public class MemberServiceImpl implements MemberService {
     public Page<MemberResponse> fetchProspectiveAdmins(Long churchId, Pageable pageable) {
         log.info("Fetching prospective admins for church id: {}", churchId);
 
+        securityUtils.assertChurchScope(churchId);
         Page<Member> churchAdmins = this.memberRepository.findAllByChurchIdAndUserTypeChurchAdmin(churchId, pageable);
 
         return churchAdmins.map(MemberMapper::toResponse);

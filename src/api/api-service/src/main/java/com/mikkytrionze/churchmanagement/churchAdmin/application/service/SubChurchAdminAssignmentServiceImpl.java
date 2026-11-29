@@ -41,18 +41,18 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
 
     @Override
     public List<SubChurchAdminAssignmentResponse> list(Long churchId) {
-        Church church = getManagedSubChurchTarget(churchId);
-        securityUtils.assertCanManageSubChurchTarget(church.getId());
+        Church church = getManagedSubChurchTarget(churchId, "LIST");
+        assertManageTarget(church, "LIST", null, null);
         return assignmentRepository.findByChurchIdOrderByCreatedAtDesc(churchId).stream().map(this::toResponse).toList();
     }
 
     @Override
     public SubChurchAdminAssignmentResponse assign(Long churchId, SubChurchAdminAssignmentRequest request) {
-        validateRequest(request);
-        Church church = getManagedSubChurchTarget(churchId);
-        securityUtils.assertCanManageSubChurchTarget(church.getId());
-        Member assignee = resolveAssignee(request.getAssigneeUserId());
-        ensureEligibleAssignee(assignee);
+        validateRequest(churchId, request, "ASSIGN");
+        Church church = getManagedSubChurchTarget(churchId, "ASSIGN");
+        assertManageTarget(church, "ASSIGN", null, null);
+        Member assignee = resolveAssignee(churchId, request.getAssigneeUserId(), "ASSIGN");
+        ensureEligibleAssignee(churchId, assignee, null, "ASSIGN");
         if (assignmentRepository.existsByChurchIdAndAssigneeUserIdAndStatus(churchId, assignee.getUserId(), SubChurchAdminAssignment.Status.ACTIVE)) {
             audit(churchId, assignee.getUserId(), null, "ASSIGN", "FAILURE", "ASSIGNMENT_DUPLICATE", request.getReason());
             throw new ConflictException("ASSIGNMENT_DUPLICATE", "Administrator assignment already exists for this user and church scope.");
@@ -82,16 +82,18 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
 
     @Override
     public SubChurchAdminAssignmentResponse change(Long churchId, Long assignmentId, SubChurchAdminAssignmentRequest request) {
-        validateRequest(request);
-        Church church = getManagedSubChurchTarget(churchId);
-        securityUtils.assertCanManageSubChurchTarget(church.getId());
+        validateRequest(churchId, request, "REASSIGN");
+        Church church = getManagedSubChurchTarget(churchId, "REASSIGN");
+        assertManageTarget(church, "REASSIGN", null, assignmentId);
         SubChurchAdminAssignment existing = assignmentRepository.findByIdAndChurchId(assignmentId, churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Assignment not found: " + assignmentId));
+                .orElseThrow(() -> failure(churchId, null, assignmentId, "REASSIGN", "ASSIGNMENT_NOT_FOUND",
+                        new ResourceNotFoundException("Assignment not found: " + assignmentId)));
         if (existing.getStatus() != SubChurchAdminAssignment.Status.ACTIVE) {
-            throw new ConflictException("ASSIGNMENT_NOT_ACTIVE", "Only active assignments can be changed.");
+            throw failure(churchId, existing.getAssigneeUserId(), assignmentId, "REASSIGN", "ASSIGNMENT_NOT_ACTIVE",
+                    new ConflictException("ASSIGNMENT_NOT_ACTIVE", "Only active assignments can be changed."));
         }
-        Member newAssignee = resolveAssignee(request.getAssigneeUserId());
-        ensureEligibleAssignee(newAssignee);
+        Member newAssignee = resolveAssignee(churchId, request.getAssigneeUserId(), "REASSIGN");
+        ensureEligibleAssignee(churchId, newAssignee, assignmentId, "REASSIGN");
         if (newAssignee.getUserId().equals(existing.getAssigneeUserId())) {
             audit(churchId, newAssignee.getUserId(), existing.getId(), "REASSIGN", "FAILURE", "ASSIGNMENT_DUPLICATE", request.getReason());
             throw new ConflictException("ASSIGNMENT_DUPLICATE", "Administrator assignment already exists for this user and church scope.");
@@ -130,12 +132,14 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
 
     @Override
     public void remove(Long churchId, Long assignmentId) {
-        Church church = getManagedSubChurchTarget(churchId);
-        securityUtils.assertCanManageSubChurchTarget(church.getId());
+        Church church = getManagedSubChurchTarget(churchId, "REMOVE");
+        assertManageTarget(church, "REMOVE", null, assignmentId);
         SubChurchAdminAssignment existing = assignmentRepository.findByIdAndChurchId(assignmentId, churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Assignment not found: " + assignmentId));
+                .orElseThrow(() -> failure(churchId, null, assignmentId, "REMOVE", "ASSIGNMENT_NOT_FOUND",
+                        new ResourceNotFoundException("Assignment not found: " + assignmentId)));
         if (existing.getStatus() != SubChurchAdminAssignment.Status.ACTIVE) {
-            throw new ConflictException("ASSIGNMENT_NOT_ACTIVE", "Only active assignments can be removed.");
+            throw failure(churchId, existing.getAssigneeUserId(), assignmentId, "REMOVE", "ASSIGNMENT_NOT_ACTIVE",
+                    new ConflictException("ASSIGNMENT_NOT_ACTIVE", "Only active assignments can be removed."));
         }
         existing.setStatus(SubChurchAdminAssignment.Status.REMOVED);
         existing.setActionType(SubChurchAdminAssignment.ActionType.REMOVE);
@@ -145,37 +149,71 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
         audit(churchId, existing.getAssigneeUserId(), existing.getId(), "REMOVE", "SUCCESS", null, existing.getReason());
     }
 
-    private Church getManagedSubChurchTarget(Long churchId) {
+    private Church getManagedSubChurchTarget(Long churchId, String action) {
         Church church = churchRepository.findById(churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Church not found with id: " + churchId));
+                .orElseThrow(() -> failure(churchId, null, null, action, "TARGET_NOT_FOUND",
+                        new ResourceNotFoundException("Church not found with id: " + churchId)));
         if (church.getParentChurch() == null) {
-            throw new AccessDeniedException("Managed parent church cannot be assigned through this feature");
+            throw failure(churchId, null, null, action, "AUTHZ_FORBIDDEN",
+                    new AccessDeniedException("Managed parent church cannot be assigned through this feature"));
         }
         if (church.getStatus() != null && !"ACTIVE".equalsIgnoreCase(church.getStatus())) {
-            throw new IllegalArgumentException("Target church must be active");
+            throw failure(churchId, null, null, action, "TARGET_INACTIVE",
+                    new IllegalArgumentException("Target church must be active"));
         }
         return church;
     }
 
-    private Member resolveAssignee(Long assigneeUserId) {
-        if (assigneeUserId == null) throw new IllegalArgumentException("assigneeUserId is required");
-        return memberRepository.findByUserId(assigneeUserId)
-                .orElseThrow(() -> new ResourceNotFoundException("Eligible assignee not found for userId: " + assigneeUserId));
+    private void assertManageTarget(Church church, String action, Long assigneeUserId, Long assignmentId) {
+        try {
+            securityUtils.assertCanManageSubChurchTarget(church.getId());
+        } catch (AccessDeniedException ex) {
+            throw failure(church.getId(), assigneeUserId, assignmentId, action, "AUTHZ_FORBIDDEN", ex);
+        }
     }
 
-    private void ensureEligibleAssignee(Member assignee) {
+    private Member resolveAssignee(Long churchId, Long assigneeUserId, String action) {
+        if (assigneeUserId == null) {
+            throw failure(churchId, null, null, action, "VALIDATION_FAILED",
+                    new IllegalArgumentException("assigneeUserId is required"));
+        }
+        return memberRepository.findByUserId(assigneeUserId)
+                .orElseThrow(() -> failure(churchId, assigneeUserId, null, action, "ASSIGNEE_NOT_FOUND",
+                        new ResourceNotFoundException("Eligible assignee not found for userId: " + assigneeUserId)));
+    }
+
+    private void ensureEligibleAssignee(Long churchId, Member assignee, Long assignmentId, String action) {
         if (assignee == null || assignee.getUserId() == null) {
-            throw new IllegalArgumentException("Assignee must be an existing eligible user/member with a linked userId");
+            throw failure(churchId, assignee == null ? null : assignee.getUserId(), assignmentId, action,
+                    "ASSIGNEE_INELIGIBLE",
+                    new IllegalArgumentException("Assignee must be an existing eligible user/member with a linked userId"));
         }
         if (assignee.isDeleted()) {
-            throw new IllegalArgumentException("Assignee is not eligible for assignment");
+            throw failure(churchId, assignee.getUserId(), assignmentId, action, "ASSIGNEE_INELIGIBLE",
+                    new IllegalArgumentException("Assignee is not eligible for assignment"));
         }
     }
 
-    private void validateRequest(SubChurchAdminAssignmentRequest request) {
+    private void validateRequest(Long churchId, SubChurchAdminAssignmentRequest request, String action) {
         if (request == null || request.getAssigneeUserId() == null) {
-            throw new IllegalArgumentException("assigneeUserId is required");
+            throw failure(churchId, null, null, action, "VALIDATION_FAILED",
+                    new IllegalArgumentException("assigneeUserId is required"));
         }
+    }
+
+    /**
+     * Records a denied/invalid attempt in its own transaction (audit service uses REQUIRES_NEW)
+     * and rethrows the original failure. Callers that already emitted an audit (duplicates)
+     * do not use this helper, so each failed attempt produces exactly one audit row.
+     */
+    private <E extends RuntimeException> E failure(Long churchId, Long assigneeUserId, Long assignmentId,
+                                                   String action, String reasonCode, E ex) {
+        try {
+            audit(churchId, assigneeUserId, assignmentId, action, "FAILURE", reasonCode, ex.getMessage());
+        } catch (RuntimeException auditFailure) {
+            log.warn("Failed recording assignment failure audit ({}): {}", reasonCode, auditFailure.getMessage());
+        }
+        return ex;
     }
 
     private void publishRoleEvent(boolean activate, Long churchId, Long assigneeUserId) {

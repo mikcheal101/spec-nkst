@@ -93,12 +93,12 @@ public class GlobalExceptionHandler {
         String raw = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
         if (raw != null) {
             String lower = raw.toLowerCase();
-            if (lower.contains("uk_church_parent_normalized_name") || lower.contains("duplicate")) {
-                message = "A sub-church with the same name already exists under the selected parent church.";
-                code = "SUBCHURCH_DUPLICATE";
-            } else if (lower.contains("uk_scaa_active_church_assignee")) {
+            if (lower.contains("uk_scaa_active_church_assignee")) {
                 message = "Administrator assignment already exists for this user and church scope.";
                 code = "ASSIGNMENT_DUPLICATE";
+            } else if (lower.contains("uk_church_parent_active_name") || lower.contains("uk_church_parent_normalized_name") || lower.contains("duplicate")) {
+                message = "A sub-church with the same name already exists under the selected parent church.";
+                code = "SUBCHURCH_DUPLICATE";
             }
         }
         return build(HttpStatus.CONFLICT, code, message, request, null);

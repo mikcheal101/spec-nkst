@@ -57,6 +57,9 @@
             <column name="church_id"/>
             <column name="status"/>
         </createIndex>
+        <rollback>
+            <dropTable tableName="subchurch_admin_assignments"/>
+        </rollback>
     </changeSet>
 
     <changeSet id="012-add-active-assignment-uniqueness" author="opencode-eng">
@@ -72,6 +75,9 @@
         <addUniqueConstraint tableName="subchurch_admin_assignments"
                              columnNames="active_assignee_key"
                              constraintName="uk_scaa_active_church_assignee"/>
+        <rollback>
+            <sql>ALTER TABLE subchurch_admin_assignments DROP COLUMN active_assignee_key</sql>
+        </rollback>
     </changeSet>
 
     <changeSet id="012-create-subchurch-admin-assignment-audit" author="opencode-eng">

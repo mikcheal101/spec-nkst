@@ -57,58 +57,63 @@ public class ChurchServiceImpl implements ChurchService {
 
     @Override
     public ChurchResponse createChurch(ChurchRequest churchRequest) {
-        log.info("Creating a church entity with name: {}", churchRequest.getName());
-        validateChurchRequest(churchRequest);
-
-        Church parentChurch = null;
-        if (churchRequest.getParentChurchId() != null) {
-            parentChurch = churchRepository.findById(churchRequest.getParentChurchId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + churchRequest.getParentChurchId()));
-            if (!securityUtils.hasChurchScope(parentChurch.getId(), true) || !securityUtils.isSuperAdmin() && !securityUtils.canManageParentForCreate(parentChurch.getId())) {
-                // super admins can create; church admins must manage parent hierarchy
-                if (!securityUtils.isSuperAdmin()) {
-                    throw new AccessDeniedException("Church scope denied");
-                }
-            }
-            if (!securityUtils.isSuperAdmin()) {
-                // create sub-church allowed under administered parent hierarchy (parent itself allowed as anchor)
-                if (!securityUtils.hasChurchScope(parentChurch.getId(), true)) {
-                    throw new AccessDeniedException("Church scope denied");
-                }
-            }
-            if (parentChurch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(parentChurch.getStatus())) {
-                throw new IllegalArgumentException("Parent church must be active");
-            }
-            if (churchRepository.existsDuplicateNameInParent(parentChurch.getId(), churchRequest.getName())) {
-                auditSubChurchCreate(null, parentChurch.getId(), "FAILURE", "SUBCHURCH_DUPLICATE");
-                throw new ConflictException("SUBCHURCH_DUPLICATE", "A sub-church with the same name already exists under the selected parent church.");
-            }
-        } else {
-            if (!securityUtils.isSuperAdmin()) {
-                throw new AccessDeniedException("Only super admins can create parent churches");
-            }
-            if (churchRepository.existsDuplicateNameInParent(null, churchRequest.getName())) {
-                throw new ConflictException("CHURCH_DUPLICATE", "A church with the same name already exists.");
-            }
-        }
-
-        Church church = Church.builder()
-                .name(churchRequest.getName().trim().toUpperCase())
-                .address(churchRequest.getAddress())
-                .emailAddress(churchRequest.getEmailAddress())
-                .telNumber(churchRequest.getTelNumber())
-                .status(churchRequest.getStatus() == null ? "ACTIVE" : churchRequest.getStatus().toUpperCase())
-                .churchType(parentChurch == null ? "PARENT" : "SUB_CHURCH")
-                .parentChurch(parentChurch)
-                .build();
+        log.info("Creating a church entity with name: {}", churchRequest == null ? null : churchRequest.getName());
+        Long requestedParentId = churchRequest == null ? null : churchRequest.getParentChurchId();
         try {
-            Church savedChurch = churchRepository.save(church);
-            auditSubChurchCreate(savedChurch.getId(), parentChurch == null ? null : parentChurch.getId(), "SUCCESS", null);
+            validateChurchRequest(churchRequest);
+
+            Church parentChurch = null;
+            if (requestedParentId != null) {
+                parentChurch = churchRepository.findById(requestedParentId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + requestedParentId));
+                if (!securityUtils.isSuperAdmin()
+                        && (!securityUtils.hasChurchScope(parentChurch.getId(), true)
+                            || !securityUtils.canManageParentForCreate(parentChurch.getId()))) {
+                    throw new AccessDeniedException("Church scope denied");
+                }
+                if (parentChurch.getStatus() != null && !"ACTIVE".equalsIgnoreCase(parentChurch.getStatus())) {
+                    throw new IllegalArgumentException("Parent church must be active");
+                }
+                if (churchRepository.existsDuplicateNameInParent(parentChurch.getId(), churchRequest.getName())) {
+                    throw new ConflictException("SUBCHURCH_DUPLICATE", "A sub-church with the same name already exists under the selected parent church.");
+                }
+            } else {
+                if (!securityUtils.isSuperAdmin()) {
+                    throw new AccessDeniedException("Only super admins can create parent churches");
+                }
+                if (churchRepository.existsDuplicateNameInParent(null, churchRequest.getName())) {
+                    throw new ConflictException("CHURCH_DUPLICATE", "A church with the same name already exists.");
+                }
+            }
+
+            Church church = Church.builder()
+                    .name(churchRequest.getName().trim().toUpperCase())
+                    .address(churchRequest.getAddress())
+                    .emailAddress(churchRequest.getEmailAddress())
+                    .telNumber(churchRequest.getTelNumber())
+                    .status(churchRequest.getStatus() == null ? "ACTIVE" : churchRequest.getStatus().toUpperCase())
+                    .churchType(parentChurch == null ? "PARENT" : "SUB_CHURCH")
+                    .parentChurch(parentChurch)
+                    .build();
+            // Flush inside the guarded block so generated unique-key violations are
+            // translated here (409 + failure audit) instead of surfacing at commit
+            // as UnexpectedRollbackException/500.
+            Church savedChurch = churchRepository.saveAndFlush(church);
+            auditSubChurchCreate(savedChurch.getId(), requestedParentId, "SUCCESS", null);
             return ChurchMapper.toResponse(savedChurch);
-        } catch (DataIntegrityViolationException e) {
-            auditSubChurchCreate(null, parentChurch == null ? null : parentChurch.getId(), "FAILURE", "CONFLICT");
-            throw e;
+        } catch (RuntimeException ex) {
+            auditSubChurchCreate(null, requestedParentId, "FAILURE", createFailureReasonCode(ex));
+            throw ex;
         }
+    }
+
+    private String createFailureReasonCode(RuntimeException ex) {
+        if (ex instanceof ConflictException conflict) return conflict.getCode();
+        if (ex instanceof AccessDeniedException) return "AUTHZ_FORBIDDEN";
+        if (ex instanceof ResourceNotFoundException) return "PARENT_NOT_FOUND";
+        if (ex instanceof DataIntegrityViolationException) return "CONFLICT";
+        if (ex instanceof IllegalArgumentException) return "VALIDATION_FAILED";
+        return "UNEXPECTED_ERROR";
     }
 
     @Override

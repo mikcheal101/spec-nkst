@@ -13,6 +13,9 @@
         <sql>
             SELECT 1
         </sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
         <comment>
             Manual/automated precheck required before dropping global unique constraint:
             SELECT church_id, LOWER(TRIM(name)) AS normalized_name, COUNT(*) AS cnt
@@ -34,6 +37,9 @@
             </sqlCheck>
         </preConditions>
         <dropUniqueConstraint tableName="churches" constraintName="name"/>
+        <rollback>
+            <addUniqueConstraint tableName="churches" columnNames="name" constraintName="name"/>
+        </rollback>
     </changeSet>
 
     <!-- MySQL-compatible parent-scoped case-insensitive trimmed uniqueness.
@@ -49,6 +55,9 @@
                 ADD COLUMN normalized_name VARCHAR(255) GENERATED ALWAYS AS (LOWER(TRIM(name))) STORED,
                 ADD COLUMN parent_scope_id BIGINT GENERATED ALWAYS AS (COALESCE(church_id, 0)) STORED
         </sql>
+        <rollback>
+            <sql>ALTER TABLE churches DROP COLUMN parent_scope_id, DROP COLUMN normalized_name</sql>
+        </rollback>
     </changeSet>
 
     <changeSet id="011-add-church-parent-scoped-name-unique" author="opencode-eng">
@@ -78,5 +87,114 @@
         <createIndex tableName="churches" indexName="idx_church_parent_church_id">
             <column name="church_id"/>
         </createIndex>
+        <!-- MySQL keeps this index to support the parent FK; dropping it during
+             rollback is rejected with error 1553, so the down path is a no-op. -->
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+    </changeSet>
+
+    <!-- Executable fail-fast precheck. The original changeset above only documented the
+         query; this changeset actually halts the rollout when active normalized-name
+         conflicts already exist under the same parent. -->
+    <changeSet id="011-executable-parent-scoped-name-duplicate-precheck" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="normalized_name"/>
+            <columnExists tableName="churches" columnName="parent_scope_id"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT parent_scope_id, normalized_name
+                    FROM churches
+                    WHERE deleted = false
+                    GROUP BY parent_scope_id, normalized_name
+                    HAVING COUNT(*) &gt; 1
+                ) duplicate_names
+            </sqlCheck>
+        </preConditions>
+        <sql>SELECT 1</sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+        <comment>Fails the rollout when active parent-scoped duplicate names exist. Resolve conflicts before proceeding.</comment>
+    </changeSet>
+
+    <!-- Align the database unique key with the application's soft-delete-aware guard:
+         deleted rows must not block re-creation of an active sub-church under the same parent. -->
+    <changeSet id="011-add-active-parent-scoped-name-key" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="normalized_name"/>
+            <columnExists tableName="churches" columnName="parent_scope_id"/>
+            <not><columnExists tableName="churches" columnName="active_parent_name_key"/></not>
+        </preConditions>
+        <sql>
+            ALTER TABLE churches
+                ADD COLUMN active_parent_name_key VARCHAR(320)
+                GENERATED ALWAYS AS (
+                    CASE WHEN deleted = false
+                         THEN CONCAT(parent_scope_id, ':', normalized_name)
+                         ELSE NULL END
+                ) STORED
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE churches DROP COLUMN active_parent_name_key</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="011-use-soft-delete-aware-name-uniqueness" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="active_parent_name_key"/>
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'churches'
+                  AND index_name = 'uk_church_parent_normalized_name'
+            </sqlCheck>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'churches'
+                  AND index_name = 'uk_church_parent_active_name'
+            </sqlCheck>
+        </preConditions>
+        <dropUniqueConstraint tableName="churches" constraintName="uk_church_parent_normalized_name"/>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="active_parent_name_key"
+                             constraintName="uk_church_parent_active_name"/>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+        <comment>Unique key now covers active rows only, matching LOWER(TRIM(name)) + parent scope with deleted=false in ChurchRepository.</comment>
+    </changeSet>
+
+    <!-- Corrects the index-existence check above: COUNT(*) over information_schema.statistics
+         returns one row per indexed column, so COUNT(DISTINCT index_name) is the stable signal. -->
+    <changeSet id="011-use-soft-delete-aware-name-uniqueness-v2" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="active_parent_name_key"/>
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'churches'
+                  AND index_name = 'uk_church_parent_normalized_name'
+            </sqlCheck>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'churches'
+                  AND index_name = 'uk_church_parent_active_name'
+            </sqlCheck>
+        </preConditions>
+        <dropUniqueConstraint tableName="churches" constraintName="uk_church_parent_normalized_name"/>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="active_parent_name_key"
+                             constraintName="uk_church_parent_active_name"/>
+        <rollback>
+            <dropUniqueConstraint tableName="churches" constraintName="uk_church_parent_active_name"/>
+            <addUniqueConstraint tableName="churches" columnNames="parent_scope_id, normalized_name" constraintName="uk_church_parent_normalized_name"/>
+        </rollback>
     </changeSet>
 </databaseChangeLog>

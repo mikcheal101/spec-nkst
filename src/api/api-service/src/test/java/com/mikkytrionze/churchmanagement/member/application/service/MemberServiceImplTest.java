@@ -30,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class MemberServiceImplTest {
@@ -480,6 +481,16 @@ class MemberServiceImplTest {
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
+        verify(securityUtils).assertChurchScope(1L);
+    }
+
+    @Test
+    void shouldRejectFetchProspectiveAdminsOutsideChurchScope() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(9L);
+
+        assertThrows(AccessDeniedException.class, () -> memberService.fetchProspectiveAdmins(9L, pageable));
+        verify(memberRepository, never()).findAllByChurchIdAndUserTypeChurchAdmin(anyLong(), any());
     }
 
     @Test

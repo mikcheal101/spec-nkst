@@ -7,6 +7,8 @@ import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.model.UserChurchScope;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
@@ -34,6 +36,9 @@ class SecurityUtilsTest {
     @Mock
     private UserChurchScopeRepository userChurchScopeRepository;
 
+    @Mock
+    private SubChurchAdminAssignmentRepository assignmentRepository;
+
     @InjectMocks
     private SecurityUtils securityUtils;
 
@@ -60,6 +65,10 @@ class SecurityUtilsTest {
 
     private UserChurchScope scope(Church church) {
         return ChurchHierarchyTestFixtures.scope(42L, church);
+    }
+
+    private SubChurchAdminAssignment assignment(Church church, SubChurchAdminAssignment.Status status) {
+        return SubChurchAdminAssignment.builder().assigneeUserId(42L).church(church).status(status).build();
     }
 
     @Test
@@ -181,6 +190,66 @@ class SecurityUtilsTest {
         when(userChurchScopeRepository.findByUserId(42L)).thenReturn(List.of(scope(parent)));
 
         assertTrue(securityUtils.canManageSubChurchTarget(3L));
+    }
+
+    @Test
+    void activeAssignment_grantsScopeForAssignedChurchAndDescendants_withoutUserChurchScope() {
+        Church assigned = ChurchHierarchyTestFixtures.church(5L, "Assigned sub", ChurchHierarchyTestFixtures.church(1L, "Parent", null));
+        Church descendant = ChurchHierarchyTestFixtures.church(6L, "Descendant", assigned);
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(42L, SubChurchAdminAssignment.Status.ACTIVE))
+                .thenReturn(List.of(assignment(assigned, SubChurchAdminAssignment.Status.ACTIVE)));
+        when(churchRepository.findById(6L)).thenReturn(Optional.of(descendant));
+        when(churchRepository.findById(5L)).thenReturn(Optional.of(assigned));
+
+        assertTrue(securityUtils.hasChurchScope(5L));
+        assertTrue(securityUtils.hasChurchScope(6L, true));
+        assertTrue(securityUtils.isWithinAdministeredHierarchy(42L, 6L));
+        assertTrue(securityUtils.canManageSubChurchTarget(6L));
+        assertTrue(securityUtils.canManageSubChurchTarget(5L));
+    }
+
+    @Test
+    void removedAssignment_doesNotGrantScope() {
+        Church assigned = ChurchHierarchyTestFixtures.church(5L, "Assigned sub", ChurchHierarchyTestFixtures.church(1L, "Parent", null));
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(42L, SubChurchAdminAssignment.Status.ACTIVE))
+                .thenReturn(List.of(assignment(assigned, SubChurchAdminAssignment.Status.REMOVED)));
+
+        assertFalse(securityUtils.hasChurchScope(5L, true));
+        assertFalse(securityUtils.isWithinAdministeredHierarchy(42L, 5L));
+    }
+
+    @Test
+    void activeAssignment_doesNotExtendOutsideAssignedHierarchy() {
+        Church assigned = ChurchHierarchyTestFixtures.church(5L, "Assigned sub", ChurchHierarchyTestFixtures.church(1L, "Parent", null));
+        Church outside = ChurchHierarchyTestFixtures.church(9L, "Outside", ChurchHierarchyTestFixtures.church(8L, "Outside parent", null));
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(42L, SubChurchAdminAssignment.Status.ACTIVE))
+                .thenReturn(List.of(assignment(assigned, SubChurchAdminAssignment.Status.ACTIVE)));
+        when(churchRepository.findById(9L)).thenReturn(Optional.of(outside));
+        when(churchRepository.findById(8L)).thenReturn(Optional.of(outside.getParentChurch()));
+
+        assertFalse(securityUtils.hasChurchScope(9L, true));
+        assertFalse(securityUtils.canManageSubChurchTarget(9L));
+    }
+
+    @Test
+    void managedParentExclusion_isPreservedForActiveAssignment() {
+        Church parent = ChurchHierarchyTestFixtures.church(1L, "Parent", null);
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(42L, SubChurchAdminAssignment.Status.ACTIVE))
+                .thenReturn(List.of(assignment(parent, SubChurchAdminAssignment.Status.ACTIVE)));
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(parent));
+
+        assertTrue(securityUtils.hasChurchScope(1L));
+        assertFalse(securityUtils.canManageSubChurchTarget(1L));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> securityUtils.assertCanManageSubChurchTarget(1L));
     }
 
     @Test

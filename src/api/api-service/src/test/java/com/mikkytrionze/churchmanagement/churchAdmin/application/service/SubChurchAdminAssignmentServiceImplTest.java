@@ -57,6 +57,90 @@ class SubChurchAdminAssignmentServiceImplTest {
     }
 
     @Test
+    void assign_auditsDeniedManagedParentAttempt() {
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(parent));
+
+        assertThrows(AccessDeniedException.class, () -> service.assign(1L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsDeletedOrMissingTargetAttempt() {
+        when(churchRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.assign(999L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "TARGET_NOT_FOUND");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsArchivedTargetAttempt() {
+        Church archived = Church.builder().id(2L).name("Archived").status("ARCHIVED").parentChurch(parent).build();
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(archived));
+
+        assertThrows(IllegalArgumentException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "TARGET_INACTIVE");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsInactiveTargetAttempt() {
+        Church inactive = Church.builder().id(2L).name("Inactive").status("INACTIVE").parentChurch(parent).build();
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(inactive));
+
+        assertThrows(IllegalArgumentException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "TARGET_INACTIVE");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsMissingAssigneeAttempt() {
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
+        when(memberRepository.findByUserId(100L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "ASSIGNEE_NOT_FOUND");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsIneligibleAssigneeAttempt() {
+        Member deleted = Member.builder().id(10L).userId(100L).deleted(true).build();
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
+        when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(deleted));
+
+        assertThrows(IllegalArgumentException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        verifyNoInteractions(assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsInvalidRequestAttempt() {
+        assertThrows(IllegalArgumentException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(null, "r")));
+
+        verifyFailure("ASSIGN", "VALIDATION_FAILED");
+        verifyNoInteractions(churchRepository, assignmentRepository);
+    }
+
+    @Test
+    void assign_auditsDeniedSubmitTimeScopeAttempt_targetMovedOutsideHierarchy() {
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertCanManageSubChurchTarget(2L);
+
+        assertThrows(AccessDeniedException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
+
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
+        verifyNoInteractions(assignmentRepository, memberRepository);
+    }
+
+    @Test
     void assign_rejectsDuplicateActiveAssignment() {
         when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(assignee));
@@ -65,6 +149,7 @@ class SubChurchAdminAssignmentServiceImplTest {
         ConflictException ex = assertThrows(ConflictException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
         assertEquals("ASSIGNMENT_DUPLICATE", ex.getCode());
         verify(assignmentRepository, never()).save(any());
+        verifyFailure("ASSIGN", "ASSIGNMENT_DUPLICATE");
     }
 
     @Test
@@ -73,6 +158,7 @@ class SubChurchAdminAssignmentServiceImplTest {
         doThrow(new AccessDeniedException("denied")).when(securityUtils).assertCanManageSubChurchTarget(2L);
         assertThrows(AccessDeniedException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
         verify(assignmentRepository, never()).save(any());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
     }
 
     @Test
@@ -80,6 +166,7 @@ class SubChurchAdminAssignmentServiceImplTest {
         when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
         when(assignmentRepository.findByIdAndChurchId(99L, 2L)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> service.change(2L, 99L, new SubChurchAdminAssignmentRequest(101L, "r")));
+        verifyFailure("REASSIGN", "ASSIGNMENT_NOT_FOUND");
     }
 
     @Test
@@ -89,6 +176,7 @@ class SubChurchAdminAssignmentServiceImplTest {
         when(assignmentRepository.findByIdAndChurchId(5L, 2L)).thenReturn(Optional.of(existing));
         ConflictException ex = assertThrows(ConflictException.class, () -> service.change(2L, 5L, new SubChurchAdminAssignmentRequest(101L, "r")));
         assertEquals("ASSIGNMENT_NOT_ACTIVE", ex.getCode());
+        verifyFailure("REASSIGN", "ASSIGNMENT_NOT_ACTIVE");
     }
 
     @Test
@@ -98,6 +186,17 @@ class SubChurchAdminAssignmentServiceImplTest {
         when(assignmentRepository.findByIdAndChurchId(5L, 2L)).thenReturn(Optional.of(existing));
         ConflictException ex = assertThrows(ConflictException.class, () -> service.remove(2L, 5L));
         assertEquals("ASSIGNMENT_NOT_ACTIVE", ex.getCode());
+        verifyFailure("REMOVE", "ASSIGNMENT_NOT_ACTIVE");
+    }
+
+    @Test
+    void remove_auditsMissingAssignmentAttempt() {
+        when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
+        when(assignmentRepository.findByIdAndChurchId(99L, 2L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.remove(2L, 99L));
+
+        verifyFailure("REMOVE", "ASSIGNMENT_NOT_FOUND");
     }
 
     @Test
@@ -112,6 +211,8 @@ class SubChurchAdminAssignmentServiceImplTest {
         assertEquals(3L, resp.getChurchId());
         assertEquals(100L, resp.getAssigneeUserId());
         verify(securityUtils).assertCanManageSubChurchTarget(3L);
+        verify(assignmentAuditService, times(1)).record(argThat(a -> "SUCCESS".equals(a.outcome())));
+        verify(assignmentAuditService, times(1)).record(any());
     }
 
     @Test
@@ -120,6 +221,7 @@ class SubChurchAdminAssignmentServiceImplTest {
         doThrow(new AccessDeniedException("denied")).when(securityUtils).assertCanManageSubChurchTarget(2L);
         assertThrows(AccessDeniedException.class, () -> service.list(2L));
         verify(assignmentRepository, never()).findByChurchIdOrderByCreatedAtDesc(anyLong());
+        verifyFailure("LIST", "AUTHZ_FORBIDDEN");
     }
 
     @Test
@@ -132,6 +234,12 @@ class SubChurchAdminAssignmentServiceImplTest {
 
         ConflictException ex = assertThrows(ConflictException.class, () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
         assertEquals("ASSIGNMENT_DUPLICATE", ex.getCode());
-        verify(assignmentAuditService).record(argThat(a -> "FAILURE".equals(a.outcome()) && "ASSIGNMENT_DUPLICATE".equals(a.reasonCode())));
+        verifyFailure("ASSIGN", "ASSIGNMENT_DUPLICATE");
+    }
+
+    private void verifyFailure(String action, String reasonCode) {
+        verify(assignmentAuditService, times(1)).record(argThat(a ->
+                "FAILURE".equals(a.outcome()) && reasonCode.equals(a.reasonCode()) && action.equals(a.action())));
+        verify(assignmentAuditService, times(1)).record(any());
     }
 }

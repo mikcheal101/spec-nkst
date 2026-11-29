@@ -14,9 +14,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -101,7 +103,7 @@ class ChurchServiceImplTest {
 
         when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.existsDuplicateNameInParent(isNull(), anyString())).thenReturn(false);
-        when(churchRepository.save(any(Church.class))).thenReturn(savedChurch);
+        when(churchRepository.saveAndFlush(any(Church.class))).thenReturn(savedChurch);
 
         ChurchResponse result = churchService.createChurch(request);
 
@@ -130,7 +132,7 @@ class ChurchServiceImplTest {
         when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.findById(1L)).thenReturn(Optional.of(parentChurch));
         when(churchRepository.existsDuplicateNameInParent(eq(1L), anyString())).thenReturn(false);
-        when(churchRepository.save(any(Church.class))).thenReturn(savedChurch);
+        when(churchRepository.saveAndFlush(any(Church.class))).thenReturn(savedChurch);
 
         ChurchResponse result = churchService.createChurch(request);
 
@@ -364,6 +366,125 @@ class ChurchServiceImplTest {
         when(churchRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertNull(churchService.findChurchById(99L));
+    }
+
+    @Test
+    void createChurch_auditsDeniedParentScope() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name("Denied Church")
+                .address("Addr")
+                .parentChurchId(5L)
+                .build();
+        Church parent = Church.builder().id(5L).name("PARENT").status("ACTIVE").build();
+        when(churchRepository.findById(5L)).thenReturn(Optional.of(parent));
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.hasChurchScope(5L, true)).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class, () -> churchService.createChurch(request));
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("FAILURE", audit.outcome());
+        assertEquals("AUTHZ_FORBIDDEN", audit.reasonCode());
+        assertEquals(5L, audit.parentChurchId());
+        verify(churchRepository, never()).saveAndFlush(any(Church.class));
+    }
+
+    @Test
+    void createChurch_auditsInactiveParent() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name("Inactive Parent Child")
+                .address("Addr")
+                .parentChurchId(5L)
+                .build();
+        Church inactiveParent = Church.builder().id(5L).name("PARENT").status("INACTIVE").build();
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.findById(5L)).thenReturn(Optional.of(inactiveParent));
+
+        assertThrows(IllegalArgumentException.class, () -> churchService.createChurch(request));
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("FAILURE", audit.outcome());
+        assertEquals("VALIDATION_FAILED", audit.reasonCode());
+    }
+
+    @Test
+    void createChurch_auditsValidationFailure() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name(" ")
+                .address("Addr")
+                .parentChurchId(7L)
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> churchService.createChurch(request));
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("FAILURE", audit.outcome());
+        assertEquals("VALIDATION_FAILED", audit.reasonCode());
+        assertEquals(7L, audit.parentChurchId());
+    }
+
+    @Test
+    void createChurch_auditsDuplicateConflict() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name("Duplicate")
+                .address("Addr")
+                .parentChurchId(5L)
+                .build();
+        Church parent = Church.builder().id(5L).name("PARENT").status("ACTIVE").build();
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.findById(5L)).thenReturn(Optional.of(parent));
+        when(churchRepository.existsDuplicateNameInParent(5L, "Duplicate")).thenReturn(true);
+
+        assertThrows(com.mikkytrionze.churchmanagement.shared.exception.ConflictException.class,
+                () -> churchService.createChurch(request));
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("FAILURE", audit.outcome());
+        assertEquals("SUBCHURCH_DUPLICATE", audit.reasonCode());
+    }
+
+    @Test
+    void createChurch_auditsMissingParent() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name("Orphan")
+                .address("Addr")
+                .parentChurchId(99L)
+                .build();
+        when(churchRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> churchService.createChurch(request));
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("FAILURE", audit.outcome());
+        assertEquals("PARENT_NOT_FOUND", audit.reasonCode());
+    }
+
+    @Test
+    void createChurch_auditsSuccess() {
+        ChurchRequest request = ChurchRequest.builder()
+                .name("Audit Success")
+                .address("Addr")
+                .parentChurchId(5L)
+                .build();
+        Church parent = Church.builder().id(5L).name("PARENT").status("ACTIVE").build();
+        Church saved = Church.builder().id(6L).name("AUDIT SUCCESS").parentChurch(parent).build();
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.findById(5L)).thenReturn(Optional.of(parent));
+        when(churchRepository.saveAndFlush(any(Church.class))).thenReturn(saved);
+
+        churchService.createChurch(request);
+
+        ChurchCreateAuditService.ChurchCreateAudit audit = capturedCreateAudit();
+        assertEquals("SUCCESS", audit.outcome());
+        assertNull(audit.reasonCode());
+        assertEquals(6L, audit.churchId());
+    }
+
+    private ChurchCreateAuditService.ChurchCreateAudit capturedCreateAudit() {
+        ArgumentCaptor<ChurchCreateAuditService.ChurchCreateAudit> captor =
+                ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
+        verify(churchCreateAuditService).record(captor.capture());
+        return captor.getValue();
     }
 
     @Test

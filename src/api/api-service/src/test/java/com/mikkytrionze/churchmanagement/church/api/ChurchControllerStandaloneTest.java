@@ -2,7 +2,10 @@ package com.mikkytrionze.churchmanagement.church.api;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -18,6 +21,8 @@ import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.exception.handler.GlobalExceptionHandler;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +45,10 @@ class ChurchControllerStandaloneTest {
 
     private final SubChurchAdminAssignmentService subChurchAdminAssignmentService = mock(SubChurchAdminAssignmentService.class);
 
-    private final ChurchController churchController = new ChurchController(churchService, memberService, subChurchAdminAssignmentService);
+    private final SecurityUtils securityUtils = mock(SecurityUtils.class);
+
+    private final ChurchController churchController = new ChurchController(
+            churchService, memberService, subChurchAdminAssignmentService, securityUtils);
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -48,6 +56,7 @@ class ChurchControllerStandaloneTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(churchController)
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
 
@@ -175,6 +184,19 @@ class ChurchControllerStandaloneTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].firstName").value("Jane"));
+        verify(securityUtils).assertChurchScope(1L);
+    }
+
+    @Test
+    void shouldRejectFetchChurchAdminsOutsideChurchScope() throws Exception {
+        doThrow(new org.springframework.security.access.AccessDeniedException("Church scope denied"))
+                .when(securityUtils).assertChurchScope(9L);
+
+        mockMvc.perform(get("/api/v1/churches/church-admins/9")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+        verify(memberService, never()).fetchProspectiveAdmins(eq(9L), any(Pageable.class));
     }
 
     @Test

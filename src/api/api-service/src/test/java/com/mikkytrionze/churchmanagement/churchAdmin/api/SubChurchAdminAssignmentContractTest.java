@@ -159,14 +159,15 @@ class SubChurchAdminAssignmentContractTest {
 
     @Test
     @WithMockUser(authorities = {"CAN_UPDATE_CHURCH"})
-    void assign_conflict_managedParentExcluded_contract() throws Exception {
-        when(assignmentService.assign(eq(5L), any())).thenThrow(new ConflictException("ASSIGNMENT_PARENT_CHURCH_EXCLUDED", "Administrators cannot be assigned to the managed parent church."));
+    void assign_forbidden_managedParentExcluded_contract() throws Exception {
+        doThrow(new org.springframework.security.access.AccessDeniedException("Managed parent church cannot be assigned through this feature"))
+                .when(assignmentService).assign(eq(5L), any());
         mockMvc.perform(post("/api/v1/churches/5/admin-assignments")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(100L, "parent"))))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ASSIGNMENT_PARENT_CHURCH_EXCLUDED"))
-                .andExpect(jsonPath("$.status").value(409));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"))
+                .andExpect(jsonPath("$.status").value(403));
     }
 
     @Test

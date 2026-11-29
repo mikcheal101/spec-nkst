@@ -70,7 +70,7 @@ class ChurchServiceScopeGovernanceTest {
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.createChurch(req));
         assertTrue(ex.getMessage().contains("Parent church must be active"));
-        verify(churchRepository, never()).save(any());
+        verify(churchRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -104,7 +104,7 @@ class ChurchServiceScopeGovernanceTest {
         AccessDeniedException ex = assertThrows(AccessDeniedException.class, () -> service.createChurch(req));
 
         assertTrue(ex.getMessage().contains("Only super admins"));
-        verify(churchRepository, never()).save(any());
+        verify(churchRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -118,8 +118,11 @@ class ChurchServiceScopeGovernanceTest {
 
         assertThrows(AccessDeniedException.class, () -> service.createChurch(req));
 
-        verify(churchRepository, never()).save(any());
-        verifyNoInteractions(churchCreateAuditService);
+        verify(churchRepository, never()).saveAndFlush(any());
+        var auditCaptor = org.mockito.ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
+        verify(churchCreateAuditService).record(auditCaptor.capture());
+        assertEquals("FAILURE", auditCaptor.getValue().outcome());
+        assertEquals("AUTHZ_FORBIDDEN", auditCaptor.getValue().reasonCode());
     }
 
     @Test
@@ -135,7 +138,7 @@ class ChurchServiceScopeGovernanceTest {
         ConflictException ex = assertThrows(ConflictException.class, () -> service.createChurch(req));
 
         assertEquals("SUBCHURCH_DUPLICATE", ex.getCode());
-        verify(churchRepository, never()).save(any());
+        verify(churchRepository, never()).saveAndFlush(any());
         var auditCaptor = org.mockito.ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
         verify(churchCreateAuditService).record(auditCaptor.capture());
         assertEquals("FAILURE", auditCaptor.getValue().outcome());
@@ -150,7 +153,7 @@ class ChurchServiceScopeGovernanceTest {
         when(securityUtils.hasChurchScope(10L, true)).thenReturn(true);
         when(securityUtils.canManageParentForCreate(10L)).thenReturn(true);
         when(churchRepository.existsDuplicateNameInParent(10L, " Branch ")).thenReturn(false);
-        when(churchRepository.save(any(Church.class))).thenAnswer(i -> {
+        when(churchRepository.saveAndFlush(any(Church.class))).thenAnswer(i -> {
             Church c = i.getArgument(0);
             c.setId(11L);
             return c;
@@ -162,7 +165,7 @@ class ChurchServiceScopeGovernanceTest {
         assertEquals(11L, response.getId());
         assertEquals("SUB_CHURCH", response.getChurchType());
         var churchCaptor = org.mockito.ArgumentCaptor.forClass(Church.class);
-        verify(churchRepository).save(churchCaptor.capture());
+        verify(churchRepository).saveAndFlush(churchCaptor.capture());
         assertSame(parent, churchCaptor.getValue().getParentChurch());
         var auditCaptor = org.mockito.ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
         verify(churchCreateAuditService).record(auditCaptor.capture());

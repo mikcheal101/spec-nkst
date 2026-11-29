@@ -50,6 +50,58 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void shouldMapActiveParentNameUniqueKeyToSubchurchDuplicate() {
+        ResponseEntity<ErrorResponse> response = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("integrity constraint violated: uk_church_parent_active_name"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("SUBCHURCH_DUPLICATE", response.getBody().getCode());
+        assertEquals("A sub-church with the same name already exists under the selected parent church.",
+                response.getBody().getMessage());
+    }
+
+    @Test
+    void shouldMapLegacyParentNameUniqueKeyToSubchurchDuplicate() {
+        ResponseEntity<ErrorResponse> response = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("integrity constraint violated: uk_church_parent_normalized_name"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("SUBCHURCH_DUPLICATE", response.getBody().getCode());
+        assertEquals("A sub-church with the same name already exists under the selected parent church.",
+                response.getBody().getMessage());
+    }
+
+    @Test
+    void shouldKeepAssignmentUniqueKeyMappedToAssignmentDuplicate() {
+        ResponseEntity<ErrorResponse> response = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("integrity constraint violated: uk_scaa_active_church_assignee"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("ASSIGNMENT_DUPLICATE", response.getBody().getCode());
+        assertEquals("Administrator assignment already exists for this user and church scope.",
+                response.getBody().getMessage());
+    }
+
+    @Test
+    void shouldMapRealisticMysqlAssignmentDuplicateMessageToAssignmentDuplicate() {
+        ResponseEntity<ErrorResponse> response = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("Duplicate entry '7-42' for key 'uk_scaa_active_church_assignee'"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("ASSIGNMENT_DUPLICATE", response.getBody().getCode());
+        assertEquals("Administrator assignment already exists for this user and church scope.",
+                response.getBody().getMessage());
+    }
+
+    @Test
     void shouldHandleResourceNotFoundException() throws Exception {
         mockMvc.perform(get("/dummy/not-found"))
                 .andExpect(status().isNotFound())

@@ -6,12 +6,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
+import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.model.UserChurchScope;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.api.request.SubChurchAdminAssignmentRequest;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
@@ -28,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
@@ -47,6 +50,8 @@ class SubChurchAdminAssignmentIntegrationTest {
     @Autowired MemberRepository memberRepository;
     @Autowired UserChurchScopeRepository scopeRepository;
     @Autowired SubChurchAdminAssignmentRepository assignmentRepository;
+    @Autowired SubChurchAdminAssignmentAuditRepository assignmentAuditRepository;
+    @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean MemberEventPublisher memberEventPublisher;
     @MockitoBean ChurchAdminEventPublisher churchAdminEventPublisher;
 
@@ -57,10 +62,14 @@ class SubChurchAdminAssignmentIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        assignmentRepository.deleteAll();
-        scopeRepository.deleteAll();
-        memberRepository.deleteAll();
-        churchRepository.deleteAll();
+        // Child churches and soft-deleted rows are not visible to repository deleteAll(),
+        // so clean the tables bottom-up to keep each test deterministic.
+        jdbcTemplate.update("delete from subchurch_admin_assignment_audit");
+        jdbcTemplate.update("delete from subchurch_admin_assignments");
+        jdbcTemplate.update("delete from user_church_scopes");
+        jdbcTemplate.update("delete from members");
+        jdbcTemplate.update("update churches set church_id = null");
+        jdbcTemplate.update("delete from churches");
         parent = churchRepository.save(Church.builder().name("PARENT").address("A").status("ACTIVE").churchType("PARENT").build());
         sub = churchRepository.save(Church.builder().name("SUB").address("B").status("ACTIVE").churchType("SUB_CHURCH").parentChurch(parent).build());
         outside = churchRepository.save(Church.builder().name("OUT").address("C").status("ACTIVE").churchType("PARENT").build());
@@ -187,19 +196,199 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
 
-        var managedParentResult = mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", parent.getId())
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", parent.getId())
                         .header("Authorization", "Bearer " + tok)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andReturn();
-        int managedStatus = managedParentResult.getResponse().getStatus();
-        String managedBody = managedParentResult.getResponse().getContentAsString();
-        assertThat(managedStatus).isIn(403, 409);
-        if (managedStatus == 409) {
-            assertThat(managedBody).contains("ASSIGNMENT_PARENT_CHURCH_EXCLUDED");
-        } else {
-            assertThat(managedBody).contains("AUTHZ_FORBIDDEN");
-        }
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
 
         assertThat(assignmentRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void activeAssignment_grantsAssigneeDelegatedScopeOverSubChurchAndDescendants() throws Exception {
+        String actorToken = token(10L, parent.getId(), "CAN_UPDATE_CHURCH", "CAN_READ_CHURCH");
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + actorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "delegate"))))
+                .andExpect(status().isCreated());
+
+        // Delegation is authoritative from the assignment row: no user_church_scope was granted to the assignee.
+        assertThat(scopeRepository.findByUserId(20L)).isEmpty();
+
+        String assigneeToken = token(20L, sub.getId(), "CAN_CREATE_CHURCH", "CAN_READ_CHURCH", "CAN_UPDATE_CHURCH");
+        String createdChild = mockMvc.perform(post("/api/v1/churches")
+                        .header("Authorization", "Bearer " + assigneeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ChurchRequest.builder()
+                                .name("DELEGATED CHILD").address("D").parentChurchId(sub.getId()).build())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long delegatedChildId = objectMapper.readTree(createdChild).get("id").asLong();
+
+        Member secondAssignee = memberRepository.save(Member.builder().tel("second").firstName("Se").lastName("Cond")
+                .gender(Gender.MALE).emailAddress("second@x.test").church(sub).userId(21L).isBaptised(false).build());
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", delegatedChildId)
+                        .header("Authorization", "Bearer " + assigneeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(secondAssignee.getUserId(), "delegate descendant"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assigneeUserId").value(21));
+
+        mockMvc.perform(get("/api/v1/churches/church-admins/{churchId}", sub.getId())
+                        .header("Authorization", "Bearer " + assigneeToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/churches")
+                        .header("Authorization", "Bearer " + assigneeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ChurchRequest.builder()
+                                .name("OUTSIDE CHILD").address("O").parentChurchId(outside.getId()).build())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void removedAssignment_revokesDelegatedScope() throws Exception {
+        String actorToken = token(10L, parent.getId(), "CAN_UPDATE_CHURCH", "CAN_READ_CHURCH");
+        String created = mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + actorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "delegate"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long assignmentId = objectMapper.readTree(created).get("assignmentId").asLong();
+
+        mockMvc.perform(delete("/api/v1/churches/{churchId}/admin-assignments/{id}", sub.getId(), assignmentId)
+                        .header("Authorization", "Bearer " + actorToken))
+                .andExpect(status().isNoContent());
+
+        String assigneeToken = token(20L, sub.getId(), "CAN_CREATE_CHURCH", "CAN_READ_CHURCH");
+        mockMvc.perform(post("/api/v1/churches")
+                        .header("Authorization", "Bearer " + assigneeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ChurchRequest.builder()
+                                .name("REVOKED CHILD").address("R").parentChurchId(sub.getId()).build())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void fetchProspectiveAdmins_outOfHierarchy_returns403() throws Exception {
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+
+        mockMvc.perform(get("/api/v1/churches/church-admins/{churchId}", outside.getId())
+                        .header("Authorization", "Bearer " + tok))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+    }
+
+    @Test
+    void assignmentTarget_deletedBetweenSelectionAndSubmission_returns404AndAudits() throws Exception {
+        sub.setDeleted(true);
+        churchRepository.saveAndFlush(sub);
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "deleted target"))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(hasAudit(sub.getId(), "TARGET_NOT_FOUND")).isTrue();
+    }
+
+    @Test
+    void assignmentTarget_archivedBetweenSelectionAndSubmission_returns400AndAudits() throws Exception {
+        sub.setStatus("ARCHIVED");
+        churchRepository.saveAndFlush(sub);
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "archived target"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+
+        assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(hasAudit(sub.getId(), "TARGET_INACTIVE")).isTrue();
+    }
+
+    @Test
+    void assignmentTarget_inactiveBetweenSelectionAndSubmission_returns400AndAudits() throws Exception {
+        sub.setStatus("INACTIVE");
+        churchRepository.saveAndFlush(sub);
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "inactive target"))))
+                .andExpect(status().isBadRequest());
+
+        assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(hasAudit(sub.getId(), "TARGET_INACTIVE")).isTrue();
+    }
+
+    @Test
+    void assignmentTarget_movedOutsideHierarchyBetweenSelectionAndSubmission_returns403AndAudits() throws Exception {
+        sub.setParentChurch(outside);
+        churchRepository.saveAndFlush(sub);
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "moved target"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(hasAudit(sub.getId(), "AUTHZ_FORBIDDEN")).isTrue();
+    }
+
+    @Test
+    void missingAssigneeAndNonActiveAssignment_auditedWithReasonCodes() throws Exception {
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+        assignee.setDeleted(true);
+        memberRepository.saveAndFlush(assignee);
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "deleted assignee"))))
+                .andExpect(status().isNotFound());
+        assertThat(hasAudit(sub.getId(), "ASSIGNEE_NOT_FOUND")).isTrue();
+
+        Member replacement = memberRepository.save(Member.builder().tel("replacement").firstName("Re").lastName("Placement")
+                .gender(Gender.MALE).emailAddress("replacement@x.test").church(sub).userId(22L).isBaptised(false).build());
+        String created = mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(replacement.getUserId(), "assign"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long assignmentId = objectMapper.readTree(created).get("assignmentId").asLong();
+
+        mockMvc.perform(delete("/api/v1/churches/{churchId}/admin-assignments/{id}", sub.getId(), assignmentId)
+                        .header("Authorization", "Bearer " + tok))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(put("/api/v1/churches/{churchId}/admin-assignments/{id}", sub.getId(), assignmentId)
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(replacement.getUserId(), "stale"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ASSIGNMENT_NOT_ACTIVE"));
+        assertThat(hasAudit(sub.getId(), "ASSIGNMENT_NOT_ACTIVE")).isTrue();
+    }
+
+    private boolean hasAudit(Long churchId, String reasonCode) {
+        return assignmentAuditRepository.findAll().stream()
+                .anyMatch(a -> churchId.equals(a.getChurchId()) && reasonCode.equals(a.getReasonCode()));
     }
 }

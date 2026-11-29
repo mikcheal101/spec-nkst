@@ -85,7 +85,8 @@ services:
       SERVER_PORT: 81
       SPRING_DATASOURCE_URL: "jdbc:mysql://auth-db:3306/church_auth_db?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC"
       SPRING_DATASOURCE_USERNAME: sa
-      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or your secret store}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -127,7 +128,8 @@ services:
       GRPC_SERVER_PORT: 7075
       SPRING_DATASOURCE_URL: "jdbc:mysql://api-db:3306/church_api_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
       SPRING_DATASOURCE_USERNAME: sa
-      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or your secret store}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -157,7 +159,8 @@ services:
       SERVER_PORT: 83
       SPRING_DATASOURCE_URL: "jdbc:mysql://announcement-db:3306/church_announcement_db?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC"
       SPRING_DATASOURCE_USERNAME: sa
-      SPRING_DATASOURCE_PASSWORD: password
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or your secret store}
       GRPC_CHURCH_SERVER_HOST: api-service
       GRPC_CHURCH_SERVER_PORT: 7075
     healthcheck:
@@ -190,10 +193,10 @@ services:
     volumes:
       - church_auth_db:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
       MYSQL_DATABASE: church_auth_db
       MYSQL_USER: sa
-      MYSQL_PASSWORD: password
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
     ports:
       - "3307:3306"
     healthcheck:
@@ -212,10 +215,10 @@ services:
     volumes:
       - church_api_db:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
       MYSQL_DATABASE: church_api_db
       MYSQL_USER: sa
-      MYSQL_PASSWORD: password
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
     ports:
       - "3308:3306"
     healthcheck:
@@ -234,10 +237,10 @@ services:
     volumes:
       - church_announcement_db:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
       MYSQL_DATABASE: church_announcement_db
       MYSQL_USER: sa
-      MYSQL_PASSWORD: password
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
     ports:
       - "3309:3306"
     healthcheck:

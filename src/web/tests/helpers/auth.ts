@@ -1,18 +1,38 @@
 import { expect, type Page } from '@playwright/test'
 
+/**
+ * Credentials are supplied only by the runtime/CI environment. Getters keep
+ * the existing `SUPER_ADMIN.username/password` call sites working while making
+ * a missing environment value fail immediately with an actionable message.
+ */
+function requiredCredential(name: 'PROFILE_E2E_USERNAME' | 'PROFILE_E2E_PASSWORD'): string {
+  const value = process.env[name]
+  if (!value || !value.trim()) {
+    throw new Error(
+      `Missing ${name}. Set PROFILE_E2E_USERNAME and PROFILE_E2E_PASSWORD as environment variables or CI secrets before running Playwright.`,
+    )
+  }
+  return value
+}
+
 export const SUPER_ADMIN = {
-  username: 'super-admin',
-  password: 'super-admin',
+  get username(): string {
+    return requiredCredential('PROFILE_E2E_USERNAME')
+  },
+  get password(): string {
+    return requiredCredential('PROFILE_E2E_PASSWORD')
+  },
 }
 
 /** Sign in through the real login form and wait for the dashboard. */
 export async function loginAsSuperAdmin(page: Page) {
+  const username = SUPER_ADMIN.username
   await page.goto('/login')
-  await page.getByLabel('Username').fill(SUPER_ADMIN.username)
+  await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password').fill(SUPER_ADMIN.password)
   await page.getByRole('button', { name: 'Sign In' }).click()
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 30000 })
-  await expect(page.getByRole('heading', { name: /welcome, super-admin/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /welcome,/i })).toBeVisible()
 }
 
 /** Sign out using the sidebar action. */

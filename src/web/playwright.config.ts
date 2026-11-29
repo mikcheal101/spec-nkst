@@ -1,12 +1,21 @@
 import fs from 'node:fs'
 import { defineConfig, devices } from '@playwright/test'
 
-const hasMsEdge =
-  process.platform === 'darwin'
+const edgeExecutable = process.env.PLAYWRIGHT_EDGE_PATH
+const hasMsEdge = edgeExecutable
+  ? fs.existsSync(edgeExecutable)
+  : process.platform === 'darwin'
     ? fs.existsSync('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge')
     : process.platform === 'win32'
       ? true
       : fs.existsSync('/usr/bin/microsoft-edge') || fs.existsSync('/usr/bin/microsoft-edge-stable')
+
+if (!hasMsEdge) {
+  throw new Error(
+    'Microsoft Edge is required for the mandatory 4-browser x 3-viewport E2E matrix (T084/T102). ' +
+      'Install Microsoft Edge (https://www.microsoft.com/edge) or set PLAYWRIGHT_EDGE_PATH to a valid Edge executable, then re-run.',
+  )
+}
 
 export default defineConfig({
   testDir: '.',
@@ -19,15 +28,17 @@ export default defineConfig({
   // churches/members/announcements. Serial execution keeps state deterministic.
   workers: 1,
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    ['junit', { outputFile: 'test-results/junit.xml' }],
+  ],
   outputDir: 'test-results',
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
     { name: 'webkit', use: { ...devices['Desktop Safari'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
-    ...(hasMsEdge
-      ? [{ name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' as const, baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } }]
-      : []),
+    { name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' as const, baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
   ],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',

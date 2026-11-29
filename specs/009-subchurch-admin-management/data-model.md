@@ -27,14 +27,14 @@
   - Assignment target must be inside actor-administered hierarchy.
 
 ### Sub-Church Administrator Assignment (lifecycle)
-- **Source**: new/extended persistent entity/table (name TBD in implementation, e.g. `church_admin_assignments` or equivalent).
+- **Source**: canonical `subchurch_admin_assignments` table / `SubChurchAdminAssignment` entity (migration 012).
 - **Fields**:
   - `id` (UUID/Long PK)
   - `assignee_user_id` (canonical; required, FK/reference to identity user linked to eligible Member)
   - `assignee_member_id` (optional denormalized Member reference for traceability)
   - `church_id` (target sub-church FK)
   - `scope_type` (SUB_CHURCH_HIERARCHY / equivalent)
-  - `status` (ACTIVE, REMOVED, SUPERSEDED or equivalent lifecycle representation)
+  - `status` (soft-delete lifecycle: ACTIVE, SUPERSEDED, REMOVED)
   - `assigned_by_user_id` / actor identifier
   - `assigned_at`, `changed_at`, `removed_at` (nullable by action)
   - `correlation_id` / request metadata reference (optional)
@@ -43,6 +43,8 @@
   - Target church MUST be a sub-church in actor's administered hierarchy; never managed parent.
   - Assignee must be eligible: existing Member with non-null `userId`, not deleted, and resolvable to active/valid identity for assignment. Canonical API/request identity is `assigneeUserId`.
   - Same assignee + same target church active scope = duplicate conflict; no data change.
+  - Active-only generated unique key `uk_scaa_active_church_assignee`: the generated value is derived from church + assignee only while the row is ACTIVE, so exactly one ACTIVE assignment per church/user is allowed; SUPERSEDED/REMOVED rows are soft-deleted lifecycle history and neither block nor evade the guard.
+  - Lifecycle is soft-delete only: ACTIVE -> SUPERSEDED on reassign/change, ACTIVE -> REMOVED on removal; prior rows remain as audit-traceable history.
   - Assign/change/reassign/remove are lifecycle actions; latest active state is authoritative.
   - Delegated scope includes assigned sub-church and descendant child sub-churches; cannot escape assigning actor's hierarchy.
   - All lifecycle changes create audit records.
@@ -56,7 +58,7 @@
   - Legacy `isAdmin` may need compatibility mapping/synchronization, but scoped assignment record is authoritative for this feature's hierarchy behavior.
 
 ### Administration Audit Record
-- **Source**: existing `audit_log` or dedicated assignment audit entity; must support required fields.
+- **Source**: canonical `subchurch_admin_assignment_audit` table / dedicated assignment audit entity (migration 012); must support required fields.
 - **Fields**:
   - `action`/`actionType` (SUBCHURCH_CREATE, SUBCHURCH_ADMIN_ASSIGN, SUBCHURCH_ADMIN_REASSIGN, SUBCHURCH_ADMIN_REMOVE)
   - `actor` identifier
@@ -95,6 +97,6 @@
 - Sub-church name required; normalized trim/case-insensitive comparison for parent-scoped duplicate.
 - Parent church must exist, be eligible, and be within actor-administered hierarchy.
 - Target assignment church must be sub-church within actor-administered hierarchy; managed parent excluded.
-- Assignee must be existing eligible user/member.
+- Canonical `assigneeUserId` must resolve to an existing eligible Member with non-null `userId`, not deleted and resolvable to an active identity.
 - Duplicate assignment same user+scope => conflict/error.
 - All writes transactional; concurrent duplicates guarded by DB unique constraints and conflict mapping.

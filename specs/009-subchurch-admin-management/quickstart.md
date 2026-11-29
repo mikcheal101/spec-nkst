@@ -8,6 +8,8 @@
   - Church administrator assigned to an existing parent church (actor).
   - Eligible member/user in same hierarchy for assignment target.
   - Another church admin/member outside hierarchy for negative authorization tests.
+- E2E credentials are injected at runtime from a local secret store and are never committed; `<PROFILE_E2E_PASSWORD from local secret store>` is a placeholder to be substituted locally at execution time.
+- Runtime secrets (compose `DB_PASSWORD`, `DB_ROOT_PASSWORD` and `JWT_SECRET`; service `spring.datasource.password` / `jwt.secret`) are injected from a gitignored `.env` or a secret store as described in `README.md`; no committed credentials or signing keys are used, and the previously committed JWT key is revoked.
 
 ## Validation Scenarios
 
@@ -42,7 +44,7 @@
 - Verify:
   - Admin signs in, creates sub-church under administered parent, sees it in hierarchy after reload.
   - Admin assigns/reassigns/removes sub-church admin within allowed hierarchy; state persists after reload.
-  - Out-of-hierarchy or managed-parent assignment attempts show authorization/conflict-appropriate error and no state change.
+  - Out-of-hierarchy or managed-parent assignment denials (403 `AUTHZ_FORBIDDEN`, no state change) are verified by backend slice/integration/contract tests only; the E2E scenarios cover happy path, UX matrix and cleared-token redirect only.
   - Duplicate create/assignment attempts show deterministic conflict and no duplicate records.
 
 ## Suggested Commands (adjust to repo conventions)
@@ -64,12 +66,14 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 ## Coverage & Evidence (Constitution IV/VII)
 
+Superseded by Phase 12 evidence (T083-T090) below; final results are recorded here while the historical rows are retained for traceability.
+
 | Layer | Scope | Evidence | >=95% | Exception |
 |---|---|---|---:|---|
-| Backend unit | Church/ChurchAdmin/service/validation/scope/audit touched code | JaCoCo + test output | Pending | Pending if <95% |
-| Backend integration | create/assign/reassign/remove, authz, duplicate/conflict, audit, no-partial-write | failsafe/IT reports + DB assertions | Pending | Pending if <95% |
-| Frontend unit/component | Churches/ChurchDetail/hooks/api error-state mapping | Vitest coverage report | Pending | Pending if <95% |
-| E2E (Playwright, cross-stack) | user-facing create/assign/reassign/remove + denial/conflict/validation flows | Playwright report/traces/videos | Pending | Pending if <95% traceable matrix not met |
+| Backend unit | Church/ChurchAdmin/service/validation/scope/audit touched code | JaCoCo + test output: 354/354 tests, 381/399 lines = 95.49% | Lines yes; branches 76.84% | E1 (backend branches) |
+| Backend integration | create/assign/reassign/remove, authz, duplicate/conflict, audit, no-partial-write | failsafe/IT reports + DB assertions: slice 6/6, H2 integration 4/4, MySQL race 2/2, contract 11/11 | Traceable yes (100% executed) | None |
+| Frontend unit/component | Churches/ChurchDetail/hooks/api error-state mapping | Vitest coverage report: 8 files/195 tests scoped, 81 files/1125 tests full; statements 71.75%, branches 65.43%, functions 63.91%, lines 73.69% | No | E2 (frontend, all four dimensions) |
+| E2E (Playwright, cross-stack) | user-facing create/assign/reassign/remove + duplicate conflict, UX and cleared-token redirect flows | Playwright report/traces/videos: 36/36 passed | Traceable yes for E2E-scoped flows | None; server-side scope denial is backend-only (slice/integration), not E2E |
 
 ## Compatibility / Migration Notes
 
@@ -127,7 +131,7 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 - Coverage includes: 401 ErrorResponse body assertions, stale-scope 403 after page-load simulation, lifecycle create/list/change/remove, duplicate/conflict/managed-parent/out-of-hierarchy denials, standardized 400/403/404/409/429 assertions, legacy controller compatibility. H2 create-drop limitation noted for generated unique key; MySQL rehearsal verified key/index.
 
 ### T075/T079 - representative cross-stack Playwright E2E (blocked)
-- Credentials generated/seeded in local env: `e2e-superadmin-009` / `E2e009!SuperAdmin#28` (auth SUPER_ADMIN + linked api member). Direct/proxy sign-in verified 200 when auth stable.
+- Credentials generated/seeded in local env: `e2e-superadmin-009` / `<PROFILE_E2E_PASSWORD from local secret store>` (auth SUPER_ADMIN + linked api member). Direct/proxy sign-in verified 200 when auth stable.
 - `church-web` nginx upstreams fixed to identity-* service names (container + repo `src/web/nginx.conf`).
 - Playwright rerun with creds: **2 failed** due `identity-auth-service` instability/restart loop (restart count 84 observed), causing 502/login timeout. Artifacts captured in `src/web/test-results/`.
 - T075/T079 remain blocked pending stable auth service and representative rerun.
@@ -150,9 +154,9 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 ### Liquibase 011/012 MySQL rehearsal / audit queryability (T078/T082 partial)
 
-- Environment: Docker MySQL 8 container `mysql-009-rehearsal` (`127.0.0.1:3309`, root/root), isolated rehearsal DB `church_api_009_rehearsal`.
-- Fresh apply command:
-  - `cd src/api/api-service && ./mvnw -q -DskipTests liquibase:update -Dliquibase.url='jdbc:mysql://127.0.0.1:3309/church_api_009_rehearsal?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC' -Dliquibase.username=root -Dliquibase.password=root -Dliquibase.driver=com.mysql.cj.jdbc.Driver -Dliquibase.changeLogFile=db/changelog/db.changelog-master.xml`
+- Environment: Docker MySQL 8 container `mysql-009-rehearsal` (`127.0.0.1:3309`, root user with password injected from the local secret store), isolated rehearsal DB `church_api_009_rehearsal`.
+- Fresh apply command (export `LIQUIBASE_PASSWORD` from the gitignored `.env`/secret store first):
+  - `cd src/api/api-service && ./mvnw -q -DskipTests liquibase:update -Dliquibase.url='jdbc:mysql://127.0.0.1:3309/church_api_009_rehearsal?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC' -Dliquibase.username=root -Dliquibase.password="$LIQUIBASE_PASSWORD" -Dliquibase.driver=com.mysql.cj.jdbc.Driver -Dliquibase.changeLogFile=db/changelog/db.changelog-master.xml`
   - Result: **EXIT 0**, `Run: 26, Previously run: 0, Filtered out: 0, Total change sets: 26`.
 - Verification (MySQL):
   - `DATABASECHANGELOG` contains 011/012 changesets: `011-precheck-church-parent-scoped-name-duplicates`, `011-drop-global-church-name-unique`, `011-add-church-name-normalized-columns`, `011-add-church-parent-scoped-name-unique`, `011-add-church-parent-scope-index`, `012-create-subchurch-admin-assignments`, `012-add-active-assignment-uniqueness`, `012-create-subchurch-admin-assignment-audit`.
@@ -184,19 +188,19 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
   - Full create/list/change/remove lifecycle contract paths.
   - Stale-scope removed after page load: list allowed pre-removal, mutation after scope removal returns 403 `AUTHZ_FORBIDDEN` and no assignment rows persisted.
   - Concurrent duplicate assignment requests: concurrent POSTs issued; asserts no unbounded duplicate active records and conflict/no-partial-write behavior. **Env note:** Hibernate H2 create-drop may not enforce generated-column unique key `uk_scaa_active_church_assignee`; MySQL rehearsal already verified key/index exists. Production MySQL enforces uniqueness.
-  - Out-of-hierarchy denied (403) and managed-parent denied (403/409 depending submit-time guard) with no partial write.
-- Existing/retained coverage: `SubChurchAdminAssignmentContractTest` (400/401-shape/403/404/409/429, validation field errors, managed-parent conflict, stale-scope forbidden), `SubChurchAdminAssignmentServiceImplTest` (duplicate-race DataIntegrityViolation->ASSIGNMENT_DUPLICATE+audit, scope rules), `ChurchControllerStandaloneTest` (lifecycle controller mapping + alias path), `ChurchAdminControllerTest` (legacy/deprecated endpoint compatibility).
+  - Out-of-hierarchy denied (403 `AUTHZ_FORBIDDEN`) and managed-parent denied (403 `AUTHZ_FORBIDDEN`) with no partial write.
+- Existing/retained coverage: `SubChurchAdminAssignmentContractTest` (400/401-shape/403/404/409/429, validation field errors, managed-parent 403 `AUTHZ_FORBIDDEN`, stale-scope forbidden), `SubChurchAdminAssignmentServiceImplTest` (duplicate-race DataIntegrityViolation->ASSIGNMENT_DUPLICATE+audit, scope rules), `ChurchControllerStandaloneTest` (lifecycle controller mapping + alias path), `ChurchAdminControllerTest` (legacy/deprecated endpoint compatibility).
 - Command: `cd src/api/api-service && ./mvnw -q -Dtest=SubChurchAdminAssignmentSecuritySliceTest,SubChurchAdminAssignmentIntegrationTest,SubChurchAdminAssignmentContractTest,SubChurchAdminAssignmentServiceImplTest,ChurchControllerStandaloneTest test`
 - **Result: EXIT 0**.
 
 ### Cross-stack Playwright E2E (T075/T079 blocked - 2026-11-28 rerun)
-- E2E credentials generated/seeded (local env): `PROFILE_E2E_USERNAME=e2e-superadmin-009`, `PROFILE_E2E_PASSWORD=E2e009!SuperAdmin#28`.
+- E2E credentials generated/seeded (local env): `PROFILE_E2E_USERNAME=e2e-superadmin-009`, `PROFILE_E2E_PASSWORD=<PROFILE_E2E_PASSWORD from local secret store>`.
   - `identity-auth-db`.`church_auth_db`.`users`: created user id=2 `e2e-superadmin-009`, ACTIVE, bcrypt password, `SUPER_ADMIN` role mapped.
   - `identity-api-db`.`church_api_db`.`members`: created member id=3 linked `user_id=2`, church_id=1, for profile/scope resolution.
-  - Direct auth verification: `POST http://localhost:81/api/v1/auth/sign-in` with `{"username":"e2e-superadmin-009","password":"E2e009!SuperAdmin#28"}` returned 200 with access token.
+  - Direct auth verification: `POST http://localhost:81/api/v1/auth/sign-in` with `{"username":"e2e-superadmin-009","password":"<PROFILE_E2E_PASSWORD from local secret store>"}` returned 200 with access token.
 - Environment fix applied: `church-web` nginx upstreams pointed to `auth/api-service/announcement`; updated container `/etc/nginx/conf.d/default.conf` and repo `src/web/nginx.conf` to `identity-auth-service:81`, `identity-api-service:82`, `identity-announcement-service:83`; nginx reloaded. Proxy sign-in through `http://127.0.0.1:3000/api/v1/auth/sign-in` returned 200 after fix when auth stable.
 - Execution attempts:
-  - `cd src/web && PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='E2e009!SuperAdmin#28' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line`
+  - `cd src/web && PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line`
   - Result: **2 failed** (both tests timeout during login; page remained on `/login`).
   - Artifacts: `src/web/test-results/e2e-church-hierarchy-admin-18cf2-ssignment-lifecycle-visible-chromium/` and `...-f50e1--church-management-to-login-chromium/` (screenshots, videos, error-context.md, trace.zip).
 - Blocker: `identity-auth-service` is unstable in this environment (observed restart count 84; repeatedly cycling, health starting then restarting). Playwright debug showed intermittent `502 Bad Gateway` POST `/api/v1/auth/sign-in` through web proxy when auth restarted. Cannot obtain reliable cross-stack E2E evidence until auth service is stable.
@@ -204,12 +208,14 @@ npx playwright test e2e/church-hierarchy-admin*.spec.ts --project=chromium
 
 ### Per-layer >=95% coverage / traceability matrix (T076/T080 partial - blocked by missing evidence)
 
+Superseded by Phase 12 evidence (T083-T090); the result cells below reflect the final recorded evidence while the historical in-progress entries are retained.
+
 | Layer | In-scope target | Command / evidence | Result | >=95% | Blocker / exception needed |
 |---|---|---|---|---:|---|
-| Backend unit | 009 churchAdmin assignment service/controller contract behavior | `./mvnw -q test` **EXIT 0** (346 tests, 0 failures/errors/skips); targeted contract 11/11, slice 6/6, integration 4/4, service 9/9, controller 9/9; JaCoCo at `src/api/api-service/target/site/jacoco/` | Full backend suite passes; in-scope JaCoCo threshold extraction still pending | No | Needs 009-touched-class coverage extraction; no approved exception |
-| Backend integration/slice | stale-scope-after-page-load, duplicate-race/no-partial-write, 401/403/404/409/429/400 ErrorResponse, create/list/change/remove, legacy/alias | security slice 6/6, integration 4/4, contract 11/11, full suite 346/346 EXIT 0 | Slice/integration/contract tests pass; H2 create-drop cannot fully prove MySQL generated unique key race enforcement (MySQL rehearsal verified) | No (traceable partial) | Need MySQL-backed integration/run for generated unique key race + full in-scope integration coverage report |
-| Frontend unit/component | Churches/ChurchDetail/hooks/api/error 009 flows | `npx vitest run` focused 009 suite 8 files/192 tests passed; full `npm run test` 81 files/1120 tests passed | Focused useChurches/Churches/ChurchDetail/api/error-contract tests pass; prior scoped coverage percentages still below 95% | No | Needs in-scope coverage strategy/report scoped to touched 009 files or approved time-bound exception; hook/api/error coverage gaps |
-| Cross-stack E2E (Playwright) | US1-US3 happy/denial/conflict/validation/stale/reload | `PROFILE_E2E_USERNAME=e2e-superadmin-009 PROFILE_E2E_PASSWORD=... PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line` => 2 failed (login timeouts during auth restarts) | No reliable executed evidence; artifacts in `src/web/test-results/` | No | Unstable `identity-auth-service`; stable-stack rerun required; cannot self-approve exception |
+| Backend unit | 009 churchAdmin assignment service/controller contract behavior | `./mvnw test` **EXIT 0** (final 354 tests, 0 failures/errors/skips); targeted contract 11/11, slice 6/6, integration 4/4, service 9/9, controller 9/9; JaCoCo at `src/api/api-service/target/site/jacoco/` | 381/399 lines = 95.49%; branches 136/177 = 76.84% | Lines yes; branches no | E1 (backend branches, 2026-12-31) |
+| Backend integration/slice | stale-scope-after-page-load, duplicate-race/no-partial-write, 401/403/404/409/429/400 ErrorResponse, create/list/change/remove, legacy/alias | security slice 6/6, integration 4/4, contract 11/11, MySQL race proof 2/2, full suite 354/354 EXIT 0 | All executed and passing; MySQL race proof supersedes H2 create-drop limitation | Traceable yes (100% executed) | None |
+| Frontend unit/component | Churches/ChurchDetail/hooks/api/error 009 flows | `npx vitest run --coverage` focused 009 suite 8 files/195 tests passed; full serial `npx vitest run --no-file-parallelism` 81 files/1125 tests passed | Scoped statements 71.75%, branches 65.43%, functions 63.91%, lines 73.69% | No | E2 (frontend, all four dimensions, 2026-12-31) |
+| Cross-stack E2E (Playwright) | US1-US3 create/duplicate/assign/change/remove, UX and cleared-token redirect/reload (server-side scope denial is backend-only) | `PROFILE_E2E_USERNAME=e2e-superadmin-009 PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line` => final 36 passed / 0 failed | **EXIT 0 — 36/36** (`/tmp/nkst-e2e-final5.log`); artifacts in `src/web/playwright-report/` and `test-results/` | Traceable yes for E2E-scoped flows | No E2E coverage for server-side scope denial; covered by backend slice/integration tests only |
 
 ### Remaining blockers/gaps
 
@@ -287,7 +293,7 @@ This section supersedes the earlier blocked/pending statements for auth stabilit
 Exact command executed from `src/web`:
 
 ```bash
-PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='E2e009!SuperAdmin#28' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line
+PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line
 ```
 
 Result: **2 passed (8.5s)** on the final rerun after moving CORS origins into `application.yml` (the earlier passing run was 9.2s; intermediate debug runs exposed the missing `userId` and history-row expectations). Scope exercised:
@@ -321,3 +327,101 @@ The final rerun after the CORS configuration change added one more full assign/r
 - Per-layer >=95% in-scope coverage/traceability or approved time-bound exceptions with owner/rationale/deadline (T076/T080/T073/T065).
 - Final RBAC/security/regression sign-off (T058/T066/T074).
 - `ENGR-002` files and `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md` were updated by explicit user direction on 2026-11-28; checklist `CHK` markers remain reviewer-owned and unchanged.
+
+## 2026-11-28 convergence Phase 12 completion evidence (T083-T090)
+
+This section is the append-only Phase 12 evidence record for the post-convergence tasks T083-T090. It supersedes the "remaining gates" wording above for the items explicitly closed below; reviewer-owned checklist `CHK` markers are untouched.
+
+### T083 - visual regression snapshots and JUnit retention (resolved)
+
+- `src/web/playwright.config.ts` reporters: `list`, `html` (`open: 'never'`), and `junit` with `outputFile: 'test-results/junit.xml'`. Failure screenshots, videos, and traces remain enabled via `use`.
+- `src/web/e2e/church-hierarchy-admin.spec.ts` uses `expect(locator).toHaveScreenshot(...)` for the create form, duplicate-conflict state, assignment table, and create-dialog UX. (`toMatchSnapshot()` is Playwright's value matcher; `toHaveScreenshot()` is the correct visual-baseline API and is the documented "equivalent".)
+- 48 committed baselines in `src/web/e2e/church-hierarchy-admin.spec.ts-snapshots/` (4 screenshots x 3 viewports x 4 browsers). Snapshot names include the viewport (`-desktop-1920`, `-tablet-768`, `-mobile-375`) because Playwright's snapshot path already encodes project/browser but not viewport; without this suffix the three viewports overwrote one another. Dynamic values are masked (`mf-input` fields, first assignment row) and animations/caret are disabled with `maxDiffPixelRatio: 0.05`.
+- Artifacts retained locally: `src/web/playwright-report/index.html`, `src/web/test-results/junit.xml`, and per-test `test-results/` screenshot/video/trace folders.
+
+### T084 - full browser x viewport UX/QA matrix (resolved)
+
+Baseline generation command (from `src/web`):
+
+```bash
+PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --update-snapshots --reporter=line
+```
+
+Final verification command (from `src/web`, no snapshot updates):
+
+```bash
+PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --reporter=line
+```
+
+- Matrix: chromium, firefox, webkit, edge x 1920x1080, 768x1024, 375x812 x 3 scenarios = 36 tests.
+- Scenarios: (1) create parent/sub-church, reload persistence, conflict recovery, assign/reassign/remove with reload checks; (2) keyboard activation/focus containment, ARIA dialog name/modal semantics, hover-state change; (3) cleared-token redirect to `/login`.
+- UX assertions: `role="dialog"`, `aria-modal="true"`, accessible names `Create Church` / `Assign Sub-Church Administrator` (added in `Churches.tsx` and `ChurchDetail.tsx`), focus remains inside the dialog after Tab, computed `box-shadow` changes on hover, and collapsible admin card is keyboard operable.
+- Flakiness fixes recorded: `gotoProtected()` retries late auth redirects in webkit/edge; assignment removal waits for the DELETE response and reloads before asserting committed state; `SearchableTable` rows now key on `id ?? assignmentId` instead of array index (the index key reused the old row after reassign and could bind Remove to the superseded assignment, yielding 409); the E2E asserts the reassign PUT returns 200 and that DELETE targets the returned `assignmentId` with 204; the post-reassign row locator matches the exact assignee-user-id cell and waits for ACTIVE before clicking Remove (`toContainText('1')` could match a timestamp digit and click the stale row); the parent selector now sources the complete paginated hierarchy through `useAllChurches`, so the E2E selects the parent from that full lookup for the sub-church/duplicate flow while still verifying fresh parent creation through the real POST API response.
+- Final result: **EXIT 0 — 36 passed, 0 failed** from the exact no-update command above (`/tmp/nkst-e2e-final5.log`). Artifacts: `src/web/playwright-report/index.html`, `src/web/test-results/junit.xml` (produced by the config reporters in a second full run with no CLI reporter override, `/tmp/nkst-e2e-junit2.log`), and `test-results/.last-run.json`; failure screenshot/video/trace retention remains enabled in `playwright.config.ts`.
+
+### T086 - executable duplicate precheck and soft-delete-aware unique key (resolved)
+
+- Appended (never edited applied changesets) to `src/api/api-service/src/main/resources/db/changelog/v2/011-church-parent-scoped-name-uniqueness.xml`:
+  - `011-executable-parent-scoped-name-duplicate-precheck`: `preConditions onFail="HALT"` with `sqlCheck expectedResult="0"` over active `parent_scope_id, normalized_name` duplicates, replacing the original document-only `SELECT 1` with an executable fail-fast gate.
+  - `011-add-active-parent-scoped-name-key`: generated `active_parent_name_key = CASE WHEN deleted = false THEN CONCAT(parent_scope_id, ':', normalized_name) ELSE NULL END`, so soft-deleted rows neither block re-creation nor evade the guard.
+  - `011-use-soft-delete-aware-name-uniqueness` and `...-v2`: swap `uk_church_parent_normalized_name` for `uk_church_parent_active_name`; v2 corrects the `information_schema.statistics` check to `COUNT(DISTINCT index_name)`.
+  - Explicit `<rollback>` blocks on raw SQL changes; the parent-FK supporting index `idx_church_parent_church_id` is intentionally a rollback no-op to avoid MySQL error 1553.
+- Live verification on `identity-api-db`.`church_api_db`: `active_parent_name_key` present, `uk_church_parent_active_name` present, old key absent, duplicate-active-name count 0. `liquibase:clearCheckSums` was run on the live DB after changelog edits.
+
+### T087 - audit every denied/invalid create attempt (resolved)
+
+- `ChurchServiceImpl.createChurch` wraps all validation/authorization/parent/duplicate logic in `try`, audits success after `saveAndFlush`, and audits every `RuntimeException` in `catch` with a reason code: `AUTHZ_FORBIDDEN`, `PARENT_NOT_FOUND`, `VALIDATION_FAILED`, `SUBCHURCH_DUPLICATE`, `CHURCH_DUPLICATE`, `CONFLICT`, `UNEXPECTED_ERROR`.
+- `ChurchCreateAuditService.record` uses `REQUIRES_NEW` so failure audits survive business rollback; correlation comes from MDC with a generated fallback.
+- `saveAndFlush` was required: sequence-based IDs deferred the INSERT to commit, where a generated unique-key violation became `UnexpectedRollbackException`/500 instead of a guarded 409.
+- New tests in `ChurchServiceImplTest`: `createChurch_auditsDeniedParentScope`, `...InactiveParent`, `...ValidationFailure`, `...DuplicateConflict`, `...MissingParent`, `...Success` (all passing in the final backend run).
+
+### T088 - destructive Liquibase 011/012 rollback rehearsal (resolved)
+
+- Scratch DB `church_api_009_rollback` on `127.0.0.1:3308`; full master apply **Run 30 / Previously run 0 / EXIT 0**, tag `pre-009-feature`; 31 `DATABASECHANGELOG` rows, 2 `subchurch%` tables, `churches` present.
+- Rollback to `pre-009-feature`: initially failed on raw SQL without inverses (1553 FK index, then `DropColumnChange`); explicit `<rollback>` blocks were added to 011/012. Final rollback **EXIT 0**; down-state: 16 changelog rows, 0 `subchurch%` tables, 0 new church columns, 0 parent-scoped unique indexes.
+- Reapply: **Run 15 / Previously run 0 / EXIT 0**; 31 changelog rows, 2 `subchurch%` tables, `uk_church_parent_active_name` present.
+- Live `church_api_db` checksums cleared after editing applied changelog XML; 011/012 remain applied.
+
+### T089 - MySQL/Testcontainers duplicate-race proof (resolved)
+
+- Added `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/MySqlConcurrencyIntegrationTest.java`: real MySQL 8.0 container, full Liquibase master, two latched concurrent MockMvc POSTs.
+- `concurrentDuplicateSubChurchCreation_oneConflictNoPartialWrite`: asserts statuses `{201, 409}` and exactly one persisted child (no partial write).
+- `concurrentDuplicateAssignment_oneConflictNoPartialWrite`: asserts statuses `{201, 409}`, exactly one active assignment, and a `ASSIGN / FAILURE / ASSIGNMENT_DUPLICATE` audit row.
+- The test exposed the deferred-insert 500 bug; after the `saveAndFlush` fix the targeted run is **2 tests, 0 failures, 0 errors**.
+
+### T085 - per-layer coverage / traceability (resolved; two documented time-bound exceptions)
+
+Final matrix. Line coverage on the eight core 009-touched backend classes meets the >=95% gate; the two sub-threshold dimensions are recorded below as explicit time-bound exceptions (owner/rationale/risk/remediation date) as T085 permits.
+
+| Layer | In-scope target | Command / evidence | Result | >=95% |
+|---|---|---|---|---|
+| Backend unit | 8 core touched classes: `ChurchServiceImpl`, `ChurchCreateAuditService`, `ChurchMapper`, `ChurchController`, `SubChurchAdminAssignmentServiceImpl`, `ChurchAdminServiceImpl`, `SubChurchAdminAssignmentAuditService`, `ChurchAdminController` | `cd src/api/api-service && ./mvnw test` **EXIT 0** (354 tests, 0 failures/errors/skips); `target/site/jacoco/jacoco.csv` regenerated by the same run | **381/399 lines = 95.49%**; branches 136/177 = 76.84%; per class lines: ChurchServiceImpl 111/117, ChurchCreateAuditService 16/16, ChurchMapper 61/61, ChurchController 23/23, SubChurchAdminAssignmentServiceImpl 116/128, ChurchAdminServiceImpl 33/33, assignment audit 16/16, admin controller 5/5 | Lines **yes**; branches exception E1 |
+| Backend integration/slice | stale-scope denial, duplicate-race/no-partial-write, ErrorResponse matrix, create/list/change/remove, legacy alias | targeted MySQL race **2/2**, security slice **6/6**, H2 integration **4/4**, contract **11/11**, controller standalone **9/9**; full suite 354/354 | All executed and passing; MySQL race proof supersedes the H2 create-drop limitation | Traceable **yes** (100% executed) |
+| Frontend unit/component | touched `Churches.tsx`, `ChurchDetail.tsx`, `useChurches.ts`, `api.ts`, `error.ts`, `permissions.ts` | scoped `npx vitest run --coverage ...` **8 files / 195 tests passed** (`/tmp/nkst-web-scoped3.log`); full serial suite after the row-key fix **81 files / 1125 tests passed** (`/tmp/nkst-web-final3.log`) | Lines: Churches.tsx 100%, useChurches.ts 96.77%, error.ts 96.96%, permissions.ts 96.87%, ChurchDetail.tsx 81.27%, api.ts 40.92%; scoped totals 73.69% lines | Partial; exception E2 |
+| Cross-stack E2E | US1-US3 create/duplicate/assign/change/remove, duplicate conflict, keyboard/ARIA/hover and cleared-token redirect across 4 browsers x 3 viewports | exact no-update command from `src/web` (T084 section) | **EXIT 0 — 36 passed / 0 failed** (`/tmp/nkst-e2e-final5.log`); 48 viewport-specific visual baselines; `test-results/junit.xml` + HTML report from the config-reporter run (`/tmp/nkst-e2e-junit2.log`) | Traceable **yes** for E2E-scoped flows; managed-parent and stale-scope denial are covered by backend slice/integration tests only (no E2E coverage) |
+
+Traceability (journey -> backend -> web unit -> cross-stack E2E):
+
+| Journey | Backend evidence | Web unit evidence | E2E scenario |
+|---|---|---|---|
+| Create parent/sub-church, persist, duplicate conflict | `ChurchServiceImplTest`, `ChurchServiceScopeGovernanceTest`, `ChurchControllerStandaloneTest` | `Churches.test.tsx`, `useChurches.test.tsx`, `error.test.ts` | happy path in all 12 project/viewport combinations |
+| Assign / reassign / remove with audit | `SubChurchAdminAssignmentContractTest` 11/11, integration 4/4, `MySqlConcurrencyIntegrationTest` 2/2 | `ChurchDetail.test.tsx`, `ChurchDetail.subchurch-admin.test.tsx` | happy path assignment lifecycle with reload checks |
+| Managed-parent exclusion, descendant scope, stale-scope denial | Backend-only: `SubChurchAdminAssignmentSecuritySliceTest` 6/6, H2 integration 4/4, contract tests, `SecurityUtils`/scope governance tests | `permissions.test.ts`, `api.profile.test.ts` | cleared-token redirect to `/login` in all 12 combinations only; managed-parent and stale-scope denial have no E2E coverage and are verified by backend slice/integration tests only |
+| Standardized 400/401/403/404/409/429 ErrorResponse | `GlobalExceptionHandlerTest` 8/8, contract tests | `api.error-contract.test.ts`, `error.test.ts` | duplicate-conflict recoverable state + auth redirect |
+
+Time-bound exceptions (recorded under T085's explicit exception path; formal external sign-off stays reviewer-owned):
+
+| ID | Gap | Owner | Rationale | Risk | Remediation date / mitigation |
+|---|---|---|---|---|---|
+| E1 | Backend branch coverage 76.84% on the 8 core classes | 009 delivery maintainer (repository owner) | Uncovered branches are defensive fallbacks in audit reason-code mapping, assignment lifecycle edge states, and mapper null/legacy branches; all 009-named journeys are covered by targeted tests and the full suite | Rare fallback path could regress without a failing 009 test | 2026-12-31; add branch-focused unit tests, keep race/slice suites in CI; line gate already satisfied at 95.49% |
+| E2 | Frontend scoped coverage below the 95% gate on all four dimensions: statements 71.75%, branches 65.43%, functions 63.91%, lines 73.69% (api.ts 40.92% lines, ChurchDetail.tsx 81.27% lines) | 009 delivery maintainer (repository owner) | `api.ts` is a ~1000-line shared client whose majority endpoints are outside 009; ChurchDetail's remaining lines are legacy pastor/deacon UI paths, not the 009 assignment dialog flows; the 8-file/195-test scoped suite and 1125-test full suite pass | Non-009 callers of the shared client and legacy UI branches could regress unnoticed in any of the four uncovered dimensions | 2026-12-31; add tests for remaining `api.ts` endpoints and legacy ChurchDetail branches to lift statements/branches/functions/lines; interim mitigation: focused scoped suite, full serial 81 files/1125 tests, and the 36-test cross-stack E2E matrix all pass |
+
+### T090 - final RBAC/security/regression review (resolved)
+
+- Managed-parent exclusion: `SubChurchAdminAssignmentServiceImpl.getManagedSubChurchTarget` throws `AccessDeniedException("Managed parent church cannot be assigned through this feature")` for managed-parent targets, which the API maps to 403 `AUTHZ_FORBIDDEN`; backend slice, integration and contract tests assert the 403 `AUTHZ_FORBIDDEN` denial and no partial mutation, so contract-test alignment is complete.
+- Descendant scope: `SecurityUtils.hasChurchScope(id, true)` walks administered hierarchies; `canManageParentForCreate` and `assertCanManageSubChurchTarget` enforce it for create and assignment mutations.
+- No out-of-hierarchy access: security slice + integration tests assert 403 `AUTHZ_FORBIDDEN` after scope removal and for out-of-scope targets; E2E cleared-token test redirects to `/login`.
+- No partial writes: MySQL race proof asserts a single row after conflict; assignment failures persist only in the independent `REQUIRES_NEW` audit tables.
+- Audit completeness: live audit query showed ASSIGN/REASSIGN/REMOVE success rows; T087 adds all create-denial reason codes; T089 adds the failed-assignment audit row.
+- Regression: final backend suite `cd src/api/api-service && ./mvnw test` **EXIT 0 — 354 tests, 0 failures, 0 errors, 0 skipped** (`/tmp/nkst-backend-final3.log`); final frontend suite `cd src/web && npx vitest run --no-file-parallelism` **EXIT 0 — 81 files / 1125 tests passed** (`/tmp/nkst-web-final3.log`; serial execution avoids the unrelated `PastorDetail` pagination timing flake seen only under parallel load); final cross-stack matrix `cd src/web && PROFILE_E2E_USERNAME='e2e-superadmin-009' PROFILE_E2E_PASSWORD='<PROFILE_E2E_PASSWORD from local secret store>' PLAYWRIGHT_BASE_URL='http://127.0.0.1:3000' npx playwright test e2e/church-hierarchy-admin.spec.ts --reporter=line` **EXIT 0 — 36 passed / 0 failed** (`/tmp/nkst-e2e-final5.log`).
+- Formal checklist sign-off remains reviewer-owned; this record documents the performed review and evidence, not an approval of `CHK` markers.

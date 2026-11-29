@@ -201,6 +201,47 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /api/v1/church-admin/{id}:
+    description: Legacy endpoint retained for backward compatibility only; new scoped lifecycle operations use `/api/v1/churches/{churchId}/admin-assignments`.
+    parameters:
+      - $ref: '#/components/parameters/LegacyChurchAdminId'
+    get:
+      summary: Check whether a church has an administrator (legacy)
+      operationId: churchHasAdmin
+      deprecated: true
+      description: Retained for backward compatibility only; new scoped lifecycle uses `/api/v1/churches/{churchId}/admin-assignments`. Legacy semantics are unchanged.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Whether the church has an administrator
+          content:
+            application/json:
+              schema:
+                type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      summary: Make a church administrator (legacy)
+      operationId: makeChurchAdmin
+      deprecated: true
+      description: Retained for backward compatibility only; new scoped lifecycle uses `/api/v1/churches/{churchId}/admin-assignments`. Legacy semantics are unchanged.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Whether the administrator was set
+          content:
+            application/json:
+              schema:
+                type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -211,6 +252,13 @@ components:
     ParentChurchId:
       in: path
       name: parentChurchId
+      required: true
+      schema:
+        type: integer
+        format: int64
+    LegacyChurchAdminId:
+      in: path
+      name: id
       required: true
       schema:
         type: integer

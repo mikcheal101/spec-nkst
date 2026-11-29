@@ -1,4 +1,4 @@
-import { useState, useMemo, type FormEvent } from 'react'
+import { useState, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
@@ -50,6 +50,90 @@ const IconShield = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
 )
 
+const FOCUSABLE_SELECTOR = 'input:not([disabled]), button:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Modal focus management for the Create/Edit Church form: move initial focus
+ * into the dialog, contain Tab/Shift+Tab, close on Escape and restore focus to
+ * the invoking control afterwards.
+ */
+function useFormModalFocus(open: boolean, onClose: () => void) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (!open) return
+
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const focusableElements = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])
+    const firstFocusable = focusableElements()[0]
+    if (firstFocusable) firstFocusable.focus()
+    else dialogRef.current?.focus()
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+
+      const focusable = focusableElements()
+      if (focusable.length === 0) {
+        e.preventDefault()
+        dialogRef.current?.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    // WebKit commits focus before the Tab keydown reaches the document
+    // listener; a focusin guard brings focus straight back inside the modal.
+    function handleFocusIn(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog || (e.target instanceof Node && dialog.contains(e.target))) return
+      const focusable = focusableElements()
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    // WebKit can also drop focus to <body> on Tab; focusout is the only
+    // reliable signal in that case, so pull focus back into the modal.
+    function handleFocusOut(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const next = e.relatedTarget as Node | null
+      if (next && dialog.contains(next)) return
+      const focusable = focusableElements()
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('focusin', handleFocusIn)
+    document.addEventListener('focusout', handleFocusOut)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('focusin', handleFocusIn)
+      document.removeEventListener('focusout', handleFocusOut)
+      previouslyFocused?.focus?.()
+    }
+  }, [open])
+
+  return dialogRef
+}
+
 const PAGE_SIZE = 12
 const SORTS = [
   { value: '', label: 'Default' },
@@ -61,6 +145,10 @@ interface FormData {
   name: string
   address: string
   parentChurchId: number | null
+}
+interface FormErrors {
+  name?: string
+  address?: string
 }
 const emptyForm: FormData = { name: '', address: '', parentChurchId: null }
 
@@ -126,8 +214,16 @@ export default function Churches() {
   const [showForm, setShowForm] = useState(false)
   const [editTarget, setEditTarget] = useState<Church | null>(null)
   const [form, setForm] = useState<FormData>(emptyForm)
+  const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [deleteTarget, setDeleteTarget] = useState<Church | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  function closeForm() {
+    setShowForm(false)
+    setEditTarget(null)
+  }
+
+  const formDialogRef = useFormModalFocus(showForm, closeForm)
 
   const churches = data?.content ?? []
   const totalElements = data?.totalElements ?? 0
@@ -138,7 +234,7 @@ export default function Churches() {
   const adminStatusMap = useChurchesAdminStatus(churchIds)
 
   function openCreate() {
-    setEditTarget(null); setForm(emptyForm); setShowForm(true)
+    setEditTarget(null); setForm(emptyForm); setFormErrors({}); setShowForm(true)
   }
 
   function openEdit(church: Church) {
@@ -148,13 +244,18 @@ export default function Churches() {
       address: church.address,
       parentChurchId: church.parentChurch?.id ?? church.parentChurchId ?? null,
     })
+    setFormErrors({})
     setShowForm(true)
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (submitting || createMut.isPending || updateMut.isPending) return
-    if (!form.name.trim() || !form.address.trim()) {
+    const errors: FormErrors = {}
+    if (!form.name.trim()) errors.name = t('validation.required')
+    if (!form.address.trim()) errors.address = t('validation.required')
+    setFormErrors(errors)
+    if (Object.keys(errors).length > 0) {
       toast.error(t('validation.requiredFields'))
       return
     }
@@ -524,33 +625,76 @@ export default function Churches() {
       )}
 
       {showForm && (
-        <div className="mf-overlay" onClick={() => { setShowForm(false); setEditTarget(null) }}>
-          <div className="mf-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="mf-overlay" onClick={closeForm}>
+          <div
+            className="mf-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editTarget ? 'Edit Church' : 'Create Church'}
+            tabIndex={-1}
+            ref={formDialogRef}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mf-header">
               <div className="mf-header-icon"><IconChurch /></div>
               <div className="mf-header-text">
                 <h3 className="mf-header-title">{editTarget ? 'Edit Church' : t('churches.createChurch')}</h3>
                 <p className="mf-header-sub">{editTarget ? 'Update church information' : 'Add a new church to the system'}</p>
               </div>
-              <button className="mf-close" onClick={() => { setShowForm(false); setEditTarget(null) }}><IconClose /></button>
+              <button className="mf-close" onClick={closeForm}><IconClose /></button>
             </div>
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="mf-body">
                 <div className="mf-section">
                   <h4 className="mf-section-title"><IconChurch /> Church Details</h4>
                   <div className="mf-grid">
                     <div className="mf-field">
-                      <label className="mf-label">{t('churches.name')} <span className="required">*</span></label>
+                      <label className="mf-label" htmlFor="church-name-input">{t('churches.name')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconChurch /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.name} onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))} required />
+                        <input
+                          id="church-name-input"
+                          className={`mf-input${formErrors.name ? ' mf-input-invalid' : ''}`}
+                          style={{ paddingLeft: '2.25rem' }}
+                          value={form.name}
+                          onChange={(e) => {
+                            setForm((prev) => ({ ...prev, name: e.target.value }))
+                            if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: undefined }))
+                          }}
+                          aria-invalid={!!formErrors.name}
+                          aria-describedby={formErrors.name ? 'church-name-error' : undefined}
+                          required
+                        />
+                        {formErrors.name && (
+                          <span id="church-name-error" className="mf-field-error" role="alert" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.75rem', color: 'var(--color-error)' }}>
+                            {formErrors.name}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="mf-field full">
-                      <label className="mf-label">{t('churches.address')} <span className="required">*</span></label>
+                      <label className="mf-label" htmlFor="church-address-input">{t('churches.address')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '0.75rem', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconMapPin /></span>
-                        <textarea className="mf-input" style={{ paddingLeft: '2.25rem', resize: 'vertical' }} value={form.address} onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value }))} rows={2} required />
+                        <textarea
+                          id="church-address-input"
+                          className={`mf-input${formErrors.address ? ' mf-input-invalid' : ''}`}
+                          style={{ paddingLeft: '2.25rem', resize: 'vertical' }}
+                          value={form.address}
+                          onChange={(e) => {
+                            setForm((prev) => ({ ...prev, address: e.target.value }))
+                            if (formErrors.address) setFormErrors((prev) => ({ ...prev, address: undefined }))
+                          }}
+                          aria-invalid={!!formErrors.address}
+                          aria-describedby={formErrors.address ? 'church-address-error' : undefined}
+                          rows={2}
+                          required
+                        />
+                        {formErrors.address && (
+                          <span id="church-address-error" className="mf-field-error" role="alert" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.75rem', color: 'var(--color-error)' }}>
+                            {formErrors.address}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="mf-field full">
@@ -567,7 +711,7 @@ export default function Churches() {
                 </div>
               </div>
               <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={() => { setShowForm(false); setEditTarget(null) }}><IconX /> {t('common.cancel')}</button>
+                <button type="button" className="mf-btn mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
                 <button type="submit" className="mf-btn mf-btn-save" disabled={submitting || updateMut.isPending || createMut.isPending}>
                   {(submitting || updateMut.isPending || createMut.isPending) && <span className="mf-spinner" />}
                   {(submitting || updateMut.isPending || createMut.isPending) ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}

@@ -50,10 +50,12 @@ vi.mock('../hooks/useChurches', () => ({
   useChurchesAdminStatus: vi.fn(() => new Map([[1, true]])),
 }))
 vi.mock('../shared/components', () => ({
-  SearchableSelect: ({ placeholder, onChange }: any) => (
+  SearchableSelect: ({ options = [], placeholder, onChange }: any) => (
     <select data-testid="searchable-select" onChange={(e) => onChange(Number(e.target.value) || null)}>
       <option value="">{placeholder}</option>
-      <option value="1">Grace Church</option>
+      {options.map((option: { id: number; label: string }) => (
+        <option key={option.id} value={option.id}>{option.label}</option>
+      ))}
     </select>
   ),
 }))
@@ -130,6 +132,94 @@ describe('Churches', () => {
     expect(screen.getByText('churches.createChurch', { selector: 'h3' })).toBeInTheDocument()
   })
 
+  describe('create form focus management', () => {
+    const focusableSelector = 'input:not([disabled]), button:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+
+    it('moves focus into the dialog when the form opens', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      const trigger = screen.getByText('churches.createChurch')
+      await user.click(trigger)
+
+      const dialog = screen.getByRole('dialog', { name: 'Create Church' })
+      expect(dialog).toHaveAttribute('aria-modal', 'true')
+      expect(dialog.contains(document.activeElement)).toBe(true)
+      expect(document.activeElement).toBe(dialog.querySelector(focusableSelector))
+    })
+
+    it('keeps Tab and Shift+Tab focus inside the dialog', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      await user.click(screen.getByText('churches.createChurch'))
+      const dialog = screen.getByRole('dialog', { name: 'Create Church' })
+      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
+      expect(focusables.length).toBeGreaterThan(1)
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+
+      last.focus()
+      await user.tab()
+      expect(document.activeElement).toBe(first)
+      expect(dialog.contains(document.activeElement)).toBe(true)
+
+      await user.tab({ shift: true })
+      expect(document.activeElement).toBe(last)
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+
+    it('pulls focus back into the dialog if it escapes', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      await user.click(screen.getByText('churches.createChurch'))
+      const dialog = screen.getByRole('dialog', { name: 'Create Church' })
+
+      // The sort combobox lives outside the dialog.
+      const outsideControl = document.querySelector('select') as HTMLSelectElement
+      expect(dialog.contains(outsideControl)).toBe(false)
+      outsideControl.focus()
+
+      expect(dialog.contains(document.activeElement)).toBe(true)
+    })
+
+    it('closes the form on Escape and restores focus to the trigger', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      const trigger = screen.getByText('churches.createChurch')
+      await user.click(trigger)
+      expect(screen.getByRole('dialog', { name: 'Create Church' })).toBeInTheDocument()
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Create Church' })).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(trigger)
+    })
+
+    it('restores focus to the trigger when the form is cancelled', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      const trigger = screen.getByText('churches.createChurch')
+      await user.click(trigger)
+
+      await user.click(screen.getByText('common.cancel'))
+
+      expect(screen.queryByRole('dialog', { name: 'Create Church' })).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(trigger)
+    })
+
+    it('restores focus to the edit button when the edit form is closed with Escape', async () => {
+      const user = userEvent.setup()
+      render(<Churches />)
+      const editButton = screen.getAllByTitle('Edit')[0]
+      await user.click(editButton)
+      expect(screen.getByRole('dialog', { name: 'Edit Church' })).toBeInTheDocument()
+
+      await user.keyboard('{Escape}')
+
+      expect(screen.queryByRole('dialog', { name: 'Edit Church' })).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(editButton)
+    })
+  })
+
   it('creates a church', async () => {
     const user = userEvent.setup()
     render(<Churches />)
@@ -148,6 +238,74 @@ describe('Churches', () => {
     await user.click(screen.getByText('churches.createChurch'))
     const form = document.querySelector('form')!
     fireEvent.submit(form)
+  })
+
+  it('shows inline field-level feedback for missing required create fields', async () => {
+    const user = userEvent.setup()
+    render(<Churches />)
+    await user.click(screen.getByText('churches.createChurch'))
+
+    const inputs = document.querySelectorAll('.mf-input')
+    fireEvent.submit(document.querySelector('form')!)
+
+    const nameInput = inputs[0] as HTMLInputElement
+    const addressInput = inputs[1] as HTMLTextAreaElement
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true')
+    expect(addressInput).toHaveAttribute('aria-invalid', 'true')
+    expect(nameInput.closest('.mf-field')).toHaveTextContent('validation.required')
+    expect(addressInput.closest('.mf-field')).toHaveTextContent('validation.required')
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
+    expect(toastMock.error).toHaveBeenCalledWith('validation.requiredFields')
+    expect(mockCreateMut).not.toHaveBeenCalled()
+  })
+
+  it('rejects whitespace-only required fields with inline feedback and clears it on edit', async () => {
+    const user = userEvent.setup()
+    render(<Churches />)
+    await user.click(screen.getByText('churches.createChurch'))
+
+    const inputs = document.querySelectorAll('.mf-input')
+    await user.type(inputs[0], '   ')
+    await user.type(inputs[1], '   ')
+    fireEvent.submit(document.querySelector('form')!)
+
+    const nameField = (inputs[0] as HTMLElement).closest('.mf-field')!
+    expect(nameField).toHaveTextContent('validation.required')
+    expect(mockCreateMut).not.toHaveBeenCalled()
+
+    await user.clear(inputs[0])
+    await user.type(inputs[0], 'Valid Name')
+    expect(nameField).not.toHaveTextContent('validation.required')
+    expect(inputs[0]).toHaveAttribute('aria-invalid', 'false')
+  })
+
+  it('offers a parent church loaded beyond the first API page', async () => {
+    vi.mocked(useAllChurches).mockReturnValue({
+      data: {
+        content: [
+          { id: 1, name: 'Grace Church' },
+          { id: 250, name: 'Beyond page zero' },
+        ],
+      },
+    } as any)
+    const user = userEvent.setup()
+    render(<Churches />)
+    await user.click(screen.getByText('churches.createChurch'))
+
+    const remoteOption = screen.getByRole('option', { name: 'Beyond page zero' })
+    expect(remoteOption).toBeInTheDocument()
+
+    const inputs = document.querySelectorAll('.mf-input')
+    await user.type(inputs[0], 'New Sub Church')
+    await user.type(inputs[1], 'Remote Address')
+    await user.selectOptions(screen.getByTestId('searchable-select'), '250')
+    fireEvent.submit(document.querySelector('form')!)
+
+    await waitFor(() => expect(mockCreateMut).toHaveBeenCalledWith({
+      name: 'New Sub Church',
+      address: 'Remote Address',
+      parentChurchId: 250,
+    }))
   })
 
   it('edit form opens for existing church', async () => {

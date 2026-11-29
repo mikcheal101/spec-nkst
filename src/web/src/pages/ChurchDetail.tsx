@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
@@ -135,7 +135,7 @@ function SearchableTable<T extends Record<string, any>>({
               <tr><td colSpan={colCount} className="st-empty">{emptyMessage}</td></tr>
             )}
             {paged.map((item, i) => (
-              <tr key={(item as any).id ?? i}>
+              <tr key={(item as any).id ?? (item as any).assignmentId ?? i}>
                 {columns.map((col) => <td key={col.key}>{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
                 {actions && (
                   <td className="st-actions-td">
@@ -176,6 +176,95 @@ function SearchableTable<T extends Record<string, any>>({
 
 const PAGE_SIZE = 6
 
+/**
+ * Modal focus management: move initial focus into the dialog, keep Tab/Shift+Tab
+ * contained while it is open, close on Escape and restore focus afterwards.
+ */
+function useModalFocus(onClose: () => void) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )
+    if (firstFocusable) firstFocusable.focus()
+    else dialogRef.current?.focus()
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusable = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      )
+      if (focusable.length === 0) {
+        e.preventDefault()
+        dialogRef.current?.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    // WebKit commits focus before the Tab keydown reaches the document
+    // listener; guard the focusin target so focus never leaves the modal.
+    function handleFocusIn(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog || (e.target instanceof Node && dialog.contains(e.target))) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    function handleFocusOut(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const next = e.relatedTarget as Node | null
+      if (next && dialog.contains(next)) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('focusin', handleFocusIn)
+    document.addEventListener('focusout', handleFocusOut)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('focusin', handleFocusIn)
+      document.removeEventListener('focusout', handleFocusOut)
+      previouslyFocused?.focus?.()
+    }
+  }, [])
+
+  return dialogRef
+}
+
 function AssignPersonModal({
   title,
   excludeIds,
@@ -195,6 +284,7 @@ function AssignPersonModal({
   const [searching, setSearching] = useState(false)
   const [assigning, setAssigning] = useState<number | null>(null)
   const [page, setPage] = useState(0)
+  const dialogRef = useModalFocus(onClose)
 
   function setFilter(field: string, value: string) {
     setFilters((prev) => ({ ...prev, [field]: value }))
@@ -249,7 +339,7 @@ function AssignPersonModal({
 
   return (
     <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog dialog-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dialog-lg" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Assign {title}</h3>
 
         <form onSubmit={handleSearch} className="assign-filters">
@@ -346,6 +436,7 @@ function EditPositionModal({
   const [phoneNumber, setPhoneNumber] = useState(holder.phoneNumber ?? '')
   const [email, setEmail] = useState(holder.email ?? '')
   const [saving, setSaving] = useState(false)
+  const dialogRef = useModalFocus(onClose)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -364,7 +455,7 @@ function EditPositionModal({
 
   return (
     <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={`Edit ${holder.name}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Edit {holder.name}</h3>
         <form onSubmit={handleSubmit} className="dialog-form">
           <div className="form-group">

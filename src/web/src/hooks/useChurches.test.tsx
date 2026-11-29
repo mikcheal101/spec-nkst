@@ -58,10 +58,33 @@ describe('useChurches', () => {
 })
 
 describe('useAllChurches', () => {
-  it('fetches all churches via list with size=200', async () => {
-    vi.mocked(churchApi.list).mockResolvedValueOnce({ data: { content: [{ id: 1, name: 'A', address: '' }], totalPages: 1, totalElements: 1, number: 0, size: 200, last: true, first: true, empty: false } })
+  it('pages through every church so the parent selector can reach beyond the first page', async () => {
+    const page = (number: number, content: { id: number; name: string; address: string }[], last: boolean) => ({
+      data: { content, totalPages: 3, totalElements: 5, number, size: 2, last, first: number === 0, empty: content.length === 0 },
+    })
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce(page(0, [{ id: 1, name: 'First', address: '' }, { id: 2, name: 'Second', address: '' }], false) as any)
+      .mockResolvedValueOnce(page(1, [{ id: 3, name: 'Third', address: '' }, { id: 4, name: 'Fourth', address: '' }], false) as any)
+      .mockResolvedValueOnce(page(2, [{ id: 250, name: 'Beyond page zero', address: '' }], true) as any)
+
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.data?.content).toHaveLength(5))
+
+    expect(churchApi.list).toHaveBeenCalledWith(0, 2)
+    expect(churchApi.list).toHaveBeenCalledWith(1, 2)
+    expect(churchApi.list).toHaveBeenCalledWith(2, 2)
+    expect(result.current.data?.content.map((c) => c.id)).toEqual([1, 2, 3, 4, 250])
+    expect(result.current.data?.totalElements).toBe(5)
+    expect(result.current.data?.last).toBe(true)
+  })
+
+  it('stops after the first page when the API reports no further pages', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce({
+      data: { content: [{ id: 1, name: 'Only', address: '' }], totalPages: 1, totalElements: 1, number: 0, size: 200, last: true, first: true, empty: false },
+    } as any)
     const { result } = renderHook(() => useAllChurches(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1)
     expect(churchApi.list).toHaveBeenCalledWith(0, 200)
     expect(result.current.data?.content).toHaveLength(1)
   })

@@ -10,10 +10,42 @@ export function useChurches(page: number, size = 10, search?: string, sort?: str
   })
 }
 
+/**
+ * Full church lookup used by hierarchy selectors. The API is paginated, so a
+ * single first-page request cannot reach parents created after the first page.
+ * Pages are fetched sequentially and merged into one page-shaped result;
+ * mutations already invalidate the shared `['churches']` query-key prefix.
+ */
 export function useAllChurches(size = 200, enabled = true) {
   return useQuery<PageResponse<Church>>({
     queryKey: ['churches', 'all', size],
-    queryFn: () => unwrap(churchApi.list(0, size)),
+    queryFn: async () => {
+      const first = await unwrap(churchApi.list(0, size))
+      const content = [...first.content]
+      const reportedPages = Number.isFinite(first.totalPages) ? first.totalPages : 1
+      const totalPages = Math.max(reportedPages, 1)
+      // Defensive ceiling: a malformed `last=false` response must not loop forever.
+      const maxPages = Math.max(totalPages, 1_000)
+      let last = first.last ?? first.content.length < size
+
+      for (let page = 1; page < totalPages && !last && page < maxPages; page++) {
+        const next = await unwrap(churchApi.list(page, size))
+        content.push(...next.content)
+        last = next.last ?? next.content.length < size
+      }
+
+      return {
+        ...first,
+        content,
+        number: 0,
+        size,
+        totalPages,
+        totalElements: Math.max(first.totalElements ?? 0, content.length),
+        last: true,
+        first: true,
+        empty: content.length === 0,
+      }
+    },
     enabled,
   })
 }

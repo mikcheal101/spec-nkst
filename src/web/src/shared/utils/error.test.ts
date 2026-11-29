@@ -26,6 +26,34 @@ describe('009 standardized error mapping', () => {
     expect(err.details).toEqual({ target: 'church:2' })
   })
 
+  it('covers legacy message shapes and fallbacks', () => {
+    expect(getErrorMessage(undefined)).toBe('Something went wrong')
+    expect(getErrorMessage(0)).toBe('Something went wrong')
+    expect(getErrorMessage({ message: 'legacy message' })).toBe('legacy message')
+    expect(getErrorMessage({ error: 'nested error' })).toBe('nested error')
+    expect(getErrorMessage({ data: { message: 'data message' } })).toBe('data message')
+    expect(getErrorMessage({}, 'custom fallback')).toBe('custom fallback')
+    expect(getErrorMessage({ message: 'empty message' })).toBe('empty message')
+  })
+
+  it('covers code-only and status-only actionable mappings', () => {
+    expect(getActionableErrorMessage({ code: 'SUBCHURCH_DUPLICATE' })).toMatch(/No duplicate record was created/)
+    expect(getActionableErrorMessage({ code: 'AUTHZ_FORBIDDEN' })).toMatch(/not authorized/i)
+    expect(getActionableErrorMessage({ code: 'UNAUTHORIZED' })).toMatch(/Sign in again/i)
+    expect(getActionableErrorMessage({ code: 'ROLE_REVOKED' })).toMatch(/permissions changed/i)
+    expect(getActionableErrorMessage({ code: 'RATE_LIMIT' })).toMatch(/Please wait before retrying/)
+    expect(getActionableErrorMessage({ code: 'VALIDATION_FAILED', message: 'invalid' })).toMatch(/highlighted information/)
+    expect(getActionableErrorMessage({ code: 'SOMETHING_ELSE', message: 'plain' })).toBe('plain')
+  })
+
+  it('detects every conflict phrasing', () => {
+    expect(isConflictError(new Error('409 conflict'))).toBe(true)
+    expect(isConflictError('Duplicate entry')).toBe(true)
+    expect(isConflictError('Church already exists')).toBe(true)
+    expect(isConflictError('validation failed')).toBe(false)
+    expect(isConflictError(null)).toBe(false)
+  })
+
   it('provides actionable guidance for stale scope, conflict, authz, authn and throttling', () => {
     expect(getActionableErrorMessage(new ApiError('denied', { code: 'AUTHZ_STALE_SCOPE', status: 403 })))
       .toMatch(/permissions changed/i)

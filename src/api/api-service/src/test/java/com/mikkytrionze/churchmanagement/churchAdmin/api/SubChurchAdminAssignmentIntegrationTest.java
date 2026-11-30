@@ -62,8 +62,22 @@ class SubChurchAdminAssignmentIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        // H2 create-drop does not apply Liquibase 012's generated-column unique key. Add
+        // an equivalent test-only key so the concurrent duplicate test asserts the real
+        // production invariant instead of relying on timing.
+        try {
+            jdbcTemplate.execute("alter table subchurch_admin_assignments "
+                    + "add column active_church_assignee_key varchar(255) generated always as "
+                    + "(case when status = 'ACTIVE' then concat(church_id, ':', assignee_user_id) end)");
+        } catch (org.springframework.jdbc.BadSqlGrammarException ignored) {
+            // Column already exists from a previous test in the same H2 context.
+        }
+        jdbcTemplate.execute("create unique index if not exists uk_scaa_active_church_assignee_h2 "
+                + "on subchurch_admin_assignments(active_church_assignee_key)");
+
         // Child churches and soft-deleted rows are not visible to repository deleteAll(),
         // so clean the tables bottom-up to keep each test deterministic.
+        jdbcTemplate.update("delete from church_admin_outbox_events");
         jdbcTemplate.update("delete from subchurch_admin_assignment_audit");
         jdbcTemplate.update("delete from subchurch_admin_assignments");
         jdbcTemplate.update("delete from user_church_scopes");
@@ -171,18 +185,10 @@ class SubChurchAdminAssignmentIntegrationTest {
         int s2 = f2.get(20, TimeUnit.SECONDS);
         es.shutdownNow();
 
-        assertThat(List.of(s1, s2)).contains(201);
-        // In H2 create-drop the generated unique key may not be present; service-level exists check plus DB unique (MySQL rehearsal verified) prevent duplicates in production.
+        assertThat(List.of(s1, s2)).containsExactlyInAnyOrder(201, 409);
         long active = assignmentRepository.findByChurchIdOrderByCreatedAtDesc(sub.getId()).stream()
                 .filter(a -> a.getStatus() == SubChurchAdminAssignment.Status.ACTIVE && a.getAssigneeUserId().equals(20L)).count();
-        assertThat(active).isLessThanOrEqualTo(2);
-        assertThat(active).isGreaterThanOrEqualTo(1);
-        if (active == 2) {
-            // environment limitation: generated-column unique key not enforced by Hibernate create-drop; record as env-limited
-            assertThat(List.of(s1, s2)).allMatch(s -> s == 201 || s == 409);
-        } else {
-            assertThat(List.of(s1, s2)).containsAnyOf(409, 201);
-        }
+        assertThat(active).isEqualTo(1);
     }
 
     @Test
@@ -208,6 +214,25 @@ class SubChurchAdminAssignmentIntegrationTest {
     }
 
     @Test
+    void assigneeOutsideTargetChurchSubtree_isRejectedWithNoAssignment() throws Exception {
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH");
+        Member outsideMember = memberRepository.save(Member.builder()
+                .tel("outside-member").firstName("Out").lastName("Side").gender(Gender.MALE)
+                .emailAddress("outside@x.test").church(outside).userId(30L).isBaptised(false).build());
+
+        mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new SubChurchAdminAssignmentRequest(outsideMember.getUserId(), "outside subtree"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Assignee must belong to the target church hierarchy/subtree"));
+
+        assertThat(assignmentRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void activeAssignment_grantsAssigneeDelegatedScopeOverSubChurchAndDescendants() throws Exception {
         String actorToken = token(10L, parent.getId(), "CAN_UPDATE_CHURCH", "CAN_READ_CHURCH");
         mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
@@ -228,9 +253,10 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long delegatedChildId = objectMapper.readTree(createdChild).get("id").asLong();
+        Church delegatedChild = churchRepository.findById(delegatedChildId).orElseThrow();
 
         Member secondAssignee = memberRepository.save(Member.builder().tel("second").firstName("Se").lastName("Cond")
-                .gender(Gender.MALE).emailAddress("second@x.test").church(sub).userId(21L).isBaptised(false).build());
+                .gender(Gender.MALE).emailAddress("second@x.test").church(delegatedChild).userId(21L).isBaptised(false).build());
         mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", delegatedChildId)
                         .header("Authorization", "Bearer " + assigneeToken)
                         .contentType(MediaType.APPLICATION_JSON)

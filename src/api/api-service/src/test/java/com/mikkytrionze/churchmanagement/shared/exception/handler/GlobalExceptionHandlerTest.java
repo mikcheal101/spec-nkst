@@ -102,6 +102,18 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void shouldNotMapGenericDuplicateWordToKnownConflictCode() {
+        ResponseEntity<ErrorResponse> response = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("Duplicate entry 'x' for key 'unrelated_constraint'"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("CONFLICT", response.getBody().getCode());
+        assertEquals("Request conflicts with existing data", response.getBody().getMessage());
+    }
+
+    @Test
     void shouldHandleResourceNotFoundException() throws Exception {
         mockMvc.perform(get("/dummy/not-found"))
                 .andExpect(status().isNotFound())

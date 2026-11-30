@@ -1,8 +1,11 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.application.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignmentAudit;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
-import lombok.RequiredArgsConstructor;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,10 +17,15 @@ import java.time.Instant;
  * the lifecycle mutation transaction, so denied/conflict attempts are durable.
  */
 @Service
-@RequiredArgsConstructor
 public class SubChurchAdminAssignmentAuditService {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().findAndRegisterModules();
+
     private final SubChurchAdminAssignmentAuditRepository assignmentAuditRepository;
+
+    public SubChurchAdminAssignmentAuditService(SubChurchAdminAssignmentAuditRepository assignmentAuditRepository) {
+        this.assignmentAuditRepository = assignmentAuditRepository;
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(AssignmentAudit audit) {
@@ -31,14 +39,19 @@ public class SubChurchAdminAssignmentAuditService {
                 .outcome(audit.outcome())
                 .reasonCode(audit.reasonCode())
                 .correlationId(audit.correlationId())
-                .details("{\"reason\":" + jsonString(audit.reason()) + "}")
+                .details(serializeDetails(audit.reason()))
                 .createdAt(Instant.now())
                 .build());
     }
 
-    private static String jsonString(String value) {
-        if (value == null) return "null";
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    private String serializeDetails(String reason) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("reason", reason);
+        try {
+            return OBJECT_MAPPER.writeValueAsString(details);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Unable to serialize assignment audit details", ex);
+        }
     }
 
     public record AssignmentAudit(Long churchId, Long assigneeUserId, Long assignmentId, String action,

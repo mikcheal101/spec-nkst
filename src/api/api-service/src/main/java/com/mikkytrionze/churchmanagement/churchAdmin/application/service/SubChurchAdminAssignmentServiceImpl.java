@@ -1,11 +1,9 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.application.service;
 
-import com.mikkytrionze.churchAdmin.application.dto.ChurchAdminUpdatedEvent;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.api.request.SubChurchAdminAssignmentRequest;
 import com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse;
-import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
@@ -21,9 +19,13 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -37,7 +39,7 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
     private final MemberRepository memberRepository;
     private final SecurityUtils securityUtils;
     private final SubChurchAdminAssignmentAuditService assignmentAuditService;
-    private final ChurchAdminEventPublisher churchAdminEventPublisher;
+    private final ChurchAdminEventOutbox churchAdminEventOutbox;
 
     @Override
     public List<SubChurchAdminAssignmentResponse> list(Long churchId) {
@@ -192,6 +194,32 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
             throw failure(churchId, assignee.getUserId(), assignmentId, action, "ASSIGNEE_INELIGIBLE",
                     new IllegalArgumentException("Assignee is not eligible for assignment"));
         }
+        Church target = churchRepository.findById(churchId).orElse(null);
+        if (!isWithinTargetSubtree(assignee.getChurch(), target)) {
+            throw failure(churchId, assignee.getUserId(), assignmentId, action, "ASSIGNEE_INELIGIBLE",
+                    new IllegalArgumentException("Assignee must belong to the target church hierarchy/subtree"));
+        }
+    }
+
+    private boolean isWithinTargetSubtree(Church memberChurch, Church target) {
+        if (memberChurch == null || memberChurch.getId() == null || target == null || target.getId() == null) {
+            return false;
+        }
+        Long currentId = memberChurch.getId();
+        Set<Long> seen = new HashSet<>();
+        while (currentId != null && seen.add(currentId)) {
+            if (currentId.equals(target.getId())) {
+                return true;
+            }
+            Church current = currentId.equals(target.getId())
+                    ? target
+                    : churchRepository.findById(currentId).orElse(null);
+            if (current == null || current.getParentChurch() == null) {
+                return false;
+            }
+            currentId = current.getParentChurch().getId();
+        }
+        return false;
     }
 
     private void validateRequest(Long churchId, SubChurchAdminAssignmentRequest request, String action) {
@@ -217,15 +245,23 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
     }
 
     private void publishRoleEvent(boolean activate, Long churchId, Long assigneeUserId) {
-        try {
-            if (assigneeUserId == null) return;
-            churchAdminEventPublisher.publishChurchAdminUpdated(ChurchAdminUpdatedEvent.builder()
-                    .activate(activate)
-                    .churchId(churchId)
-                    .memberId(assigneeUserId)
-                    .build());
-        } catch (Exception e) {
-            log.warn("Failed publishing church admin event: {}", e.getMessage());
+        if (assigneeUserId == null) return;
+        // Enqueue participates in the caller's transaction: failure fails the mutation.
+        Long outboxId = churchAdminEventOutbox.enqueueChurchAdminUpdated(activate, churchId, assigneeUserId);
+        if (outboxId == null) {
+            throw new IllegalStateException("Role event outbox did not return an id");
+        }
+        // Kafka dispatch must never precede commit. A failed after-commit dispatch leaves
+        // the row PENDING and the scheduled outbox dispatcher retries it.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    churchAdminEventOutbox.dispatch(outboxId);
+                }
+            });
+        } else {
+            churchAdminEventOutbox.dispatch(outboxId);
         }
     }
 

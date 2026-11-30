@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,10 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final Set<String> ASSIGNMENT_CONSTRAINT_NAMES =
+            Set.of("uk_scaa_active_church_assignee");
+    private static final Set<String> CHURCH_NAME_CONSTRAINT_NAMES =
+            Set.of("uk_church_parent_active_name", "uk_church_parent_normalized_name");
 
     @ExceptionHandler(ProfileContactConflictException.class)
     public ResponseEntity<ErrorResponse> handleProfileContactConflict(ProfileContactConflictException ex, HttpServletRequest request) {
@@ -93,10 +98,10 @@ public class GlobalExceptionHandler {
         String raw = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
         if (raw != null) {
             String lower = raw.toLowerCase();
-            if (lower.contains("uk_scaa_active_church_assignee")) {
+            if (containsAny(lower, ASSIGNMENT_CONSTRAINT_NAMES)) {
                 message = "Administrator assignment already exists for this user and church scope.";
                 code = "ASSIGNMENT_DUPLICATE";
-            } else if (lower.contains("uk_church_parent_active_name") || lower.contains("uk_church_parent_normalized_name") || lower.contains("duplicate")) {
+            } else if (containsAny(lower, CHURCH_NAME_CONSTRAINT_NAMES)) {
                 message = "A sub-church with the same name already exists under the selected parent church.";
                 code = "SUBCHURCH_DUPLICATE";
             }
@@ -108,6 +113,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception: {}", ex.getMessage(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred. Please try again later.", request, null);
+    }
+
+    private boolean containsAny(String rawMessage, Set<String> knownConstraintNames) {
+        return knownConstraintNames.stream().anyMatch(rawMessage::contains);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message, HttpServletRequest request, Map<String, Object> details) {

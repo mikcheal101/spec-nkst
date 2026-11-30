@@ -6,10 +6,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
 import org.springframework.security.core.authority.AuthorityUtils;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.ChurchAdminOutboxRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
@@ -32,6 +34,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -76,6 +79,10 @@ class MySqlConcurrencyIntegrationTest {
     @Autowired MemberRepository memberRepository;
     @Autowired SubChurchAdminAssignmentRepository assignmentRepository;
     @Autowired SubChurchAdminAssignmentAuditRepository assignmentAuditRepository;
+    @Autowired ChurchAdminOutboxRepository outboxRepository;
+
+    @MockitoBean
+    private ChurchAdminEventPublisher churchAdminEventPublisher;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
@@ -84,6 +91,7 @@ class MySqlConcurrencyIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        outboxRepository.deleteAll();
         assignmentAuditRepository.deleteAll();
         assignmentRepository.deleteAll();
         memberRepository.deleteAll();

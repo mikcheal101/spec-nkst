@@ -123,11 +123,12 @@ Redis key TTL matches remaining token lifetime. Epoch check is authoritative eve
 |---|---|---|
 | `id` | PK | |
 | `church_id` | FK | Scoped access |
-| `baptism_status` | enum `BAPTISED,NON_BAPTISED` | Drives filtering/workflow |
+| `is_baptised` | boolean | Drives server-side filtering (`baptised=true|false`) and transitions |
+| `baptism_record_id` | FK nullable | Required when `is_baptised=true`; cleared when transitioning to `false` |
 | `membership_status` | enum/domain | Status transitions governed |
 | `profile fields` | ... | Existing |
 
-**Transition rule**: status/baptism transitions require active `MEMBERS:UPDATE` and domain-valid transition; unauthorized transitions rejected with 403.
+**Transition rule**: status/baptism transitions require active `MEMBERS:UPDATE` and church scope, plus a domain-valid transition; unauthorized or out-of-scope transitions are rejected with `403` and MUST NOT mutate the member. `false -> true` requires a complete baptism record (positive serial number, non-future date of baptism, worship center, bible verse, baptised by). `true -> false` clears the linked baptism record. Validation runs before any field is written so a rejected transition leaves the aggregate unchanged.
 
 ### Announcement (`announcements`)
 

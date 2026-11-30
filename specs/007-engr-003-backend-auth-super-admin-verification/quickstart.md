@@ -81,6 +81,10 @@ Expected scenarios:
 - Live DB permission mutation causes immediate 200 -> 403/401 cutoff on next protected request and no stale authorization.
 - Sub-church explicit scope denies cross-scope access.
 - Baptised/non-baptised member transitions enforced.
+  - `baptised=true|false` filtering is server-side on `/api/v1/members`, `/api/v1/members/church-members/{churchId}`, and `/api/v1/members/search`; global listing is constrained to the caller's church scope.
+  - `false -> true` requires a complete baptism record; `true -> false` clears it; invalid transitions fail before mutation.
+  - Cross-scope or missing `MEMBERS:UPDATE` transitions return `403` and leave the persisted member unchanged.
+  - Evidence: `MemberServiceImplTest`, `MemberControllerTest`, `DeaconServiceImplTest`, `GovernanceScopeLifecycleIntegrationTest`.
 - Announcement church/sub-church visibility scoped.
 - Profile password/security change invalidates sessions as specified.
 - p95 latency budgets and query-count/N+1 assertions recorded.
@@ -130,3 +134,4 @@ Required journeys:
 - Latency/query-count results attached; any exceedance logged in gap analysis with evidence.
 - Audit log entries verified for privileged mutations and safeguard denials.
 - Release-gate checklist reviewed; requirement-quality items marked only by reviewer.
+- FR-022 evidence recorded: backend filtering/scope/transition tests plus web filter-forwarding tests pass, with `403`/no-mutation assertions for rejected member transitions.

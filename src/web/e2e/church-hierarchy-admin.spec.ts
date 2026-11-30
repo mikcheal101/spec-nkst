@@ -12,7 +12,8 @@ import { SUPER_ADMIN } from '../tests/helpers/auth'
  * Credentials are required and injected at runtime; nothing is skipped when
  * they are absent (the login step fails with an actionable error instead).
  *
- * Run the canonical smoke command:
+ * Run the canonical smoke command (fixtures are written by `npm run prepare:e2e`
+ * into the gitignored src/web/.env.e2e and loaded by playwright.config.ts):
  *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 \
  *   PROFILE_E2E_USERNAME=<admin> PROFILE_E2E_PASSWORD=<pass> \
  *   npx playwright test e2e/church-hierarchy-admin.spec.ts --project=chromium --reporter=line
@@ -33,14 +34,39 @@ const viewports = [
   { name: 'mobile-375', width: 375, height: 812 },
 ]
 
-async function selectParentChurch(page: Page, name: string) {
-  const input = page.getByPlaceholder('Search parent church...')
-  await input.click()
-  await input.fill(name)
-  await page.locator('.searchable-select-option', { hasText: name }).first().click()
+function requiredFixture(name: string): string {
+  const value = process.env[name]
+  if (!value || !value.trim()) {
+    throw new Error(
+      `Missing ${name}. Run "npm run prepare:e2e" from src/web to provision deterministic fixtures, or inject the value from CI/runtime configuration.`,
+    )
+  }
+  return value
 }
 
-/** The parent selector now sources the complete paginated hierarchy. */
+function fixtureNumber(name: string): number {
+  const value = Number(requiredFixture(name))
+  if (!Number.isFinite(value)) throw new Error(`${name} must be a numeric id`)
+  return value
+}
+
+/** Deterministic linked members and parent church provisioned before Playwright starts. */
+const FIXTURES = {
+  parentChurchName: () => requiredFixture('E2E_PARENT_CHURCH_NAME'),
+  parentChurchId: () => fixtureNumber('E2E_PARENT_CHURCH_ID'),
+  assigneeA: {
+    userId: () => fixtureNumber('E2E_ASSIGNEE_A_USER_ID'),
+    username: () => requiredFixture('E2E_ASSIGNEE_A_USERNAME'),
+    displayName: () => requiredFixture('E2E_ASSIGNEE_A_DISPLAY_NAME'),
+  },
+  assigneeB: {
+    userId: () => fixtureNumber('E2E_ASSIGNEE_B_USER_ID'),
+    username: () => requiredFixture('E2E_ASSIGNEE_B_USERNAME'),
+    displayName: () => requiredFixture('E2E_ASSIGNEE_B_DISPLAY_NAME'),
+  },
+}
+
+/** The create dialog's hierarchy lookup is large; select its first available parent. */
 async function selectFirstParentChurch(page: Page): Promise<string> {
   await page.getByPlaceholder('Search parent church...').click()
   const option = page.locator('.searchable-select-option').first()
@@ -169,11 +195,64 @@ function assignmentsTable(page: Page) {
   return page.locator('table.st-grid').filter({ has: page.getByRole('columnheader', { name: 'Assignee User ID' }) })
 }
 
-/** Match the exact assignee cell, never a digit inside a timestamp. */
-function assignmentRow(page: Page, assigneeUserId: number) {
-  return assignmentsTable(page).locator('tbody tr').filter({
-    has: page.getByRole('cell', { name: String(assigneeUserId), exact: true }),
+/** Match the exact assignee and status cells; historical rows share user ids. */
+function assignmentRow(page: Page, assigneeUserId: number, status = 'ACTIVE') {
+  return assignmentsTable(page).locator('tbody tr')
+    .filter({ has: page.getByRole('cell', { name: String(assigneeUserId), exact: true }) })
+    .filter({ has: page.getByRole('cell', { name: status, exact: true }) })
+    .first()
+}
+
+/**
+ * Fixture users are reused across runs; the assign dialog excludes active
+ * assignees. Remove any leftover ACTIVE assignment so both deterministic
+ * members stay selectable and repeated runs are idempotent.
+ */
+async function removeActiveFixtureAssignments(page: Page) {
+  await expect(assignmentsTable(page)).toBeVisible({ timeout: 20000 })
+  for (const userId of [FIXTURES.assigneeA.userId(), FIXTURES.assigneeB.userId()]) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const activeRow = assignmentRow(page, userId)
+        .filter({ has: page.getByRole('cell', { name: 'ACTIVE', exact: true }) })
+        .first()
+      if (await activeRow.count() === 0) break
+      const removeResponse = page.waitForResponse(
+        r => r.url().includes('/admin-assignments/') && r.request().method() === 'DELETE',
+        { timeout: 20000 },
+      )
+      await activeRow.getByRole('button', { name: 'Remove' }).click()
+      const confirm = page.locator('.dialog', { hasText: 'Remove Administrator Assignment' })
+      await confirm.getByRole('button', { name: 'Remove' }).click()
+      expect((await removeResponse).status()).toBe(204)
+      // Wait for the row to leave ACTIVE before rechecking; otherwise the
+      // stale React Query row can trigger a second, invalid remove request.
+      await expect(activeRow).toHaveCount(0, { timeout: 20000 })
+    }
+  }
+}
+
+/** Keep the table snapshot stable when earlier runs leave historical rows. */
+async function expectAssignmentsTableSnapshot(page: Page, viewportName: string, activeUserId: number) {
+  const table = assignmentsTable(page)
+  const activeIndex = await table.locator('tbody tr').evaluateAll((elements) =>
+    elements.findIndex((element) =>
+      (element as HTMLTableRowElement).cells?.[1]?.textContent?.trim() === 'ACTIVE',
+    ),
+  )
+  expect(activeIndex).toBeGreaterThanOrEqual(0)
+  await table.evaluate((element) => element.setAttribute('data-e2e-snapshot', 'true'))
+  const style = await page.addStyleTag({
+    content: `[data-e2e-snapshot="true"] tbody tr:not(:nth-child(${activeIndex + 1})) { display: none !important; }`,
   })
+  try {
+    await expect(table).toHaveScreenshot(`assignments-table-${viewportName}.png`, {
+      ...snapshotOptions,
+      mask: [assignmentRow(page, activeUserId)],
+    })
+  } finally {
+    await style.evaluate((element) => element.remove())
+    await table.evaluate((element) => element.removeAttribute('data-e2e-snapshot'))
+  }
 }
 
 async function createChurch(page: Page, name: string, address: string): Promise<number> {
@@ -200,6 +279,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         // ChurchServiceImpl canonicalizes names to uppercase on create/update.
         const parentName = `009-PARENT-${suffix}`
         const childName = `009-CHILD-${suffix}`
+        const fixtureParentName = FIXTURES.parentChurchName()
 
         await login(page)
         await gotoProtected(page, '/churches')
@@ -235,7 +315,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         await page.getByRole('button', { name: /Create Church|churches\.createChurch/i }).first().click()
         await page.locator('.mf-input').nth(0).fill(childName)
         await page.locator('.mf-input').nth(1).fill('Child Address 2')
-        await selectParentChurch(page, selectedParentName)
+        await selectFirstParentChurch(page)
         await page.getByRole('button', { name: /Save|common\.save/i }).click()
         await expect(page.getByText(/duplicate|already exists|conflict/i).first()).toBeVisible({ timeout: 15000 })
         await expect(page.locator('.mf-input').nth(0)).toHaveValue(childName)
@@ -246,32 +326,38 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
           mask: [page.locator('.mf-input')],
         })
 
-        // Navigate to child detail and verify admin assignment card is permission-aware.
-        await gotoProtected(page, `/churches/${childId}`)
+        // Assignments target the deterministic provisioned parent church: the
+        // linked assignees belong to that church, so server-side subtree checks
+        // accept them and the scoped member search can find them.
+        await gotoProtected(page, `/churches/${FIXTURES.parentChurchId()}`)
+        await expect(page.getByText(fixtureParentName).first()).toBeVisible({ timeout: 20000 })
         await expect(page.getByText(/Sub-Church Administrators/i).first()).toBeVisible({ timeout: 20000 })
 
         // Assign an eligible linked member as sub-church administrator (real API
         // write, audited live). The expected user id comes from the response.
         await page.getByRole('button', { name: /Sub-Church Administrators/i }).click()
+        await removeActiveFixtureAssignments(page)
         await page.getByRole('button', { name: 'Assign Admin' }).click()
         const modal = page.getByRole('dialog', { name: /Assign Sub-Church Administrator/i })
         await expect(modal).toBeVisible()
-        await modal.getByPlaceholder('Filter by name').fill('SuperAdmin')
+        const assigneeADisplayName = FIXTURES.assigneeA.displayName()
+        await modal.getByPlaceholder('Filter by phone').fill(FIXTURES.assigneeA.username())
         await modal.getByRole('button', { name: 'Search' }).click()
+        const assigneeARow = modal.locator('tr', { hasText: assigneeADisplayName })
+        await expect(assigneeARow).toBeVisible({ timeout: 20000 })
+        await expect(assigneeARow.getByRole('button', { name: 'Assign' })).toBeEnabled()
         const assignResponsePromise = page.waitForResponse(
           r => r.url().includes('/admin-assignments') && r.request().method() === 'POST',
           { timeout: 20000 },
         )
-        await modal.locator('tr', { hasText: 'SuperAdmin E2E' }).getByRole('button', { name: 'Assign' }).click()
+        await assigneeARow.getByRole('button', { name: 'Assign' }).click()
         const assignResponse = await assignResponsePromise
         expect(assignResponse.status()).toBe(201)
         const assignedUserId = (await assignResponse.json()).assigneeUserId as number
         expect(Number.isFinite(assignedUserId)).toBe(true)
+        expect(assignedUserId).toBe(FIXTURES.assigneeA.userId())
         await expect(assignmentRow(page, assignedUserId)).toContainText('ACTIVE', { timeout: 20000 })
-        await expect(assignmentsTable(page)).toHaveScreenshot(`assignments-table-${viewport.name}.png`, {
-          ...snapshotOptions,
-          mask: [assignmentRow(page, assignedUserId)],
-        })
+        await expectAssignmentsTableSnapshot(page, viewport.name, assignedUserId)
 
         // Persisted assignment remains after reload, with the API-derived id.
         await page.reload({ waitUntil: 'domcontentloaded' })
@@ -281,10 +367,14 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         // Change assignment to the other linked member (REASSIGN audit row).
         await assignmentRow(page, assignedUserId).getByRole('button', { name: 'Change' }).click()
         const changeModal = page.getByRole('dialog', { name: /Change Assignment/i })
-        await changeModal.getByPlaceholder('Filter by name').fill('Super')
+        const assigneeBDisplayName = FIXTURES.assigneeB.displayName()
+        await changeModal.getByPlaceholder('Filter by phone').fill(FIXTURES.assigneeB.username())
         await changeModal.getByRole('button', { name: 'Search' }).click()
+        const assigneeBRow = changeModal.locator('tr', { hasText: assigneeBDisplayName })
+        await expect(assigneeBRow).toBeVisible({ timeout: 20000 })
+        await expect(assigneeBRow.getByRole('button', { name: 'Assign' })).toBeEnabled()
         const changeResponse = page.waitForResponse(r => r.url().includes('/admin-assignments/') && r.request().method() === 'PUT', { timeout: 20000 })
-        await changeModal.locator('tr', { hasText: 'Super Admin' }).getByRole('button', { name: 'Assign' }).click()
+        await assigneeBRow.getByRole('button', { name: 'Assign' }).click()
         const putResponse = await changeResponse
         expect(putResponse.status()).toBe(200)
         const putBody = await putResponse.json()
@@ -292,6 +382,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         const changedUserId = putBody.assigneeUserId as number
         expect(Number.isFinite(changedAssignmentId)).toBe(true)
         expect(Number.isFinite(changedUserId)).toBe(true)
+        expect(changedUserId).toBe(FIXTURES.assigneeB.userId())
         await expect(assignmentRow(page, changedUserId)).toContainText('ACTIVE', { timeout: 20000 })
 
         // Remove the replacement (ACTIVE) assignment (REMOVE audit row). The
@@ -308,7 +399,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         // potentially stale React Query cache after the mutation.
         await page.reload({ waitUntil: 'domcontentloaded' })
         await page.getByRole('button', { name: /Sub-Church Administrators/i }).click()
-        await expect(assignmentRow(page, changedUserId)).toContainText('REMOVED', { timeout: 20000 })
+        await expect(assignmentRow(page, changedUserId, 'REMOVED')).toContainText('REMOVED', { timeout: 20000 })
       })
 
       test('UX matrix: keyboard activation, inline validation, accessible dialogs and hover affordances', async ({ page }) => {
@@ -348,6 +439,8 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         const suffix = `${Date.now().toString(36).slice(-6)}${Math.floor(Math.random() * 1000)}`.toUpperCase()
         const parentName = `009-UX-PARENT-${suffix}`
         const childName = `009-UX-CHILD-${suffix}`
+        const fixtureParentName = FIXTURES.parentChurchName()
+        const fixtureParentId = FIXTURES.parentChurchId()
         const parentId = await createChurch(page, parentName, 'UX Parent Address')
 
         await keyboardActivate(createButton)
@@ -414,9 +507,15 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
 
         await gotoProtected(page, `/churches/${childId}`)
         await expect(page.getByText(childName).first()).toBeVisible({ timeout: 20000 })
+
+        // Use the deterministic provisioned parent as the assignment target so
+        // both linked assignees are in scope and pass subtree validation.
+        await gotoProtected(page, `/churches/${fixtureParentId}`)
+        await expect(page.getByText(fixtureParentName).first()).toBeVisible({ timeout: 20000 })
         const cardHeader = page.getByRole('button', { name: /Sub-Church Administrators/i }).first()
         await expect(cardHeader).toBeVisible({ timeout: 20000 })
         await keyboardActivate(cardHeader)
+        await removeActiveFixtureAssignments(page)
 
         // Assign: keyboard activation, ARIA/focus containment, hover affordance.
         const assignAdminButton = page.getByRole('button', { name: 'Assign Admin' })
@@ -429,16 +528,21 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
 
         await assignAdminButton.click()
         const activeAssignModal = page.getByRole('dialog', { name: /Assign Sub-Church Administrator/i })
-        await activeAssignModal.getByPlaceholder('Filter by name').fill('SuperAdmin')
+        const assigneeADisplayName = FIXTURES.assigneeA.displayName()
+        await activeAssignModal.getByPlaceholder('Filter by phone').fill(FIXTURES.assigneeA.username())
         await activeAssignModal.getByRole('button', { name: 'Search' }).click()
+        const assigneeARow = activeAssignModal.locator('tr', { hasText: assigneeADisplayName })
+        await expect(assigneeARow).toBeVisible({ timeout: 20000 })
+        await expect(assigneeARow.getByRole('button', { name: 'Assign' })).toBeEnabled()
         const assignResponsePromise = page.waitForResponse(
           r => r.url().includes('/admin-assignments') && r.request().method() === 'POST',
           { timeout: 20000 },
         )
-        await activeAssignModal.locator('tr', { hasText: 'SuperAdmin E2E' }).getByRole('button', { name: 'Assign' }).click()
+        await assigneeARow.getByRole('button', { name: 'Assign' }).click()
         const assignResponse = await assignResponsePromise
         expect(assignResponse.status()).toBe(201)
         const assignedUserId = (await assignResponse.json()).assigneeUserId as number
+        expect(assignedUserId).toBe(FIXTURES.assigneeA.userId())
         await expect(assignmentRow(page, assignedUserId)).toContainText('ACTIVE', { timeout: 20000 })
 
         // Change/Reassign: keyboard activation, ARIA/focus containment, hover.
@@ -451,18 +555,23 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
 
         await changeButton.click()
         const activeChangeModal = page.getByRole('dialog', { name: /Change Assignment/i })
-        await activeChangeModal.getByPlaceholder('Filter by name').fill('Super')
+        const assigneeBDisplayName = FIXTURES.assigneeB.displayName()
+        await activeChangeModal.getByPlaceholder('Filter by phone').fill(FIXTURES.assigneeB.username())
         await activeChangeModal.getByRole('button', { name: 'Search' }).click()
+        const assigneeBRow = activeChangeModal.locator('tr', { hasText: assigneeBDisplayName })
+        await expect(assigneeBRow).toBeVisible({ timeout: 20000 })
+        await expect(assigneeBRow.getByRole('button', { name: 'Assign' })).toBeEnabled()
         const changeResponsePromise = page.waitForResponse(
           r => r.url().includes('/admin-assignments/') && r.request().method() === 'PUT',
           { timeout: 20000 },
         )
-        await activeChangeModal.locator('tr', { hasText: 'Super Admin' }).getByRole('button', { name: 'Assign' }).click()
+        await assigneeBRow.getByRole('button', { name: 'Assign' }).click()
         const changeResponse = await changeResponsePromise
         expect(changeResponse.status()).toBe(200)
         const changedBody = await changeResponse.json()
         const changedAssignmentId = changedBody.assignmentId as number
         const changedUserId = changedBody.assigneeUserId as number
+        expect(changedUserId).toBe(FIXTURES.assigneeB.userId())
         await expect(assignmentRow(page, changedUserId)).toContainText('ACTIVE', { timeout: 20000 })
 
         // Remove: keyboard activation, ARIA/focus containment, hover.

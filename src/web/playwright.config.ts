@@ -1,21 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+import { loadEnvFile, resolveEnvValue } from './scripts/prepare-e2e-auth.mjs'
 
-// Local E2E credentials come from a gitignored .env.e2e file. CI still wins:
-// real environment variables are never overwritten.
+// Local E2E credentials and endpoints come from a gitignored .env.e2e file.
+// CI still wins: real environment variables are never overwritten.
 const localEnvPath = path.resolve(process.cwd(), '.env.e2e')
-if (fs.existsSync(localEnvPath)) {
-  for (const rawLine of fs.readFileSync(localEnvPath, 'utf8').split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith('#')) continue
-    const separator = line.indexOf('=')
-    if (separator === -1) continue
-    const key = line.slice(0, separator).trim()
-    const value = line.slice(separator + 1).trim().replace(/^['"]|['"]$/g, '')
-    if (key && process.env[key] === undefined) process.env[key] = value
-  }
+const localEnv = loadEnvFile(localEnvPath)
+for (const [key, value] of localEnv) {
+  if (value && process.env[key] === undefined) process.env[key] = value
 }
+const baseURL = resolveEnvValue('PLAYWRIGHT_BASE_URL', 'http://127.0.0.1:3000', process.env, localEnv)
 
 const edgeExecutable = process.env.PLAYWRIGHT_EDGE_PATH
 const hasMsEdge = edgeExecutable
@@ -59,13 +54,13 @@ export default defineConfig({
   ],
   outputDir: 'test-results',
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
-    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL: baseURL, headless: true } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], baseURL: baseURL, headless: true } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], baseURL: baseURL, headless: true } },
+    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, baseURL: baseURL, headless: true } },
   ],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',
+    baseURL: baseURL,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

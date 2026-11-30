@@ -636,7 +636,12 @@ export const peopleApi = {
   list(params?: { churchId?: string; search?: string; position?: string; page?: number; size?: number; sort?: string; baptised?: string }) {
     const qs = new URLSearchParams()
     if (params?.churchId) {
-      return request<PageResponse<Person>>(`/api/v1/members/church-members/${params.churchId}`, {}, PEOPLE_API_BASE)
+      if (params.page !== undefined) qs.set('page', params.page.toString())
+      if (params.size !== undefined) qs.set('size', params.size.toString())
+      if (params.sort) qs.set('sort', params.sort)
+      if (params.baptised) qs.set('baptised', params.baptised)
+      const churchQuery = qs.toString() ? `?${qs.toString()}` : ''
+      return request<PageResponse<Person>>(`/api/v1/members/church-members/${params.churchId}${churchQuery}`, {}, PEOPLE_API_BASE)
     }
     // A search term must use the server-side search endpoint; the plain member
     // list endpoint ignores `search` and would otherwise filter only the page.
@@ -645,6 +650,7 @@ export const peopleApi = {
       if (params.page !== undefined) qs.set('page', params.page.toString())
       if (params.size !== undefined) qs.set('size', params.size.toString())
       if (params.sort) qs.set('sort', params.sort)
+      if (params.baptised) qs.set('baptised', params.baptised)
       return request<PageResponse<Person>>(`/api/v1/members/search?${qs.toString()}`, {}, PEOPLE_API_BASE)
     }
     if (params?.page !== undefined) qs.set('page', params.page.toString())

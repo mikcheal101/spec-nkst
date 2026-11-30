@@ -314,6 +314,7 @@ describe('Members', () => {
     const selects = screen.getAllByRole('combobox')
     await user.selectOptions(selects[2], 'Communicant')
     expect(selects[2]).toHaveValue('Communicant')
+    expect(usePeopleList).toHaveBeenLastCalledWith(expect.objectContaining({ baptised: 'true' }))
   })
 
   it('filters by status (non-communicant)', async () => {
@@ -322,6 +323,7 @@ describe('Members', () => {
     const selects = screen.getAllByRole('combobox')
     await user.selectOptions(selects[2], 'Non-communicant')
     expect(selects[2]).toHaveValue('Non-communicant')
+    expect(usePeopleList).toHaveBeenLastCalledWith(expect.objectContaining({ baptised: 'false' }))
   })
 
   it('paginates', async () => {

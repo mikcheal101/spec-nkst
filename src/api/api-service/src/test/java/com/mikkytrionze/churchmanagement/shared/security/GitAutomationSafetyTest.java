@@ -19,8 +19,14 @@ import org.junit.jupiter.api.Test;
  */
 class GitAutomationSafetyTest {
 
-  private static final Pattern WHOLE_TREE_ADD =
-      Pattern.compile("git\\s+add\\s+\\.\\s*(?:[|;)]|$)");
+  private static final List<Pattern> WHOLE_TREE_ADD_PATTERNS = List.of(
+      Pattern.compile("git\\s+add\\s+\\.\\s*(?:[|;&)]|$)"),
+      Pattern.compile("git\\s+add\\s+-A\\b"),
+      Pattern.compile("git\\s+add\\s+--all\\b"));
+
+  private static boolean isWholeTreeAdd(String line) {
+    return WHOLE_TREE_ADD_PATTERNS.stream().anyMatch(pattern -> pattern.matcher(line).find());
+  }
 
   @Test
   void repositoryAutomationDefaultsAreOptIn() throws IOException {
@@ -55,7 +61,7 @@ class GitAutomationSafetyTest {
           .filter(line -> !line.trim().startsWith("*"))
           .toList();
       for (String line : executableLines) {
-        assertFalse(WHOLE_TREE_ADD.matcher(line).find(),
+        assertFalse(isWholeTreeAdd(line),
             () -> script + " must not stage the whole worktree: " + line.trim());
       }
     }
@@ -85,6 +91,31 @@ class GitAutomationSafetyTest {
         "Bash must not delete an arbitrary caller-supplied message path");
     assertFalse(powerShell.contains("Remove-Item -Path $MessageFile"),
         "PowerShell must not delete an arbitrary caller-supplied message path");
+  }
+
+  @Test
+  void wholeTreeAddDetectorCoversAllUnscopedForms() throws Exception {
+    java.lang.reflect.Method detector =
+        GitAutomationSafetyTest.class.getDeclaredMethod("isWholeTreeAdd", String.class);
+    detector.setAccessible(true);
+
+    for (String line : List.of(
+        "git add .",
+        "git add .  ",
+        "git add -A",
+        "git add --all",
+        "git add -A && git commit -m x",
+        "git add --all; git commit -m x")) {
+      assertTrue((Boolean) detector.invoke(null, line),
+          () -> "must catch whole-tree staging: " + line);
+    }
+    for (String line : List.of(
+        "git add -- .specify specs src",
+        "git add -- README.md",
+        "git status --short")) {
+      assertFalse((Boolean) detector.invoke(null, line),
+          () -> "must not flag scoped or unrelated command: " + line);
+    }
   }
 
   private static List<Path> automationScripts() throws IOException {

@@ -1,5 +1,6 @@
 package com.mikkytrionze.churchmanagement.shared.security;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Constitution X guard: non-public infrastructure ports in docker-compose.yaml
@@ -55,14 +57,38 @@ class LocalInfrastructurePortBindingTest {
     assertTrue(compose.contains("127.0.0.1:7075:7075"), "gRPC port must be loopback only");
   }
 
+  @Test
+  void repositoryRootDiscoveryAcceptsSpecifyAndGitMarkers(@TempDir Path tempDir) throws Exception {
+    java.lang.reflect.Method discover =
+        LocalInfrastructurePortBindingTest.class.getDeclaredMethod("findRepositoryRoot", Path.class);
+    discover.setAccessible(true);
+
+    Path specifyRoot = tempDir.resolve("specify-only");
+    Files.createDirectories(specifyRoot.resolve(".specify"));
+    Path nested = Files.createDirectories(specifyRoot.resolve("src/api/api-service"));
+    assertEquals(specifyRoot, discover.invoke(null, nested));
+
+    Path gitRoot = tempDir.resolve("git-only");
+    Files.createDirectories(gitRoot.resolve(".git"));
+    assertEquals(gitRoot, discover.invoke(null, gitRoot.resolve("nested")));
+  }
+
   private static Path repositoryRoot() {
-    Path current = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+    String override = System.getenv("NKST_REPO_ROOT");
+    Path start = override != null && !override.isBlank()
+        ? Paths.get(override)
+        : Paths.get(System.getProperty("user.dir"));
+    return findRepositoryRoot(start);
+  }
+
+  private static Path findRepositoryRoot(Path start) {
+    Path current = start.toAbsolutePath();
     while (current != null) {
-      if (Files.exists(current.resolve(".git"))) {
+      if (Files.exists(current.resolve(".git")) || Files.exists(current.resolve(".specify"))) {
         return current;
       }
       current = current.getParent();
     }
-    throw new IllegalStateException("could not locate repository root from " + System.getProperty("user.dir"));
+    throw new IllegalStateException("could not locate repository root from " + start);
   }
 }

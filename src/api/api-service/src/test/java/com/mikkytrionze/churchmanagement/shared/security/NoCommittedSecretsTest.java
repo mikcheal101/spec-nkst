@@ -100,6 +100,30 @@ class NoCommittedSecretsTest {
     }
   }
 
+  @Test
+  void profileSpecificConfigurationFilenamesAreDiscovered() throws Exception {
+    java.lang.reflect.Method matcher =
+        NoCommittedSecretsTest.class.getDeclaredMethod("isConfigFileName", String.class);
+    matcher.setAccessible(true);
+
+    for (String name : List.of(
+        "application.properties",
+        "application.yml",
+        "application.yaml",
+        "application-prod.properties",
+        "application-test.yml",
+        "application.local.yaml",
+        "application-e2e.yaml")) {
+      assertTrue((Boolean) matcher.invoke(null, name),
+          () -> name + " must be scanned as a configuration file");
+    }
+    for (String name : List.of(
+        "application-prod.txt", "bootstrap.yml", "README.md")) {
+      assertFalse((Boolean) matcher.invoke(null, name),
+          () -> name + " must not be classified as a configuration file");
+    }
+  }
+
   private static String secretValue(String line) {
     String trimmed = line.trim();
     if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("-")) {
@@ -137,10 +161,11 @@ class NoCommittedSecretsTest {
     }
   }
 
+  private static final Pattern CONFIG_FILE_NAME =
+      Pattern.compile("^application(?:[-.][A-Za-z0-9._-]+)?\\.(?:properties|yml|yaml)$");
+
   private static boolean isConfigFileName(String name) {
-    return name.equals("application.properties")
-        || name.equals("application.yml")
-        || name.equals("application.yaml");
+    return CONFIG_FILE_NAME.matcher(name).matches();
   }
 
   private static List<Path> trackedConfigurationFiles() throws IOException {

@@ -1,23 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: 1.2.0 -> 1.3.0
-- Modified principles:
-  - II. Contract-First Evolution & Backward Compatibility (NON-NEGOTIABLE) -> added schema/entity alignment pre-check before adding migrations/generated columns
-  - IV. Comprehensive Test Execution & 95% Coverage Mandate (NON-NEGOTIABLE) -> clarified active-development fast scoped runs vs final release-gate evidence
-  - VII. Automated UX & QA Tests for All Web User-Facing Features (NON-NEGOTIABLE) -> clarified execution cadence (targeted during active dev, full required E2E at release gate)
-- Added sections:
-  - Development Workflow & Quality Gates > Verification Cadence & Release Gates (NON-NEGOTIABLE)
-- Removed sections:
-  - None
-- Templates requiring updates:
-  - ✅ .specify/templates/plan-template.md (reviewed - Constitution Check remains generic; no change required)
-  - ✅ .specify/templates/spec-template.md (reviewed - no change required)
-  - ✅ .specify/templates/tasks-template.md (reviewed - no change required)
-  - ⚠ .specify/templates/commands/*.md (directory not present; no command template files to update)
-  - ✅ README.md / docs/quickstart.md (reviewed - no constitution-specific operational cadence references requiring update)
-- Follow-up TODOs:
-  - TODO(RATIFICATION_DATE): confirm original adoption date
--->
 # church-management-system Constitution
 
 ## Project
@@ -25,9 +5,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 1.3.0 |
+| **Constitution Version** | 1.4.0 |
 | **Ratified** | TODO(RATIFICATION_DATE): confirm original adoption date |
-| **Last Amended** | 2026-11-28 |
+| **Last Amended** | 2026-11-29 |
 
 ---
 
@@ -290,6 +270,48 @@ Every user-facing feature, UI workflow, and public-facing interaction in the web
 
 ---
 
+### VIII. Cache-Safe Authorization & Query-Level Scoping (NON-NEGOTIABLE)
+
+Authorization and tenant/church scoping MUST be enforced before caching and before pagination:
+
+- Authorization or scope checks MUST NOT be placed inside `@Cacheable` methods (or equivalent cached/memoized paths) unless the cache key includes the authenticated principal and its effective scope, and cache entries provably cannot be served to a different principal.
+- The default design MUST authorize in an uncached layer (controller, facade, or uncached wrapper) before any cached read. Principal-scoped caches are permitted only when key isolation is proven by a regression test with two principals.
+- Scope filtering MUST be applied in the database query (WHERE clause / repository predicate) before pagination. Filtering paged results in memory MUST NOT be used to enforce scope; pages and totals MUST reflect the scoped result set.
+- Omitted optional fields on partial updates (`PATCH`, nullable DTO fields) MUST mean "no change". They MUST NOT be interpreted as destructive resets, nulling, or re-parenting. Explicit clearing or re-parenting MUST be expressed by a distinct, documented contract element (explicit flag, dedicated endpoint, or command).
+- Every authorization-sensitive cached or paginated surface MUST have tests covering a cache hit by a second principal and a scoped result set spanning multiple pages.
+
+**Rationale**: A cache key that ignores the principal turns one user's authorization check into another user's data access. Post-pagination filtering produces short pages, wrong totals, and bypassable boundaries. Treating omitted fields as resets silently destroys relationships and hierarchy state.
+
+---
+
+### IX. Transactional Consistency & Domain Validation (NON-NEGOTIABLE)
+
+State transitions MUST preserve consistency between persistent state, domain invariants, and external consumers:
+
+- Domain hierarchy, scope, and eligibility invariants MUST be validated before any state mutation, including soft deletes, assignments, status transitions, and audit writes. Validation failures MUST prevent the mutation.
+- External side effects (Kafka/role events, notifications, webhooks) MUST be published only after a successful commit, via a transactional outbox or transaction synchronization (`afterCommit`). Publishing before commit is prohibited.
+- Event publishing failures MUST fail the originating mutation cleanly (rollback or explicit, tested compensation). Logging and swallowing publish errors is prohibited.
+- Structured audit payloads MUST be serialized with a proper JSON serializer (for example, Jackson `ObjectMapper`). Manual string concatenation or hand-rolled escaping is prohibited.
+- Audit records MUST represent exactly one outcome per transition. Tests MUST assert exact audit counts and reason codes, not mere presence.
+
+**Rationale**: Events emitted before commit or after swallowed failures leave the database and authorization consumers disagreeing about roles and privileges. Hand-built JSON yields invalid audit records that cannot be parsed or trusted during incident review.
+
+---
+
+### X. Fail-Safe Configuration, Tooling & Test Integrity (NON-NEGOTIABLE)
+
+Configuration, migrations, developer tooling, and tests MUST fail safely and prove exact invariants:
+
+- Schema migrations MUST precheck data validity before DDL or constraint mutations; fail-fast preconditions MUST execute before any unique key, index, or constraint is created or dropped. Index existence checks MUST use `COUNT(DISTINCT index_name)`, never raw `information_schema.statistics` row counts.
+- Dev/test tooling MUST degrade gracefully when optional local binaries (browsers, Edge, test runners) are absent. Configuration loading MUST NOT throw for unrelated suites, and explicitly configured executable paths MUST be honored.
+- Repository and Git automation MUST be opt-in, scoped to named files or directories, and use safe temp-file handling. Arbitrary caller-supplied paths MUST NOT be deleted; `git add .` MUST NOT be used by automation hooks.
+- Local compose files MUST bind non-public infrastructure ports (databases, Redis, Kafka, admin UIs, gRPC) to loopback (`127.0.0.1`) unless an explicit, documented exception requires external access. Non-local exposure MUST use authenticated, encrypted transport.
+- Test assertions MUST verify exact invariants — exactly one winner, exactly one active row, exact status codes, exact error codes — not loose upper bounds (`<= 2`) or overly broad string matches (for example, any message containing "duplicate"). Security controls MUST NOT be mocked away in tests that claim to verify those controls.
+
+**Rationale**: Unsafe tooling, host-wide ports, and weak assertions turn real defects into passing builds. Exact invariants and fail-safe configuration keep local development repeatable and make review evidence trustworthy.
+
+---
+
 ## Technology & Platform Constraints
 
 | Component | Stack |
@@ -389,4 +411,4 @@ Compliance MUST be reviewed in planning and PR review. Exceptions MUST be rare, 
 
 ---
 
-**Version**: 1.3.0 | **Ratified**: TODO(RATIFICATION_DATE): confirm original adoption date | **Last Amended**: 2026-11-28
+**Version**: 1.4.0 | **Ratified**: TODO(RATIFICATION_DATE): confirm original adoption date | **Last Amended**: 2026-11-29

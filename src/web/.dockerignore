@@ -4,7 +4,10 @@ build/
 coverage/
 test-results/
 playwright-report/
-*.log
 .env*
-.git/
+*.log
 .DS_Store
+*.tmp
+*.swp
+.idea/
+.vscode/

@@ -30,3 +30,35 @@ signing key is revoked and must be rotated in every deployed environment. When a
 existing MySQL volume was initialized with different credentials, either supply
 those credentials in `.env` or reinitialize the volume after changing
 `DB_PASSWORD` / `DB_ROOT_PASSWORD`.
+
+### E2E credentials
+
+Playwright needs `PROFILE_E2E_USERNAME` and `PROFILE_E2E_PASSWORD`. The preferred
+local flow is generated credentials:
+
+```bash
+docker compose up -d
+cd src/web
+npm install
+npm run prepare:e2e
+npm run test:all
+```
+
+`prepare:e2e` generates a unique member/identity pair, waits for the platform
+to link `members.user_id`, grants the generated user super-admin rights,
+rotates the predictable initial password to a high-entropy value, verifies the
+final sign-in, and writes the values to the gitignored `src/web/.env.e2e`.
+`playwright.config.ts` loads that file automatically. `npm run test:e2e` and
+`npm run test:e2e:e2e` invoke the preparation step automatically, so a fresh
+checkout does not need a copied secret file.
+
+For a shared or CI-managed environment, inject `PROFILE_E2E_USERNAME` and
+`PROFILE_E2E_PASSWORD` as real environment variables/CI secrets instead. Real
+environment variables always win, and the preparation step skips provisioning
+when both are present.
+
+The first generated user needs a bootstrap identity with governance rights.
+Local runs use the non-production canonical seed admin only outside CI. CI must
+inject `NKST_E2E_BOOTSTRAP_USERNAME` and `NKST_E2E_BOOTSTRAP_PASSWORD` from a
+secret store. Never commit those values; `src/web/.env.e2e.example` is the
+committed-safe template.

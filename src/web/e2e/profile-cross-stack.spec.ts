@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { SUPER_ADMIN } from '../tests/helpers/auth'
 
 /**
  * T038/T045 - Real cross-stack profile E2E (no network-boundary mocking).
@@ -11,10 +12,23 @@ import { expect, test, type Page } from '@playwright/test'
  *   npx playwright test e2e/profile-cross-stack.spec.ts --project=chromium --reporter=line
  */
 
-const username = process.env.PROFILE_E2E_USERNAME || 'super-admin'
-const password = process.env.PROFILE_E2E_PASSWORD || 'super-admin'
+async function openProfile(page: Page) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await page.goto('/profile', { waitUntil: 'domcontentloaded', timeout: 20000 })
+      await expect(page.locator('input[name="firstName"]')).toBeVisible({ timeout: 20000 })
+      return
+    } catch (error) {
+      if (attempt === 2) throw error
+      // A pending auth redirect can interrupt the first navigation.
+      await page.waitForTimeout(750)
+    }
+  }
+}
 
 async function login(page: Page) {
+  const username = SUPER_ADMIN.username
+  const password = SUPER_ADMIN.password
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.context().clearCookies()
     await page.goto('/login', { waitUntil: 'domcontentloaded' })
@@ -29,6 +43,7 @@ async function login(page: Page) {
     const resp = await respPromise
     try {
       await expect(page).toHaveURL(/\/dashboard/, { timeout: 25000 })
+      await expect(page.getByRole('heading', { name: /welcome/i })).toBeVisible({ timeout: 25000 })
       return
     } catch (e) {
       if (attempt === 2) {
@@ -90,8 +105,7 @@ test.describe('Profile cross-stack (real API, no mocking)', () => {
 
   test('validation error: invalid phone shows error and preserves input (no false success)', async ({ page }) => {
     await login(page)
-    await page.goto('/profile', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('input[name="firstName"]')).toBeVisible({ timeout: 20000 })
+    await openProfile(page)
 
     const originalTel = await page.locator('input[name="tel"]').inputValue()
     await page.locator('input[name="tel"]').fill('12')
@@ -110,14 +124,13 @@ test.describe('Profile cross-stack (real API, no mocking)', () => {
 
   test('authorization: missing/cleared token redirects protected profile to login', async ({ page }) => {
     await login(page)
-    await page.goto('/profile', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('input[name="firstName"]')).toBeVisible({ timeout: 20000 })
+    await openProfile(page)
 
     await page.evaluate(() => {
       localStorage.removeItem('accessToken')
       localStorage.removeItem('refreshToken')
     })
-    await page.goto('/profile', { waitUntil: 'domcontentloaded' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(/\/login/, { timeout: 20000 })
   })
 })

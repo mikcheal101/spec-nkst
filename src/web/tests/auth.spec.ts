@@ -5,7 +5,7 @@ test.describe('Authentication', () => {
   test('happy path: super admin can sign in and reaches dashboard', async ({ page }) => {
     await loginAsSuperAdmin(page)
     await expect(page.getByRole('heading', { name: /welcome/i })).toBeVisible()
-    await expect(page.getByText('super-admin')).toBeVisible()
+    await expect(page.getByText(SUPER_ADMIN.username).first()).toBeVisible()
   })
 
   test('unhappy path: wrong password shows error and stays on login', async ({ page }) => {

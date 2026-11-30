@@ -9,7 +9,7 @@ function requiredCredential(name: 'PROFILE_E2E_USERNAME' | 'PROFILE_E2E_PASSWORD
   const value = process.env[name]
   if (!value || !value.trim()) {
     throw new Error(
-      `Missing ${name}. Set PROFILE_E2E_USERNAME and PROFILE_E2E_PASSWORD as environment variables or CI secrets before running Playwright.`,
+      `Missing ${name}. Run "npm run prepare:e2e" from src/web to generate credentials, or set PROFILE_E2E_USERNAME/PROFILE_E2E_PASSWORD as environment variables or CI secrets.`,
     )
   }
   return value

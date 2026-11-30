@@ -1,5 +1,21 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+
+// Local E2E credentials come from a gitignored .env.e2e file. CI still wins:
+// real environment variables are never overwritten.
+const localEnvPath = path.resolve(process.cwd(), '.env.e2e')
+if (fs.existsSync(localEnvPath)) {
+  for (const rawLine of fs.readFileSync(localEnvPath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const separator = line.indexOf('=')
+    if (separator === -1) continue
+    const key = line.slice(0, separator).trim()
+    const value = line.slice(separator + 1).trim().replace(/^['"]|['"]$/g, '')
+    if (key && process.env[key] === undefined) process.env[key] = value
+  }
+}
 
 const edgeExecutable = process.env.PLAYWRIGHT_EDGE_PATH
 const hasMsEdge = edgeExecutable

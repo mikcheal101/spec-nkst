@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { loginAsSuperAdmin } from './helpers/auth'
+import { loginAsSuperAdmin, SUPER_ADMIN } from './helpers/auth'
 
 test.describe('Dashboard & navigation (super admin)', () => {
   test.beforeEach(async ({ page }) => {
@@ -37,8 +37,8 @@ test.describe('Dashboard & navigation (super admin)', () => {
   })
 
   test('header shows profile and notifications links', async ({ page }) => {
-    await expect(page.getByRole('link', { name: /super-admin/ })).toBeVisible()
-    await page.getByRole('link', { name: /super-admin/ }).click()
+    await expect(page.getByRole('link', { name: new RegExp(SUPER_ADMIN.username) })).toBeVisible()
+    await page.getByRole('link', { name: new RegExp(SUPER_ADMIN.username) }).click()
     await expect(page).toHaveURL(/\/profile/)
   })
 })

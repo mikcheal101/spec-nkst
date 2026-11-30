@@ -32,7 +32,7 @@
         <preConditions onFail="MARK_RAN">
             <tableExists tableName="churches"/>
             <sqlCheck expectedResult="1">
-                SELECT COUNT(*) FROM information_schema.statistics
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
                 WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'name'
             </sqlCheck>
         </preConditions>
@@ -60,43 +60,9 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="011-add-church-parent-scoped-name-unique" author="opencode-eng">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="churches"/>
-            <columnExists tableName="churches" columnName="normalized_name"/>
-            <columnExists tableName="churches" columnName="parent_scope_id"/>
-            <sqlCheck expectedResult="0">
-                SELECT COUNT(*) FROM information_schema.statistics
-                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'uk_church_parent_normalized_name'
-            </sqlCheck>
-        </preConditions>
-        <addUniqueConstraint tableName="churches"
-                             columnNames="parent_scope_id, normalized_name"
-                             constraintName="uk_church_parent_normalized_name"/>
-    </changeSet>
-
-    <changeSet id="011-add-church-parent-scope-index" author="opencode-eng">
-        <preConditions onFail="MARK_RAN">
-            <tableExists tableName="churches"/>
-            <columnExists tableName="churches" columnName="church_id"/>
-            <sqlCheck expectedResult="0">
-                SELECT COUNT(*) FROM information_schema.statistics
-                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'idx_church_parent_church_id'
-            </sqlCheck>
-        </preConditions>
-        <createIndex tableName="churches" indexName="idx_church_parent_church_id">
-            <column name="church_id"/>
-        </createIndex>
-        <!-- MySQL keeps this index to support the parent FK; dropping it during
-             rollback is rejected with error 1553, so the down path is a no-op. -->
-        <rollback>
-            <sql>SELECT 1</sql>
-        </rollback>
-    </changeSet>
-
-    <!-- Executable fail-fast precheck. The original changeset above only documented the
-         query; this changeset actually halts the rollout when active normalized-name
-         conflicts already exist under the same parent. -->
+    <!-- Executable fail-fast precheck. It runs after the generated scope columns exist
+         and before any unique constraint is added, so conflicting data halts the rollout
+         instead of causing a late constraint-creation failure. -->
     <changeSet id="011-executable-parent-scoped-name-duplicate-precheck" author="opencode-eng">
         <preConditions onFail="HALT">
             <tableExists tableName="churches"/>
@@ -117,6 +83,40 @@
             <sql>SELECT 1</sql>
         </rollback>
         <comment>Fails the rollout when active parent-scoped duplicate names exist. Resolve conflicts before proceeding.</comment>
+    </changeSet>
+
+    <changeSet id="011-add-church-parent-scoped-name-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="normalized_name"/>
+            <columnExists tableName="churches" columnName="parent_scope_id"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'uk_church_parent_normalized_name'
+            </sqlCheck>
+        </preConditions>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="parent_scope_id, normalized_name"
+                             constraintName="uk_church_parent_normalized_name"/>
+    </changeSet>
+
+    <changeSet id="011-add-church-parent-scope-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="churches"/>
+            <columnExists tableName="churches" columnName="church_id"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'churches' AND index_name = 'idx_church_parent_church_id'
+            </sqlCheck>
+        </preConditions>
+        <createIndex tableName="churches" indexName="idx_church_parent_church_id">
+            <column name="church_id"/>
+        </createIndex>
+        <!-- MySQL keeps this index to support the parent FK; dropping it during
+             rollback is rejected with error 1553, so the down path is a no-op. -->
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
     </changeSet>
 
     <!-- Align the database unique key with the application's soft-delete-aware guard:
@@ -147,13 +147,13 @@
             <tableExists tableName="churches"/>
             <columnExists tableName="churches" columnName="active_parent_name_key"/>
             <sqlCheck expectedResult="1">
-                SELECT COUNT(*) FROM information_schema.statistics
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
                 WHERE table_schema = DATABASE()
                   AND table_name = 'churches'
                   AND index_name = 'uk_church_parent_normalized_name'
             </sqlCheck>
             <sqlCheck expectedResult="0">
-                SELECT COUNT(*) FROM information_schema.statistics
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
                 WHERE table_schema = DATABASE()
                   AND table_name = 'churches'
                   AND index_name = 'uk_church_parent_active_name'

@@ -11,11 +11,19 @@ const hasMsEdge = edgeExecutable
       : fs.existsSync('/usr/bin/microsoft-edge') || fs.existsSync('/usr/bin/microsoft-edge-stable')
 
 if (!hasMsEdge) {
-  throw new Error(
-    'Microsoft Edge is required for the mandatory 4-browser x 3-viewport E2E matrix (T084/T102). ' +
-      'Install Microsoft Edge (https://www.microsoft.com/edge) or set PLAYWRIGHT_EDGE_PATH to a valid Edge executable, then re-run.',
+  // Missing Edge must not prevent unrelated suites from loading this config.
+  // The edge project is still declared; running it will report the missing browser.
+  console.warn(
+    'Microsoft Edge was not found. Install Edge (https://www.microsoft.com/edge) or set ' +
+      'PLAYWRIGHT_EDGE_PATH to a valid executable before running the Edge E2E project.',
   )
 }
+
+// Playwright treats `channel` and `executablePath` as mutually exclusive.
+// Honor an explicitly configured path; otherwise use the installed channel.
+const edgeLaunchOptions = edgeExecutable
+  ? { executablePath: edgeExecutable }
+  : { channel: 'msedge' as const }
 
 export default defineConfig({
   testDir: '.',
@@ -38,7 +46,7 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
     { name: 'webkit', use: { ...devices['Desktop Safari'], baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
-    { name: 'edge', use: { ...devices['Desktop Edge'], channel: 'msedge' as const, baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
+    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000', headless: true } },
   ],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',

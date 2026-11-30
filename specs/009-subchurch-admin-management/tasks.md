@@ -424,3 +424,53 @@ Task: "T035 [US3] Playwright stale/duplicate/unauthorized failure E2E in src/web
 - [X] T147 HIGH Add exact audit count and failure-row assertions (one outcome per transition, exact reason codes, zero rows on denied mutations) per Constitution IX.
 - [X] T148 HIGH Add exact single-winner/single-ACTIVE concurrency assertions for duplicate sub-church and assignment writes, proving exactly one committed row and one active row, per Constitution IX/X.
 - [X] T149 LOW Record Phase 18 validation evidence in `quickstart.md`, mark all Phase 18 tasks `[X]`, run full backend, frontend, and TypeScript checks plus `git diff --check`, and display optional `after_implement` hooks without executing them.
+
+## Phase 19: Outbox acknowledgement, claim and terminal-retry remediation (2026-11-30)
+
+- [X] T150 HIGH Add failing publisher tests in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/infrastructure/messaging/kafka/ChurchAdminEventPublisherImplTest.java` for broker acknowledgement: verify `get(5, TimeUnit.SECONDS)` succeeds, `ExecutionException`, `TimeoutException`, and `InterruptedException` (interrupt flag restored) all throw `KafkaMessagingException`, per HIGH #2.
+- [X] T151 HIGH Add failing outbox tests in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/application/service/ChurchAdminEventOutboxTest.java` for atomic claim conflicts, stale-lease recovery, idempotent event ids, attempt increment to `FAILED` at `MAX_ATTEMPTS`, and terminal retry metrics, per HIGH #3/MEDIUM #7.
+- [X] T152 HIGH Add failing integration assertions in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/SubChurchAdminAssignmentIntegrationTest.java` and `MySqlConcurrencyIntegrationTest.java` proving concurrent `dispatch(id)` produces exactly one publish, stale `IN_PROGRESS` rows are reclaimed, and max-attempt rows become `FAILED`.
+- [X] T153 HIGH Add failing idempotency tests in `src/api/modules/jwt/mikkytrionze-jwt-security-starter/src/test/java/com/mikkytrionze/churchAdmin/application/dto/ChurchAdminUpdatedEventTest.java` and `src/api/auth/src/test/java/com/mikkytrionze/auth/service/ChurchAdminUpdatedStrategyTest.java` for the event id field and duplicate-event consumer skip, per HIGH #3.
+- [X] T154 HIGH Implement the fixes: awaited Kafka send acknowledgement with `KafkaMessagingException` mapping, `IN_PROGRESS`/`FAILED` plus `claimed_at`/`claimed_by`, Liquibase 014 and master include, conditional-update claim/finalize leases in short transactions, stale recovery and terminal metrics, and consumer-side processed-event dedupe.
+- [X] T155 HIGH Extend `LiquibaseChangelogSanityTest.java` with structural guards for changeset 014 and run the affected backend unit/integration tests (api-service and auth) plus `git diff --check`.
+- [X] T156 LOW Record Phase 19 validation evidence in `specs/009-subchurch-admin-management/quickstart.md`, mark all Phase 19 tasks `[X]`, and display optional `after_implement` hooks without executing them.
+
+## Phase 20: Church-admin permission gate remediation (2026-11-30)
+
+- [X] T157 HIGH Add failing unit and security-slice tests proving `ROLE_CHURCH_ADMIN` passes `CHURCH:VIEW`, `CHURCH:READ`, `CHURCH:UPDATE`, and `CHURCH:CREATE` gates, still fails `CHURCH:DELETE`, and cannot bypass service-level `SecurityUtils` scope denials.
+- [X] T158 HIGH Implement the church-admin role allow-list in `PermissionEvaluatorService.has` without changing `SecurityUtils` scoping or granting delete/other-resource permissions.
+- [X] T159 HIGH Run affected backend unit/security-slice/integration tests and `git diff --check`.
+- [X] T160 LOW Record Phase 20 validation evidence in `quickstart.md`, mark all Phase 20 tasks `[X]`, and display optional `after_implement` hooks without executing them.
+
+## Phase 21: Church uniqueness, audit transaction, cache, and migration remediation (2026-11-30)
+
+- [X] T161 HIGH Add failing tests proving Liquibase 011 dynamically discovers the legacy global unique index on `churches.name` from `information_schema`/table constraints, halts on zero or multiple matches, records rollback state, and does not mutate already-applied changesets, in `LiquibaseChangelogSanityTest` and the H2/MySQL migration integration tests per HIGH #4 and MEDIUM #8.
+- [X] T162 LOW Add failing integration tests proving a soft-deleted active assignment is excluded from the assignment uniqueness key and its member can be reassigned to the same church, including MySQL generated-column/index checks, per LOW #2.
+- [X] T163 MEDIUM Add failing unit/integration tests proving `recordSuccess()` uses `REQUIRED` propagation so an outer rollback removes the audit row, `recordFailure()` uses `REQUIRES_NEW` so failure audits survive outer rollback, and all callers choose the correct method, per MEDIUM #1.
+- [X] T164 MEDIUM Add failing service/integration tests proving the `churches` cache is evicted on create, update, and reparent so parent/sub-church lists and detail views do not go stale, per MEDIUM #2.
+- [X] T165 HIGH Add failing migration/rollback tests for clean forward and rollback changesets covering the 011 name-uniqueness reconciliation and 012 assignment-expression change on H2 and, where Docker is available, MySQL; record explicit evidence when Docker is unavailable, per MEDIUM #8.
+- [X] T166 HIGH Implement all five fixes using forward-only Liquibase changesets with explicit rollback, active/non-deleted assignment uniqueness, split audit propagation, targeted cache eviction, and dynamic legacy-index detection with zero/multiple-match HALT and rollback tracking.
+- [X] T167 LOW Run the targeted backend test suites and `git diff --check`, append Phase 21 evidence to `quickstart.md`, mark all Phase 21 tasks `[X]`, and display optional `after_implement` hooks without executing them.
+
+## Phase 22: Church-admin role security-slice verification (2026-11-30)
+
+- [X] T168 HIGH Extend `ChurchAdminRolePermissionGateTest` with class-level `@WithMockUser(roles = "CHURCH_ADMIN")` (no `CAN_UPDATE_CHURCH` authority) and exact role-only security-slice tests proving assignment POST/PUT/DELETE return 2xx when allowed and 403 `AUTHZ_FORBIDDEN` on service-level `AccessDeniedException`, plus `POST /api/v1/churches` 201 and 403-on-denial coverage, per HIGH #1, FR-001, FR-006-FR-008, Constitution III.
+- [X] T169 HIGH Verify no production change is required: `PermissionEvaluatorService.has()` keeps the scoped four-action church-admin allow-list, `SecurityUtils` per-church scoping is unchanged, and `CHURCH:DELETE` remains denied for the role.
+- [X] T170 HIGH Run the targeted backend security-slice/permission suites and full api-service regression suite, run `git diff --check`, append Phase 22 evidence to `quickstart.md`, and display optional `after_implement` hooks without executing them.
+
+## Phase 23: Web E2E auth/fixture remediation (2026-11-30)
+
+- [X] T171 HIGH Add failing Vitest tests for `.env.e2e` precedence (`process.env > .env.e2e > defaults`), deterministic fixture env serialization, and password rotation/verification before `SUPER_ADMIN` grant in `src/web/src/test/prepare-e2e-auth.test.ts` and `src/web/playwright.config.test.ts`, per HIGH #5 (red run EXIT 1 with 7 targeted failures, `/private/.../nkst-phase23-red.log`; green run EXIT 0, 14/14, `/private/.../nkst-phase23-unit.log`).
+- [X] T172 HIGH Implement shared env loading/resolution helpers in `src/web/scripts/prepare-e2e-auth.mjs` and consume them in `src/web/playwright.config.ts` so all endpoints and the Playwright base URL resolve as `process.env > .env.e2e > defaults`, per HIGH #5.
+- [X] T173 HIGH Make `src/web/scripts/prepare-e2e-auth.mjs` idempotently ensure a known root/parent church and two deterministic linked assignee members under that parent, write fixture details to gitignored `.env.e2e`, rotate/verify the generated password before granting `SUPER_ADMIN`, and supply a bootstrap step-up token on repeat grants, per MEDIUM #5 (two consecutive `npm run prepare:e2e` runs EXIT 0 with identical church/user/member ids).
+- [X] T174 HIGH Update `src/web/e2e/church-hierarchy-admin.spec.ts` to use the provisioned fixture env values, select the known parent church, and assert search-result visibility before clicking Assign/Change in both the happy-path and UX-matrix tests, per MEDIUM #6.
+- [X] T175 HIGH Run the affected Vitest and Playwright E2E suites plus `git diff --check`, append exact Phase 23 commands/results to `specs/009-subchurch-admin-management/quickstart.md`, and display optional `after_implement` hooks without executing them (Vitest 14/14, frontend suite 1164/1164, Chromium E2E 9/9, `git diff --check` EXIT 0).
+- [X] T176 LOW Update `README.md` and `src/web/.env.e2e.example` for the new env precedence, deterministic fixtures, and rotate-before-grant order without committing secrets, then mark all Phase 23 tasks `[X]`.
+
+## Phase 24: Review-guard and web resilience remediation (2026-11-30)
+
+- [X] T177 HIGH Add failing tests for HIGH #6/MEDIUM #3/MEDIUM #4: a stdlib `unittest` that runs a copied `auto_commit.py` inside a temp git repo, profile-specific `application-*.properties/yml/yaml` filename cases in `NoCommittedSecretsTest`, `.specify` marker repo-root discovery in `LocalInfrastructurePortBindingTest`, and `git add -A` / `--all` / `.` detection in `GitAutomationSafetyTest` (red EXIT 1 with 1 Python failure + 3 Java failures/errors).
+- [X] T178 HIGH Add failing tests for MEDIUM #9/LOW #1/LOW #3: structured `errorMeta` preservation on direct and queued token-refresh retry failures in `src/web/src/services/api.request.test.ts`, plus truncation warning and incomplete-result reporting in `src/web/src/hooks/useChurches.test.tsx` (red EXIT 1 with 4 Vitest failures).
+- [X] T179 HIGH Implement HIGH #6/MEDIUM #3/MEDIUM #4: add missing `import os` to `auto_commit.py`, broaden config filename matching, align repository-root discovery, and broaden whole-tree git-add detection without flagging scoped `git add -- <paths>`.
+- [X] T180 HIGH Implement MEDIUM #9/LOW #1/LOW #3: extract/reuse structured error metadata for refresh retry responses while preserving existing error messages, and warn with accurate incomplete metadata when `useAllChurches` reaches its defensive page cap.
+- [X] T181 HIGH Run targeted Python/Vitest/Maven suites plus `git diff --check`, append exact Phase 24 commands/results to `specs/009-subchurch-admin-management/quickstart.md`, mark all Phase 24 tasks `[X]`, and display optional `after_implement` hooks without executing them. All changes stay local/uncommitted.

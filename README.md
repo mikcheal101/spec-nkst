@@ -44,11 +44,14 @@ npm run prepare:e2e
 npm run test:all
 ```
 
-`prepare:e2e` generates a unique member/identity pair, waits for the platform
-to link `members.user_id`, grants the generated user super-admin rights,
-rotates the predictable initial password to a high-entropy value, verifies the
-final sign-in, and writes the values to the gitignored `src/web/.env.e2e`.
-`playwright.config.ts` loads that file automatically. `npm run test:e2e` and
+`prepare:e2e` loads the gitignored `src/web/.env.e2e` first, then resolves
+`E2E_AUTH_API_URL` / `E2E_API_URL` as real environment variables > `.env.e2e`
+values > local defaults. It idempotently ensures a deterministic root/parent
+church plus two linked assignee members under that parent, writes their ids and
+display names to `.env.e2e`, rotates and verifies the generated admin password
+**before** granting `SUPER_ADMIN`, and passes a bootstrap step-up token so
+repeat grants remain safe. `playwright.config.ts` uses the same parser and
+precedence for `PLAYWRIGHT_BASE_URL`. `npm run test:e2e` and
 `npm run test:e2e:e2e` invoke the preparation step automatically, so a fresh
 checkout does not need a copied secret file.
 

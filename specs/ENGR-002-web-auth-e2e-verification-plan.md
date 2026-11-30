@@ -2,12 +2,14 @@
 ## Web Authentication End-to-End Verification
 
 **Spec:** `specs/ENGR-002-web-auth-e2e-verification.md`
-**Status:** Implementation artifacts present; fresh full-suite execution evidence pending (reconciled 2026-11-28)
-**Last Updated:** 2026-11-28
+**Status:** Fresh Chromium/npm/Vitest evidence captured 2026-11-30; remaining deliverable gaps documented in `ENGR-002-web-auth-e2e-verification/tasks.md`
+**Last Updated:** 2026-11-30
 
 > **Correction:** The web has no public registration. Only a church admin can create a user/member from the protected `/admins` or `/settings` screens. This plan contains no self-registration page, link, helper, or test. Mobile self-registration is out of scope.
 
-> **Reconciliation (2026-11-28):** The earlier constraint that ENGR-002 files remain untouched was lifted by explicit user direction. The planned deliverables `src/web/e2e/auth-lifecycle.spec.ts`, `src/web/e2e/auth-ux.spec.ts`, and the `src/web/tests/README.md` coverage entry are present; the `test:e2e:e2e` script is configured. Running the suites and retaining a passing report remains an open acceptance gate — do not infer pass status from file presence.
+> **Reconciliation (2026-11-28):** The earlier constraint that ENGR-002 files remain untouched was lifted by explicit user direction. The planned deliverables `src/web/e2e/auth-lifecycle.spec.ts`, `src/web/e2e/auth-ux.spec.ts`, and the `src/web/tests/README.md` coverage entry are present; the `test:e2e:e2e` script is configured.
+
+> **Verification (2026-11-30):** The auth lifecycle (40), auth UX/QA (18), full `e2e` npm script (87), legacy auth suite (9), and reconciled auth unit tests (53) all passed. The missing `auth-api-integration.spec.ts`, report-path mismatch, unit-test path deviations, and partial objective 14 traceability are documented in `ENGR-002-web-auth-e2e-verification/tasks.md`; only evidence-supported acceptance boxes were checked there.
 
 ---
 

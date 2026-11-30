@@ -138,4 +138,73 @@ describe('services/api request + wrappers', () => {
     const res = await authApi.listUsers()
     expect(res.error).toBe('Request failed after token refresh')
   })
+
+  it('preserves structured error metadata from a failed retry after token refresh', async () => {
+    localStorage.setItem('accessToken', 'old')
+    localStorage.setItem('refreshToken', 'rt')
+    ;(globalThis.fetch as any)
+      .mockResolvedValueOnce(jsonResponse({ code: 'TOKEN_EXPIRED' }, 401, { 'X-Correlation-ID': 'initial-corr' }))
+      .mockResolvedValueOnce(jsonResponse({ data: { accessToken: 'new', refreshToken: 'rt2' } }, 200))
+      .mockResolvedValueOnce(jsonResponse({
+        code: 'RATE_LIMITED',
+        message: 'slow down',
+        correlationId: 'retry-corr',
+        details: { limit: 5 },
+      }, 429, { 'Retry-After': '30' }))
+    const { authApi } = await import('./api')
+    const res = await authApi.listUsers()
+    expect(res.error).toBe('Request failed after token refresh')
+    expect(res.errorMeta).toEqual({
+      status: 429,
+      code: 'RATE_LIMITED',
+      correlationId: 'retry-corr',
+      retryAfter: '30',
+      details: { limit: 5 },
+    })
+  })
+
+  it('retains initial 401 metadata when token refresh fails', async () => {
+    localStorage.setItem('accessToken', 'old')
+    localStorage.setItem('refreshToken', 'rt')
+    ;(globalThis.fetch as any)
+      .mockResolvedValueOnce(jsonResponse({ code: 'TOKEN_EXPIRED' }, 401, { 'X-Correlation-ID': 'initial-corr' }))
+      .mockResolvedValueOnce(jsonResponse({}, 401))
+    const { authApi } = await import('./api')
+    const res = await authApi.listUsers()
+    expect(res.error).toBe('Session expired. Please login again.')
+    expect(res.errorMeta).toMatchObject({
+      status: 401,
+      code: 'TOKEN_EXPIRED',
+      correlationId: 'initial-corr',
+    })
+  })
+
+  it('preserves retry metadata for queued refresh callers', async () => {
+    localStorage.setItem('accessToken', 'old')
+    localStorage.setItem('refreshToken', 'rt')
+    let resolveRefresh: any
+    const refreshPromise = new Promise((r) => { resolveRefresh = r })
+    ;(globalThis.fetch as any)
+      .mockResolvedValueOnce(jsonResponse({}, 401))
+      .mockResolvedValueOnce(jsonResponse({}, 401))
+      .mockImplementationOnce(() => refreshPromise)
+      .mockResolvedValueOnce(jsonResponse({ data: 'a' }, 200))
+      .mockResolvedValueOnce(jsonResponse({ code: 'DOWNSTREAM' }, 500, {
+        'X-Correlation-ID': 'queued-corr',
+        'Retry-After': '5',
+      }))
+    const { authApi } = await import('./api')
+    const p1 = authApi.listUsers()
+    const p2 = authApi.getMyPermissions()
+    resolveRefresh(jsonResponse({ data: { accessToken: 'new', refreshToken: 'rt2' } }, 200))
+    const [r1, r2] = await Promise.all([p1, p2])
+    expect(r1.data).toEqual('a')
+    expect(r2.error).toBe('Request failed after token refresh')
+    expect(r2.errorMeta).toMatchObject({
+      status: 500,
+      code: 'DOWNSTREAM',
+      correlationId: 'queued-corr',
+      retryAfter: '5',
+    })
+  })
 })

@@ -40,6 +40,66 @@ function newCorrelationId(): string {
   return `web-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
+async function readBody(res: Response): Promise<unknown> {
+  if (typeof res.text !== 'function') {
+    return typeof res.json === 'function' ? await res.json() : {}
+  }
+  const text = await res.text()
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+function extractErrorMeta(res: Response, body: unknown): ApiErrorMeta {
+  const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  return {
+    status: res.status,
+    code: typeof payload.code === 'string' ? payload.code : undefined,
+    correlationId: typeof payload.correlationId === 'string'
+      ? payload.correlationId
+      : (res.headers?.get?.('X-Correlation-ID') ?? undefined),
+    retryAfter: res.headers?.get?.('Retry-After') ?? undefined,
+    details: payload.details && typeof payload.details === 'object'
+      ? payload.details as Record<string, unknown>
+      : undefined,
+  }
+}
+
+function mergeErrorMeta(retry: ApiErrorMeta, initial?: ApiErrorMeta): ApiErrorMeta {
+  return {
+    status: retry.status ?? initial?.status,
+    code: retry.code ?? initial?.code,
+    correlationId: retry.correlationId ?? initial?.correlationId,
+    retryAfter: retry.retryAfter ?? initial?.retryAfter,
+    details: retry.details ?? initial?.details,
+  }
+}
+
+function refreshRetryFailure<T>(res: Response, body: unknown, initialMeta?: ApiErrorMeta): ApiResponse<T> {
+  return {
+    error: 'Request failed after token refresh',
+    errorMeta: mergeErrorMeta(extractErrorMeta(res, body), initialMeta),
+  }
+}
+
+async function retryResponse<T>(res: Response, initialMeta?: ApiErrorMeta): Promise<ApiResponse<T>> {
+  if (res.status === 204) return {}
+  if (res.ok) {
+    const data = await readBody(res)
+    return { data: (data as Record<string, unknown>)?.data as T ?? data as T }
+  }
+  const body = await readBody(res)
+  if (res.status === 401) {
+    return {
+      error: "You don't have permission to perform this action.",
+      errorMeta: mergeErrorMeta(extractErrorMeta(res, body), initialMeta),
+    }
+  }
+  return refreshRetryFailure<T>(res, body, initialMeta)
+}
+
 let isRefreshing = false
 let refreshQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = []
 
@@ -111,6 +171,7 @@ async function request<T>(
     const res = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
 
     if (res.status === 401 && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/sign-in') && !endpoint.includes('/auth/sign-out')) {
+      const initialMeta = extractErrorMeta(res, await readBody(res))
       if (!isRefreshing) {
         isRefreshing = true
         const newToken = await refreshAccessToken()
@@ -120,15 +181,7 @@ async function request<T>(
         if (newToken) {
           headers['Authorization'] = `Bearer ${newToken}`
           const retryRes = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
-          if (retryRes.status === 204) return {}
-          if (retryRes.ok) {
-            const data = await retryRes.json()
-            return { data: (data as Record<string, unknown>)?.data as T ?? data as T }
-          }
-          if (retryRes.status === 401) {
-            return { error: "You don't have permission to perform this action." }
-          }
-          return { error: 'Request failed after token refresh' }
+          return retryResponse<T>(retryRes, initialMeta)
         }
 
         localStorage.removeItem('accessToken')
@@ -144,7 +197,7 @@ async function request<T>(
             window.location.href = '/login'
           }
         }
-        return { error: 'Session expired. Please login again.' }
+        return { error: 'Session expired. Please login again.', errorMeta: initialMeta }
       }
 
       return new Promise((resolve, reject) => {
@@ -152,37 +205,17 @@ async function request<T>(
       }).then(async (newToken: unknown) => {
         headers['Authorization'] = `Bearer ${newToken}`
         const retryRes = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
-        if (retryRes.status === 204) return {} as ApiResponse<T>
-        if (retryRes.ok) {
-          const data = await retryRes.json()
-          return { data: (data as Record<string, unknown>)?.data as T ?? data as T } as ApiResponse<T>
-        }
-        if (retryRes.status === 401) {
-          return { error: "You don't have permission to perform this action." } as ApiResponse<T>
-        }
-        return { error: 'Request failed after token refresh' } as ApiResponse<T>
+        return retryResponse<T>(retryRes, initialMeta)
       })
     }
 
     if (res.status === 204) return {}
 
-    const text = await res.text()
-    let body: unknown
-    try {
-      body = JSON.parse(text)
-    } catch {
-      body = text
-    }
+    const body = await readBody(res)
     if (!res.ok) {
       const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
       const serverMsg = payload.message as string || payload.error as string
-      const errorMeta: ApiErrorMeta = {
-        status: res.status,
-        code: typeof payload.code === 'string' ? payload.code : undefined,
-        correlationId: typeof payload.correlationId === 'string' ? payload.correlationId : (res.headers?.get?.('X-Correlation-ID') ?? undefined),
-        retryAfter: res.headers?.get?.('Retry-After') ?? undefined,
-        details: payload.details && typeof payload.details === 'object' ? payload.details as Record<string, unknown> : undefined,
-      }
+      const errorMeta = extractErrorMeta(res, body)
       if (serverMsg) return { error: serverMsg, errorMeta }
       const statusMessages: Record<number, string> = {
         400: 'Invalid request. Please check your input.',

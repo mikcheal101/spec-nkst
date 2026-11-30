@@ -101,6 +101,7 @@ describe('useAllChurches', () => {
   })
 
   it('never requests beyond the defensive 1000-page ceiling when totalPages is absurd', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(churchApi.list).mockImplementation(async (page: number) => ({
       data: {
         content: [{ id: page, name: `Page ${page}`, address: '' }],
@@ -119,6 +120,27 @@ describe('useAllChurches', () => {
     expect(churchApi.list).toHaveBeenCalledWith(999, 1)
     expect(churchApi.list).not.toHaveBeenCalledWith(1000, 1)
     expect(result.current.data?.content).toHaveLength(1000)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('truncated'))
+    expect(result.current.data?.last).toBe(false)
+    expect(result.current.data?.totalPages).toBe(5000)
+    warn.mockRestore()
+  })
+
+  it('does not warn when the paginated lookup completes normally', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 1, name: 'First', address: '' }], totalPages: 2, totalElements: 2, number: 0, size: 1, last: false, first: true, empty: false },
+      } as any)
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 2, name: 'Second', address: '' }], totalPages: 2, totalElements: 2, number: 1, size: 1, last: true, first: false, empty: false },
+      } as any)
+    const { result } = renderHook(() => useAllChurches(1), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.data?.content.map((c) => c.id)).toEqual([1, 2])
+    expect(result.current.data?.last).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
 

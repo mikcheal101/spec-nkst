@@ -29,11 +29,21 @@ export function useAllChurches(size = 200, enabled = true) {
       let last = first.last ?? first.content.length < size
       if (first.content.length === 0) last = true
 
-      for (let page = 1; page < totalPages && !last && page < maxPages; page++) {
+      for (let page = 1; page < maxPages && !last; page++) {
         const next = await unwrap(churchApi.list(page, size))
         content.push(...next.content)
         last = next.last ?? next.content.length < size
         if (next.content.length === 0) break
+      }
+
+      // Never present a capped lookup as complete: warn operators and report
+      // `last: false` when the API kept claiming more pages than we fetched.
+      const truncated = !last
+      if (truncated) {
+        console.warn(
+          `[useAllChurches] Church lookup truncated at ${maxPages} of ${totalPages} reported pages ` +
+          `(${content.length} churches loaded); selectors may be missing churches beyond the cap.`,
+        )
       }
 
       return {
@@ -43,7 +53,7 @@ export function useAllChurches(size = 200, enabled = true) {
         size,
         totalPages,
         totalElements: Math.max(first.totalElements ?? 0, content.length),
-        last: true,
+        last: !truncated,
         first: true,
         empty: content.length === 0,
       }

@@ -15,6 +15,7 @@ import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundExcept
 import com.mikkytrionze.churchmanagement.support.ChurchHierarchyTestFixtures;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -260,5 +261,23 @@ class SecurityUtilsTest {
         assertTrue(securityUtils.canManageParentForCreate(1L));
         assertTrue(securityUtils.canManageSubChurchTarget(3L));
         assertTrue(securityUtils.hasChurchScope(3L, true));
+    }
+
+    @Test
+    void getScopedChurchIds_returnsExplicitScopeAndEveryDescendant() {
+        Church parent = ChurchHierarchyTestFixtures.church(1L, "Parent", null);
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+        when(userChurchScopeRepository.findByUserId(42L)).thenReturn(List.of(scope(parent)));
+        when(churchRepository.findIdsByParentChurchIdIn(Set.of(1L))).thenReturn(List.of(2L, 3L));
+        when(churchRepository.findIdsByParentChurchIdIn(Set.of(2L, 3L))).thenReturn(List.of(4L));
+        when(churchRepository.findIdsByParentChurchIdIn(Set.of(4L))).thenReturn(List.of());
+
+        Set<Long> scopedIds = securityUtils.getScopedChurchIds();
+
+        assertEquals(Set.of(1L, 2L, 3L, 4L), scopedIds);
+        verify(churchRepository).findIdsByParentChurchIdIn(Set.of(1L));
+        verify(churchRepository).findIdsByParentChurchIdIn(Set.of(2L, 3L));
+        verify(churchRepository).findIdsByParentChurchIdIn(Set.of(4L));
     }
 }

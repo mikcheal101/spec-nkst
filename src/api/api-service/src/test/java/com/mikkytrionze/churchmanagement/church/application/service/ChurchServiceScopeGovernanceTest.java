@@ -21,6 +21,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,11 +33,12 @@ class ChurchServiceScopeGovernanceTest {
     @Mock ChurchRepository churchRepository;
     @Mock SecurityUtils securityUtils;
     @Mock ChurchCreateAuditService churchCreateAuditService;
+    @Mock ChurchResponseCache churchResponseCache;
     ChurchServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService);
+        service = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService, churchResponseCache);
         SecurityContextHolder.clearContext();
     }
 
@@ -44,21 +46,24 @@ class ChurchServiceScopeGovernanceTest {
     void getChurch_deniesWhenScopeMissing() {
         doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(5L);
         assertThrows(AccessDeniedException.class, () -> service.getChurch(5L));
-        verify(churchRepository, never()).findById(any());
+        verify(churchResponseCache, never()).load(anyLong());
     }
 
     @Test
-    void getChurches_filtersToExplicitScopesForNonSuperAdmin() {
+    void getChurches_queriesRepositoryWithScopedIdsForNonSuperAdmin() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("u","n", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+        PageRequest pageable = PageRequest.of(0,10);
         Church a = Church.builder().id(1L).name("A").address("a").status("ACTIVE").build();
-        Church b = Church.builder().id(2L).name("B").address("b").status("ACTIVE").build();
-        when(churchRepository.findAll(any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(a,b), PageRequest.of(0,10), 2));
-        when(securityUtils.hasChurchScope(1L, true)).thenReturn(true);
-        when(securityUtils.hasChurchScope(2L, true)).thenReturn(false);
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
+        when(churchRepository.findByIdIn(Set.of(1L), pageable)).thenReturn(new PageImpl<>(List.of(a), pageable, 1));
 
-        Page<ChurchResponse> result = service.getChurches(PageRequest.of(0,10));
-        assertEquals(1, result.getContent().size());
-        assertEquals(1L, result.getContent().get(0).getId());
+        Page<ChurchResponse> result = service.getChurches(pageable);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals(1L, result.getContent().getFirst().getId());
+        verify(churchRepository).findByIdIn(Set.of(1L), pageable);
+        verify(churchRepository, never()).findAll(any(PageRequest.class));
     }
 
     @Test

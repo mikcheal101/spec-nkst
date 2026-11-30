@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -23,7 +22,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -35,6 +36,7 @@ public class ChurchServiceImpl implements ChurchService {
     private final ChurchRepository churchRepository;
     private final SecurityUtils securityUtils;
     private final ChurchCreateAuditService churchCreateAuditService;
+    private final ChurchResponseCache churchResponseCache;
 
     @Override
     @CacheEvict(value = "churches", beforeInvocation = true, allEntries = true)
@@ -47,12 +49,13 @@ public class ChurchServiceImpl implements ChurchService {
     }
 
     @Override
-    @Cacheable(value = "churches", key = "#id")
     public ChurchResponse getChurch(Long id) {
         log.info("Get Church with id: {}", id);
+        if (id == null) {
+            throw new IllegalArgumentException("Church Id is required!");
+        }
         securityUtils.assertChurchScope(id);
-        Church church = getChurchById(id);
-        return ChurchMapper.toResponse(church);
+        return churchResponseCache.load(id);
     }
 
     @Override
@@ -127,15 +130,22 @@ public class ChurchServiceImpl implements ChurchService {
         Church existingChurch = getChurchById(id);
         Long existingParentId = existingChurch.getParentChurch() != null ? existingChurch.getParentChurch().getId() : null;
         Long requestedParentId = churchRequest.getParentChurchId();
+        boolean superAdmin = securityUtils.isSuperAdmin();
+        if (requestedParentId == null && !superAdmin) {
+            // Omitted/null parent on a non-super-admin update means "leave the current parent alone".
+            // Only a super admin may explicitly clear a parent by sending null.
+            requestedParentId = existingParentId;
+        }
         boolean requestingParentChurchChange = !Objects.equals(requestedParentId, existingParentId);
-        if (requestingParentChurchChange && !securityUtils.isSuperAdmin()) {
+        if (requestingParentChurchChange && !superAdmin) {
             throw new AccessDeniedException("Only super admins can re-parent churches");
         }
 
+        final Long parentIdForLookup = requestedParentId;
         Church targetParent = existingChurch.getParentChurch();
         if (requestingParentChurchChange) {
-            targetParent = requestedParentId == null ? null : churchRepository.findById(requestedParentId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + requestedParentId));
+            targetParent = parentIdForLookup == null ? null : churchRepository.findById(parentIdForLookup)
+                    .orElseThrow(() -> new ResourceNotFoundException("Parent church not found: " + parentIdForLookup));
             if (targetParent != null && targetParent.getStatus() != null && !"ACTIVE".equalsIgnoreCase(targetParent.getStatus())) {
                 throw new IllegalArgumentException("Parent church must be active");
             }
@@ -172,10 +182,14 @@ public class ChurchServiceImpl implements ChurchService {
     @Override
     public Page<ChurchResponse> getChurches(Pageable pageable) {
         log.info("Fetching all the churches with pagination: {}", pageable);
-        Page<Church> churchPage = churchRepository.findAll(pageable);
-        if (securityUtils.isSuperAdmin()) return churchPage.map(ChurchMapper::toResponse);
-        var scoped = churchPage.getContent().stream().filter(c -> securityUtils.hasChurchScope(c.getId(), true)).toList();
-        return new PageImpl<>(scoped.stream().map(ChurchMapper::toResponse).toList(), pageable, scoped.size());
+        if (securityUtils.isSuperAdmin()) {
+            return churchRepository.findAll(pageable).map(ChurchMapper::toResponse);
+        }
+        Set<Long> scopedIds = securityUtils.getScopedChurchIds();
+        if (scopedIds.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, 0);
+        }
+        return churchRepository.findByIdIn(scopedIds, pageable).map(ChurchMapper::toResponse);
     }
 
     @Override

@@ -76,6 +76,29 @@ public class SecurityUtils {
         }
     }
 
+    /**
+     * Returns every church id visible to the current principal, including descendants
+     * of explicitly scoped and actively assigned churches. The ids are computed before
+     * pagination so repository queries can filter the scoped result set in the database.
+     */
+    public Set<Long> getScopedChurchIds() {
+        Set<Long> roots = administeredChurchIds(getCurrentUserIdOrNull());
+        if (roots.isEmpty()) return Set.of();
+
+        Set<Long> scopedIds = new HashSet<>(roots);
+        Set<Long> frontier = new HashSet<>(roots);
+        while (!frontier.isEmpty()) {
+            Set<Long> nextFrontier = new HashSet<>();
+            for (Long childId : churchRepository.findIdsByParentChurchIdIn(frontier)) {
+                if (childId != null && scopedIds.add(childId)) {
+                    nextFrontier.add(childId);
+                }
+            }
+            frontier = nextFrontier;
+        }
+        return scopedIds;
+    }
+
     public boolean isWithinAdministeredHierarchy(Long userId, Long targetChurchId) {
         if (userId == null || targetChurchId == null) return false;
         Set<Long> managedParentIds = administeredChurchIds(userId);

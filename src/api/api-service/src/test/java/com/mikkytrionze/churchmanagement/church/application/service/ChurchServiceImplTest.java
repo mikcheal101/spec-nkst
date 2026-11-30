@@ -11,6 +11,7 @@ import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchReposito
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class ChurchServiceImplTest {
@@ -35,30 +37,50 @@ class ChurchServiceImplTest {
     @Mock
     private ChurchCreateAuditService churchCreateAuditService;
 
+    @Mock
+    private ChurchResponseCache churchResponseCache;
+
     private ChurchServiceImpl churchService;
 
     @BeforeEach
     void setUp() {
-        churchService = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService);
+        churchService = new ChurchServiceImpl(churchRepository, securityUtils, churchCreateAuditService, churchResponseCache);
     }
 
     @Test
     void shouldGetChurchById() {
-        String mainChurch = "Main Church";
-        Church church = Church.builder().id(1L).name(mainChurch).build();
+        ChurchResponse cached = ChurchResponse.builder().id(1L).name("Main Church").build();
 
-        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+        when(churchResponseCache.load(1L)).thenReturn(cached);
 
         ChurchResponse result = churchService.getChurch(1L);
 
         assertNotNull(result);
         assertEquals(1L, result.getId());
-        assertEquals(mainChurch, result.getName());
+        assertEquals("Main Church", result.getName());
+        verify(securityUtils).assertChurchScope(1L);
+    }
+
+    @Test
+    void getChurch_checksScopeBeforeCacheLoadSoCacheHitsCannotBypassAuthorization() {
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(1L);
+
+        assertThrows(AccessDeniedException.class, () -> churchService.getChurch(1L));
+
+        verify(churchResponseCache, never()).load(anyLong());
+    }
+
+    @Test
+    void getChurch_hasNoCacheAnnotationBecauseAuthorizationPrecedesCacheLookup() throws Exception {
+        assertNull(ChurchServiceImpl.class.getMethod("getChurch", Long.class)
+                .getAnnotation(org.springframework.cache.annotation.Cacheable.class));
+        assertNotNull(ChurchResponseCache.class.getMethod("load", Long.class)
+                .getAnnotation(org.springframework.cache.annotation.Cacheable.class));
     }
 
     @Test
     void shouldThrowNotFoundExceptionWhenChurchNotFound() {
-        when(churchRepository.findById(99L)).thenReturn(Optional.empty());
+        when(churchResponseCache.load(99L)).thenThrow(new ResourceNotFoundException("Church not found: 99"));
 
         assertThrows(ResourceNotFoundException.class, () -> churchService.getChurch(99L));
     }
@@ -66,6 +88,8 @@ class ChurchServiceImplTest {
     @Test
     void shouldThrowExceptionWhenGetChurchWithNullId() {
         assertThrows(IllegalArgumentException.class, () -> churchService.getChurch(null));
+
+        verifyNoInteractions(churchResponseCache);
     }
 
     @Test
@@ -86,6 +110,42 @@ class ChurchServiceImplTest {
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
         assertEquals(mainChurch, result.getContent().getFirst().getName());
+        verify(churchRepository).findAll(pageable);
+        verify(securityUtils, never()).getScopedChurchIds();
+    }
+
+    @Test
+    void getChurches_nonSuperAdminQueriesRepositoryWithScopedIdsBeforePagination() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        Church scopedOne = Church.builder().id(2L).name("SCOPED A").build();
+        Church scopedTwo = Church.builder().id(5L).name("SCOPED B").build();
+        Set<Long> scopedIds = Set.of(2L, 5L);
+
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(scopedIds);
+        when(churchRepository.findByIdIn(eq(scopedIds), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of(scopedOne, scopedTwo), pageable, 2));
+
+        Page<ChurchResponse> result = churchService.getChurches(pageable);
+
+        assertEquals(2, result.getTotalElements());
+        assertEquals(List.of(2L, 5L), result.getContent().stream().map(ChurchResponse::getId).sorted().toList());
+        verify(churchRepository).findByIdIn(scopedIds, pageable);
+        verify(churchRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void getChurches_nonSuperAdminWithoutScopedIdsReturnsEmptyPage() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of());
+
+        Page<ChurchResponse> result = churchService.getChurches(pageable);
+
+        assertEquals(0, result.getTotalElements());
+        assertTrue(result.getContent().isEmpty());
+        verify(churchRepository, never()).findAll(any(Pageable.class));
+        verify(churchRepository, never()).findByIdIn(any(), any(Pageable.class));
     }
 
     @Test
@@ -293,6 +353,29 @@ class ChurchServiceImplTest {
 
         assertNotNull(result);
         assertEquals("UPDATED CHURCH", result.getName());
+    }
+
+    @Test
+    void updateChurch_omittedParentIdKeepsExistingParentForNonSuperAdmin() {
+        Long churchId = 1L;
+        Long parentId = 10L;
+        Church parent = Church.builder().id(parentId).name("Parent").build();
+        Church existingChurch = Church.builder()
+                .id(churchId).name("OLD CHURCH").address("Old Address").parentChurch(parent).build();
+        ChurchRequest request = ChurchRequest.builder().name("Updated Church").address("New Address").build();
+
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(churchRepository.findById(churchId)).thenReturn(Optional.of(existingChurch));
+        when(churchRepository.existsDuplicateNameInParentExcludingId(eq(parentId), eq("Updated Church"), eq(churchId)))
+                .thenReturn(false);
+        when(churchRepository.save(any(Church.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChurchResponse result = churchService.updateChurch(churchId, request);
+
+        assertEquals(parentId, existingChurch.getParentChurch().getId());
+        assertEquals("UPDATED CHURCH", result.getName());
+        verify(churchRepository, times(1)).findById(churchId);
+        verify(churchRepository, never()).findById(argThat(id -> id != null && id.equals(20L)));
     }
 
     @Test

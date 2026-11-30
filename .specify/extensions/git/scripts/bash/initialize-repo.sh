@@ -48,7 +48,10 @@ fi
 
 # Initialize
 _git_out=$(git init -q 2>&1) || { echo "[specify] Error: git init failed: $_git_out" >&2; exit 1; }
-_git_out=$(git add . 2>&1) || { echo "[specify] Error: git add failed: $_git_out" >&2; exit 1; }
+# Only the named spec-tooling directory is staged; `git add .` is forbidden.
+if [ -d .specify ]; then
+    _git_out=$(git add -- .specify 2>&1) || { echo "[specify] Error: git add failed: $_git_out" >&2; exit 1; }
+fi
 _git_out=$(git commit --allow-empty -q -m "$COMMIT_MSG" 2>&1) || { echo "[specify] Error: git commit failed: $_git_out" >&2; exit 1; }
 
 echo "[OK] Git repository initialized" >&2

@@ -543,8 +543,10 @@ def main(argv: list[str]) -> int:
                 elif args.dry_run:
                     branch_number = get_highest_from_specs(specs_dir) + 1
                 elif has_git_repo:
+                    # Network fetch is opt-in; side-effect-free ls-remote is default.
+                    skip_fetch = os.environ.get("SPECKIT_GIT_FETCH", "").lower() != "true"
                     branch_number = check_existing_branches(
-                        repo_root, specs_dir, False, scope_prefix
+                        repo_root, specs_dir, skip_fetch, scope_prefix
                     )
                 else:
                     branch_number = get_highest_from_specs(specs_dir) + 1

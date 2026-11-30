@@ -176,8 +176,21 @@ def main(argv: list[str]) -> int:
     if not commit_msg:
         commit_msg = f"[Spec Kit] Auto-commit {phase} {command_name}"
 
+    # Stage only explicitly named paths; `git add .` is forbidden for
+    # automation hooks (Constitution X).
+    configured_paths = os.environ.get(
+        "SPECKIT_AUTO_COMMIT_PATHS", ".specify specs src docker-compose.yaml"
+    ).split()
+    stage_paths = [path for path in configured_paths if (repo_root / path).exists()]
+    if not stage_paths:
+        print(
+            "[specify] Error: no allowlisted auto-commit paths exist; refusing to stage",
+            file=sys.stderr,
+        )
+        return 1
+
     steps = [
-        (["git", "add", "."], "git add"),
+        (["git", "add", "--", *stage_paths], "git add"),
         (["git", "commit", "-q", "-m", commit_msg], "git commit"),
     ]
     for cmd, label in steps:

@@ -39,13 +39,20 @@ while [ $# -gt 0 ]; do
                 exit 1
             fi
             GENERATED_MESSAGE="$(cat "$_message_file")"
-            # The message file is a transport-only artifact: its content is
-            # now captured above, so remove it immediately. Otherwise, if it
-            # was written inside the worktree, it would be picked up as an
-            # untracked change by both the "any changes?" check below and by
-            # `git add .`, polluting the commit or defeating the no-changes
-            # short-circuit even when nothing else changed.
-            rm -f "$_message_file"
+            # Only hook-owned transport artifacts are removed. Arbitrary
+            # caller-supplied message paths are read but never deleted
+            # (Constitution X: no broad globs, no caller-path deletion).
+            _hook_temp_root="${TMPDIR:-/tmp}/speckit-git-hooks"
+            _hook_temp_root="${_hook_temp_root%/}"
+            _message_dir=$(cd "$(dirname "$_message_file")" 2>/dev/null && pwd -P) || _message_dir=""
+            _message_abs="${_message_dir:+$_message_dir/}$(basename "$_message_file")"
+            case "$_message_abs" in
+                "$_hook_temp_root"/speckit-commit-message-*)
+                    if [ -f "$_message_abs" ] && [ ! -L "$_message_abs" ]; then
+                        rm -f -- "$_message_abs"
+                    fi
+                    ;;
+            esac
             shift 2
             ;;
         *)
@@ -204,8 +211,20 @@ if [ -z "$_commit_msg" ]; then
     _commit_msg="[Spec Kit] Auto-commit ${_phase} ${_command_name}"
 fi
 
-# Stage and commit
-_git_out=$(git add . 2>&1) || { echo "[specify] Error: git add failed: $_git_out" >&2; exit 1; }
+# Stage and commit. Only explicitly named paths are staged; `git add .`
+# is forbidden for automation hooks (Constitution X).
+_stage_paths=""
+for _candidate in ${SPECKIT_AUTO_COMMIT_PATHS:-.specify specs src docker-compose.yaml}; do
+    if [ -e "$_candidate" ]; then
+        _stage_paths="$_stage_paths $_candidate"
+    fi
+done
+if [ -z "$_stage_paths" ]; then
+    echo "[specify] Error: no allowlisted auto-commit paths exist; refusing to stage" >&2
+    exit 1
+fi
+# shellcheck disable=SC2086
+_git_out=$(git add -- $_stage_paths 2>&1) || { echo "[specify] Error: git add failed: $_git_out" >&2; exit 1; }
 _git_out=$(git commit -q -m "$_commit_msg" 2>&1) || { echo "[specify] Error: git commit failed: $_git_out" >&2; exit 1; }
 
 echo "[OK] Changes committed ${_phase} ${_command_name}" >&2

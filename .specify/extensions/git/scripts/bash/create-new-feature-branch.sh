@@ -524,7 +524,12 @@ else
                 HIGHEST=$(get_highest_from_specs "$SPECS_DIR")
                 BRANCH_NUMBER=$((HIGHEST + 1))
             elif [ "$HAS_GIT" = true ]; then
-                BRANCH_NUMBER=$(check_existing_branches "$SPECS_DIR" false "$BRANCH_SCOPE_PREFIX")
+                # Network fetch is opt-in; side-effect-free ls-remote is the default.
+                _skip_fetch=true
+                if [ "${SPECKIT_GIT_FETCH:-false}" = true ]; then
+                    _skip_fetch=false
+                fi
+                BRANCH_NUMBER=$(check_existing_branches "$SPECS_DIR" "$_skip_fetch" "$BRANCH_SCOPE_PREFIX")
             else
                 HIGHEST=$(get_highest_from_specs "$SPECS_DIR")
                 BRANCH_NUMBER=$((HIGHEST + 1))

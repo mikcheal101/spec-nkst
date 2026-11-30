@@ -17,6 +17,13 @@ branch_prefix: ""
 # Commit message used by `git commit` during repository initialization
 init_commit_message: "[Spec Kit] Initial commit"
 
+# Fail-safe defaults (Constitution X): repository automation is opt-in.
+git_hooks:
+  install: false            # set true only when hooks are deliberately installed
+  auto_execute: false       # no hook executes without explicit operator opt-in
+network:
+  fetch: false              # branch numbering uses side-effect-free ls-remote by default
+
 # Commit message style used by auto-commit hooks (speckit.git.commit):
 # "fixed"        - default; use the configured/static messages below.
 # "conventional" - ask the agent to inspect the diff and generate a

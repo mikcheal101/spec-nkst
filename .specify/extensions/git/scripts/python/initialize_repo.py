@@ -69,11 +69,13 @@ def main() -> int:
         print("[specify] Git repository already initialized; skipping", file=sys.stderr)
         return 0
 
-    steps = [
-        (["git", "init", "-q"], "git init"),
-        (["git", "add", "."], "git add"),
-        (["git", "commit", "--allow-empty", "-q", "-m", commit_msg], "git commit"),
-    ]
+    steps = [(["git", "init", "-q"], "git init")]
+    # Only the named spec-tooling directory is staged; `git add .` is forbidden.
+    if (repo_root / ".specify").is_dir():
+        steps.append((["git", "add", "--", ".specify"], "git add"))
+    steps.append(
+        (["git", "commit", "--allow-empty", "-q", "-m", commit_msg], "git commit")
+    )
     for cmd, label in steps:
         result = subprocess.run(cmd, cwd=repo_root, capture_output=True, text=True)
         if result.returncode != 0:

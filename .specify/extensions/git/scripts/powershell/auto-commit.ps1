@@ -35,13 +35,20 @@ if ($MessageFile) {
     if ($null -ne $GeneratedMessage) {
         $GeneratedMessage = $GeneratedMessage.TrimEnd("`r", "`n")
     }
-    # The message file is a transport-only artifact: its content is now
-    # captured above, so remove it immediately. Otherwise, if it was written
-    # inside the worktree, it would be picked up as an untracked change by
-    # both the "any changes?" check below and by `git add .`, polluting the
-    # commit or defeating the no-changes short-circuit even when nothing
-    # else changed.
-    Remove-Item -Path $MessageFile -Force -ErrorAction SilentlyContinue
+    # Remove only hook-owned transport artifacts. Arbitrary caller-supplied
+    # message paths are read but never deleted (Constitution X: no broad
+    # globs, no caller-path deletion).
+    $hookTempRoot = [System.IO.Path]::GetFullPath((Join-Path ([System.IO.Path]::GetTempPath()) 'speckit-git-hooks'))
+    $messageFullPath = [System.IO.Path]::GetFullPath($MessageFile)
+    $messageName = [System.IO.Path]::GetFileName($messageFullPath)
+    $insideHookTemp = $messageFullPath.StartsWith($hookTempRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::Ordinal)
+    if ($insideHookTemp -and $messageName -like 'speckit-commit-message-*' -and
+        (Test-Path -LiteralPath $messageFullPath -PathType Leaf)) {
+        $messageItem = Get-Item -LiteralPath $messageFullPath
+        if (-not $messageItem.Attributes.HasFlag([System.IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $messageFullPath -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 function Find-ProjectRoot {
@@ -216,7 +223,12 @@ if (-not $commitMsg) {
 $savedEAP = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 try {
-    $out = git add . 2>&1 | Out-String
+    # Stage only explicitly named paths; `git add .` is forbidden for
+    # automation hooks (Constitution X).
+    $configuredPaths = if ($env:SPECKIT_AUTO_COMMIT_PATHS) { $env:SPECKIT_AUTO_COMMIT_PATHS } else { '.specify specs src docker-compose.yaml' }
+    $stagePaths = @($configuredPaths -split '\s+' | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
+    if ($stagePaths.Count -eq 0) { throw 'no allowlisted auto-commit paths exist; refusing to stage' }
+    $out = git add -- @stagePaths 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { throw "git add failed: $out" }
     $out = git commit -q -m $commitMsg 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) { throw "git commit failed: $out" }

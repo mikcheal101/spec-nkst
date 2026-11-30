@@ -1,13 +1,14 @@
 installed:
 - git
 settings:
-  auto_execute_hooks: true
+  # Fail-safe default (Constitution X): hooks are declared but never auto-executed.
+  auto_execute_hooks: false
 hooks:
   before_constitution:
   - extension: git
     command: speckit.git.initialize
     enabled: true
-    optional: false
+    optional: true
     priority: 10
     prompt: Execute speckit.git.initialize?
     description: Initialize Git repository before constitution setup
@@ -16,7 +17,7 @@ hooks:
   - extension: git
     command: speckit.git.feature
     enabled: true
-    optional: false
+    optional: true
     priority: 10
     prompt: Execute speckit.git.feature?
     description: Create feature branch before specification

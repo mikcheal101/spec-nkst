@@ -271,12 +271,14 @@ function AssignPersonModal({
   onAssign,
   onClose,
   requireLinkedUser = false,
+  toastOnAssign = true,
 }: {
   title: string
   excludeIds: Set<number>
   onAssign: (person: Person) => void | Promise<void>
   onClose: () => void
   requireLinkedUser?: boolean
+  toastOnAssign?: boolean
 }) {
   const [filters, setFilters] = useState({ name: '', email: '', phone: '' })
   const [results, setResults] = useState<Person[]>([])
@@ -284,28 +286,31 @@ function AssignPersonModal({
   const [searching, setSearching] = useState(false)
   const [assigning, setAssigning] = useState<number | null>(null)
   const [page, setPage] = useState(0)
+  const [pageCount, setPageCount] = useState(1)
+  const [totalElements, setTotalElements] = useState(0)
+  const [activeSearch, setActiveSearch] = useState('')
   const dialogRef = useModalFocus(onClose)
 
   function setFilter(field: string, value: string) {
     setFilters((prev) => ({ ...prev, [field]: value }))
   }
 
-  async function handleSearch(e?: React.FormEvent) {
-    e?.preventDefault()
+  async function fetchPeople(nextPage: number, searchStr: string) {
     setSearching(true)
-    setPage(0)
     try {
-      const trimmed = Object.fromEntries(
-        Object.entries(filters).map(([k, v]) => [k, v.trim()]),
-      ) as typeof filters
-      const searchStr = [trimmed.name, trimmed.email, trimmed.phone].filter(Boolean).join(' ')
-      const data = await unwrap(peopleApi.list({ search: searchStr || undefined }))
+      const data = await unwrap(peopleApi.list({ search: searchStr || undefined, page: nextPage, size: PAGE_SIZE }))
       const peopleList = 'content' in data ? data.content : data
-      setResults(peopleList.filter((p) => {
+      const visiblePeople = peopleList.filter((p) => {
         const linkedUserId = Number((p as any).userId)
         const excludeKey = requireLinkedUser && Number.isFinite(linkedUserId) && linkedUserId > 0 ? linkedUserId : Number(p.id)
         return !excludeIds.has(excludeKey)
-      }))
+      })
+      setResults(visiblePeople)
+      setPage(nextPage)
+      setPageCount(Math.max(1, data.totalPages ?? 1))
+      // Real paged responses carry the server total; legacy fixtures without
+      // totals fall back to the visible (post-exclusion) count.
+      setTotalElements(data.totalElements ?? visiblePeople.length)
       setSearched(true)
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Search failed')
@@ -314,9 +319,24 @@ function AssignPersonModal({
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
+  async function handleSearch(e?: React.FormEvent) {
+    e?.preventDefault()
+    const trimmed = Object.fromEntries(
+      Object.entries(filters).map(([k, v]) => [k, v.trim()]),
+    ) as typeof filters
+    const searchStr = [trimmed.name, trimmed.email, trimmed.phone].filter(Boolean).join(' ')
+    setActiveSearch(searchStr)
+    await fetchPeople(0, searchStr)
+  }
+
+  const totalPages = pageCount
   const safePage = Math.min(page, totalPages - 1)
-  const paged = results.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+  const paged = results
+
+  async function goToPage(nextPage: number) {
+    if (nextPage < 0 || nextPage >= totalPages || nextPage === safePage) return
+    await fetchPeople(nextPage, activeSearch)
+  }
 
   async function handleAssign(person: Person) {
     const linkedUserId = Number((person as any).userId)
@@ -327,11 +347,11 @@ function AssignPersonModal({
     setAssigning(person.id)
     try {
       await onAssign(person)
-      showSuccessToast(`${person.firstName} ${person.lastName} assigned`)
+      if (toastOnAssign) showSuccessToast(`${person.firstName} ${person.lastName} assigned`)
       onClose()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to assign'
-      if (message !== 'ASSIGNEE_USER_LINK_REQUIRED') showErrorToast(message)
+      if (toastOnAssign && message !== 'ASSIGNEE_USER_LINK_REQUIRED') showErrorToast(message)
     } finally {
       setAssigning(null)
     }
@@ -395,20 +415,20 @@ function AssignPersonModal({
           )}
         </div>
 
-        {searched && results.length > 0 && (
+        {searched && totalElements > 0 && (
           <div className="st-footer" style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem', marginTop: '0.25rem' }}>
-            <span className="st-count">{results.length} total</span>
+            <span className="st-count">{totalElements} total</span>
             <div className="st-pagination">
-              <button className="st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)}>‹</button>
               {Array.from({ length: totalPages }, (_, i) => i)
                 .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
                 .map((i, idx, arr) => (
                   <span key={i} style={{ display: 'contents' }}>
                     {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="st-page-ellipsis">…</span>}
-                    <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                    <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
                   </span>
                 ))}
-              <button className="st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)}>›</button>
             </div>
           </div>
         )}
@@ -507,11 +527,11 @@ export default function ChurchDetail() {
   const [changeTarget, setChangeTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
   const [removeTarget, setRemoveTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
 
-  const { data: adminAssignments = [], isLoading: assignmentsLoading } = useSubChurchAdminAssignments(churchId)
+  const canManageAssignments = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE'])
+  const { data: adminAssignments = [], isLoading: assignmentsLoading } = useSubChurchAdminAssignments(churchId, canManageAssignments)
   const assignAdminMut = useAssignSubChurchAdmin(churchId ?? 0)
   const changeAdminMut = useChangeSubChurchAdmin(churchId ?? 0)
   const removeAdminMut = useRemoveSubChurchAdmin(churchId ?? 0)
-  const canManageAssignments = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE'])
 
   const buildUpdate = useCallback(
     (overrides: Partial<ChurchRequest>) => {
@@ -849,6 +869,7 @@ export default function ChurchDetail() {
           onAssign={handleAssignAdmin}
           onClose={() => setShowAssignAdmin(false)}
           requireLinkedUser
+          toastOnAssign={false}
         />
       )}
 
@@ -859,6 +880,7 @@ export default function ChurchDetail() {
           onAssign={handleChangeAdmin}
           onClose={() => setChangeTarget(null)}
           requireLinkedUser
+          toastOnAssign={false}
         />
       )}
 

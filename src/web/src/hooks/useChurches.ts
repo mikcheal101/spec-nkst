@@ -25,13 +25,15 @@ export function useAllChurches(size = 200, enabled = true) {
       const reportedPages = Number.isFinite(first.totalPages) ? first.totalPages : 1
       const totalPages = Math.max(reportedPages, 1)
       // Defensive ceiling: a malformed `last=false` response must not loop forever.
-      const maxPages = Math.max(totalPages, 1_000)
+      const maxPages = Math.min(totalPages, 1_000)
       let last = first.last ?? first.content.length < size
+      if (first.content.length === 0) last = true
 
       for (let page = 1; page < totalPages && !last && page < maxPages; page++) {
         const next = await unwrap(churchApi.list(page, size))
         content.push(...next.content)
         last = next.last ?? next.content.length < size
+        if (next.content.length === 0) break
       }
 
       return {
@@ -134,11 +136,11 @@ export function useChurchesAdminStatus(churchIds: number[]) {
 }
 
 
-export function useSubChurchAdminAssignments(churchId: number | null) {
+export function useSubChurchAdminAssignments(churchId: number | null, enabled = true) {
   return useQuery<SubChurchAdminAssignmentResponse[]>({
     queryKey: ['subchurch-admin-assignments', churchId],
     queryFn: () => unwrap(churchApi.listAdminAssignments(churchId!)),
-    enabled: churchId !== null,
+    enabled: enabled && churchId !== null,
   })
 }
 

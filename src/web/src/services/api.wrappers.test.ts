@@ -14,6 +14,13 @@ describe('api wrappers', () => {
     ;(globalThis as any).fetch = vi.fn().mockResolvedValue(jsonResponse({ data: {} }))
   })
 
+  it('routes peopleApi.list with a search term to the server-side search endpoint', async () => {
+    const api = await import('./api')
+    await api.peopleApi.list({ search: 'ann', page: 2, size: 6 })
+    expect((globalThis.fetch as any).mock.calls[0][0])
+      .toContain('/api/v1/members/search?query=ann&page=2&size=6')
+  })
+
   it('calls auth/profile/roles/config endpoints', async () => {
     const api = await import('./api')
     localStorage.setItem('accessToken', 't')

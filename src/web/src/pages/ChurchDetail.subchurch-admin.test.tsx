@@ -81,6 +81,9 @@ describe('ChurchDetail 009 subchurch admin', () => {
     const row = screen.getByText(/Another Linked/).closest('tr')!
     await user.click(row.querySelector('button') as HTMLButtonElement)
     await waitFor(() => expect(assignMut.mutateAsync).toHaveBeenCalledWith({ assigneeUserId: 101, reason: 'Assigned from ChurchDetail' }))
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1))
+    expect(toastMock.success).toHaveBeenCalledWith('Administrator assigned')
+    expect(toastMock.error).not.toHaveBeenCalled()
   })
 
   it('changes an assignment using the canonical linked userId', async () => {
@@ -97,7 +100,9 @@ describe('ChurchDetail 009 subchurch admin', () => {
       assignmentId: 10,
       data: { assigneeUserId: 102, reason: 'Reassigned from ChurchDetail' },
     }))
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1))
     expect(toastMock.success).toHaveBeenCalledWith('Administrator assignment updated')
+    expect(toastMock.error).not.toHaveBeenCalled()
   })
 
   it('removes an assignment only after confirmation', async () => {
@@ -110,7 +115,9 @@ describe('ChurchDetail 009 subchurch admin', () => {
     const removeButtons = screen.getAllByRole('button', { name: /^Remove$/ })
     await user.click(removeButtons[removeButtons.length - 1])
     await waitFor(() => expect(removeMut.mutateAsync).toHaveBeenCalledWith(10))
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1))
     expect(toastMock.success).toHaveBeenCalledWith('Administrator assignment removed')
+    expect(toastMock.error).not.toHaveBeenCalled()
   })
 
   it('shows actionable conflict feedback and does not report false success on assign denial', async () => {
@@ -126,6 +133,39 @@ describe('ChurchDetail 009 subchurch admin', () => {
     const row = screen.getByText(/Conflict User/).closest('tr')!
     await user.click(row.querySelector('button') as HTMLButtonElement)
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/No duplicate record was created/)))
+    expect(toastMock.error).toHaveBeenCalledTimes(1)
     expect(toastMock.success).not.toHaveBeenCalled()
+  })
+
+  it('requests paginated member search results from the API', async () => {
+    const api = await import('../services/api')
+    ;(api.peopleApi.list as any)
+      .mockResolvedValueOnce({ data: { content: [{ id: 20, userId: 201, firstName: 'Page', lastName: 'Zero', emailAddress: 'p0@test.com', tel: '1' }], totalPages: 2, totalElements: 2, number: 0, size: 6, last: false, first: true, empty: false }, error: null })
+      .mockResolvedValueOnce({ data: { content: [{ id: 21, userId: 202, firstName: 'Page', lastName: 'One', emailAddress: 'p1@test.com', tel: '2' }], totalPages: 2, totalElements: 2, number: 1, size: 6, last: true, first: false, empty: false }, error: null })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(screen.getByText('Sub-Church Administrators'))
+    await user.click(screen.getByRole('button', { name: /Assign Admin/i }))
+    await user.type(screen.getByPlaceholderText('Filter by name'), 'Page')
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => expect(screen.getByText(/Page Zero/)).toBeInTheDocument())
+    expect(api.peopleApi.list).toHaveBeenCalledWith({ search: expect.any(String), page: 0, size: 6 })
+
+    await user.click(screen.getByRole('button', { name: '2' }))
+    await waitFor(() => expect(screen.getByText(/Page One/)).toBeInTheDocument())
+    expect(api.peopleApi.list).toHaveBeenCalledWith({ search: expect.any(String), page: 1, size: 6 })
+  })
+
+  it('does not fetch assignments without update permission', async () => {
+    const { useAuth } = await import('../context/AuthContext')
+    const { useSubChurchAdminAssignments } = await import('../hooks/useChurches')
+    vi.mocked(useAuth).mockReturnValueOnce({
+      user: { username: 'reader', permissions: ['CHURCHES:READ', 'MEMBERS:READ'], churchId: '1', roles: [] },
+      hasPermission: () => false,
+      login: vi.fn(), logout: vi.fn(), loading: false,
+    } as any)
+    render(<ChurchDetail />)
+    expect(useSubChurchAdminAssignments).toHaveBeenCalledWith(1, false)
+    expect(screen.queryByText('Sub-Church Administrators')).not.toBeInTheDocument()
   })
 })

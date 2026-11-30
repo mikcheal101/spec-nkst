@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ApiError, getActionableErrorMessage, getErrorMessage, isConflictError } from './error'
+import { ApiError, getActionableErrorMessage, getErrorMessage, isConflictError, parseRetryAfterSeconds } from './error'
 
 describe('009 standardized error mapping', () => {
   it('preserves plain messages for legacy callers', () => {
@@ -54,6 +54,15 @@ describe('009 standardized error mapping', () => {
     expect(isConflictError(null)).toBe(false)
   })
 
+  it('parses Retry-After delta-seconds and HTTP-date values exactly', () => {
+    const now = Date.parse('2026-11-30T00:00:00.000Z')
+    expect(parseRetryAfterSeconds('45', now)).toBe(45)
+    expect(parseRetryAfterSeconds(new Date(now + 90_000).toUTCString(), now)).toBe(90)
+    expect(parseRetryAfterSeconds(new Date(now - 5_000).toUTCString(), now)).toBe(0)
+    expect(parseRetryAfterSeconds('not-a-date', now)).toBeNull()
+    expect(parseRetryAfterSeconds(null, now)).toBeNull()
+  })
+
   it('provides actionable guidance for stale scope, conflict, authz, authn and throttling', () => {
     expect(getActionableErrorMessage(new ApiError('denied', { code: 'AUTHZ_STALE_SCOPE', status: 403 })))
       .toMatch(/permissions changed/i)
@@ -65,6 +74,9 @@ describe('009 standardized error mapping', () => {
       .toMatch(/Sign in again/i)
     expect(getActionableErrorMessage(new ApiError('slow down', { status: 429, retryAfter: '30' })))
       .toMatch(/30 seconds/)
+    const httpDate = new Date(Date.now() + 60_000).toUTCString()
+    expect(getActionableErrorMessage(new ApiError('slow down', { status: 429, retryAfter: httpDate })))
+      .toMatch(/Try again in \d+ seconds/)
     expect(getActionableErrorMessage(new ApiError('bad name', { status: 400 })))
       .toMatch(/check the highlighted information/i)
   })

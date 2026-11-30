@@ -25,6 +25,20 @@ export class ApiError extends Error implements ApiErrorDetails {
   }
 }
 
+/**
+ * Parse the standardized `Retry-After` header value into whole seconds.
+ * Accepts both delta-seconds and HTTP-date forms; non-positive HTTP dates clamp to zero.
+ */
+export function parseRetryAfterSeconds(value: string | null | undefined, now = Date.now()): number | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (/^\d+$/.test(trimmed)) return Number(trimmed)
+  const parsed = Date.parse(trimmed)
+  if (Number.isNaN(parsed)) return null
+  return Math.max(0, Math.ceil((parsed - now) / 1000))
+}
+
 export function getErrorMessage(err: unknown, fallback = 'Something went wrong'): string {
   if (!err) return fallback
   if (typeof err === 'string') return err
@@ -55,8 +69,10 @@ export function getActionableErrorMessage(err: unknown, fallback = 'Something we
     return 'Your session is no longer valid. Sign in again and retry.'
   }
   if (code.includes('RATE_LIMIT') || meta?.status === 429) {
-    const retry = meta?.retryAfter ? ` Try again in ${meta.retryAfter} seconds.` : ' Please wait before retrying.'
-    return `${message}${retry}`
+    const seconds = parseRetryAfterSeconds(meta?.retryAfter)
+    if (seconds === null) return `${message} Please wait before retrying.`
+    const unit = seconds === 1 ? 'second' : 'seconds'
+    return `${message} Try again in ${seconds} ${unit}.`
   }
   if (meta?.status === 400 || code.includes('VALIDATION')) {
     return `Please check the highlighted information: ${message}`

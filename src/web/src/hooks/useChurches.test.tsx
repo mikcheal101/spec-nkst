@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
+import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
 
 vi.mock('../services/api', () => ({
   churchApi: {
@@ -87,6 +87,38 @@ describe('useAllChurches', () => {
     expect(churchApi.list).toHaveBeenCalledTimes(1)
     expect(churchApi.list).toHaveBeenCalledWith(0, 200)
     expect(result.current.data?.content).toHaveLength(1)
+  })
+
+  it('breaks immediately when a malformed non-last page is empty', async () => {
+    vi.mocked(churchApi.list).mockResolvedValue({
+      data: { content: [], totalPages: 5000, totalElements: 5000, number: 0, size: 2, last: false, first: true, empty: false },
+    } as any)
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1)
+    expect(churchApi.list).toHaveBeenCalledWith(0, 2)
+    expect(result.current.data?.content).toEqual([])
+  })
+
+  it('never requests beyond the defensive 1000-page ceiling when totalPages is absurd', async () => {
+    vi.mocked(churchApi.list).mockImplementation(async (page: number) => ({
+      data: {
+        content: [{ id: page, name: `Page ${page}`, address: '' }],
+        totalPages: 5000,
+        totalElements: 5000,
+        number: page,
+        size: 1,
+        last: false,
+        first: page === 0,
+        empty: false,
+      },
+    }) as any)
+    const { result } = renderHook(() => useAllChurches(1), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1000)
+    expect(churchApi.list).toHaveBeenCalledWith(999, 1)
+    expect(churchApi.list).not.toHaveBeenCalledWith(1000, 1)
+    expect(result.current.data?.content).toHaveLength(1000)
   })
 })
 
@@ -197,6 +229,14 @@ describe('useChurchesAdminStatus', () => {
     const { result } = renderHook(() => useChurchesAdminStatus([1]), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.size).toBe(1))
     expect(result.current.get(1)).toBe(false)
+  })
+})
+
+describe('useSubChurchAdminAssignments permission gate', () => {
+  it('skips the assignment fetch when the caller is not permitted to manage assignments', () => {
+    const { result } = renderHook(() => useSubChurchAdminAssignments(1, false), { wrapper: createWrapper() })
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(churchApi.listAdminAssignments).not.toHaveBeenCalled()
   })
 })
 

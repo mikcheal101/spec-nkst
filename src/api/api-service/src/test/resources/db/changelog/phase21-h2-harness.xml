@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- H2-compatible harness for the MySQL-specific 011/012 changesets. The production
+         SQL shape is guarded by LiquibaseChangelogSanityTest; this changelog exercises the
+         same forward and rollback behavior on H2 where INFORMATION_SCHEMA.STATISTICS and
+         MySQL PREPARE are unavailable. -->
+    <changeSet id="phase21-h2-create-tables" author="opencode-eng">
+        <createTable tableName="churches">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parent_scope_id" type="BIGINT" defaultValueNumeric="0"/>
+            <column name="deleted" type="BOOLEAN" defaultValueBoolean="false"/>
+        </createTable>
+        <createIndex tableName="churches" indexName="legacy_church_name_unique" unique="true">
+            <column name="name"/>
+        </createIndex>
+
+        <createTable tableName="subchurch_admin_assignments">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="assignee_user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(32)" defaultValue="ACTIVE"/>
+            <column name="deleted" type="BOOLEAN" defaultValueBoolean="false"/>
+        </createTable>
+        <sql>
+            ALTER TABLE subchurch_admin_assignments
+                ADD COLUMN active_assignee_key VARCHAR(255)
+                GENERATED ALWAYS AS (
+                    CASE WHEN status = 'ACTIVE'
+                         THEN CONCAT(church_id, ':', assignee_user_id)
+                         ELSE NULL END
+                )
+        </sql>
+        <createIndex tableName="subchurch_admin_assignments"
+                     indexName="uk_scaa_active_church_assignee" unique="true">
+            <column name="active_assignee_key"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="subchurch_admin_assignments"/>
+            <dropTable tableName="churches"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="011-reconcile-legacy-global-church-name-unique-h2" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(DISTINCT index_name) FROM INFORMATION_SCHEMA.INDEXES
+                WHERE table_schema = 'PUBLIC' AND table_name = 'CHURCHES'
+                  AND index_name = 'LEGACY_CHURCH_NAME_UNIQUE'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            CREATE TABLE liquibase_011_legacy_church_name_index (
+                index_name VARCHAR(255) NOT NULL PRIMARY KEY
+            );
+            INSERT INTO liquibase_011_legacy_church_name_index (index_name)
+                SELECT DISTINCT index_name FROM INFORMATION_SCHEMA.INDEXES
+                WHERE table_schema = 'PUBLIC' AND table_name = 'CHURCHES'
+                  AND index_name = 'LEGACY_CHURCH_NAME_UNIQUE';
+            DROP INDEX legacy_church_name_unique;
+        </sql>
+        <rollback>
+            <sql>
+                CREATE UNIQUE INDEX legacy_church_name_unique ON churches(name);
+                DELETE FROM liquibase_011_legacy_church_name_index;
+                DROP TABLE liquibase_011_legacy_church_name_index;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="012-use-soft-delete-aware-assignment-uniqueness-v2-h2" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(DISTINCT index_name) FROM INFORMATION_SCHEMA.INDEXES
+                WHERE table_schema = 'PUBLIC' AND table_name = 'SUBCHURCH_ADMIN_ASSIGNMENTS'
+                  AND index_name = 'UK_SCAA_ACTIVE_CHURCH_ASSIGNEE'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            DROP INDEX uk_scaa_active_church_assignee;
+            ALTER TABLE subchurch_admin_assignments DROP COLUMN active_assignee_key;
+            ALTER TABLE subchurch_admin_assignments
+                ADD COLUMN active_assignee_key VARCHAR(255)
+                GENERATED ALWAYS AS (
+                    CASE WHEN status = 'ACTIVE' AND deleted = false
+                         THEN CONCAT(church_id, ':', assignee_user_id)
+                         ELSE NULL END
+                );
+            CREATE UNIQUE INDEX uk_scaa_active_church_assignee
+                ON subchurch_admin_assignments(active_assignee_key);
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX uk_scaa_active_church_assignee;
+                ALTER TABLE subchurch_admin_assignments DROP COLUMN active_assignee_key;
+                ALTER TABLE subchurch_admin_assignments
+                    ADD COLUMN active_assignee_key VARCHAR(255)
+                    GENERATED ALWAYS AS (
+                        CASE WHEN status = 'ACTIVE'
+                             THEN CONCAT(church_id, ':', assignee_user_id)
+                             ELSE NULL END
+                    );
+                CREATE UNIQUE INDEX uk_scaa_active_church_assignee
+                    ON subchurch_admin_assignments(active_assignee_key);
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

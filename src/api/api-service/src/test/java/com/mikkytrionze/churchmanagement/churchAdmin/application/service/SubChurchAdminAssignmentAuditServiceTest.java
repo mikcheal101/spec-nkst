@@ -1,6 +1,7 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.application.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @ExtendWith(MockitoExtension.class)
 class SubChurchAdminAssignmentAuditServiceTest {
@@ -33,11 +36,11 @@ class SubChurchAdminAssignmentAuditServiceTest {
     }
 
     @Test
-    void record_serializesReasonWithObjectMapperIncludingEscapes() throws Exception {
+    void recordFailureUsesRequiresNewAndSerializesReasonWithObjectMapperIncludingEscapes() throws Exception {
         when(repository.save(any(SubChurchAdminAssignmentAudit.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.record(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
+        service.recordFailure(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
                 2L, 100L, 5L, "ASSIGN", "FAILURE", "ASSIGNEE_INELIGIBLE",
                 "reason \"quoted\"\nsecond line", 1L, "corr-1"));
 
@@ -54,11 +57,11 @@ class SubChurchAdminAssignmentAuditServiceTest {
     }
 
     @Test
-    void record_serializesNullReasonAsJsonNull() throws Exception {
+    void recordSuccessUsesRequiredAndSerializesNullReasonAsJsonNull() throws Exception {
         when(repository.save(any(SubChurchAdminAssignmentAudit.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.record(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
+        service.recordSuccess(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
                 2L, 100L, 5L, "REMOVE", "SUCCESS", null, null, 1L, "corr-2"));
 
         ArgumentCaptor<SubChurchAdminAssignmentAudit> captor =
@@ -67,5 +70,20 @@ class SubChurchAdminAssignmentAuditServiceTest {
         JsonNode details = objectMapper.readTree(captor.getValue().getDetails());
         assertTrue(details.get("reason").isNull());
         assertEquals(1, details.size());
+    }
+
+    @Test
+    void auditMethodsUseDistinctTransactionPropagation() throws Exception {
+        Transactional success = SubChurchAdminAssignmentAuditService.class
+                .getMethod("recordSuccess", SubChurchAdminAssignmentAuditService.AssignmentAudit.class)
+                .getAnnotation(Transactional.class);
+        Transactional failure = SubChurchAdminAssignmentAuditService.class
+                .getMethod("recordFailure", SubChurchAdminAssignmentAuditService.AssignmentAudit.class)
+                .getAnnotation(Transactional.class);
+
+        assertNotNull(success);
+        assertNotNull(failure);
+        assertEquals(Propagation.REQUIRED, success.propagation());
+        assertEquals(Propagation.REQUIRES_NEW, failure.propagation());
     }
 }

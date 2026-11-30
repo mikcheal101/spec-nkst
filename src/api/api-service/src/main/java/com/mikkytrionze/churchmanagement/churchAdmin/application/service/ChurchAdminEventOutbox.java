@@ -3,28 +3,52 @@ package com.mikkytrionze.churchmanagement.churchAdmin.application.service;
 import com.mikkytrionze.churchAdmin.application.dto.ChurchAdminUpdatedEvent;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent.Status;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.ChurchAdminOutboxRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Transactional outbox for church-admin role events. Enqueue is part of the caller's
- * transaction, so an outbox failure fails the mutation. Dispatch runs after commit and
- * records failures on the row instead of silently dropping the event.
+ * transaction; dispatch claims rows with a short lease, publishes only after the
+ * caller commits, and finalizes SENT/PENDING/FAILED based on the broker acknowledgement.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChurchAdminEventOutbox {
 
-    static final int MAX_ATTEMPTS = 5;
+    public static final int MAX_ATTEMPTS = 5;
+
+    static final String METRIC_STALE_RECLAIMED = "church.admin.outbox.claim.stale.reclaimed";
+    static final String METRIC_CLAIM_CONFLICT = "church.admin.outbox.claim.conflict";
+    static final String METRIC_DISPATCH_FAILURE = "church.admin.outbox.dispatch.failure";
+    static final String METRIC_TERMINAL_FAILURE = "church.admin.outbox.dispatch.terminal";
 
     private final ChurchAdminOutboxRepository outboxRepository;
     private final ChurchAdminEventPublisher eventPublisher;
+    private final ChurchAdminOutboxLease lease;
+    private final MeterRegistry meterRegistry;
+
+    private String workerId = UUID.randomUUID().toString();
+    private long staleLeaseMs = 60_000L;
+    private int batchSize = 100;
+
+    @Value("${church-admin.outbox.lease-ms:60000}")
+    void setStaleLeaseMs(long staleLeaseMs) {
+        this.staleLeaseMs = Math.max(1L, staleLeaseMs);
+    }
+
+    @Value("${church-admin.outbox.batch-size:100}")
+    void setBatchSize(int batchSize) {
+        this.batchSize = Math.max(1, batchSize);
+    }
 
     public Long enqueueChurchAdminUpdated(boolean activate, Long churchId, Long memberId) {
         if (memberId == null) {
@@ -35,7 +59,7 @@ public class ChurchAdminEventOutbox {
                 .churchId(churchId)
                 .memberId(memberId)
                 .activate(activate)
-                .status(ChurchAdminOutboxEvent.Status.PENDING)
+                .status(Status.PENDING)
                 .attempts(0)
                 .createdAt(Instant.now())
                 .build();
@@ -48,36 +72,74 @@ public class ChurchAdminEventOutbox {
 
     public void dispatch(Long eventId) {
         if (eventId == null) return;
-        ChurchAdminOutboxEvent event = outboxRepository.findById(eventId).orElse(null);
-        if (event == null || event.getStatus() != ChurchAdminOutboxEvent.Status.PENDING) return;
-        dispatchInternal(event);
+        Instant now = Instant.now();
+        ChurchAdminOutboxEvent claimed = lease.claim(eventId, now, staleBefore(now), workerId);
+        if (claimed == null) {
+            meterRegistry.counter(METRIC_CLAIM_CONFLICT).increment();
+            return;
+        }
+        recordStaleIfApplicable(claimed);
+        dispatchClaimed(claimed);
     }
 
-    @Transactional
     public int dispatchPending() {
-        List<ChurchAdminOutboxEvent> pending = outboxRepository
-                .findByStatusAndAttemptsLessThan(ChurchAdminOutboxEvent.Status.PENDING, MAX_ATTEMPTS);
-        pending.forEach(this::dispatchInternal);
-        return pending.size();
+        Instant now = Instant.now();
+        List<ChurchAdminOutboxEvent> claimedRows =
+                lease.claimBatch(batchSize, now, staleBefore(now), workerId);
+        claimedRows.forEach(this::recordStaleIfApplicable);
+        claimedRows.forEach(this::dispatchClaimed);
+        return claimedRows.size();
     }
 
-    private void dispatchInternal(ChurchAdminOutboxEvent event) {
+    private Instant staleBefore(Instant now) {
+        return now.minusMillis(staleLeaseMs);
+    }
+
+    private void recordStaleIfApplicable(ChurchAdminOutboxEvent claimed) {
+        if (claimed.getStatus() == Status.IN_PROGRESS) {
+            meterRegistry.counter(METRIC_STALE_RECLAIMED).increment();
+        }
+    }
+
+    private void dispatchClaimed(ChurchAdminOutboxEvent event) {
+        int attempts = event.getAttempts() == null ? 0 : event.getAttempts();
         try {
             eventPublisher.publishChurchAdminUpdated(ChurchAdminUpdatedEvent.builder()
+                    .eventId(String.valueOf(event.getId()))
                     .activate(Boolean.TRUE.equals(event.getActivate()))
                     .churchId(event.getChurchId())
                     .memberId(event.getMemberId())
                     .build());
-            event.setStatus(ChurchAdminOutboxEvent.Status.SENT);
-            event.setSentAt(Instant.now());
-            event.setLastError(null);
+            if (!lease.finalize(event.getId(), workerId, Status.SENT, attempts, null, Instant.now())) {
+                log.warn("Church admin outbox event {} lost its lease before SENT could be recorded", event.getId());
+                meterRegistry.counter(METRIC_CLAIM_CONFLICT).increment();
+            }
         } catch (RuntimeException ex) {
-            event.setAttempts((event.getAttempts() == null ? 0 : event.getAttempts()) + 1);
-            event.setLastError(trimError(ex));
-            log.warn("Church admin outbox event {} remains pending after dispatch failure: {}",
-                    event.getId(), event.getLastError());
+            handleFailure(event, attempts, ex);
         }
-        outboxRepository.save(event);
+    }
+
+    private void handleFailure(ChurchAdminOutboxEvent event, int attempts, RuntimeException ex) {
+        int nextAttempts = attempts + 1;
+        Status nextStatus = nextAttempts >= MAX_ATTEMPTS ? Status.FAILED : Status.PENDING;
+        String error = trimError(ex);
+        boolean finalized = lease.finalize(event.getId(), workerId, nextStatus, nextAttempts,
+                error, Instant.now());
+        meterRegistry.counter(METRIC_DISPATCH_FAILURE).increment();
+
+        if (nextStatus == Status.FAILED) {
+            log.error("Church admin outbox event {} reached terminal FAILED state after {} attempts: {}",
+                    event.getId(), nextAttempts, error);
+            meterRegistry.counter(METRIC_TERMINAL_FAILURE).increment();
+        } else {
+            log.warn("Church admin outbox event {} remains PENDING after {} attempt(s): {}",
+                    event.getId(), nextAttempts, error);
+        }
+
+        if (!finalized) {
+            log.warn("Church admin outbox event {} lost its lease while recording failure", event.getId());
+            meterRegistry.counter(METRIC_CLAIM_CONFLICT).increment();
+        }
     }
 
     private String trimError(RuntimeException ex) {

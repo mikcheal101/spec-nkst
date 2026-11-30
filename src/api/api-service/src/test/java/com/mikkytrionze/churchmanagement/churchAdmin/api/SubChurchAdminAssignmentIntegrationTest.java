@@ -1,12 +1,20 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mikkytrionze.churchAdmin.application.dto.ChurchAdminUpdatedEvent;
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
@@ -14,19 +22,26 @@ import com.mikkytrionze.churchmanagement.church.domain.model.UserChurchScope;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.api.request.SubChurchAdminAssignmentRequest;
+import com.mikkytrionze.churchmanagement.churchAdmin.application.service.ChurchAdminEventOutbox;
+import com.mikkytrionze.churchmanagement.churchAdmin.application.service.SubChurchAdminAssignmentAuditService;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent.Status;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignmentAudit;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.ChurchAdminOutboxRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ListAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +51,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
@@ -56,6 +74,10 @@ class SubChurchAdminAssignmentIntegrationTest {
     @Autowired UserChurchScopeRepository scopeRepository;
     @Autowired SubChurchAdminAssignmentRepository assignmentRepository;
     @Autowired SubChurchAdminAssignmentAuditRepository assignmentAuditRepository;
+    @Autowired ChurchAdminOutboxRepository churchAdminOutboxRepository;
+    @Autowired ChurchAdminEventOutbox churchAdminEventOutbox;
+    @Autowired SubChurchAdminAssignmentAuditService assignmentAuditService;
+    @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean MemberEventPublisher memberEventPublisher;
     @MockitoBean ChurchAdminEventPublisher churchAdminEventPublisher;
@@ -73,7 +95,8 @@ class SubChurchAdminAssignmentIntegrationTest {
         try {
             jdbcTemplate.execute("alter table subchurch_admin_assignments "
                     + "add column active_church_assignee_key varchar(255) generated always as "
-                    + "(case when status = 'ACTIVE' then concat(church_id, ':', assignee_user_id) end)");
+                    + "(case when status = 'ACTIVE' and deleted = false "
+                    + "then concat(church_id, ':', assignee_user_id) end)");
         } catch (org.springframework.jdbc.BadSqlGrammarException ignored) {
             // Column already exists from a previous test in the same H2 context.
         }
@@ -437,6 +460,170 @@ class SubChurchAdminAssignmentIntegrationTest {
         auditsMatching(sub.getId(), "ASSIGN", "SUCCESS", null).hasSize(1);
         auditsMatching(sub.getId(), "REMOVE", "SUCCESS", null).hasSize(1);
         auditsMatching(sub.getId(), "REASSIGN", "FAILURE", "ASSIGNMENT_NOT_ACTIVE").hasSize(1);
+    }
+
+    @Test
+    void softDeletedActiveAssignment_isExcludedFromUniquenessAndMemberCanBeReassigned() throws Exception {
+        String tok = token(10L, parent.getId(), "CAN_UPDATE_CHURCH", "CAN_READ_CHURCH");
+        String body = objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "first"));
+
+        String first = mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long firstId = objectMapper.readTree(first).get("assignmentId").asLong();
+
+        jdbcTemplate.update("update subchurch_admin_assignments set deleted = true where id = ?", firstId);
+
+        String second = mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
+                        .header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.assigneeUserId").value(20))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andReturn().getResponse().getContentAsString();
+        long secondId = objectMapper.readTree(second).get("assignmentId").asLong();
+
+        assertThat(secondId).isNotEqualTo(firstId);
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from subchurch_admin_assignments "
+                        + "where assignee_user_id = 20 and status = 'ACTIVE'", Long.class)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from subchurch_admin_assignments "
+                        + "where assignee_user_id = 20 and status = 'ACTIVE' and deleted = false", Long.class)).isEqualTo(1);
+        assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(audit -> "ASSIGN".equals(audit.getActionType())
+                        && "SUCCESS".equals(audit.getOutcome()))
+                .hasSize(2);
+    }
+
+    @Test
+    void auditPropagation_successRollsBackWithOuterTransactionButFailureSurvives() {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        String successCorrelationId = "success-" + UUID.randomUUID();
+        String failureCorrelationId = "failure-" + UUID.randomUUID();
+
+        assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(status -> {
+            assignmentAuditService.recordSuccess(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
+                    sub.getId(), 20L, null, "ASSIGN", "SUCCESS", null, null, 10L, successCorrelationId));
+            throw new IllegalStateException("rollback success audit");
+        }));
+        assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(audit -> successCorrelationId.equals(audit.getCorrelationId()))
+                .isEmpty();
+
+        assertThrows(IllegalStateException.class, () -> transactionTemplate.executeWithoutResult(status -> {
+            assignmentAuditService.recordFailure(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
+                    sub.getId(), 20L, null, "ASSIGN", "FAILURE", "ASSIGNMENT_DUPLICATE",
+                    "outer transaction will roll back", 10L, failureCorrelationId));
+            throw new IllegalStateException("rollback outer transaction after failure audit");
+        }));
+        assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(audit -> failureCorrelationId.equals(audit.getCorrelationId())
+                        && "FAILURE".equals(audit.getOutcome())
+                        && "ASSIGNMENT_DUPLICATE".equals(audit.getReasonCode()))
+                .hasSize(1);
+    }
+
+    @Test
+    void dispatchPending_reclaimsStaleInProgressRowAndLeavesFreshLeaseUntouched() {
+        ChurchAdminOutboxEvent stale = churchAdminOutboxRepository.saveAndFlush(outboxRow(
+                Status.IN_PROGRESS, 1, Instant.now().minusSeconds(120), "dead-worker"));
+        ChurchAdminOutboxEvent fresh = churchAdminOutboxRepository.saveAndFlush(outboxRow(
+                Status.IN_PROGRESS, 1, Instant.now(), "live-worker"));
+        Object originalLeaseMs = ReflectionTestUtils.getField(churchAdminEventOutbox, "staleLeaseMs");
+        ReflectionTestUtils.setField(churchAdminEventOutbox, "staleLeaseMs", 1_000L);
+        try {
+            churchAdminEventOutbox.dispatchPending();
+        } finally {
+            ReflectionTestUtils.setField(churchAdminEventOutbox, "staleLeaseMs", originalLeaseMs);
+        }
+
+        verify(churchAdminEventPublisher, times(1)).publishChurchAdminUpdated(argThat(event ->
+                String.valueOf(stale.getId()).equals(event.getEventId())));
+        ChurchAdminOutboxEvent reclaimed = churchAdminOutboxRepository.findById(stale.getId()).orElseThrow();
+        ChurchAdminOutboxEvent untouched = churchAdminOutboxRepository.findById(fresh.getId()).orElseThrow();
+        assertThat(reclaimed.getStatus()).isEqualTo(Status.SENT);
+        assertThat(reclaimed.getClaimedAt()).isNull();
+        assertThat(reclaimed.getClaimedBy()).isNull();
+        assertThat(untouched.getStatus()).isEqualTo(Status.IN_PROGRESS);
+        assertThat(untouched.getClaimedBy()).isEqualTo("live-worker");
+    }
+
+    @Test
+    void dispatch_atMaxAttemptsMovesRowToFailedWithTerminalError() {
+        ChurchAdminOutboxEvent row = churchAdminOutboxRepository.saveAndFlush(outboxRow(
+                Status.PENDING, ChurchAdminEventOutbox.MAX_ATTEMPTS - 1, null, null));
+        doThrow(new IllegalStateException("broker down")).when(churchAdminEventPublisher)
+                .publishChurchAdminUpdated(any(com.mikkytrionze.churchAdmin.application.dto.ChurchAdminUpdatedEvent.class));
+
+        churchAdminEventOutbox.dispatch(row.getId());
+
+        ChurchAdminOutboxEvent failed = churchAdminOutboxRepository.findById(row.getId()).orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(failed.getAttempts()).isEqualTo(ChurchAdminEventOutbox.MAX_ATTEMPTS);
+        assertThat(failed.getLastError()).isEqualTo("broker down");
+        assertThat(failed.getClaimedAt()).isNull();
+        assertThat(failed.getClaimedBy()).isNull();
+    }
+
+    @Test
+    void concurrentDispatch_sameOutboxRow_publishesExactlyOnce() throws Exception {
+        ChurchAdminOutboxEvent row = churchAdminOutboxRepository.saveAndFlush(outboxRow(
+                Status.PENDING, 0, null, null));
+        clearInvocations(churchAdminEventPublisher);
+        AtomicInteger publishes = new AtomicInteger();
+        doAnswer(invocation -> {
+            publishes.incrementAndGet();
+            Thread.sleep(100);
+            return null;
+        }).when(churchAdminEventPublisher).publishChurchAdminUpdated(any(ChurchAdminUpdatedEvent.class));
+
+        int threads = 2;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            CountDownLatch ready = new CountDownLatch(threads);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<?>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                results.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("dispatch threads were not released");
+                    }
+                    churchAdminEventOutbox.dispatch(row.getId());
+                    return null;
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<?> result : results) {
+                result.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(publishes.get()).isEqualTo(1);
+        ChurchAdminOutboxEvent dispatched = churchAdminOutboxRepository.findById(row.getId()).orElseThrow();
+        assertThat(dispatched.getStatus()).isEqualTo(Status.SENT);
+        assertThat(dispatched.getClaimedAt()).isNull();
+        assertThat(dispatched.getClaimedBy()).isNull();
+    }
+
+    private ChurchAdminOutboxEvent outboxRow(Status status, int attempts, Instant claimedAt, String claimedBy) {
+        return ChurchAdminOutboxEvent.builder()
+                .eventType("CHURCH_ADMIN_UPDATED")
+                .churchId(sub.getId())
+                .memberId(20L)
+                .activate(true)
+                .status(status)
+                .attempts(attempts)
+                .createdAt(Instant.now())
+                .claimedAt(claimedAt)
+                .claimedBy(claimedBy)
+                .build();
     }
 
     private ListAssert<SubChurchAdminAssignmentAudit> auditsMatching(

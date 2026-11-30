@@ -117,4 +117,46 @@
             <column name="created_at"/>
         </createIndex>
     </changeSet>
+
+    <!-- Forward-only correction of the applied 012 active-assignment key. Soft-deleted
+         rows must not keep the (church, assignee) slot occupied. The old changeset is
+         left untouched; this changeset swaps the expression and has an explicit inverse. -->
+    <changeSet id="012-use-soft-delete-aware-assignment-uniqueness-v2" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <dbms type="mysql"/>
+            <tableExists tableName="subchurch_admin_assignments"/>
+            <columnExists tableName="subchurch_admin_assignments" columnName="deleted"/>
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'subchurch_admin_assignments'
+                  AND index_name = 'uk_scaa_active_church_assignee'
+            </sqlCheck>
+        </preConditions>
+        <sql>
+            ALTER TABLE subchurch_admin_assignments DROP INDEX uk_scaa_active_church_assignee;
+            ALTER TABLE subchurch_admin_assignments DROP COLUMN active_assignee_key;
+            ALTER TABLE subchurch_admin_assignments
+                ADD COLUMN active_assignee_key VARCHAR(128)
+                GENERATED ALWAYS AS (
+                    CASE WHEN status = 'ACTIVE' AND deleted = false
+                         THEN CONCAT(church_id, ':', assignee_user_id)
+                         ELSE NULL END
+                ) STORED;
+            ALTER TABLE subchurch_admin_assignments
+                ADD UNIQUE INDEX uk_scaa_active_church_assignee (active_assignee_key);
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE subchurch_admin_assignments DROP INDEX uk_scaa_active_church_assignee;
+                ALTER TABLE subchurch_admin_assignments DROP COLUMN active_assignee_key;
+                ALTER TABLE subchurch_admin_assignments
+                    ADD COLUMN active_assignee_key VARCHAR(128)
+                    GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' THEN CONCAT(church_id, ':', assignee_user_id) ELSE NULL END) STORED;
+                ALTER TABLE subchurch_admin_assignments
+                    ADD UNIQUE INDEX uk_scaa_active_church_assignee (active_assignee_key);
+            </sql>
+        </rollback>
+        <comment>Active uniqueness ignores soft-deleted assignments while retaining a stored generated column and the same index name.</comment>
+    </changeSet>
 </databaseChangeLog>

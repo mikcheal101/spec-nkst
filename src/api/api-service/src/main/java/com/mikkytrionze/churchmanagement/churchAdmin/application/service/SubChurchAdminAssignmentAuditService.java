@@ -4,17 +4,18 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignmentAudit;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-
 /**
- * Persists sub-church administrator assignment audit records independently from
- * the lifecycle mutation transaction, so denied/conflict attempts are durable.
+ * Persists sub-church administrator assignment audit records with outcome-aware
+ * transaction propagation. Success audits belong to the mutation transaction, so
+ * a rolled-back mutation leaves no success record. Failure audits are committed
+ * independently so denied or conflicted attempts remain durable.
  */
 @Service
 public class SubChurchAdminAssignmentAuditService {
@@ -27,8 +28,17 @@ public class SubChurchAdminAssignmentAuditService {
         this.assignmentAuditRepository = assignmentAuditRepository;
     }
 
+    @Transactional(propagation = Propagation.REQUIRED)
+    public void recordSuccess(AssignmentAudit audit) {
+        save(audit);
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void record(AssignmentAudit audit) {
+    public void recordFailure(AssignmentAudit audit) {
+        save(audit);
+    }
+
+    private void save(AssignmentAudit audit) {
         assignmentAuditRepository.save(SubChurchAdminAssignmentAudit.builder()
                 .assignmentId(audit.assignmentId())
                 .churchId(audit.churchId())

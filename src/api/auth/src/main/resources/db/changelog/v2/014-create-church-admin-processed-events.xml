@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+    <changeSet id="014-create-church-admin-processed-events" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="church_admin_processed_events"/></not>
+        </preConditions>
+        <createTable tableName="church_admin_processed_events">
+            <column name="event_id" type="VARCHAR(128)">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="processed_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="church_admin_processed_events"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

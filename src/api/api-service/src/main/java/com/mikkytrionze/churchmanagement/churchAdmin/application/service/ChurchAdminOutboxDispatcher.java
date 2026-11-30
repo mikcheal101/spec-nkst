@@ -5,7 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Retries PENDING outbox rows whose after-commit publish attempt failed. */
+/** Claims PENDING/stale-IN_PROGRESS outbox rows whose after-commit publish attempt failed. */
 @Slf4j
 @Component
 @RequiredArgsConstructor

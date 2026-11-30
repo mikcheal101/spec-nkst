@@ -266,9 +266,15 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
     }
 
     private void audit(Long churchId, Long assigneeUserId, Long assignmentId, String action, String outcome, String reasonCode, String reason) {
-        assignmentAuditService.record(new SubChurchAdminAssignmentAuditService.AssignmentAudit(
-                churchId, assigneeUserId, assignmentId, action, outcome, reasonCode, reason,
-                securityUtils.getCurrentUserIdOrNull(), currentCorrelationId()));
+        SubChurchAdminAssignmentAuditService.AssignmentAudit audit =
+                new SubChurchAdminAssignmentAuditService.AssignmentAudit(
+                        churchId, assigneeUserId, assignmentId, action, outcome, reasonCode, reason,
+                        securityUtils.getCurrentUserIdOrNull(), currentCorrelationId());
+        if ("SUCCESS".equals(outcome)) {
+            assignmentAuditService.recordSuccess(audit);
+        } else {
+            assignmentAuditService.recordFailure(audit);
+        }
     }
 
     private String currentCorrelationId() {

@@ -13,4 +13,6 @@
     <include file="v2/011-church-parent-scoped-name-uniqueness.xml" relativeToChangelogFile="true"/>
     <include file="v2/012-subchurch-admin-assignment-audit.xml" relativeToChangelogFile="true"/>
     <include file="v2/013-church-admin-event-outbox.xml" relativeToChangelogFile="true"/>
+
+    <include file="v2/014-church-admin-outbox-claim-state.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

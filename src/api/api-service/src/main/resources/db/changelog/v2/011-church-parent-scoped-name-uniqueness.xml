@@ -197,4 +197,125 @@
             <addUniqueConstraint tableName="churches" columnNames="parent_scope_id, normalized_name" constraintName="uk_church_parent_normalized_name"/>
         </rollback>
     </changeSet>
+
+    <!-- Forward-only reconciliation for databases where the applied 011 drop changeSet
+         used a hard-coded constraint name and left the legacy unique index in place.
+         The exact index name is discovered from metadata; zero or several matches halt
+         the rollout instead of guessing. The discovered name is persisted so rollback
+         can restore the same index. -->
+    <changeSet id="011-reconcile-legacy-global-church-name-unique" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <dbms type="mysql"/>
+            <tableExists tableName="churches"/>
+            <sqlCheck expectedResult="0">
+                SELECT CASE WHEN COUNT(DISTINCT index_name) &gt; 1 THEN 1 ELSE 0 END
+                FROM information_schema.statistics s
+                WHERE s.table_schema = DATABASE()
+                  AND s.table_name = 'churches'
+                  AND s.non_unique = 0
+                  AND s.column_name = 'name'
+                  AND (SELECT COUNT(DISTINCT column_name)
+                       FROM information_schema.statistics s2
+                       WHERE s2.table_schema = s.table_schema
+                         AND s2.table_name = s.table_name
+                         AND s2.index_name = s.index_name) = 1
+            </sqlCheck>
+            <!-- On a fresh schema the applied drop changeSet already removed the legacy
+                 index; skipping here avoids treating the expected zero matches as an error.
+                 Legacy databases where that changeSet was MARK_RAN still HALT on zero or
+                 multiple dynamically discovered indexes. -->
+            <or>
+                <sqlCheck expectedResult="1">
+                    SELECT COUNT(*)
+                    FROM DATABASECHANGELOG
+                    WHERE ID = '011-drop-global-church-name-unique'
+                      AND AUTHOR = 'opencode-eng'
+                      AND FILENAME = 'db/changelog/v2/011-church-parent-scoped-name-uniqueness.xml'
+                      AND EXECTYPE = 'EXECUTED'
+                </sqlCheck>
+                <sqlCheck expectedResult="1">
+                    SELECT COUNT(DISTINCT index_name)
+                    FROM information_schema.statistics s
+                    WHERE s.table_schema = DATABASE()
+                      AND s.table_name = 'churches'
+                      AND s.non_unique = 0
+                      AND s.column_name = 'name'
+                      AND (SELECT COUNT(DISTINCT column_name)
+                           FROM information_schema.statistics s2
+                           WHERE s2.table_schema = s.table_schema
+                             AND s2.table_name = s.table_name
+                             AND s2.index_name = s.index_name) = 1
+                </sqlCheck>
+            </or>
+        </preConditions>
+        <sql>
+            SET @legacy_church_name_index = (
+                SELECT s.index_name
+                FROM information_schema.statistics s
+                WHERE s.table_schema = DATABASE()
+                  AND s.table_name = 'churches'
+                  AND s.non_unique = 0
+                  AND s.column_name = 'name'
+                  AND (SELECT COUNT(DISTINCT column_name)
+                       FROM information_schema.statistics s2
+                       WHERE s2.table_schema = s.table_schema
+                         AND s2.table_name = s.table_name
+                         AND s2.index_name = s.index_name) = 1
+                LIMIT 1
+            );
+            SET @ensure_tracking_sql = IF(@legacy_church_name_index IS NULL,
+                'SELECT 1',
+                'CREATE TABLE IF NOT EXISTS liquibase_011_legacy_church_name_index (index_name VARCHAR(255) NOT NULL PRIMARY KEY)');
+            PREPARE ensure_tracking_stmt FROM @ensure_tracking_sql;
+            EXECUTE ensure_tracking_stmt;
+            DEALLOCATE PREPARE ensure_tracking_stmt;
+            SET @record_legacy_index_sql = IF(@legacy_church_name_index IS NULL,
+                'SELECT 1',
+                CONCAT('INSERT INTO liquibase_011_legacy_church_name_index (index_name) VALUES (''', @legacy_church_name_index, ''')'));
+            PREPARE record_legacy_index_stmt FROM @record_legacy_index_sql;
+            EXECUTE record_legacy_index_stmt;
+            DEALLOCATE PREPARE record_legacy_index_stmt;
+            SET @drop_legacy_index_sql = IF(@legacy_church_name_index IS NULL,
+                'SELECT 1',
+                CONCAT('ALTER TABLE churches DROP INDEX `', @legacy_church_name_index, '`'));
+            PREPARE drop_legacy_index_stmt FROM @drop_legacy_index_sql;
+            EXECUTE drop_legacy_index_stmt;
+            DEALLOCATE PREPARE drop_legacy_index_stmt;
+        </sql>
+        <rollback>
+            <sql>
+                SET @tracking_table_exists = (
+                    SELECT COUNT(*)
+                    FROM information_schema.tables
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'liquibase_011_legacy_church_name_index'
+                );
+                SET @read_tracking_sql = IF(@tracking_table_exists = 0,
+                    'SET @legacy_church_name_index = NULL',
+                    'SET @legacy_church_name_index = (SELECT index_name FROM liquibase_011_legacy_church_name_index LIMIT 1)');
+                PREPARE read_tracking_stmt FROM @read_tracking_sql;
+                EXECUTE read_tracking_stmt;
+                DEALLOCATE PREPARE read_tracking_stmt;
+                SET @restore_legacy_index_sql = IF(@legacy_church_name_index IS NULL,
+                    'SELECT 1',
+                    CONCAT('ALTER TABLE churches ADD UNIQUE INDEX `', @legacy_church_name_index, '` (`name`)'));
+                PREPARE restore_legacy_index_stmt FROM @restore_legacy_index_sql;
+                EXECUTE restore_legacy_index_stmt;
+                DEALLOCATE PREPARE restore_legacy_index_stmt;
+                SET @remove_tracking_sql = IF(@legacy_church_name_index IS NULL,
+                    'SELECT 1',
+                    'DELETE FROM liquibase_011_legacy_church_name_index');
+                PREPARE remove_tracking_stmt FROM @remove_tracking_sql;
+                EXECUTE remove_tracking_stmt;
+                DEALLOCATE PREPARE remove_tracking_stmt;
+                SET @drop_tracking_sql = IF(@tracking_table_exists = 0,
+                    'SELECT 1',
+                    'DROP TABLE liquibase_011_legacy_church_name_index');
+                PREPARE drop_tracking_stmt FROM @drop_tracking_sql;
+                EXECUTE drop_tracking_stmt;
+                DEALLOCATE PREPARE drop_tracking_stmt;
+            </sql>
+        </rollback>
+        <comment>Dynamically removes the legacy global unique index on churches.name and records its name for rollback. HALT protects legacy databases against zero or ambiguous matches.</comment>
+    </changeSet>
 </databaseChangeLog>

@@ -17,7 +17,8 @@ import lombok.Setter;
 
 /**
  * Durable role-change event row written in the same transaction as the assignment
- * mutation. Dispatch happens after commit; failures leave the row PENDING for retry.
+ * mutation. Dispatch claims a row with a short lease, publishes after the caller
+ * commits, then marks it SENT, PENDING (retry) or FAILED (attempts exhausted).
  */
 @Getter
 @Setter
@@ -28,7 +29,7 @@ import lombok.Setter;
 @Table(name = "church_admin_outbox_events")
 public class ChurchAdminOutboxEvent {
 
-    public enum Status { PENDING, SENT }
+    public enum Status { PENDING, IN_PROGRESS, SENT, FAILED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -63,4 +64,10 @@ public class ChurchAdminOutboxEvent {
 
     @Column(name = "last_error", length = 512)
     private String lastError;
+
+    @Column(name = "claimed_at")
+    private Instant claimedAt;
+
+    @Column(name = "claimed_by", length = 128)
+    private String claimedBy;
 }

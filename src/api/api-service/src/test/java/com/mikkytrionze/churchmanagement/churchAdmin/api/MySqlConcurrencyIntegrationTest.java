@@ -1,15 +1,21 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mikkytrionze.churchAdmin.application.dto.ChurchAdminUpdatedEvent;
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
+import com.mikkytrionze.churchmanagement.churchAdmin.application.service.ChurchAdminEventOutbox;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
 import org.springframework.security.core.authority.AuthorityUtils;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent.Status;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.ChurchAdminOutboxRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
@@ -17,6 +23,7 @@ import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurch
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -25,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +40,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -80,6 +89,8 @@ class MySqlConcurrencyIntegrationTest {
     @Autowired SubChurchAdminAssignmentRepository assignmentRepository;
     @Autowired SubChurchAdminAssignmentAuditRepository assignmentAuditRepository;
     @Autowired ChurchAdminOutboxRepository outboxRepository;
+    @Autowired ChurchAdminEventOutbox outbox;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private ChurchAdminEventPublisher churchAdminEventPublisher;
@@ -170,5 +181,91 @@ class MySqlConcurrencyIntegrationTest {
                         && "SUCCESS".equals(audit.getOutcome())
                         && audit.getReasonCode() == null)
                 .hasSize(1);
+    }
+
+    @Test
+    void liquibase011_dynamicallyDropsLegacyGlobalNameIndex() {
+        Integer uniqueNameIndexCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(DISTINCT s.index_name)
+                FROM information_schema.statistics s
+                WHERE s.table_schema = DATABASE()
+                  AND s.table_name = 'churches'
+                  AND s.non_unique = 0
+                  AND s.column_name = 'name'
+                  AND (SELECT COUNT(DISTINCT c.column_name)
+                       FROM information_schema.statistics c
+                       WHERE c.table_schema = s.table_schema
+                         AND c.table_name = s.table_name
+                         AND c.index_name = s.index_name) = 1
+                """, Integer.class);
+
+        assertThat(uniqueNameIndexCount).isZero();
+        Integer originalDropExecutions = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM DATABASECHANGELOG
+                WHERE id = '011-drop-global-church-name-unique'
+                  AND exectype = 'EXECUTED'
+                """, Integer.class);
+        assertThat(originalDropExecutions).isEqualTo(1);
+        Integer trackingTables = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM information_schema.tables
+                WHERE table_schema = DATABASE()
+                  AND table_name = 'liquibase_011_legacy_church_name_index'
+                """, Integer.class);
+        assertThat(trackingTables).isZero();
+    }
+
+    @Test
+    void liquibase012_generatedKeyExcludesSoftDeletedAssignments() {
+        String ddl = jdbcTemplate.queryForObject(
+                "SHOW CREATE TABLE subchurch_admin_assignments",
+                (resultSet, rowNumber) -> resultSet.getString(2));
+
+        assertThat(ddl).contains("deleted").contains("false");
+
+        jdbcTemplate.update("""
+                INSERT INTO subchurch_admin_assignments
+                    (church_id, assignee_user_id, status, action_type, scope_type, deleted)
+                VALUES (?, ?, 'ACTIVE', 'ASSIGN', 'SUB_CHURCH_HIERARCHY', true)
+                """, sub.getId(), 909L);
+        jdbcTemplate.update("""
+                INSERT INTO subchurch_admin_assignments
+                    (church_id, assignee_user_id, status, action_type, scope_type, deleted)
+                VALUES (?, ?, 'ACTIVE', 'ASSIGN', 'SUB_CHURCH_HIERARCHY', false)
+                """, sub.getId(), 909L);
+
+        assertThat(jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM subchurch_admin_assignments
+                WHERE church_id = ? AND assignee_user_id = ? AND status = 'ACTIVE'
+                """, Integer.class, sub.getId(), 909L)).isEqualTo(2);
+    }
+
+    @Test
+    void concurrentDispatch_sameOutboxRow_publishesExactlyOnce() throws Exception {
+        ChurchAdminOutboxEvent row = outboxRepository.saveAndFlush(ChurchAdminOutboxEvent.builder()
+                .eventType("CHURCH_ADMIN_UPDATED")
+                .churchId(sub.getId())
+                .memberId(909L)
+                .activate(true)
+                .status(Status.PENDING)
+                .attempts(0)
+                .createdAt(Instant.now())
+                .build());
+        AtomicInteger publishes = new AtomicInteger();
+        doAnswer(invocation -> {
+            publishes.incrementAndGet();
+            Thread.sleep(100);
+            return null;
+        }).when(churchAdminEventPublisher).publishChurchAdminUpdated(any(ChurchAdminUpdatedEvent.class));
+
+        runConcurrently(() -> {
+            outbox.dispatch(row.getId());
+            return 0;
+        });
+
+        assertThat(publishes.get()).isEqualTo(1);
+        ChurchAdminOutboxEvent dispatched = outboxRepository.findById(row.getId()).orElseThrow();
+        assertThat(dispatched.getStatus()).isEqualTo(Status.SENT);
+        assertThat(dispatched.getClaimedAt()).isNull();
+        assertThat(dispatched.getClaimedBy()).isNull();
     }
 }

@@ -214,8 +214,9 @@ class SubChurchAdminAssignmentServiceImplTest {
         assertEquals(3L, resp.getChurchId());
         assertEquals(101L, resp.getAssigneeUserId());
         verify(securityUtils).assertCanManageSubChurchTarget(3L);
-        verify(assignmentAuditService, times(1)).record(argThat(a -> "SUCCESS".equals(a.outcome())));
-        verify(assignmentAuditService, times(1)).record(any());
+        verify(assignmentAuditService, times(1)).recordSuccess(argThat(a -> "SUCCESS".equals(a.outcome())));
+        verify(assignmentAuditService, times(1)).recordSuccess(any());
+        verify(assignmentAuditService, never()).recordFailure(any());
     }
 
     @Test
@@ -303,8 +304,9 @@ class SubChurchAdminAssignmentServiceImplTest {
     }
 
     private void verifyFailure(String action, String reasonCode) {
-        verify(assignmentAuditService, times(1)).record(argThat(a ->
+        verify(assignmentAuditService, times(1)).recordFailure(argThat(a ->
                 "FAILURE".equals(a.outcome()) && reasonCode.equals(a.reasonCode()) && action.equals(a.action())));
-        verify(assignmentAuditService, times(1)).record(any());
+        verify(assignmentAuditService, times(1)).recordFailure(any());
+        verify(assignmentAuditService, never()).recordSuccess(any());
     }
 }

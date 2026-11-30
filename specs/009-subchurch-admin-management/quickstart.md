@@ -454,3 +454,42 @@ This section records the backend/DB fixes for the six PR #6 findings. It does no
 - The earlier live-Liquibase note that named `docker-compose.yaml` root credentials is corrected above to environment-injected `DB_PASSWORD`, `DB_ROOT_PASSWORD`, and `JWT_SECRET` from the gitignored `.env`/secret store.
 - Full backend validation: `cd src/api/api-service && ./mvnw test` **EXIT 0 — 401 tests, 0 failures, 0 errors, 0 skipped** (`/tmp/nkst-phase17-backend-final.log`). Targeted `LiquibaseChangelogSanityTest` is included in that run and also passed standalone.
 - `git diff --check` is clean; repository status was reviewed and contains only the intended constitution, 009 tasks/quickstart, backend source, backend tests, and Liquibase changes. Checklist markers, `ENGR-002*` files, and the 007 release gate were not modified. Optional `before_implement`/`after_implement` hooks were displayed only and not executed.
+
+## 2026-11-30 PR #6 Phase 18 remediation evidence
+
+This section records the frontend, security/infra, and coverage fixes for PR #6. It does not change checklist markers, `ENGR-002*` files, or `specs/007-engr-003-backend-auth-super-admin-verification/checklists/release-gate.md`. All Phase 18 tasks T131-T149 are complete and marked `[X]` in `tasks.md`; changes remain local and were not pushed.
+
+### Frontend fixes
+
+- T131: `useAllChurches` now caps pagination with `Math.min(totalPages, 1000)` and breaks on an empty page. `useChurches.test.tsx` asserts a malformed `last=false` response with empty content terminates and never fetches beyond the cap.
+- T132: assignment success/error toasts are owned by `ChurchDetail` handlers; `AssignPersonModal` suppresses duplicate notifications with `toastOnAssign={false}`. `ChurchDetail.subchurch-admin.test.tsx` asserts exactly one toast per assign/change/remove outcome and one error toast on failure.
+- T133: server-side member search is routed through `peopleApi.list({ search, page, size })`, whose wrapper delegates to `/api/v1/members/search?query=...&page=...&size=...`. The modal retains paginated navigation and post-search assignment; `api.wrappers.test.ts` asserts the exact search URL, preserving existing component mocks while using the real server-side endpoint instead of client-only slicing.
+- T134: `useSubChurchAdminAssignments(churchId, enabled)` prevents assignment fetch/render without `CHURCHES:UPDATE`; server-side authorization remains the security boundary. Denial-path assertions prove no assignment request is issued and no assignment UI is shown.
+- T135: `parseRetryAfterSeconds` handles both delta-seconds and HTTP-date values, including invalid/expired dates, and `error.test.ts` asserts the exact parsed delay in rate-limit feedback.
+- T136: `playwright.config.ts` treats a missing optional Edge binary as non-fatal and honors `PLAYWRIGHT_EDGE_PATH` via the Edge project's `executablePath`. `playwright.config.test.ts` loads the config successfully with no Edge installed and asserts the exact override path.
+
+### Backend coverage and authorization fixes
+
+- T141: `ChurchServiceImplTest.getChurch_realCacheHitCannotBypassScopeForSecondPrincipal` uses a real `ConcurrentMapCacheManager` and switches the security decision from allowed to denied after the cache is warm. It asserts one repository read, a warm cache entry, `AccessDeniedException("Church scope denied")` on the second read, exactly three scope checks, and no repository or cache-value change after denial. Because this unit class mocks security, the switched decision models the second principal; the invariant proved is that scope is checked before the warmed cache is consulted.
+- T142/T147: `SubChurchAdminAssignmentIntegrationTest` asserts exact zero assignment/audit/role-event side effects for out-of-hierarchy and managed-parent denials, exact one-outcome-per-transition audit rows, exact reason codes (`ASSIGNMENT_DUPLICATE`, stale/missing-target codes), and zero outbox rows on denied mutations.
+- T143: after-commit/enqueue-failure tests assert no premature `ChurchAdminEventPublisher` interaction, exactly one post-commit dispatch on success, and mutation rollback with a persisted `PENDING` retry row when enqueue fails.
+- T144: `ChurchControllerStandaloneTest` and `ChurchControllerTest` assert 403 `AUTHZ_FORBIDDEN` after scope revocation on both sub-church alias paths, with exact `totalElements`/content before revocation, exactly two scope checks, zero repository queries after revocation, and no member/assignment service calls.
+- T145: `shouldUpdateChurchClearingParent` explicitly passes `parentChurchId(null)` and captures the saved entity to assert the parent is null only for the explicit superadmin clear path; the non-superadmin omitted-parent test still asserts retention.
+- T146: both `/api/v1/churches/sub-churches/{id}` and `/api/v1/churches/{parentChurchId}/sub-churches` return identical scoped totals and ordered content, and both deny out-of-scope parents with exactly two scope checks and no repository lookup.
+- T148: `MySqlConcurrencyIntegrationTest` executed against a real Testcontainers MySQL 8.0 instance in the final suite (`Tests run: 2, Failures: 0, Errors: 0, Skipped: 0`). It asserts statuses `{201, 409}`, exactly one named church row, exactly one ACTIVE assignment, one SUCCESS audit row, one FAILURE audit row with reason `ASSIGNMENT_DUPLICATE`, and zero partial writes. The earlier compile-only limitation is superseded by this executed run.
+
+### Security and infrastructure fixes
+
+- T137: Kafka `9092/9094`, Redis `6379`, gRPC `7075`, and MySQL `3307/3308/3309` are bound to `127.0.0.1`; intentionally public app/admin HTTP ports (`81`, `82`, `83`, `3000:80`) remain unchanged. `LocalInfrastructurePortBindingTest` asserts the exact loopback bindings and unchanged public ports.
+- T138: Git hook installation, auto-commit, and network fetch are opt-in; Bash/PowerShell/Python scripts use scoped `git add -- ...` and delete only named `speckit-commit-message-*` files under the hook temp root. `GitAutomationSafetyTest` guards these invariants; `bash -n` plus `python3 -m py_compile` returned `SYNTAX_OK` and generated `__pycache__` files were removed.
+- T139: `NoCommittedSecretsTest` now scans runtime property files, `.env*`, tracked config from `git ls-files`, and compose entries, allowing only blank, injected, or `TEST-ONLY` values. The guard executed with 4 tests passing.
+- T140: safe non-major fixes upgraded `react-router`/`react-router-dom` to `7.18.7` and `vitest`/`@vitest/coverage-v8` to `4.1.12`. `npm audit --omit=dev` still reports one moderate advisory: `i18next <26.3.4`, GHSA-6jcc-5g8w-32mx, whose only fix is breaking major `i18next@26.7.2`. This is a documented, tracked exception; `npm audit fix --force` was intentionally not run.
+
+### Final validation
+
+- Backend: `cd src/api/api-service && ./mvnw test` **EXIT 0 — 415 tests, 0 failures, 0 errors, 0 skipped** (`/private/var/folders/wp/3087_ybx3m11q540r3cpqq940000gn/T/nkst-phase18-backend-final.log`). This includes `SubChurchAdminAssignmentIntegrationTest` (13 tests), `ChurchServiceImplTest` (29), `ChurchControllerStandaloneTest` (14), `ChurchControllerTest` (9), `MySqlConcurrencyIntegrationTest` (2), `NoCommittedSecretsTest` (4), `LocalInfrastructurePortBindingTest` (2), and `GitAutomationSafetyTest` (3).
+- Frontend: `cd src/web && npx vitest run --no-file-parallelism` **EXIT 0 — 82 files / 1152 tests passed** (`/private/var/folders/wp/3087_ybx3m11q540r3cpqq940000gn/T/nkst-phase18-web-final.log`). Targeted Phase 18 frontend checks (hooks, error/Retry-After, Playwright config, assignment UI, API wrappers) also passed after the final wrapper fix.
+- TypeScript: `cd src/web && npx tsc --noEmit -p tsconfig.json` **EXIT 0** (no diagnostics).
+- Compose/config: `DB_PASSWORD=local-check DB_ROOT_PASSWORD=local-check JWT_SECRET=local-check-not-real docker compose config --quiet` **EXIT 0**; script syntax checks passed.
+- Repository hygiene: `git diff --check` clean; `git status --short` reviewed and contains only intended Phase 18 changes. Checklist markers, `ENGR-002*` files, and the 007 release gate were not modified.
+- Optional hooks displayed only, not executed: `.specify/extensions.yml` has `auto_execute_hooks: false`; `before_implement` → `git` / `speckit.git.commit` (optional, prompt: `Commit outstanding changes before implementation?`); `after_implement` → `git` / `speckit.git.commit` (optional, prompt: `Commit implementation changes?`).

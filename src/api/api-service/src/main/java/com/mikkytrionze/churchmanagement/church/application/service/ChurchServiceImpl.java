@@ -14,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -59,6 +58,7 @@ public class ChurchServiceImpl implements ChurchService {
     }
 
     @Override
+    @CacheEvict(value = "churches", allEntries = true)
     public ChurchResponse createChurch(ChurchRequest churchRequest) {
         log.info("Creating a church entity with name: {}", churchRequest == null ? null : churchRequest.getName());
         Long requestedParentId = churchRequest == null ? null : churchRequest.getParentChurchId();
@@ -121,7 +121,7 @@ public class ChurchServiceImpl implements ChurchService {
 
     @Override
     @Transactional
-    @CachePut(value = "churches", key = "#id")
+    @CacheEvict(value = "churches", allEntries = true)
     public ChurchResponse updateChurch(Long id, ChurchRequest churchRequest) throws DataIntegrityViolationException {
         log.info("Updating a church with id: {}", id);
         validateChurchRequest(churchRequest);

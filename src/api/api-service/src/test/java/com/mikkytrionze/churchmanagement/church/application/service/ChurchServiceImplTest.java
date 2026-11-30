@@ -9,6 +9,7 @@ import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -20,6 +21,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -38,7 +41,7 @@ class ChurchServiceImplTest {
     private ChurchRepository churchRepository;
 
     @Mock
-    private com.mikkytrionze.churchmanagement.shared.security.SecurityUtils securityUtils;
+    private SecurityUtils securityUtils;
 
     @Mock
     private ChurchCreateAuditService churchCreateAuditService;
@@ -122,6 +125,99 @@ class ChurchServiceImplTest {
             verify(securityUtils, times(3)).assertChurchScope(1L);
             verify(churchRepository, times(1)).findById(1L);
             assertEquals("Cached Church", ((ChurchResponse) cacheManager.getCache("churches").get(1L).get()).getName());
+        }
+    }
+
+    @Test
+    void createAndUpdateChurchUseAllEntriesCacheEvictionAndUpdateDoesNotCachePut() throws Exception {
+        CacheEvict createEvict = ChurchServiceImpl.class.getMethod("createChurch", ChurchRequest.class)
+                .getAnnotation(CacheEvict.class);
+        CacheEvict updateEvict = ChurchServiceImpl.class.getMethod("updateChurch", Long.class, ChurchRequest.class)
+                .getAnnotation(CacheEvict.class);
+
+        assertNotNull(createEvict);
+        assertNotNull(updateEvict);
+        assertTrue(createEvict.allEntries());
+        assertTrue(updateEvict.allEntries());
+        assertFalse(createEvict.beforeInvocation());
+        assertFalse(updateEvict.beforeInvocation());
+        assertNull(ChurchServiceImpl.class.getMethod("updateChurch", Long.class, ChurchRequest.class)
+                .getAnnotation(CachePut.class));
+    }
+
+    @Test
+    void createChurch_evictsWarmChurchCacheEntries() {
+        Church warm = Church.builder().id(7L).name("WARM").build();
+        Church saved = Church.builder().id(7L).name("CREATED").build();
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(warm));
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParent(isNull(), anyString())).thenReturn(false);
+        when(churchRepository.saveAndFlush(any(Church.class))).thenReturn(saved);
+
+        CacheManager cacheManager = new ConcurrentMapCacheManager("churches");
+        try (AnnotationConfigApplicationContext context = cacheContext(cacheManager)) {
+            ChurchServiceImpl cacheAwareService = context.getBean(ChurchServiceImpl.class);
+
+            cacheAwareService.getChurch(7L);
+            assertNotNull(cacheManager.getCache("churches").get(7L));
+
+            ChurchResponse created = cacheAwareService.createChurch(
+                    ChurchRequest.builder().name("Created").address("Address").build());
+
+            assertEquals(7L, created.getId());
+            assertNull(cacheManager.getCache("churches").get(7L));
+        }
+    }
+
+    @Test
+    void updateChurch_evictsWarmChurchCacheEntries() {
+        Church existing = Church.builder().id(1L).name("OLD").address("Old").build();
+        Church updated = Church.builder().id(1L).name("UPDATED").address("New").build();
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(isNull(), eq("Updated"), eq(1L)))
+                .thenReturn(false);
+        when(churchRepository.save(any(Church.class))).thenReturn(updated);
+
+        CacheManager cacheManager = new ConcurrentMapCacheManager("churches");
+        try (AnnotationConfigApplicationContext context = cacheContext(cacheManager)) {
+            ChurchServiceImpl cacheAwareService = context.getBean(ChurchServiceImpl.class);
+
+            cacheAwareService.getChurch(1L);
+            assertNotNull(cacheManager.getCache("churches").get(1L));
+
+            ChurchResponse result = cacheAwareService.updateChurch(1L,
+                    ChurchRequest.builder().name("Updated").address("New").build());
+
+            assertEquals("UPDATED", result.getName());
+            assertNull(cacheManager.getCache("churches").get(1L));
+        }
+    }
+
+    @Test
+    void reparentChurch_evictsWarmChurchCacheEntries() {
+        Church oldParent = Church.builder().id(10L).name("OLD PARENT").build();
+        Church newParent = Church.builder().id(20L).name("NEW PARENT").build();
+        Church existing = Church.builder().id(1L).name("OLD").address("Old").parentChurch(oldParent).build();
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(churchRepository.findById(20L)).thenReturn(Optional.of(newParent));
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(churchRepository.existsDuplicateNameInParentExcludingId(eq(20L), eq("Reparented"), eq(1L)))
+                .thenReturn(false);
+        when(churchRepository.save(any(Church.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CacheManager cacheManager = new ConcurrentMapCacheManager("churches");
+        try (AnnotationConfigApplicationContext context = cacheContext(cacheManager)) {
+            ChurchServiceImpl cacheAwareService = context.getBean(ChurchServiceImpl.class);
+
+            cacheAwareService.getChurch(1L);
+            assertNotNull(cacheManager.getCache("churches").get(1L));
+
+            cacheAwareService.updateChurch(1L, ChurchRequest.builder()
+                    .name("Reparented").address("New").parentChurchId(20L).build());
+
+            assertNull(cacheManager.getCache("churches").get(1L));
+            assertEquals(20L, existing.getParentChurch().getId());
         }
     }
 
@@ -616,6 +712,20 @@ class ChurchServiceImplTest {
         assertEquals(6L, audit.churchId());
     }
 
+    private AnnotationConfigApplicationContext cacheContext(CacheManager cacheManager) {
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+        context.registerBean(CacheManager.class, () -> cacheManager);
+        context.registerBean(ChurchRepository.class, () -> churchRepository);
+        context.registerBean(SecurityUtils.class, () -> securityUtils);
+        context.registerBean(ChurchCreateAuditService.class, () -> churchCreateAuditService);
+        context.registerBean(ChurchResponseCache.class);
+        context.registerBean(ChurchServiceImpl.class, () -> new ChurchServiceImpl(
+                churchRepository, securityUtils, churchCreateAuditService, context.getBean(ChurchResponseCache.class)));
+        context.register(CacheProxyConfig.class);
+        context.refresh();
+        return context;
+    }
+
     private ChurchCreateAuditService.ChurchCreateAudit capturedCreateAudit() {
         ArgumentCaptor<ChurchCreateAuditService.ChurchCreateAudit> captor =
                 ArgumentCaptor.forClass(ChurchCreateAuditService.ChurchCreateAudit.class);
@@ -656,7 +766,7 @@ class ChurchServiceImplTest {
     }
 
     @Configuration
-    @EnableCaching
+    @EnableCaching(proxyTargetClass = true)
     static class CacheProxyConfig {
     }
 }

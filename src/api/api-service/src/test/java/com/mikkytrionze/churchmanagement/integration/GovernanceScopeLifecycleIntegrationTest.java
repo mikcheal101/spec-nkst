@@ -91,6 +91,12 @@ class GovernanceScopeLifecycleIntegrationTest {
         return memberRepository.save(Member.builder().tel(uname).firstName("F").lastName("L").gender(Gender.MALE).emailAddress(uname+"@x.test").church(church).userId(userId).isBaptised(false).build());
     }
 
+    Member member(long userId, Church church, boolean baptised) {
+        Member member = member(userId, church);
+        member.setBaptised(baptised);
+        return memberRepository.save(member);
+    }
+
     @Test
     void explicitSubChurchScope_allowsScopedAndDeniesOutOfScope_noInheritance() throws Exception {
         long uid = 100L;
@@ -150,5 +156,68 @@ class GovernanceScopeLifecycleIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lastName\":\"Doe\",\"firstName\":\"Jane\",\"gender\":\"FEMALE\",\"churchId\":"+parent.getId()+",\"isBaptised\":true,\"dateOfBaptism\":\"2024-01-01\",\"serialNumber\":1234,\"worshipCenter\":\"Main\",\"bibleVerse\":\"John 3:16\",\"baptisedBy\":\"Pastor\",\"address\":\"Addr\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void memberBaptismFilter_isServerSideAndChurchScoped() throws Exception {
+        long uid = 103L;
+        Member nonBaptised = member(uid, parent, false);
+        Member baptised = member(104L, parent, true);
+        Member outOfScopeBaptised = member(105L, other, true);
+        scopeRepository.save(UserChurchScope.builder().userId(uid).church(parent).build());
+        String tok = token(uid, parent.getId(), "MEMBERS:VIEW", "MEMBERS:READ");
+
+        mockMvc.perform(get("/api/v1/members").param("baptised", "true")
+                        .header("Authorization", "Bearer " + tok))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(baptised.getId()));
+
+        mockMvc.perform(get("/api/v1/members/church-members/{churchId}", parent.getId()).param("baptised", "false")
+                        .header("Authorization", "Bearer " + tok))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(nonBaptised.getId()));
+
+        assertNotEquals(outOfScopeBaptised.getId(), baptised.getId());
+    }
+
+    @Test
+    void baptismTransition_withoutUpdatePermission_isForbiddenAndDoesNotMutate() throws Exception {
+        long uid = 106L;
+        Member target = member(uid, parent, false);
+        scopeRepository.save(UserChurchScope.builder().userId(uid).church(parent).build());
+        String tok = token(uid, parent.getId(), "MEMBERS:VIEW", "MEMBERS:READ");
+        String body = "{\"lastName\":\"L\",\"firstName\":\"F\",\"gender\":\"MALE\",\"churchId\":"+parent.getId()
+                + ",\"isBaptised\":true,\"dateOfBaptism\":\"2024-01-01\",\"serialNumber\":1234"
+                + ",\"worshipCenter\":\"Main\",\"bibleVerse\":\"John 3:16\",\"baptisedBy\":\"Pastor\",\"address\":\"Addr\"}";
+
+        mockMvc.perform(put("/api/v1/members/{id}", target.getId()).header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        Member after = memberRepository.findById(target.getId()).orElseThrow();
+        assertFalse(after.isBaptised());
+        assertNull(after.getBaptismRecord());
+    }
+
+    @Test
+    void baptismTransition_outsideChurchScope_isForbiddenAndDoesNotMutate() throws Exception {
+        long uid = 107L;
+        Member target = member(108L, parent, false);
+        member(uid, sub, false);
+        scopeRepository.save(UserChurchScope.builder().userId(uid).church(sub).build());
+        String tok = token(uid, parent.getId(), "MEMBERS:VIEW", "MEMBERS:READ", "MEMBERS:UPDATE");
+        String body = "{\"lastName\":\"L\",\"firstName\":\"F\",\"gender\":\"MALE\",\"churchId\":"+parent.getId()
+                + ",\"isBaptised\":true,\"dateOfBaptism\":\"2024-01-01\",\"serialNumber\":1234"
+                + ",\"worshipCenter\":\"Main\",\"bibleVerse\":\"John 3:16\",\"baptisedBy\":\"Pastor\",\"address\":\"Addr\"}";
+
+        mockMvc.perform(put("/api/v1/members/{id}", target.getId()).header("Authorization", "Bearer " + tok)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+
+        Member after = memberRepository.findById(target.getId()).orElseThrow();
+        assertFalse(after.isBaptised());
+        assertNull(after.getBaptismRecord());
     }
 }

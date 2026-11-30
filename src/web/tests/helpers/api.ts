@@ -1,10 +1,11 @@
 import type { APIRequestContext } from '@playwright/test'
+import { SUPER_ADMIN } from './auth'
 
 const API = '/api/v1'
 
 export async function apiToken(request: APIRequestContext): Promise<string> {
   const res = await request.post(`${API}/auth/sign-in`, {
-    data: { username: 'super-admin', password: 'super-admin' },
+    data: { username: SUPER_ADMIN.username, password: SUPER_ADMIN.password },
   })
   const body = await res.json()
   return body?.token ?? body?.data?.token ?? body?.accessToken ?? body?.data?.accessToken

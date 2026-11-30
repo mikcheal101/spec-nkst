@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <changeSet id="migration-test-create-churches-with-multiple-legacy-keys" author="opencode-test">
+        <createTable tableName="churches">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT"/>
+            <column name="deleted" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="name"
+                             constraintName="uk_legacy_global_church_name_a"/>
+        <addUniqueConstraint tableName="churches"
+                             columnNames="name"
+                             constraintName="uk_legacy_global_church_name_b"/>
+    </changeSet>
+
+    <include file="db/changelog/v2/011-church-parent-scoped-name-uniqueness.xml"/>
+</databaseChangeLog>

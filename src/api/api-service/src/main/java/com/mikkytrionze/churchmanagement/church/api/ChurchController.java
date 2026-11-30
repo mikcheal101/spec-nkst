@@ -3,8 +3,12 @@ package com.mikkytrionze.churchmanagement.church.api;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
+import com.mikkytrionze.churchmanagement.churchAdmin.api.request.SubChurchAdminAssignmentRequest;
+import com.mikkytrionze.churchmanagement.churchAdmin.api.response.SubChurchAdminAssignmentResponse;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +29,8 @@ public class ChurchController {
 
     private final ChurchService churchService;
     private final MemberService memberService;
+    private final SubChurchAdminAssignmentService subChurchAdminAssignmentService;
+    private final SecurityUtils securityUtils;
 
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'CHURCH', 'VIEW')")
@@ -73,12 +79,55 @@ public class ChurchController {
         return ResponseEntity.ok(subChurches);
     }
 
+    @GetMapping("/{parentChurchId}/sub-churches")
+    @PreAuthorize("@perm.has(authentication, 'CHURCH', 'VIEW')")
+    public ResponseEntity<Page<ChurchResponse>> getSubChurchesByParent(
+            @PathVariable("parentChurchId") Long parentChurchId,
+            @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
+        Page<ChurchResponse> subChurches = this.churchService.getSubChurches(parentChurchId, pageable);
+        return ResponseEntity.ok(subChurches);
+    }
+
     @GetMapping("/church-admins/{churchId}")
     @PreAuthorize("@perm.has(authentication, 'CHURCH', 'UPDATE')")
     public ResponseEntity<Page<MemberResponse>> fetchChurchAdmins(
             @PathVariable("churchId") Long churchId,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
+        securityUtils.assertChurchScope(churchId);
         Page<MemberResponse> admins = this.memberService.fetchProspectiveAdmins(churchId, pageable);
         return ResponseEntity.ok().body(admins);
+    }
+
+    @GetMapping("/{churchId}/admin-assignments")
+    @PreAuthorize("@perm.has(authentication, 'CHURCH', 'READ')")
+    public ResponseEntity<java.util.List<SubChurchAdminAssignmentResponse>> listSubChurchAdminAssignments(@PathVariable Long churchId) {
+        return ResponseEntity.ok(subChurchAdminAssignmentService.list(churchId));
+    }
+
+    @PostMapping("/{churchId}/admin-assignments")
+    @PreAuthorize("@perm.has(authentication, 'CHURCH', 'UPDATE')")
+    public ResponseEntity<SubChurchAdminAssignmentResponse> assignSubChurchAdministrator(
+            @PathVariable Long churchId,
+            @RequestBody @Valid SubChurchAdminAssignmentRequest request) {
+        SubChurchAdminAssignmentResponse response = subChurchAdminAssignmentService.assign(churchId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{churchId}/admin-assignments/{assignmentId}")
+    @PreAuthorize("@perm.has(authentication, 'CHURCH', 'UPDATE')")
+    public ResponseEntity<SubChurchAdminAssignmentResponse> changeSubChurchAdministratorAssignment(
+            @PathVariable Long churchId,
+            @PathVariable Long assignmentId,
+            @RequestBody @Valid SubChurchAdminAssignmentRequest request) {
+        return ResponseEntity.ok(subChurchAdminAssignmentService.change(churchId, assignmentId, request));
+    }
+
+    @DeleteMapping("/{churchId}/admin-assignments/{assignmentId}")
+    @PreAuthorize("@perm.has(authentication, 'CHURCH', 'UPDATE')")
+    public ResponseEntity<Void> removeSubChurchAdministratorAssignment(
+            @PathVariable Long churchId,
+            @PathVariable Long assignmentId) {
+        subChurchAdminAssignmentService.remove(churchId, assignmentId);
+        return ResponseEntity.noContent().build();
     }
 }

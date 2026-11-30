@@ -10,6 +10,7 @@ import com.mikkytrionze.auth.roles.application.service.PermissionServiceImpl;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
+import com.mikkytrionze.auth.user.infrastructure.database.seed.CanonicalBaseline;
 import com.mikkytrionze.auth.user.infrastructure.database.seed.CanonicalBaselineLoader;
 import com.mikkytrionze.role.application.dto.ERole;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,9 +19,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,6 +42,7 @@ class SeederIntegrationTest {
     @Mock PermissionRepository permissionRepository;
     @Mock RoleRepository roleRepository;
     @Mock UserRepository userRepository;
+    @Mock TransactionTemplate transactionTemplate;
 
     private final Map<Long, Permission> permStore = new LinkedHashMap<>();
     private final Map<Long, Role> roleStore = new LinkedHashMap<>();
@@ -49,6 +53,11 @@ class SeederIntegrationTest {
 
     @BeforeEach
     void wireStatefulRepos() {
+        lenient().doAnswer(invocation -> {
+            Consumer<Object> action = invocation.getArgument(0);
+            action.accept(null);
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
         lenient().when(passwordEncoder.encode(anyString())).thenReturn("hashed");
 
         lenient().when(permissionRepository.findByKey(anyString())).thenAnswer(i -> permStore.values().stream().filter(p -> Objects.equals(p.getKey(), i.getArgument(0))).findFirst());
@@ -85,7 +94,7 @@ class SeederIntegrationTest {
     @Test
     void seeder_isIdempotent_andReconcilesCanonicalBaseline() throws Exception {
         CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper());
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
 
         seeder.seedDatabase().run();
         Snapshot first = snapshot();
@@ -108,6 +117,34 @@ class SeederIntegrationTest {
         assertEquals(first.activeRootSuperAdmins, second.activeRootSuperAdmins, "root super admin drifted");
         assertTrue(second.superAdminProtected, "SUPER_ADMIN must remain protected");
         assertTrue(second.hasFiveActionMatrix, "canonical 5-action matrix must remain present");
+    }
+
+    @Test
+    void seeder_reconcilesLegacyNameOnlyPermissionsWithoutDuplicateInsert() throws Exception {
+        CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
+        CanonicalBaseline baseline = loader.load();
+
+        // Simulate a pre-011 database: only `name` was populated (it held the legacy alias);
+        // key_name / legacy_alias / resource / action were added later and are still null.
+        long legacyId = 0;
+        for (CanonicalBaseline.PermissionSeed seed : baseline.permissions()) {
+            Permission legacy = Permission.builder()
+                    .id(++legacyId)
+                    .name(seed.legacyAlias())
+                    .active(true)
+                    .createdBy("legacy")
+                    .build();
+            permStore.put(legacy.getId(), legacy);
+        }
+        int legacyCount = permStore.size();
+
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
+        seeder.seedDatabase().run();
+        seeder.seedDatabase().run();
+
+        assertEquals(legacyCount, permStore.size(), "legacy rows must be reconciled in place, not duplicated");
+        assertTrue(permStore.values().stream().allMatch(p -> p.getKey() != null), "canonical key must be backfilled onto legacy rows");
+        assertTrue(permStore.values().stream().allMatch(p -> Objects.equals(p.getName(), p.getLegacyAlias())), "name and legacy alias must stay aligned");
     }
 
     private Snapshot snapshot() {

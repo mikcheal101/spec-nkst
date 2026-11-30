@@ -400,8 +400,12 @@ test.describe('Logout and Session Invalidation', () => {
     await page.getByText('Logout').click()
     await expect(page).toHaveURL(/\/login/, { timeout: 10000 })
     
-    // Tokens should be cleared after logout
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('refreshToken')), { timeout: 5000 }).toBeNull()
+    // Tokens should be cleared after logout. The logout navigation can tear
+    // down the JS execution context, so swallow that transient Playwright error.
+    await expect.poll(async () => {
+      try { return await page.evaluate(() => localStorage.getItem('refreshToken')) }
+      catch { return '__pending__' }
+    }, { timeout: 5000 }).toBeNull()
   })
 
   test('logout while offline still clears local state', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SUPER_ADMIN } from '../tests/helpers/auth'
 
 test('debug login redirect', async ({ page }) => {
   const logs: string[] = []
@@ -12,12 +13,12 @@ test('debug login redirect', async ({ page }) => {
   await page.goto('/login', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(500)
 
-  await page.getByLabel('Username').fill('super-admin')
-  await page.getByLabel('Password').fill('super-admin')
+  await page.getByLabel('Username').fill(SUPER_ADMIN.username)
+  await page.getByLabel('Password').fill(SUPER_ADMIN.password)
   await page.getByRole('button', { name: 'Sign In' }).click()
 
   await page.waitForURL('**/dashboard', { timeout: 15000 })
-  await expect(page.getByRole('heading', { name: /welcome, super-admin/i })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('heading', { name: /welcome,/i })).toBeVisible({ timeout: 15000 })
 
   const finalUrl = page.url()
   console.log('=== DEBUG LOGS ===')

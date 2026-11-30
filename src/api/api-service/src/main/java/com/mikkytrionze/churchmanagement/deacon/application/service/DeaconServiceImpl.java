@@ -16,6 +16,7 @@ import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
+import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
@@ -126,7 +127,12 @@ public class DeaconServiceImpl implements DeaconService {
         // 3. Fetch the associated member.
         var member = deacon.getMember();
 
-        member.setBaptised(deaconRequest.getIsBaptised());
+        BaptismStateRules.assertValidState(deaconRequest.getIsBaptised(), deaconRequest);
+        if (deaconRequest.getChurchId() != null) {
+            securityUtils.assertChurchScope(deaconRequest.getChurchId());
+        }
+
+        member.setBaptised(BaptismStateRules.isBaptised(deaconRequest.getIsBaptised()));
         member.setGender(Gender.valueOf(deaconRequest.getGender()));
         member.setFirstName(deaconRequest.getFirstName());
         member.setLastName(deaconRequest.getLastName());
@@ -139,9 +145,16 @@ public class DeaconServiceImpl implements DeaconService {
             member.setChurch(church);
         }
 
-        if (Boolean.TRUE.equals(deaconRequest.getIsBaptised())) {
-            BaptismRecord baptismRecord = getBaptismRecord(deaconRequest, member.getBaptismRecord());
-            member.setBaptismRecord(baptismRecordService.update(baptismRecord.getId(), baptismRecord));
+        if (BaptismStateRules.isBaptised(deaconRequest.getIsBaptised())) {
+            BaptismRecord existing = member.getBaptismRecord();
+            BaptismRecord baptismRecord = getBaptismRecord(deaconRequest, existing);
+            if (existing == null || existing.getId() == null) {
+                member.setBaptismRecord(baptismRecordService.save(baptismRecord));
+            } else {
+                member.setBaptismRecord(baptismRecordService.update(existing.getId(), baptismRecord));
+            }
+        } else {
+            member.setBaptismRecord(null);
         }
 
         Member updatedMember = memberRepository.save(member);
@@ -153,7 +166,8 @@ public class DeaconServiceImpl implements DeaconService {
         return request != null ? request.getMemberId() : null;
     }
 
-    private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest, BaptismRecord baptismRecord) {
+    private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest, BaptismRecord existing) {
+        BaptismRecord baptismRecord = existing != null ? existing : new BaptismRecord();
         baptismRecord.setWorshipCenter(memberRequest.getWorshipCenter());
         baptismRecord.setDateOfBaptism(memberRequest.getDateOfBaptism());
         baptismRecord.setSerialNumber(memberRequest.getSerialNumber());

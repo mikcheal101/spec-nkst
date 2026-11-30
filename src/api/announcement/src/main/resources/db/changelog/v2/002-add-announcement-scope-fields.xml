@@ -3,10 +3,27 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
-    <changeSet id="002-add-announcement-scope-fields" author="opencode-eng">
-        <preConditions onFail="MARK_RAN"><tableExists tableName="announcements"/></preConditions>
+
+    <!-- Split per column so pre-existing (partially migrated) databases can be
+         reconciled instead of failing on "Duplicate column name". -->
+    <changeSet id="002-add-announcement-church-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="announcements" columnName="church_id"/>
+            </not>
+        </preConditions>
         <addColumn tableName="announcements">
             <column name="church_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="002-add-announcement-created-by-user-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="announcements" columnName="created_by_user_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="announcements">
             <column name="created_by_user_id" type="BIGINT"/>
         </addColumn>
     </changeSet>

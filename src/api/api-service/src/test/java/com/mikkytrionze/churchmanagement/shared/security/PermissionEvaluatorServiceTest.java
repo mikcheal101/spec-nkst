@@ -46,4 +46,34 @@ class PermissionEvaluatorServiceTest {
     void has_returnsFalseForNullAuthentication() {
         assertFalse(evaluator.has(null, "CHURCH", "VIEW"));
     }
+
+    @Test
+    void has_allowsChurchAdminRoleForScopedChurchManagementActions() {
+        var auth = new UsernamePasswordAuthenticationToken("u", "n",
+                List.of(new SimpleGrantedAuthority("ROLE_CHURCH_ADMIN")));
+
+        assertTrue(evaluator.has(auth, "CHURCH", "VIEW"));
+        assertTrue(evaluator.has(auth, "CHURCH", "READ"));
+        assertTrue(evaluator.has(auth, "CHURCH", "UPDATE"));
+        assertTrue(evaluator.has(auth, "CHURCH", "CREATE"));
+    }
+
+    @Test
+    void has_deniesChurchAdminRoleForDeleteAndOtherResources() {
+        var auth = new UsernamePasswordAuthenticationToken("u", "n",
+                List.of(new SimpleGrantedAuthority("ROLE_CHURCH_ADMIN")));
+
+        assertFalse(evaluator.has(auth, "CHURCH", "DELETE"));
+        assertFalse(evaluator.has(auth, "MEMBERS", "VIEW"));
+        assertFalse(evaluator.has(auth, "ROLES", "UPDATE"));
+    }
+
+    @Test
+    void has_acceptsCanonicalChurchAdminRoleWithoutRolePrefix() {
+        var auth = new UsernamePasswordAuthenticationToken("u", "n",
+                List.of(new SimpleGrantedAuthority("CHURCH_ADMIN")));
+
+        assertTrue(evaluator.has(auth, "CHURCH", "UPDATE"));
+        assertFalse(evaluator.has(auth, "CHURCH", "DELETE"));
+    }
 }

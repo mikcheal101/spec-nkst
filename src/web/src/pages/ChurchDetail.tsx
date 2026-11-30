@@ -1,13 +1,15 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
-import { useChurch, useUpdateChurch, useSubChurches } from '../hooks/useChurches'
+import { useChurch, useUpdateChurch, useSubChurches, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from '../hooks/useChurches'
 import { useChurchMembers } from '../hooks/usePeople'
 import { unwrap } from '../hooks/useApi'
-import { type PositionHolder, type Church, type Person, peopleApi, ChurchRequest } from '../services/api'
+import { type PositionHolder, type Church, type Person, type SubChurchAdminAssignmentResponse, peopleApi, ChurchRequest } from '../services/api'
+import { getActionableErrorMessage } from '../shared/utils/error'
 import Skeleton from '../shared/components/Skeleton'
+import ConfirmDialog from '../shared/components/ConfirmDialog'
 
 // ─── Inline SVG icons ───
 
@@ -133,7 +135,7 @@ function SearchableTable<T extends Record<string, any>>({
               <tr><td colSpan={colCount} className="st-empty">{emptyMessage}</td></tr>
             )}
             {paged.map((item, i) => (
-              <tr key={(item as any).id ?? i}>
+              <tr key={(item as any).id ?? (item as any).assignmentId ?? i}>
                 {columns.map((col) => <td key={col.key}>{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
                 {actions && (
                   <td className="st-actions-td">
@@ -174,16 +176,109 @@ function SearchableTable<T extends Record<string, any>>({
 
 const PAGE_SIZE = 6
 
+/**
+ * Modal focus management: move initial focus into the dialog, keep Tab/Shift+Tab
+ * contained while it is open, close on Escape and restore focus afterwards.
+ */
+function useModalFocus(onClose: () => void) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>(
+      'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    )
+    if (firstFocusable) firstFocusable.focus()
+    else dialogRef.current?.focus()
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusable = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      )
+      if (focusable.length === 0) {
+        e.preventDefault()
+        dialogRef.current?.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!dialogRef.current?.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    // WebKit commits focus before the Tab keydown reaches the document
+    // listener; guard the focusin target so focus never leaves the modal.
+    function handleFocusIn(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog || (e.target instanceof Node && dialog.contains(e.target))) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    function handleFocusOut(e: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog) return
+      const next = e.relatedTarget as Node | null
+      if (next && dialog.contains(next)) return
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      )
+      ;(focusable[0] ?? dialog).focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('focusin', handleFocusIn)
+    document.addEventListener('focusout', handleFocusOut)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('focusin', handleFocusIn)
+      document.removeEventListener('focusout', handleFocusOut)
+      previouslyFocused?.focus?.()
+    }
+  }, [])
+
+  return dialogRef
+}
+
 function AssignPersonModal({
   title,
   excludeIds,
   onAssign,
   onClose,
+  requireLinkedUser = false,
+  toastOnAssign = true,
 }: {
   title: string
   excludeIds: Set<number>
-  onAssign: (person: Person) => void
+  onAssign: (person: Person) => void | Promise<void>
   onClose: () => void
+  requireLinkedUser?: boolean
+  toastOnAssign?: boolean
 }) {
   const [filters, setFilters] = useState({ name: '', email: '', phone: '' })
   const [results, setResults] = useState<Person[]>([])
@@ -191,23 +286,31 @@ function AssignPersonModal({
   const [searching, setSearching] = useState(false)
   const [assigning, setAssigning] = useState<number | null>(null)
   const [page, setPage] = useState(0)
+  const [pageCount, setPageCount] = useState(1)
+  const [totalElements, setTotalElements] = useState(0)
+  const [activeSearch, setActiveSearch] = useState('')
+  const dialogRef = useModalFocus(onClose)
 
   function setFilter(field: string, value: string) {
     setFilters((prev) => ({ ...prev, [field]: value }))
   }
 
-  async function handleSearch(e?: React.FormEvent) {
-    e?.preventDefault()
+  async function fetchPeople(nextPage: number, searchStr: string) {
     setSearching(true)
-    setPage(0)
     try {
-      const trimmed = Object.fromEntries(
-        Object.entries(filters).map(([k, v]) => [k, v.trim()]),
-      ) as typeof filters
-      const searchStr = [trimmed.name, trimmed.email, trimmed.phone].filter(Boolean).join(' ')
-      const data = await unwrap(peopleApi.list({ search: searchStr || undefined }))
+      const data = await unwrap(peopleApi.list({ search: searchStr || undefined, page: nextPage, size: PAGE_SIZE }))
       const peopleList = 'content' in data ? data.content : data
-      setResults(peopleList.filter((p) => !excludeIds.has(Number(p.id))))
+      const visiblePeople = peopleList.filter((p) => {
+        const linkedUserId = Number((p as any).userId)
+        const excludeKey = requireLinkedUser && Number.isFinite(linkedUserId) && linkedUserId > 0 ? linkedUserId : Number(p.id)
+        return !excludeIds.has(excludeKey)
+      })
+      setResults(visiblePeople)
+      setPage(nextPage)
+      setPageCount(Math.max(1, data.totalPages ?? 1))
+      // Real paged responses carry the server total; legacy fixtures without
+      // totals fall back to the visible (post-exclusion) count.
+      setTotalElements(data.totalElements ?? visiblePeople.length)
       setSearched(true)
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Search failed')
@@ -216,18 +319,39 @@ function AssignPersonModal({
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
+  async function handleSearch(e?: React.FormEvent) {
+    e?.preventDefault()
+    const trimmed = Object.fromEntries(
+      Object.entries(filters).map(([k, v]) => [k, v.trim()]),
+    ) as typeof filters
+    const searchStr = [trimmed.name, trimmed.email, trimmed.phone].filter(Boolean).join(' ')
+    setActiveSearch(searchStr)
+    await fetchPeople(0, searchStr)
+  }
+
+  const totalPages = pageCount
   const safePage = Math.min(page, totalPages - 1)
-  const paged = results.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
+  const paged = results
+
+  async function goToPage(nextPage: number) {
+    if (nextPage < 0 || nextPage >= totalPages || nextPage === safePage) return
+    await fetchPeople(nextPage, activeSearch)
+  }
 
   async function handleAssign(person: Person) {
+    const linkedUserId = Number((person as any).userId)
+    if (requireLinkedUser && (!Number.isFinite(linkedUserId) || linkedUserId <= 0)) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      return
+    }
     setAssigning(person.id)
     try {
       await onAssign(person)
-      showSuccessToast(`${person.firstName} ${person.lastName} assigned`)
+      if (toastOnAssign) showSuccessToast(`${person.firstName} ${person.lastName} assigned`)
       onClose()
     } catch (err) {
-      showErrorToast(err instanceof Error ? err.message : 'Failed to assign')
+      const message = err instanceof Error ? err.message : 'Failed to assign'
+      if (toastOnAssign && message !== 'ASSIGNEE_USER_LINK_REQUIRED') showErrorToast(message)
     } finally {
       setAssigning(null)
     }
@@ -235,7 +359,7 @@ function AssignPersonModal({
 
   return (
     <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog dialog-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dialog-lg" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Assign {title}</h3>
 
         <form onSubmit={handleSearch} className="assign-filters">
@@ -275,12 +399,12 @@ function AssignPersonModal({
               </thead>
               <tbody>
                 {paged.map((p) => (
-                  <tr key={p.userId}>
-                    <td>{p.firstName} {p.lastName}</td>
-                    <td>{p.email || '—'}</td>
-                    <td>{p.phoneNumber || '—'}</td>
+                  <tr key={p.id}>
+                    <td>{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span style={{marginLeft:'0.5rem', fontSize:'0.75rem', color:'var(--color-text-muted)'}}>(no linked user)</span> : null}</td>
+                    <td>{p.email || p.emailAddress || '—'}</td>
+                    <td>{p.phoneNumber || p.tel || '—'}</td>
                     <td className="st-actions-td">
-                      <button className="btn btn-primary btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id}>
+                      <button className="btn btn-primary btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
                         {assigning === p.id ? '…' : <><IconUserPlus /> Assign</>}
                       </button>
                     </td>
@@ -291,20 +415,20 @@ function AssignPersonModal({
           )}
         </div>
 
-        {searched && results.length > 0 && (
+        {searched && totalElements > 0 && (
           <div className="st-footer" style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem', marginTop: '0.25rem' }}>
-            <span className="st-count">{results.length} total</span>
+            <span className="st-count">{totalElements} total</span>
             <div className="st-pagination">
-              <button className="st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)}>‹</button>
               {Array.from({ length: totalPages }, (_, i) => i)
                 .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
                 .map((i, idx, arr) => (
                   <span key={i} style={{ display: 'contents' }}>
                     {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="st-page-ellipsis">…</span>}
-                    <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                    <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
                   </span>
                 ))}
-              <button className="st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)}>›</button>
             </div>
           </div>
         )}
@@ -332,6 +456,7 @@ function EditPositionModal({
   const [phoneNumber, setPhoneNumber] = useState(holder.phoneNumber ?? '')
   const [email, setEmail] = useState(holder.email ?? '')
   const [saving, setSaving] = useState(false)
+  const dialogRef = useModalFocus(onClose)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -350,7 +475,7 @@ function EditPositionModal({
 
   return (
     <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-label={`Edit ${holder.name}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Edit {holder.name}</h3>
         <form onSubmit={handleSubmit} className="dialog-form">
           <div className="form-group">
@@ -383,7 +508,7 @@ type PositionKey = 'pastors' | 'elders' | 'deacons'
 
 export default function ChurchDetail() {
   const { t } = useTranslation()
-  const { user } = useAuth()
+  const { user, hasPermission } = useAuth()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const churchId = id ? Number(id) : null
@@ -398,6 +523,15 @@ export default function ChurchDetail() {
 
   const [assignTarget, setAssignTarget] = useState<PositionKey | null>(null)
   const [editHolder, setEditHolder] = useState<{ holder: PositionHolder; key: PositionKey } | null>(null)
+  const [showAssignAdmin, setShowAssignAdmin] = useState(false)
+  const [changeTarget, setChangeTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<SubChurchAdminAssignmentResponse | null>(null)
+
+  const canManageAssignments = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE'])
+  const { data: adminAssignments = [], isLoading: assignmentsLoading } = useSubChurchAdminAssignments(churchId, canManageAssignments)
+  const assignAdminMut = useAssignSubChurchAdmin(churchId ?? 0)
+  const changeAdminMut = useChangeSubChurchAdmin(churchId ?? 0)
+  const removeAdminMut = useRemoveSubChurchAdmin(churchId ?? 0)
 
   const buildUpdate = useCallback(
     (overrides: Partial<ChurchRequest>) => {
@@ -427,6 +561,58 @@ export default function ChurchDetail() {
       id: church.id,
       data: buildUpdate({ [key]: [...(church[key] ?? []), holder] }),
     })
+  }
+
+  function getLinkedAssigneeUserId(person: Person): number | null {
+    const raw = (person as any).userId
+    if (raw === undefined || raw === null || raw === '') return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n > 0 ? n : null
+  }
+
+  async function handleAssignAdmin(person: Person) {
+    if (!churchId) return
+    const assigneeUserId = getLinkedAssigneeUserId(person)
+    if (!assigneeUserId) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      throw new Error('ASSIGNEE_USER_LINK_REQUIRED')
+    }
+    try {
+      await assignAdminMut.mutateAsync({ assigneeUserId, reason: 'Assigned from ChurchDetail' })
+      showSuccessToast('Administrator assigned')
+      setShowAssignAdmin(false)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to assign administrator'))
+      throw err
+    }
+  }
+
+  async function handleChangeAdmin(person: Person) {
+    if (!churchId || !changeTarget) return
+    const assigneeUserId = getLinkedAssigneeUserId(person)
+    if (!assigneeUserId) {
+      showErrorToast('Selected member has no linked user account. Link a user before assigning admin access.')
+      throw new Error('ASSIGNEE_USER_LINK_REQUIRED')
+    }
+    try {
+      await changeAdminMut.mutateAsync({ assignmentId: changeTarget.assignmentId, data: { assigneeUserId, reason: 'Reassigned from ChurchDetail' } })
+      showSuccessToast('Administrator assignment updated')
+      setChangeTarget(null)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to change assignment'))
+      throw err
+    }
+  }
+
+  async function handleRemoveAdmin() {
+    if (!churchId || !removeTarget) return
+    try {
+      await removeAdminMut.mutateAsync(removeTarget.assignmentId)
+      showSuccessToast('Administrator assignment removed')
+      setRemoveTarget(null)
+    } catch (err) {
+      showErrorToast(getActionableErrorMessage(err, 'Failed to remove assignment'))
+    }
   }
 
   async function handleEdit(key: PositionKey, updated: PositionHolder) {
@@ -598,6 +784,33 @@ export default function ChurchDetail() {
         </CollapsibleCard>
         )}
 
+        {canManageAssignments && (
+        <CollapsibleCard title="Sub-Church Administrators" count={adminAssignments.length}>
+          {assignmentsLoading ? <p style={{padding:'0.75rem'}}>Loading...</p> : (
+          <>
+          <div style={{display:'flex', justifyContent:'flex-end', marginBottom:'0.75rem'}}>
+            <button className="btn btn-primary btn-sm" onClick={() => setShowAssignAdmin(true)}><IconUserPlus /> Assign Admin</button>
+          </div>
+          <SearchableTable
+            data={adminAssignments as any[]}
+            columns={[
+              { key: 'assigneeUserId', header: 'Assignee User ID' },
+              { key: 'status', header: 'Status' },
+              { key: 'scopeType', header: 'Scope', render: (a: any) => a.scopeIncludesDescendants ? 'Sub-church + descendants' : a.scopeType },
+              { key: 'createdAt', header: 'Assigned At', render: (a: any) => a.createdAt ? new Date(a.createdAt).toLocaleString() : '—' },
+            ]}
+            searchKeys={['assigneeUserId','status','scopeType']}
+            searchPlaceholder="Search assignments…"
+            emptyMessage="No admin assignments"
+            actions={[
+              { label: 'Change', icon: <IconEdit />, onClick: (a: any) => setChangeTarget(a as SubChurchAdminAssignmentResponse) },
+              { label: 'Remove', icon: <IconTrash />, onClick: (a: any) => setRemoveTarget(a as SubChurchAdminAssignmentResponse) },
+            ]}
+          />
+          </>)}
+        </CollapsibleCard>
+        )}
+
         {user?.permissions?.includes('can_read_members') && (
         <CollapsibleCard title="Members" count={membersList.length}>
           <SearchableTable
@@ -648,6 +861,39 @@ export default function ChurchDetail() {
           onClose={() => setEditHolder(null)}
         />
       )}
+
+      {showAssignAdmin && (
+        <AssignPersonModal
+          title="Sub-Church Administrator"
+          excludeIds={new Set(adminAssignments.filter(a => a.status === 'ACTIVE').map(a => Number(a.assigneeUserId)).filter(Boolean))}
+          onAssign={handleAssignAdmin}
+          onClose={() => setShowAssignAdmin(false)}
+          requireLinkedUser
+          toastOnAssign={false}
+        />
+      )}
+
+      {changeTarget && (
+        <AssignPersonModal
+          title={`Change Assignment #${changeTarget.assignmentId}`}
+          excludeIds={new Set([Number(changeTarget.assigneeUserId)].filter(Boolean))}
+          onAssign={handleChangeAdmin}
+          onClose={() => setChangeTarget(null)}
+          requireLinkedUser
+          toastOnAssign={false}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!removeTarget}
+        title="Remove Administrator Assignment"
+        message={removeTarget ? `Remove assignment for user ${removeTarget.assigneeUserId} from this sub-church?` : ''}
+        onConfirm={handleRemoveAdmin}
+        onCancel={() => setRemoveTarget(null)}
+        confirmLabel="Remove"
+        danger
+        loading={removeAdminMut.isPending}
+      />
     </div>
   )
 }

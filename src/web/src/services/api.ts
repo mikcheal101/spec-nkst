@@ -21,9 +21,83 @@ const DASHBOARD_API_BASE = import.meta.env.VITE_DASHBOARD_API_URL || API_BASE
 const PAYMENT_API_BASE = import.meta.env.VITE_PAYMENT_API_URL || API_BASE
 const WORKFLOW_API_BASE = import.meta.env.VITE_WORKFLOW_API_URL || API_BASE
 
+export interface ApiErrorMeta {
+  status?: number
+  code?: string
+  correlationId?: string
+  retryAfter?: string | null
+  details?: Record<string, unknown>
+}
+
 export interface ApiResponse<T = unknown> {
   data?: T
   error?: string
+  errorMeta?: ApiErrorMeta
+}
+
+function newCorrelationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `web-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+async function readBody(res: Response): Promise<unknown> {
+  if (typeof res.text !== 'function') {
+    return typeof res.json === 'function' ? await res.json() : {}
+  }
+  const text = await res.text()
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+function extractErrorMeta(res: Response, body: unknown): ApiErrorMeta {
+  const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  return {
+    status: res.status,
+    code: typeof payload.code === 'string' ? payload.code : undefined,
+    correlationId: typeof payload.correlationId === 'string'
+      ? payload.correlationId
+      : (res.headers?.get?.('X-Correlation-ID') ?? undefined),
+    retryAfter: res.headers?.get?.('Retry-After') ?? undefined,
+    details: payload.details && typeof payload.details === 'object'
+      ? payload.details as Record<string, unknown>
+      : undefined,
+  }
+}
+
+function mergeErrorMeta(retry: ApiErrorMeta, initial?: ApiErrorMeta): ApiErrorMeta {
+  return {
+    status: retry.status ?? initial?.status,
+    code: retry.code ?? initial?.code,
+    correlationId: retry.correlationId ?? initial?.correlationId,
+    retryAfter: retry.retryAfter ?? initial?.retryAfter,
+    details: retry.details ?? initial?.details,
+  }
+}
+
+function refreshRetryFailure<T>(res: Response, body: unknown, initialMeta?: ApiErrorMeta): ApiResponse<T> {
+  return {
+    error: 'Request failed after token refresh',
+    errorMeta: mergeErrorMeta(extractErrorMeta(res, body), initialMeta),
+  }
+}
+
+async function retryResponse<T>(res: Response, initialMeta?: ApiErrorMeta): Promise<ApiResponse<T>> {
+  if (res.status === 204) return {}
+  if (res.ok) {
+    const data = await readBody(res)
+    return { data: (data as Record<string, unknown>)?.data as T ?? data as T }
+  }
+  const body = await readBody(res)
+  if (res.status === 401) {
+    return {
+      error: "You don't have permission to perform this action.",
+      errorMeta: mergeErrorMeta(extractErrorMeta(res, body), initialMeta),
+    }
+  }
+  return refreshRetryFailure<T>(res, body, initialMeta)
 }
 
 let isRefreshing = false
@@ -87,11 +161,17 @@ async function request<T>(
   if (token) {
     headers['Authorization'] = `Bearer ${token}`
   }
+  // Propagate a stable correlation id so backend audit/error records can be traced
+  // back to the originating user action (FR-014 / observability).
+  if (!headers['X-Correlation-ID']) {
+    headers['X-Correlation-ID'] = newCorrelationId()
+  }
 
   try {
     const res = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
 
     if (res.status === 401 && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/sign-in') && !endpoint.includes('/auth/sign-out')) {
+      const initialMeta = extractErrorMeta(res, await readBody(res))
       if (!isRefreshing) {
         isRefreshing = true
         const newToken = await refreshAccessToken()
@@ -101,15 +181,7 @@ async function request<T>(
         if (newToken) {
           headers['Authorization'] = `Bearer ${newToken}`
           const retryRes = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
-          if (retryRes.status === 204) return {}
-          if (retryRes.ok) {
-            const data = await retryRes.json()
-            return { data: (data as Record<string, unknown>)?.data as T ?? data as T }
-          }
-          if (retryRes.status === 401) {
-            return { error: "You don't have permission to perform this action." }
-          }
-          return { error: 'Request failed after token refresh' }
+          return retryResponse<T>(retryRes, initialMeta)
         }
 
         localStorage.removeItem('accessToken')
@@ -125,7 +197,7 @@ async function request<T>(
             window.location.href = '/login'
           }
         }
-        return { error: 'Session expired. Please login again.' }
+        return { error: 'Session expired. Please login again.', errorMeta: initialMeta }
       }
 
       return new Promise((resolve, reject) => {
@@ -133,30 +205,18 @@ async function request<T>(
       }).then(async (newToken: unknown) => {
         headers['Authorization'] = `Bearer ${newToken}`
         const retryRes = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
-        if (retryRes.status === 204) return {} as ApiResponse<T>
-        if (retryRes.ok) {
-          const data = await retryRes.json()
-          return { data: (data as Record<string, unknown>)?.data as T ?? data as T } as ApiResponse<T>
-        }
-        if (retryRes.status === 401) {
-          return { error: "You don't have permission to perform this action." } as ApiResponse<T>
-        }
-        return { error: 'Request failed after token refresh' } as ApiResponse<T>
+        return retryResponse<T>(retryRes, initialMeta)
       })
     }
 
     if (res.status === 204) return {}
 
-    const text = await res.text()
-    let body: unknown
-    try {
-      body = JSON.parse(text)
-    } catch {
-      body = text
-    }
+    const body = await readBody(res)
     if (!res.ok) {
-      const serverMsg = (body as Record<string, unknown>)?.message as string || (body as Record<string, unknown>)?.error as string
-      if (serverMsg) return { error: serverMsg }
+      const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+      const serverMsg = payload.message as string || payload.error as string
+      const errorMeta = extractErrorMeta(res, body)
+      if (serverMsg) return { error: serverMsg, errorMeta }
       const statusMessages: Record<number, string> = {
         400: 'Invalid request. Please check your input.',
         401: 'Invalid username or password.',
@@ -165,7 +225,7 @@ async function request<T>(
         409: 'Conflict. The request could not be processed.',
         429: 'Too many requests. Please slow down.',
       }
-      return { error: statusMessages[res.status] || `Request failed (${res.status})` }
+      return { error: statusMessages[res.status] || `Request failed (${res.status})`, errorMeta }
     }
     return { data: (body as Record<string, unknown>)?.data as T ?? body as T }
   } catch {
@@ -467,6 +527,25 @@ export interface ChurchRequest {
   deacons?: Omit<PositionHolder, 'position'>[]
 }
 
+export interface SubChurchAdminAssignmentRequest {
+  assigneeUserId: number
+  reason?: string
+}
+
+export interface SubChurchAdminAssignmentResponse {
+  assignmentId: number
+  churchId: number
+  assigneeUserId: number
+  assigneeMemberId?: number | null
+  status: string
+  scopeType: string
+  scopeIncludesDescendants: boolean
+  assignedBy?: number | null
+  createdAt?: string
+  updatedAt?: string
+  removedAt?: string | null
+}
+
 export interface PageResponse<T> {
   content: T[]
   totalPages: number
@@ -500,6 +579,18 @@ export const churchApi = {
   },
   delete(id: number) {
     return request(`/api/v1/churches/${id}`, { method: 'DELETE' }, CHURCH_API_BASE)
+  },
+  listAdminAssignments(churchId: number) {
+    return request<SubChurchAdminAssignmentResponse[]>(`/api/v1/churches/${churchId}/admin-assignments`, {}, CHURCH_API_BASE)
+  },
+  assignAdmin(churchId: number, data: SubChurchAdminAssignmentRequest) {
+    return request<SubChurchAdminAssignmentResponse>(`/api/v1/churches/${churchId}/admin-assignments`, { method: 'POST', body: JSON.stringify(data) }, CHURCH_API_BASE)
+  },
+  changeAdminAssignment(churchId: number, assignmentId: number, data: SubChurchAdminAssignmentRequest) {
+    return request<SubChurchAdminAssignmentResponse>(`/api/v1/churches/${churchId}/admin-assignments/${assignmentId}`, { method: 'PUT', body: JSON.stringify(data) }, CHURCH_API_BASE)
+  },
+  removeAdminAssignment(churchId: number, assignmentId: number) {
+    return request(`/api/v1/churches/${churchId}/admin-assignments/${assignmentId}`, { method: 'DELETE' }, CHURCH_API_BASE)
   },
 }
 
@@ -545,7 +636,22 @@ export const peopleApi = {
   list(params?: { churchId?: string; search?: string; position?: string; page?: number; size?: number; sort?: string; baptised?: string }) {
     const qs = new URLSearchParams()
     if (params?.churchId) {
-      return request<PageResponse<Person>>(`/api/v1/members/church-members/${params.churchId}`, {}, PEOPLE_API_BASE)
+      if (params.page !== undefined) qs.set('page', params.page.toString())
+      if (params.size !== undefined) qs.set('size', params.size.toString())
+      if (params.sort) qs.set('sort', params.sort)
+      if (params.baptised) qs.set('baptised', params.baptised)
+      const churchQuery = qs.toString() ? `?${qs.toString()}` : ''
+      return request<PageResponse<Person>>(`/api/v1/members/church-members/${params.churchId}${churchQuery}`, {}, PEOPLE_API_BASE)
+    }
+    // A search term must use the server-side search endpoint; the plain member
+    // list endpoint ignores `search` and would otherwise filter only the page.
+    if (params?.search) {
+      qs.set('query', params.search)
+      if (params.page !== undefined) qs.set('page', params.page.toString())
+      if (params.size !== undefined) qs.set('size', params.size.toString())
+      if (params.sort) qs.set('sort', params.sort)
+      if (params.baptised) qs.set('baptised', params.baptised)
+      return request<PageResponse<Person>>(`/api/v1/members/search?${qs.toString()}`, {}, PEOPLE_API_BASE)
     }
     if (params?.page !== undefined) qs.set('page', params.page.toString())
     if (params?.size !== undefined) qs.set('size', params.size.toString())

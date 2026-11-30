@@ -19,6 +19,8 @@ public class ChurchResponse {
     private String address;
     private String telNumber;
     private String emailAddress;
+    private String status;
+    private String churchType;
     private ChurchDTO parentChurch;
     private List<PastorDTO> pastors;
     private List<ChurchDTO> subChurches;

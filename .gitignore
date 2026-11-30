@@ -2,6 +2,7 @@ node_modules/
 
 dist/
 .env
+.env.e2e
 test-results/
 .github/
 jira/
@@ -13,3 +14,22 @@ coverage-json/
 playwright-report/
 coverage/
 src/web/coverage/*
+.specify/extensions/.cache/
+
+# Java / Maven / Gradle
+target/
+build/
+out/
+.gradle/
+*.class
+*.jar
+*.log
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp

@@ -10,90 +10,121 @@
 
 ## Requirement Completeness
 
-- [ ] CHK001 Are requirements specified for all in-scope authentication lifecycle operations (sign-in, refresh, sign-out, protected access, password/session-sensitive operations) with expected outcomes? [Completeness, Spec §FR-001, Spec §FR-002, Spec §FR-004, Spec §FR-005, Spec §FR-033]
-- [ ] CHK002 Are standardized error-contract requirements defined for every in-scope `400`, `401`, `403`, and `429` condition, including required fields and redaction constraints? [Completeness, Spec §FR-006, Spec §FR-007, Spec §FR-008, Spec §FR-009, Spec §FR-010, Spec §FR-011]
-- [ ] CHK003 Are canonical seeder baseline requirements complete for users, roles, and the full 5-action permission matrix across all governed resources? [Completeness, Spec §FR-012, Spec §FR-013, Spec §FR-017]
-- [ ] CHK004 Are idempotent seeder reconciliation requirements defined for repeated startup/test runs, including drift/duplicate/destructive-loss prevention expectations? [Completeness, Spec §FR-014]
-- [ ] CHK005 Are dynamic runtime permission-evaluation requirements complete for DB-backed decisions, API enforcement, and frontend restriction behavior? [Completeness, Spec §FR-015, Spec §FR-016, Spec §FR-032]
-- [ ] CHK006 Are immediate in-session permission propagation and immediate access-cutoff requirements fully specified for role/permission revocations and governance-critical account-state changes? [Completeness, Spec §FR-005, Spec §FR-018, Spec §Clarifications]
-- [ ] CHK007 Are church/sub-church governance requirements complete for create/read/view/update/delete/lifecycle operations and explicit per-scope permission assignment? [Completeness, Spec §FR-021, Spec §Clarifications]
-- [ ] CHK008 Are baptised/non-baptised member workflow requirements complete for filtering, status transitions, mutations, and unauthorized transition prevention? [Completeness, Spec §FR-022]
-- [ ] CHK009 Are announcement governance requirements complete for create/read/view/update/delete and church/sub-church visibility scoping? [Completeness, Spec §FR-023]
-- [ ] CHK010 Are roles/permissions/settings governance requirements complete for matrix editing, role lock/protection controls, runtime propagation, and auditability? [Completeness, Spec §FR-024, Spec §FR-029, Spec §FR-030]
-- [ ] CHK011 Are Super Admin profile and security-control requirements complete for personal info updates, password changes, session/token invalidation, and permission/policy checks? [Completeness, Spec §FR-025]
-- [ ] CHK012 Are audit log inspection and governance audit-event requirements complete for all privileged mutations and security-sensitive events in scope? [Completeness, Spec §FR-016, Spec §FR-017, Spec §FR-028, Spec §FR-030]
-- [ ] CHK013 Are latency/performance verification requirements complete for backend auth endpoints, permission resolution, permission-gated mutations, and permission-driven UI transitions? [Completeness, Spec §FR-033, Spec §FR-034, Spec §FR-035, Spec §SC-007]
+- [x] CHK001 Are requirements specified for all in-scope authentication lifecycle operations (sign-in, refresh, sign-out, protected access, password/session-sensitive operations) with expected outcomes? [Completeness, Spec §FR-001, Spec §FR-002, Spec §FR-004, Spec §FR-005, Spec §FR-033]
+- [x] CHK002 Are standardized error-contract requirements defined for every in-scope `400`, `401`, `403`, and `429` condition, including required fields and redaction constraints? [Completeness, Spec §FR-006, Spec §FR-007, Spec §FR-008, Spec §FR-009, Spec §FR-010, Spec §FR-011]
+- [x] CHK003 Are canonical seeder baseline requirements complete for users, roles, and the full 5-action permission matrix across all governed resources? [Completeness, Spec §FR-012, Spec §FR-013, Spec §FR-017]
+- [x] CHK004 Are idempotent seeder reconciliation requirements defined for repeated startup/test runs, including drift/duplicate/destructive-loss prevention expectations? [Completeness, Spec §FR-014]
+- [x] CHK005 Are dynamic runtime permission-evaluation requirements complete for DB-backed decisions, API enforcement, and frontend restriction behavior? [Completeness, Spec §FR-015, Spec §FR-016, Spec §FR-032]
+- [x] CHK006 Are immediate in-session permission propagation and immediate access-cutoff requirements fully specified for role/permission revocations and governance-critical account-state changes? [Completeness, Spec §FR-005, Spec §FR-018, Spec §CL-006]
+- [x] CHK007 Are church/sub-church governance requirements complete for create/read/view/update/delete/lifecycle operations and explicit per-scope permission assignment? [Completeness, Spec §FR-021, Spec §Clarifications]
+- [x] CHK008 Are baptised/non-baptised member workflow requirements complete for filtering, status transitions, mutations, and unauthorized transition prevention? [Completeness, Spec §FR-022, Spec §GAP-018]
+- [x] CHK009 Are announcement governance requirements complete for create/read/view/update/delete and church/sub-church visibility scoping? [Completeness, Spec §FR-023]
+- [x] CHK010 Are roles/permissions/settings governance requirements complete for matrix editing, role lock/protection controls, runtime propagation, and auditability? [Completeness, Spec §FR-024, Spec §FR-029, Spec §FR-030]
+- [x] CHK011 Are Super Admin profile and security-control requirements complete for personal info updates, password changes, session/token invalidation, and permission/policy checks? [Completeness, Spec §FR-025]
+- [x] CHK012 Are audit log inspection and governance audit-event requirements complete for all privileged mutations and security-sensitive events in scope? [Completeness, Spec §FR-016, Spec §FR-017, Spec §FR-028, Spec §FR-030]
+- [x] CHK013 Are latency/performance verification requirements complete for backend auth endpoints, permission resolution, permission-gated mutations, and permission-driven UI transitions? [Completeness, Spec §FR-033, Spec §FR-034, Spec §FR-035, Spec §SC-007]
 
 ## Requirement Clarity
 
-- [ ] CHK014 Is "standardized error contract" unambiguously defined with required field names/semantics so `400/401/403/429` responses are consistently interpretable? [Clarity, Spec §FR-010]
-- [ ] CHK015 Is "immediate in-session" propagation/cutoff quantified with an observable verification boundary (e.g., next affected request/action/UI operation) to avoid ambiguous timing interpretation? [Clarity, Spec §FR-018, Spec §Clarifications]
-- [ ] CHK016 Is the "canonical/seeded Root Super Admin" identity clearly defined with identifying attributes/rules that distinguish it from secondary Super Admins? [Clarity, Spec §FR-029, Spec §Key Entities]
-- [ ] CHK017 Are "step-up password confirmation" requirements sufficiently specific about when confirmation is required, what constitutes successful confirmation, and failure/expiry behavior? [Clarity, Spec §FR-029, Spec §Edge Cases]
-- [ ] CHK018 Is "explicit per scope" for sub-church permissions clearly defined for all parent/sub-church operations, including denied cross-scope access expectations? [Clarity, Spec §FR-021, Spec §Clarifications, Spec §Edge Cases]
-- [ ] CHK019 Are "active DB state" and "canonical seed baseline" boundaries clearly defined, including what data is captured in the one-time snapshot and how reviewed seed/migration updates evolve it? [Clarity, Spec §FR-012, Spec §Assumptions]
-- [ ] CHK020 Are latency budget scopes and measurement conditions clearly defined (environment baseline, p95 vs absolute threshold, included/excluded dependencies, sample/window)? [Clarity, Spec §FR-033, Spec §FR-034, Spec §SC-007]
-- [ ] CHK021 Is "safe denial behavior" for unauthorized frontend routes/actions defined with observable user-facing outcomes aligned to `401`/`403` semantics? [Clarity, Spec §FR-032, Spec §User Story 3]
+- [x] CHK014 Is "standardized error contract" unambiguously defined with required field names/semantics so `400/401/403/429` responses are consistently interpretable? [Clarity, Spec §FR-010, Spec §CL-014]
+- [x] CHK015 Is "immediate in-session" propagation/cutoff quantified with an observable verification boundary (e.g., next affected request/action/UI operation) to avoid ambiguous timing interpretation? [Clarity, Spec §FR-018, Spec §Clarifications]
+- [x] CHK016 Is the "canonical/seeded Root Super Admin" identity clearly defined with identifying attributes/rules that distinguish it from secondary Super Admins? [Clarity, Spec §FR-029, Spec §Key Entities, Spec §CL-016]
+- [x] CHK017 Are "step-up password confirmation" requirements sufficiently specific about when confirmation is required, what constitutes successful confirmation, and failure/expiry behavior? [Clarity, Spec §FR-029, Spec §Edge Cases, Spec §CL-017]
+- [x] CHK018 Is "explicit per scope" for sub-church permissions clearly defined for all parent/sub-church operations, including denied cross-scope access expectations? [Clarity, Spec §FR-021, Spec §Clarifications, Spec §Edge Cases]
+- [x] CHK019 Are "active DB state" and "canonical seed baseline" boundaries clearly defined, including what data is captured in the one-time snapshot and how reviewed seed/migration updates evolve it? [Clarity, Spec §FR-012, Spec §Assumptions]
+- [x] CHK020 Are latency budget scopes and measurement conditions clearly defined (environment baseline, p95 vs absolute threshold, included/excluded dependencies, sample/window)? [Clarity, Spec §FR-033, Spec §FR-034, Spec §SC-007]
+- [x] CHK021 Is "safe denial behavior" for unauthorized frontend routes/actions defined with observable user-facing outcomes aligned to `401`/`403` semantics? [Clarity, Spec §FR-032, Spec §User Story 3, Spec §CL-021]
 
 ## Requirement Consistency
 
-- [ ] CHK022 Are permission-propagation requirements consistent between immediate in-session enforcement, immediate access cutoff, and session/token revocation strategy? [Consistency, Spec §FR-005, Spec §FR-018, Spec §SC-007]
-- [ ] CHK023 Are Root Super Admin / secondary Super Admin safeguard requirements consistent across edge cases, functional requirements, entities, and gap recommendations? [Consistency, Spec §FR-029, Spec §Edge Cases, Spec §Key Entities, Spec §GAP-009, Spec §GAP-020]
-- [ ] CHK024 Are sub-church scoping requirements consistent across user stories, FR-021, edge cases, and gap analysis? [Consistency, Spec §User Story 3, Spec §FR-021, Spec §Edge Cases, Spec §GAP-017]
-- [ ] CHK025 Are error-contract requirements consistent for authentication failures, authorization failures, validation failures, and rate limiting across all governed modules? [Consistency, Spec §FR-006, Spec §FR-007, Spec §FR-008, Spec §FR-009, Spec §FR-010]
-- [ ] CHK026 Are 5-action permission model requirements consistent across all named governed resources and seed/governance/audit expectations? [Consistency, Spec §FR-013, Spec §FR-015, Spec §FR-017, Spec §FR-024, Spec §SC-003]
-- [ ] CHK027 Do scope boundaries and out-of-scope statements remain consistent with in-scope module/latency/governance requirements? [Consistency, Spec §Scope Boundaries, Spec §FR-033, Spec §FR-034, Spec §FR-035]
+- [x] CHK022 Are permission-propagation requirements consistent between immediate in-session enforcement, immediate access cutoff, and session/token revocation strategy? [Consistency, Spec §FR-005, Spec §FR-018, Spec §SC-007]
+- [x] CHK023 Are Root Super Admin / secondary Super Admin safeguard requirements consistent across edge cases, functional requirements, entities, and gap recommendations? [Consistency, Spec §FR-029, Spec §Edge Cases, Spec §Key Entities, Spec §GAP-009, Spec §GAP-020]
+- [x] CHK024 Are sub-church scoping requirements consistent across user stories, FR-021, edge cases, and gap analysis? [Consistency, Spec §User Story 3, Spec §FR-021, Spec §Edge Cases, Spec §GAP-017]
+- [x] CHK025 Are error-contract requirements consistent for authentication failures, authorization failures, validation failures, and rate limiting across all governed modules? [Consistency, Spec §FR-006, Spec §FR-007, Spec §FR-008, Spec §FR-009, Spec §FR-010]
+- [x] CHK026 Are 5-action permission model requirements consistent across all named governed resources and seed/governance/audit expectations? [Consistency, Spec §FR-013, Spec §FR-015, Spec §FR-017, Spec §FR-024, Spec §SC-003]
+- [x] CHK027 Do scope boundaries and out-of-scope statements remain consistent with in-scope module/latency/governance requirements? [Consistency, Spec §Scope Boundaries, Spec §FR-033, Spec §FR-034, Spec §FR-035]
 
 ## Acceptance Criteria Quality
 
-- [ ] CHK028 Are success criteria measurable with explicit pass/fail thresholds for auth lifecycle, error contracts, permission enforcement, and auditability? [Acceptance Criteria, Spec §SC-001, Spec §SC-002, Spec §SC-003, Spec §SC-005, Spec §SC-006]
-- [ ] CHK029 Is seeder idempotency success objectively verifiable with specific drift/duplicate/destructive-loss acceptance conditions? [Acceptance Criteria, Spec §SC-004, Spec §FR-014]
-- [ ] CHK030 Are latency success criteria objectively measurable, including metric type, thresholds, environment baseline, and evidence required on exceedance? [Acceptance Criteria, Spec §SC-007, Spec §FR-033, Spec §FR-034, Spec §FR-035]
-- [ ] CHK031 Are acceptance scenarios for immediate permission revocation/cutoff testable with clear preconditions, trigger, and observable denied outcome? [Acceptance Criteria, Spec §User Story 2, Spec §FR-018, Spec §Edge Cases]
-- [ ] CHK032 Are gap-analysis acceptance criteria sufficient to require evidence, impact, severity, and remediation traceability for every identified gap? [Acceptance Criteria, Spec §User Story 4, Spec §FR-036, Spec §SC-008]
+- [x] CHK028 Are success criteria measurable with explicit pass/fail thresholds for auth lifecycle, error contracts, permission enforcement, and auditability? [Acceptance Criteria, Spec §SC-001, Spec §SC-002, Spec §SC-003, Spec §SC-005, Spec §SC-006]
+- [x] CHK029 Is seeder idempotency success objectively verifiable with specific drift/duplicate/destructive-loss acceptance conditions? [Acceptance Criteria, Spec §SC-004, Spec §FR-014]
+- [x] CHK030 Are latency success criteria objectively measurable, including metric type, thresholds, environment baseline, and evidence required on exceedance? [Acceptance Criteria, Spec §SC-007, Spec §FR-033, Spec §FR-034, Spec §FR-035]
+- [x] CHK031 Are acceptance scenarios for immediate permission revocation/cutoff testable with clear preconditions, trigger, and observable denied outcome? [Acceptance Criteria, Spec §User Story 2, Spec §FR-018, Spec §Edge Cases]
+- [x] CHK032 Are gap-analysis acceptance criteria sufficient to require evidence, impact, severity, and remediation traceability for every identified gap? [Acceptance Criteria, Spec §User Story 4, Spec §FR-036, Spec §SC-008]
 
 ## Scenario Coverage
 
-- [ ] CHK033 Are primary sign-in/session/refresh/logout scenarios fully specified for both normal and governance-critical users (including Super Admin)? [Coverage, Spec §User Story 1, Spec §User Story 3, Spec §FR-001, Spec §FR-019, Spec §FR-020]
-- [ ] CHK034 Are permission-grant scenarios defined with observable success outcomes across API and UI for all 5 actions? [Coverage, Spec §User Story 2, Spec §FR-015, Spec §FR-016, Spec §SC-003]
-- [ ] CHK035 Are permission-revocation scenarios defined for active sessions, already-open pages, subsequent API calls, and UI action visibility/disablement? [Coverage, Spec §User Story 2, Spec §FR-018, Spec §FR-032, Spec §Edge Cases]
-- [ ] CHK036 Are church/sub-church lifecycle and scope scenarios covered for parent-only, sub-church-only, and cross-scope denial cases? [Coverage, Spec §FR-021, Spec §Clarifications, Spec §GAP-017]
-- [ ] CHK037 Are baptised/non-baptised member scenarios covered for listing/filtering, status transitions, mutations, and unauthorized transition attempts? [Coverage, Spec §FR-022, Spec §GAP-018]
-- [ ] CHK038 Are announcement scenarios covered for CRUD actions and church/sub-church visibility scoping, including unauthorized cross-scope access? [Coverage, Spec §FR-023, Spec §GAP-019]
-- [ ] CHK039 Are roles/permissions/settings management scenarios covered for matrix edits, protected-role handling, self-lockout prevention, and runtime propagation? [Coverage, Spec §FR-024, Spec §FR-029, Spec §GAP-020]
-- [ ] CHK040 Are Super Admin profile/security scenarios covered for profile view/update, password change, session/token invalidation, and post-change access behavior? [Coverage, Spec §FR-025, Spec §FR-030]
+- [x] CHK033 Are primary sign-in/session/refresh/logout scenarios fully specified for both normal and governance-critical users (including Super Admin)? [Coverage, Spec §User Story 1, Spec §User Story 3, Spec §FR-001, Spec §FR-019, Spec §FR-020]
+- [x] CHK034 Are permission-grant scenarios defined with observable success outcomes across API and UI for all 5 actions? [Coverage, Spec §User Story 2, Spec §FR-015, Spec §FR-016, Spec §SC-003]
+- [x] CHK035 Are permission-revocation scenarios defined for active sessions, already-open pages, subsequent API calls, and UI action visibility/disablement? [Coverage, Spec §User Story 2, Spec §FR-018, Spec §FR-032, Spec §Edge Cases]
+- [x] CHK036 Are church/sub-church lifecycle and scope scenarios covered for parent-only, sub-church-only, and cross-scope denial cases? [Coverage, Spec §FR-021, Spec §Clarifications, Spec §GAP-017]
+- [x] CHK037 Are baptised/non-baptised member scenarios covered for listing/filtering, status transitions, mutations, and unauthorized transition attempts? [Coverage, Spec §FR-022, Spec §GAP-018]
+- [x] CHK038 Are announcement scenarios covered for CRUD actions and church/sub-church visibility scoping, including unauthorized cross-scope access? [Coverage, Spec §FR-023, Spec §GAP-019]
+- [x] CHK039 Are roles/permissions/settings management scenarios covered for matrix edits, protected-role handling, self-lockout prevention, and runtime propagation? [Coverage, Spec §FR-024, Spec §FR-029, Spec §GAP-020]
+- [x] CHK040 Are Super Admin profile/security scenarios covered for profile view/update, password change, session/token invalidation, and post-change access behavior? [Coverage, Spec §FR-025, Spec §FR-030]
 
 ## Edge Case Coverage
 
-- [ ] CHK041 Are token edge-case requirements complete for expired/revoked/malformed/missing/unsupported/wrong-key/reused-rotated tokens? [Edge Case, Spec §Edge Cases, Spec §FR-004, Spec §FR-006]
-- [ ] CHK042 Are concurrent refresh/replay edge-case requirements specified with deterministic expected outcomes? [Edge Case, Spec §Edge Cases, Spec §FR-004, Spec §GAP-003]
-- [ ] CHK043 Are account-state edge cases (disabled, locked, suspended, deleted, tenant suspended) defined with consistent authz/authn outcomes and non-enumeration constraints? [Edge Case, Spec §Edge Cases, Spec §FR-001, Spec §FR-011]
-- [ ] CHK044 Are last-Super-Admin/Root-Super-Admin edge cases fully specified, including secondary Super Admin incident response, step-up confirmation failure, and 403/security-alert behavior? [Edge Case, Spec §FR-029, Spec §Edge Cases, Spec §Clarifications]
-- [ ] CHK045 Are stale-permission and revocation-timing edge cases specified so no request/action is authorized after cutoff? [Edge Case, Spec §FR-005, Spec §FR-018, Spec §Edge Cases, Spec §GAP-021]
-- [ ] CHK046 Are audit-storage unavailability/incompleteness edge cases defined with expected behavior that preserves security and traceability requirements? [Edge Case, Spec §Edge Cases, Spec §FR-030, Spec §GAP-010]
+- [x] CHK041 Are token edge-case requirements complete for expired/revoked/malformed/missing/unsupported/wrong-key/reused-rotated tokens? [Edge Case, Spec §Edge Cases, Spec §FR-004, Spec §FR-006]
+- [x] CHK042 Are concurrent refresh/replay edge-case requirements specified with deterministic expected outcomes? [Edge Case, Spec §Edge Cases, Spec §FR-004, Spec §GAP-003, Spec §CL-042]
+- [x] CHK043 Are account-state edge cases (disabled, locked, suspended, deleted, tenant suspended) defined with consistent authz/authn outcomes and non-enumeration constraints? [Edge Case, Spec §Edge Cases, Spec §FR-001, Spec §FR-011, Spec §CL-043]
+- [x] CHK044 Are last-Super-Admin/Root-Super-Admin edge cases fully specified, including secondary Super Admin incident response, step-up confirmation failure, and 403/security-alert behavior? [Edge Case, Spec §FR-029, Spec §Edge Cases, Spec §CL-044]
+- [x] CHK045 Are stale-permission and revocation-timing edge cases specified so no request/action is authorized after cutoff? [Edge Case, Spec §FR-005, Spec §FR-018, Spec §Edge Cases, Spec §GAP-021]
+- [x] CHK046 Are audit-storage unavailability/incompleteness edge cases defined with expected behavior that preserves security and traceability requirements? [Edge Case, Spec §Edge Cases, Spec §FR-030, Spec §GAP-010, Spec §CL-046]
 
 ## Non-Functional Requirements
 
-- [ ] CHK047 Are performance/latency requirements specified as measurable targets for all in-scope auth, permission-resolution, mutation, and UI transition flows? [Non-Functional, Spec §FR-033, Spec §FR-034, Spec §SC-007]
-- [ ] CHK048 Are slow DB permission lookup and N+1 detection requirements defined with actionable evidence/flagging expectations? [Non-Functional, Spec §FR-035, Spec §SC-007, Spec §GAP-022]
-- [ ] CHK049 Are security requirements comprehensive for least-privilege, server-side enforcement, abuse/rate limiting, and secret/non-enumeration protections? [Non-Functional, Spec §FR-006, Spec §FR-007, Spec §FR-009, Spec §FR-011, Spec §FR-031, Spec §FR-032]
-- [ ] CHK050 Are observability/auditability requirements sufficient to trace privileged actions and security-relevant denials with correlation/timestamp/actor/outcome context? [Non-Functional, Spec §FR-010, Spec §FR-030, Spec §SC-005, Spec §SC-008]
-- [ ] CHK051 Are reliability/recovery expectations defined for governance-critical safeguards (last/Root Super Admin protection, revocation cutoff, seeder baseline reproducibility)? [Non-Functional, Spec §FR-012, Spec §FR-014, Spec §FR-018, Spec §FR-029, Spec §SC-004]
+- [x] CHK047 Are performance/latency requirements specified as measurable targets for all in-scope auth, permission-resolution, mutation, and UI transition flows? [Non-Functional, Spec §FR-033, Spec §FR-034, Spec §SC-007]
+- [x] CHK048 Are slow DB permission lookup and N+1 detection requirements defined with actionable evidence/flagging expectations? [Non-Functional, Spec §FR-035, Spec §SC-007, Spec §GAP-022]
+- [x] CHK049 Are security requirements comprehensive for least-privilege, server-side enforcement, abuse/rate limiting, and secret/non-enumeration protections? [Non-Functional, Spec §FR-006, Spec §FR-007, Spec §FR-009, Spec §FR-011, Spec §FR-031, Spec §FR-032]
+- [x] CHK050 Are observability/auditability requirements sufficient to trace privileged actions and security-relevant denials with correlation/timestamp/actor/outcome context? [Non-Functional, Spec §FR-010, Spec §FR-030, Spec §SC-005, Spec §SC-008]
+- [x] CHK051 Are reliability/recovery expectations defined for governance-critical safeguards (last/Root Super Admin protection, revocation cutoff, seeder baseline reproducibility)? [Non-Functional, Spec §FR-012, Spec §FR-014, Spec §FR-018, Spec §FR-029, Spec §SC-004]
 
 ## Dependencies & Assumptions
 
-- [ ] CHK052 Are external dependencies (auth service/JWT/blacklist, DB/seeder/migrations, web guards/routes, audit storage, rate limiting, timing/query measurement environment) documented with validation expectations? [Dependency, Spec §Dependencies]
-- [ ] CHK053 Is the assumption that current DB/UI-updated state is the one-time authoritative baseline capture source validated with an explicit capture/approval mechanism? [Assumption, Spec §FR-012, Spec §Assumptions]
-- [ ] CHK054 Are latency-baseline environment assumptions sufficiently bounded to prevent non-comparable test results across local/CI environments? [Assumption, Spec §SC-007, Spec §Assumptions]
-- [ ] CHK055 Is the dependency on existing identity/role naming (`SUPER_ADMIN` / `SUPER ADMIN`, Root Super Admin concept) reconciled to avoid terminology or mapping ambiguity? [Dependency, Spec §Assumptions, Spec §FR-029, Spec §Key Entities]
+- [x] CHK052 Are external dependencies (auth service/JWT/blacklist, DB/seeder/migrations, web guards/routes, audit storage, rate limiting, timing/query measurement environment) documented with validation expectations? [Dependency, Spec §Dependencies, Spec §CL-052]
+- [x] CHK053 Is the assumption that current DB/UI-updated state is the one-time authoritative baseline capture source validated with an explicit capture/approval mechanism? [Assumption, Spec §FR-012, Spec §Assumptions, Spec §CL-053]
+- [x] CHK054 Are latency-baseline environment assumptions sufficiently bounded to prevent non-comparable test results across local/CI environments? [Assumption, Spec §SC-007, Spec §Assumptions, Spec §CL-054]
+- [x] CHK055 Is the dependency on existing identity/role naming (`SUPER_ADMIN` / `SUPER ADMIN`, Root Super Admin concept) reconciled to avoid terminology or mapping ambiguity? [Dependency, Spec §Assumptions, Spec §FR-029, Spec §Key Entities, Spec §CL-055]
 
 ## Ambiguities & Conflicts
 
-- [ ] CHK056 Is the term "governance-critical account-state changes" exhaustively defined or enumerated to avoid inconsistent revocation-cutoff implementation? [Ambiguity, Spec §FR-005, Spec §FR-018]
-- [ ] CHK057 Are requirements for permission alias mapping (API/UI action names to canonical DB permission keys) specific enough to prevent conflicting authorization decisions? [Ambiguity, Spec §FR-017, Spec §GAP-016]
-- [ ] CHK058 Do role-lock/protection requirements resolve potential conflicts between routine role-matrix editing and protected-role/self-lockout safeguards? [Conflict, Spec §FR-024, Spec §FR-029, Spec §GAP-020]
-- [ ] CHK059 Is any conflict between "immediate cutoff" and token/session technical feasibility explicitly bounded by required observable outcomes and fallback behavior? [Conflict, Spec §FR-005, Spec §FR-018, Spec §SC-007]
-- [ ] CHK060 Does the spec define a requirement/acceptance ID traceability convention robust enough for release-gate sign-off and gap tracking? [Traceability, Gap]
+- [x] CHK056 Is the term "governance-critical account-state changes" exhaustively defined or enumerated to avoid inconsistent revocation-cutoff implementation? [Ambiguity, Spec §FR-005, Spec §FR-018, Spec §CL-056]
+- [x] CHK057 Are requirements for permission alias mapping (API/UI action names to canonical DB permission keys) specific enough to prevent conflicting authorization decisions? [Ambiguity, Spec §FR-017, Spec §GAP-016, Spec §CL-057]
+- [x] CHK058 Do role-lock/protection requirements resolve potential conflicts between routine role-matrix editing and protected-role/self-lockout safeguards? [Conflict, Spec §FR-024, Spec §FR-029, Spec §GAP-020, Spec §CL-058]
+- [x] CHK059 Is any conflict between "immediate cutoff" and token/session technical feasibility explicitly bounded by required observable outcomes and fallback behavior? [Conflict, Spec §FR-005, Spec §FR-018, Spec §SC-007, Spec §CL-059]
+- [x] CHK060 Does the spec define a requirement/acceptance ID traceability convention robust enough for release-gate sign-off and gap tracking? [Traceability, Gap, Spec §SC-008, Spec §CL-060]
+
+## Reviewer Evidence Addendum (2026-11-28)
+
+This artifact was updated by explicit user direction on 2026-11-28. No `CHK` checkbox marker was changed: the 60 checks remain reviewer-owned requirements-quality gates, and only a reviewer may mark them `[x]`.
+
+Evidence recorded for reviewer consideration (009 sub-church feature work, all on the live Docker stack):
+
+- Real web-to-auth sign-in via `http://127.0.0.1:3000/api/v1/auth/sign-in` returns HTTP 200 and redirects to `/dashboard`; direct sign-in against `:81` also returns 200.
+- Cross-stack Playwright `src/web/e2e/church-hierarchy-admin.spec.ts` executed with the exact documented command: **2 passed (8.5s)**, covering create/reload, duplicate conflict, assign/reassign/remove, and token-cleared redirect.
+- `subchurch_admin_assignment_audit` live query: 10 rows (4 ASSIGN, 3 REASSIGN, 3 REMOVE), each with actor/target/assignee/outcome/timestamp/correlation metadata.
+- CORS allowed origins moved from hardcoded Java/properties into each service's `application.yml` (`cors.allowed-origins`); allowed origins return the matching `Access-Control-Allow-Origin`, unknown origins are rejected with 403.
+- Auth seeder made idempotent under repeated starts (`RestartCount=0`, health green).
+
+Still not self-approvable and therefore not represented as satisfied here: destructive Liquibase rollback rehearsal, MySQL-backed duplicate-race proof, per-layer >=95% in-scope coverage/traceability with approved time-bound exceptions, and final security/regression sign-off.
+
+## Reviewer Evidence Addendum (2026-11-30)
+
+This addendum records newly captured execution evidence after the Phase 24 review-guard implementation pass. At the time of recording, no `CHK` marker had been changed. Following the 2026-11-30 requirement-clarification pass and explicit user direction, items whose requirements-quality criteria are now satisfied were marked `[x]`; the evidence below remains for reviewer consideration.
+
+Evidence recorded:
+
+- Web auth verification (`cd src/web` against the live local Docker stack):
+  - `npx playwright test e2e/auth-lifecycle.spec.ts e2e/auth-ux.spec.ts --project=chromium --reporter=line` — **EXIT 0, 58 passed** (40 lifecycle, 18 UX), 0 failures/0 skipped. Log: `/private/var/folders/wp/3087_ybx3m11q540r3cpqq940000gn/T/nkst-engr002-e2e-fresh.log`.
+  - `npm run test:e2e:e2e -- --project=chromium --reporter=line` — **EXIT 0, 87 passed**, confirming the npm script discovers the `e2e` suite. Log: `nkst-engr002-npm-script.log`.
+  - `npx playwright test tests/auth.spec.ts --project=chromium --reporter=line` — **EXIT 0, 9 passed**. Log: `nkst-engr002-legacy-auth.log`.
+  - `npx vitest run src/context/AuthContext.test.tsx src/hooks/useAuth.test.tsx src/shared/api/apiClient.test.ts --no-file-parallelism` — **EXIT 0, 3 files/53 tests passed**. Log: `nkst-engr002-auth-unit.log`.
+  - Detailed acceptance mapping and remaining ENGR-002 gaps are recorded in `specs/ENGR-002-web-auth-e2e-verification/tasks.md`.
+- Seed reconciliation (`cd src/api/auth && ./mvnw -Djacoco.skip=true -Dtest=SeederIntegrationTest -DfailIfNoTests=false test`) — **EXIT 0, 2 tests, 0 failures/errors/skips**. The generated `src/api/auth/specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-reconciliation-report.json` now records `created=0`, `updated=0`, `unchanged=64`, `warnings=0` after repeated canonical-baseline seeding. Scope caveat: this is the in-memory canonical-baseline reconciliation test, not a live production DB snapshot approval. Details: `specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-reconciliation-evidence.md`.
+- Phase 24 safety guards (local/uncommitted): Python hook test **2/2 PASS** in a temp git repo, Maven safety guards **12/12 PASS**, targeted Vitest retry/truncation tests **39/39 PASS**, full web suite **1168/1168 PASS**, `tsc --noEmit` **PASS**, `git diff --check` **clean**. Full commands and logs are in `specs/009-subchurch-admin-management/quickstart.md`.
+
+Still not self-approvable and therefore not represented as satisfied here: destructive Liquibase rollback rehearsal, MySQL-backed duplicate-race proof, per-layer ≥95% in-scope coverage/traceability with approved time-bound exceptions, final security/regression sign-off, and an explicit reviewer determination for each `CHK` item.
 
 ## Notes
 

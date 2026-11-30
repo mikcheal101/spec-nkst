@@ -19,6 +19,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,10 +39,16 @@ public class Seeder {
     private final UserRepository userRepository;
     private final CanonicalBaselineLoader baselineLoader;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
     @Bean
     CommandLineRunner seedDatabase() {
-        return args -> {
+        // Reconciliation reads lazy role/user collections and mutates several aggregates.
+        // Run it inside one transaction so those collections stay attached to the open
+        // persistence context and the whole baseline reconciliation is atomic. Outside a
+        // transaction, reading Role.permissions throws LazyInitializationException and the
+        // app fails to start (visible as a restart loop under restart: unless-stopped).
+        return args -> transactionTemplate.executeWithoutResult(status -> {
             CanonicalBaseline baseline = baselineLoader.load();
             SeedReconciliationReport report = SeedReconciliationReport.empty();
             Map<Long, Permission> permissionsById = reconcilePermissions(baseline, report);
@@ -50,7 +57,7 @@ public class Seeder {
             writeReport(report);
             log.info("Seed reconciliation complete. created={}, updated={}, unchanged={}, warnings={}",
                     report.created().size(), report.updated().size(), report.unchanged().size(), report.warnings().size());
-        };
+        });
     }
 
     private Map<Long, Permission> reconcilePermissions(CanonicalBaseline baseline, SeedReconciliationReport report) {
@@ -58,6 +65,10 @@ public class Seeder {
         for (CanonicalBaseline.PermissionSeed seed : baseline.permissions()) {
             Optional<Permission> existing = permissionRepository.findByKey(seed.key());
             if (existing.isEmpty()) existing = permissionRepository.findByLegacyAlias(seed.legacyAlias());
+            // Legacy rows only populated `name` (which held the alias) before the canonical
+            // key/resource/action columns existed. Match on that name so reconciliation
+            // updates the existing row instead of inserting a duplicate `permissions.name`.
+            if (existing.isEmpty()) existing = permissionRepository.findByName(seed.legacyAlias());
             if (existing.isEmpty() && seed.resource() != null && seed.action() != null) {
                 existing = permissionRepository.findByResourceAndAction(seed.resource(), seed.action());
             }

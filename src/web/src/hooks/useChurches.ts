@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query'
-import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse } from '../services/api'
+import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse, type SubChurchAdminAssignmentRequest, type SubChurchAdminAssignmentResponse } from '../services/api'
 import { unwrap } from './useApi'
 
 export function useChurches(page: number, size = 10, search?: string, sort?: string) {
@@ -10,10 +10,54 @@ export function useChurches(page: number, size = 10, search?: string, sort?: str
   })
 }
 
+/**
+ * Full church lookup used by hierarchy selectors. The API is paginated, so a
+ * single first-page request cannot reach parents created after the first page.
+ * Pages are fetched sequentially and merged into one page-shaped result;
+ * mutations already invalidate the shared `['churches']` query-key prefix.
+ */
 export function useAllChurches(size = 200, enabled = true) {
   return useQuery<PageResponse<Church>>({
     queryKey: ['churches', 'all', size],
-    queryFn: () => unwrap(churchApi.list(0, size)),
+    queryFn: async () => {
+      const first = await unwrap(churchApi.list(0, size))
+      const content = [...first.content]
+      const reportedPages = Number.isFinite(first.totalPages) ? first.totalPages : 1
+      const totalPages = Math.max(reportedPages, 1)
+      // Defensive ceiling: a malformed `last=false` response must not loop forever.
+      const maxPages = Math.min(totalPages, 1_000)
+      let last = first.last ?? first.content.length < size
+      if (first.content.length === 0) last = true
+
+      for (let page = 1; page < maxPages && !last; page++) {
+        const next = await unwrap(churchApi.list(page, size))
+        content.push(...next.content)
+        last = next.last ?? next.content.length < size
+        if (next.content.length === 0) break
+      }
+
+      // Never present a capped lookup as complete: warn operators and report
+      // `last: false` when the API kept claiming more pages than we fetched.
+      const truncated = !last
+      if (truncated) {
+        console.warn(
+          `[useAllChurches] Church lookup truncated at ${maxPages} of ${totalPages} reported pages ` +
+          `(${content.length} churches loaded); selectors may be missing churches beyond the cap.`,
+        )
+      }
+
+      return {
+        ...first,
+        content,
+        number: 0,
+        size,
+        totalPages,
+        totalElements: Math.max(first.totalElements ?? 0, content.length),
+        last: !truncated,
+        first: true,
+        empty: content.length === 0,
+      }
+    },
     enabled,
   })
 }
@@ -30,7 +74,11 @@ export function useCreateChurch() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: ChurchRequest) => unwrap(churchApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['churches'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['churches'] })
+      qc.invalidateQueries({ queryKey: ['church'] })
+      qc.invalidateQueries({ queryKey: ['sub-churches'] })
+    },
   })
 }
 
@@ -95,4 +143,45 @@ export function useChurchesAdminStatus(churchIds: number[]) {
     if (r.data) map.set(r.data.id, r.data.hasAdmin)
   })
   return map
+}
+
+
+export function useSubChurchAdminAssignments(churchId: number | null, enabled = true) {
+  return useQuery<SubChurchAdminAssignmentResponse[]>({
+    queryKey: ['subchurch-admin-assignments', churchId],
+    queryFn: () => unwrap(churchApi.listAdminAssignments(churchId!)),
+    enabled: enabled && churchId !== null,
+  })
+}
+
+function invalidateHierarchyAfterAssignment(qc: ReturnType<typeof useQueryClient>, churchId: number) {
+  qc.invalidateQueries({ queryKey: ['subchurch-admin-assignments', churchId] })
+  qc.invalidateQueries({ queryKey: ['church-admin-status'] })
+  qc.invalidateQueries({ queryKey: ['churches'] })
+  qc.invalidateQueries({ queryKey: ['church'] })
+  qc.invalidateQueries({ queryKey: ['sub-churches'] })
+}
+
+export function useAssignSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: SubChurchAdminAssignmentRequest) => unwrap(churchApi.assignAdmin(churchId, data)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
+}
+
+export function useChangeSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ assignmentId, data }: { assignmentId: number; data: SubChurchAdminAssignmentRequest }) => unwrap(churchApi.changeAdminAssignment(churchId, assignmentId, data)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
+}
+
+export function useRemoveSubChurchAdmin(churchId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (assignmentId: number) => unwrap(churchApi.removeAdminAssignment(churchId, assignmentId)),
+    onSuccess: () => invalidateHierarchyAfterAssignment(qc, churchId),
+  })
 }

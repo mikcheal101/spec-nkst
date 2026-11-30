@@ -152,6 +152,9 @@ export default function Members() {
     search: query || undefined,
     position: position || undefined,
     sort: sort || undefined,
+    baptised: statusFilter === 'Communicant' ? 'true'
+      : statusFilter === 'Non-communicant' ? 'false'
+      : undefined,
     page,
     size: PAGE_SIZE,
   })

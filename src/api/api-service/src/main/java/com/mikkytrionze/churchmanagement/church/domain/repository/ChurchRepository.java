@@ -1,13 +1,40 @@
 package com.mikkytrionze.churchmanagement.church.domain.repository;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
+import java.util.Collection;
+import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ChurchRepository extends JpaRepository<Church, Long> {
     Boolean existsByName(String name);
+
     Page<Church> findByParentChurchId(Long parentChurchId, Pageable pageable);
+
+    Page<Church> findByIdIn(Collection<Long> ids, Pageable pageable);
+
+    @Query("SELECT c.id FROM Church c WHERE c.parentChurch.id IN :parentIds")
+    List<Long> findIdsByParentChurchIdIn(@Param("parentIds") Collection<Long> parentIds);
+
+    @Query("""
+            SELECT COUNT(c) > 0 FROM Church c
+            WHERE ((:parentId IS NULL AND c.parentChurch IS NULL) OR (c.parentChurch.id = :parentId))
+              AND LOWER(TRIM(c.name)) = LOWER(TRIM(:name))
+              AND c.deleted = false
+            """)
+    boolean existsDuplicateNameInParent(@Param("parentId") Long parentId, @Param("name") String name);
+
+    @Query("""
+            SELECT COUNT(c) > 0 FROM Church c
+            WHERE ((:parentId IS NULL AND c.parentChurch IS NULL) OR (c.parentChurch.id = :parentId))
+              AND LOWER(TRIM(c.name)) = LOWER(TRIM(:name))
+              AND c.deleted = false
+              AND c.id <> :id
+            """)
+    boolean existsDuplicateNameInParentExcludingId(@Param("parentId") Long parentId, @Param("name") String name, @Param("id") Long id);
 }

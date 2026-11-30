@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.shared.config;
 
 import com.mikkytrionze.churchmanagement.shared.dto.response.ErrorResponse;
 import com.mikkytrionze.churchmanagement.shared.security.JwtAuthFilter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,9 @@ import java.util.UUID;
 public class SecurityConfig {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired
+    private CorsProperties corsProperties;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity, JwtAuthFilter jwtAuthFilter, com.mikkytrionze.churchmanagement.shared.security.RateLimitFilter rateLimitFilter) throws Exception {
@@ -56,12 +60,16 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration corsConfiguration = new CorsConfiguration();
-        corsConfiguration.setAllowedOrigins(List.of("http://localhost:3000", "http://127.0.0.1:3000"));
+        corsConfiguration.setAllowedOrigins(configuredOrigins());
         corsConfiguration.setAllowedMethods(List.of("GET", "POST", "OPTIONS", "PUT", "DELETE", "PATCH"));
         corsConfiguration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Correlation-ID"));
         corsConfiguration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource urlBasedCorsConfigurationSource = new UrlBasedCorsConfigurationSource();
         urlBasedCorsConfigurationSource.registerCorsConfiguration("/**", corsConfiguration);
         return urlBasedCorsConfigurationSource;
+    }
+
+    private List<String> configuredOrigins() {
+        return corsProperties == null ? List.of() : corsProperties.getAllowedOrigins();
     }
 }

@@ -21,6 +21,7 @@ import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +31,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class MemberServiceImplTest {
@@ -229,6 +232,7 @@ class MemberServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<Member> memberPage = new PageImpl<>(List.of(member));
 
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(memberRepository.findAll(pageable)).thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.getAllMembers(pageable);
@@ -480,6 +484,16 @@ class MemberServiceImplTest {
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
+        verify(securityUtils).assertChurchScope(1L);
+    }
+
+    @Test
+    void shouldRejectFetchProspectiveAdminsOutsideChurchScope() {
+        PageRequest pageable = PageRequest.of(0, 20);
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(9L);
+
+        assertThrows(AccessDeniedException.class, () -> memberService.fetchProspectiveAdmins(9L, pageable));
+        verify(memberRepository, never()).findAllByChurchIdAndUserTypeChurchAdmin(anyLong(), any());
     }
 
     @Test
@@ -526,5 +540,190 @@ class MemberServiceImplTest {
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
+    }
+
+    @Test
+    void shouldFilterMembersByBaptismWithinScopedChurches() {
+        Church church = Church.builder().id(1L).name("Scoped Church").build();
+        Member member = Member.builder()
+                .id(1L).firstName("Baptised").lastName("Member")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(true).church(church)
+                .build();
+        PageRequest pageable = PageRequest.of(0, 20);
+        Page<Member> memberPage = new PageImpl<>(List.of(member));
+        Set<Long> scopedIds = Set.of(1L, 2L);
+
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(scopedIds);
+        when(memberRepository.findAllByChurchIdInAndIsBaptised(scopedIds, true, pageable)).thenReturn(memberPage);
+
+        Page<MemberResponse> result = memberService.getAllMembers(pageable, true);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Baptised", result.getContent().get(0).getFirstName());
+        verify(memberRepository).findAllByChurchIdInAndIsBaptised(scopedIds, true, pageable);
+        verify(memberRepository, never()).findAll(pageable);
+    }
+
+    @Test
+    void shouldReturnEmptyMemberPageWhenPrincipalHasNoChurchScope() {
+        PageRequest pageable = PageRequest.of(0, 20);
+
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of());
+
+        Page<MemberResponse> result = memberService.getAllMembers(pageable, false);
+
+        assertEquals(0, result.getTotalElements());
+        verify(memberRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void shouldFilterChurchMembersByBaptism() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        Member member = Member.builder()
+                .id(1L).firstName("Non Baptised").lastName("Member")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(false).church(church)
+                .build();
+        PageRequest pageable = PageRequest.of(0, 20);
+        Page<Member> memberPage = new PageImpl<>(List.of(member));
+
+        when(memberRepository.findAllByChurchIdAndIsBaptised(1L, false, pageable)).thenReturn(memberPage);
+
+        Page<MemberResponse> result = memberService.getAllChurchMembers(1L, pageable, false);
+
+        assertEquals(1, result.getTotalElements());
+        verify(securityUtils).assertChurchScope(1L);
+        verify(memberRepository).findAllByChurchIdAndIsBaptised(1L, false, pageable);
+    }
+
+    @Test
+    void shouldFilterSearchResultsByBaptism() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        Member member = Member.builder()
+                .id(1L).firstName("John").lastName("Doe")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(true).church(church)
+                .build();
+        PageRequest pageable = PageRequest.of(0, 20);
+        Page<Member> memberPage = new PageImpl<>(List.of(member));
+
+        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
+        when(memberRepository.findByChurchIdAndNameAndIsBaptised(1L, "John", true, pageable)).thenReturn(memberPage);
+
+        Page<MemberResponse> result = memberService.searchMembers("John", pageable, true);
+
+        assertEquals(1, result.getTotalElements());
+        verify(memberRepository).findByChurchIdAndNameAndIsBaptised(1L, "John", true, pageable);
+    }
+
+    @Test
+    void shouldRejectBaptismTransitionBeforeAnyMutation() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        Member existingMember = Member.builder()
+                .id(1L).firstName("Old").lastName("Name")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(false)
+                .church(church).build();
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .firstName("Old").lastName("Name").gender("MALE").churchId(1L)
+                .isBaptised(true).build();
+
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
+
+        assertThrows(IllegalArgumentException.class, () -> memberService.updateMember(1L, request));
+        assertFalse(existingMember.isBaptised());
+        assertNull(existingMember.getBaptismRecord());
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(baptismRecordService, never()).save(any(BaptismRecord.class));
+    }
+
+    @Test
+    void shouldCreateBaptismRecordOnNonBaptisedToBaptisedTransition() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        Member existingMember = Member.builder()
+                .id(1L).firstName("Old").lastName("Name")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(false)
+                .church(church).build();
+        BaptismRecord savedRecord = BaptismRecord.builder()
+                .id(10L).serialNumber(7).dateOfBaptism(LocalDate.of(2024, 1, 1))
+                .worshipCenter("Main").bibleVerse("John 3:16").baptizedBy("Pastor").build();
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .firstName("Old").lastName("Name").gender("MALE").churchId(1L)
+                .isBaptised(true).serialNumber(7).dateOfBaptism(LocalDate.of(2024, 1, 1))
+                .worshipCenter("Main").bibleVerse("John 3:16").baptisedBy("Pastor").address("Addr")
+                .build();
+
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+        when(baptismRecordService.save(any(BaptismRecord.class))).thenReturn(savedRecord);
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MemberResponse result = memberService.updateMember(1L, request);
+
+        assertTrue(result.isBaptised());
+        assertNotNull(result.getBaptismRecord());
+        verify(baptismRecordService).save(any(BaptismRecord.class));
+    }
+
+    @Test
+    void shouldClearBaptismRecordOnBaptisedToNonBaptisedTransition() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        BaptismRecord existingRecord = BaptismRecord.builder()
+                .id(10L).serialNumber(7).dateOfBaptism(LocalDate.of(2024, 1, 1))
+                .worshipCenter("Main").bibleVerse("John 3:16").baptizedBy("Pastor").build();
+        Member existingMember = Member.builder()
+                .id(1L).firstName("Old").lastName("Name")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(true)
+                .church(church).baptismRecord(existingRecord).build();
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .firstName("Old").lastName("Name").gender("MALE").churchId(1L)
+                .isBaptised(false).build();
+
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MemberResponse result = memberService.updateMember(1L, request);
+
+        assertFalse(result.isBaptised());
+        assertNull(existingMember.getBaptismRecord());
+        verify(baptismRecordService, never()).save(any(BaptismRecord.class));
+        verify(baptismRecordService, never()).update(anyLong(), any(BaptismRecord.class));
+    }
+
+    @Test
+    void shouldRejectChurchTransferOutsideScopeBeforeMutation() {
+        Church oldChurch = Church.builder().id(1L).name("Old Church").build();
+        Church newChurch = Church.builder().id(2L).name("Outside Church").build();
+        Member existingMember = Member.builder()
+                .id(1L).firstName("John").lastName("Doe")
+                .tel("1234567890").gender(Gender.MALE).isBaptised(false)
+                .church(oldChurch).build();
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .firstName("John").lastName("Doe").gender("MALE").churchId(2L)
+                .isBaptised(false).build();
+
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
+        doNothing().when(securityUtils).assertChurchScope(1L);
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(2L);
+
+        assertThrows(AccessDeniedException.class, () -> memberService.updateMember(1L, request));
+        assertEquals(1L, existingMember.getChurch().getId());
+        verify(memberRepository, never()).save(any(Member.class));
+    }
+
+    @Test
+    void shouldRejectDeleteOutsideChurchScopeBeforeSoftDelete() {
+        Church church = Church.builder().id(1L).name("Test Church").build();
+        Member existingMember = Member.builder()
+                .id(1L).firstName("John").lastName("Doe")
+                .tel("1234567890").gender(Gender.MALE).church(church)
+                .build();
+
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
+        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(1L);
+
+        assertThrows(AccessDeniedException.class, () -> memberService.deleteMember(1L));
+        assertFalse(existingMember.isDeleted());
+        verify(memberRepository, never()).save(any(Member.class));
     }
 }

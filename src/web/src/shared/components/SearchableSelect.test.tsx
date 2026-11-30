@@ -159,4 +159,82 @@ describe('SearchableSelect', () => {
     expect(screen.queryByText('Apple')).not.toBeInTheDocument()
     expect(input).toHaveValue('')
   })
+
+  it('exposes combobox/listbox semantics with expanded state', () => {
+    render(<SearchableSelect {...defaultProps} />)
+    const input = screen.getByRole('combobox')
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).toHaveAttribute('aria-autocomplete', 'list')
+
+    fireEvent.focus(input)
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+  })
+
+  it('navigates options with ArrowDown/ArrowUp/Home/End while retaining focus', () => {
+    render(<SearchableSelect {...defaultProps} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    const optionIds = screen.getAllByRole('option').map((option) => option.id)
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute('aria-activedescendant', optionIds[0])
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute('aria-activedescendant', optionIds[1])
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(input).toHaveAttribute('aria-activedescendant', optionIds[0])
+    fireEvent.keyDown(input, { key: 'End' })
+    expect(input).toHaveAttribute('aria-activedescendant', optionIds[2])
+    fireEvent.keyDown(input, { key: 'Home' })
+    expect(input).toHaveAttribute('aria-activedescendant', optionIds[0])
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('activates the highlighted option with Enter', () => {
+    const onChange = vi.fn()
+    render(<SearchableSelect {...defaultProps} onChange={onChange} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(onChange).toHaveBeenCalledWith(2)
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('Escape closes the listbox, clears the active option and keeps focus on the input', () => {
+    render(<SearchableSelect {...defaultProps} value={1} />)
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(input).toHaveAttribute('aria-activedescendant')
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+    expect(input).toHaveValue('Apple')
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('bubbles Escape to an enclosing dialog once the listbox is closed', () => {
+    const onParentKeyDown = vi.fn()
+    render(
+      <div onKeyDown={onParentKeyDown}>
+        <SearchableSelect {...defaultProps} />
+      </div>
+    )
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(onParentKeyDown).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onParentKeyDown).toHaveBeenCalledTimes(1)
+    expect(onParentKeyDown.mock.calls[0][0].key).toBe('Escape')
+  })
 })

@@ -81,4 +81,30 @@ describe('ConfirmDialog', () => {
     expect(screen.getByText('Yes, delete')).toBeInTheDocument()
     expect(screen.getByText('No, keep')).toBeInTheDocument()
   })
+
+  it('exposes modal dialog semantics with an accessible name', () => {
+    render(<ConfirmDialog {...defaultProps} />)
+    const dialog = screen.getByRole('dialog', { name: 'Are you sure?' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveAccessibleDescription('This action cannot be undone.')
+  })
+
+  it('focuses cancel first and traps Tab inside the dialog', () => {
+    render(<ConfirmDialog {...defaultProps} />)
+    const dialog = screen.getByRole('dialog')
+    const cancel = screen.getByRole('button', { name: 'common.cancel' })
+    const confirm = screen.getByRole('button', { name: 'common.confirm' })
+    expect(document.activeElement).toBe(cancel)
+
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(confirm)
+    fireEvent.keyDown(dialog, { key: 'Tab' })
+    expect(document.activeElement).toBe(cancel)
+  })
+
+  it('cancels on Escape', () => {
+    render(<ConfirmDialog {...defaultProps} />)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(defaultProps.onCancel).toHaveBeenCalledTimes(1)
+  })
 })

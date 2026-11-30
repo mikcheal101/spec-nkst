@@ -79,6 +79,12 @@ public interface MemberService {
     Page<MemberResponse> getAllMembers(Pageable pageable);
 
     /**
+     * Retrieves a paginated view of members visible to the current principal, optionally
+     * filtered by baptism state (true = baptised, false = non-baptised, null = all).
+     */
+    Page<MemberResponse> getAllMembers(Pageable pageable, Boolean baptised);
+
+    /**
      * Retrieves a paginated view of members from a church.
      *
      * @param churchId The unique identifier of the church to fetch from.
@@ -86,6 +92,9 @@ public interface MemberService {
      * @return A {@link Page} of {@link MemberResponse} objects.
      */
     Page<MemberResponse> getAllChurchMembers(final Long churchId, Pageable pageable);
+
+    /** Church-scoped variant with an explicit baptism-state filter. */
+    Page<MemberResponse> getAllChurchMembers(final Long churchId, Pageable pageable, Boolean baptised);
 
     /**
      * Retrieves a details of a specific church
@@ -121,4 +130,7 @@ public interface MemberService {
      * @return a {@link Page} of {@link MemberResponse} objects matching the search criteria
      */
     Page<MemberResponse> searchMembers(String query, Pageable pageable);
+
+    /** Church-scoped search with an explicit baptism-state filter. */
+    Page<MemberResponse> searchMembers(String query, Pageable pageable, Boolean baptised);
 }

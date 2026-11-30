@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Durable role-change outbox: the row is written with the assignment mutation and
+         dispatched only after commit. PENDING rows are retried by the scheduled dispatcher. -->
+    <changeSet id="013-create-church-admin-event-outbox" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="church_admin_outbox_events"/></not>
+        </preConditions>
+        <createTable tableName="church_admin_outbox_events">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="event_type" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activate" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sent_at" type="TIMESTAMP"/>
+            <column name="last_error" type="VARCHAR(512)"/>
+        </createTable>
+        <createIndex tableName="church_admin_outbox_events" indexName="idx_ca_outbox_status_attempts">
+            <column name="status"/>
+            <column name="attempts"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="church_admin_outbox_events"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -77,4 +77,21 @@ describe('api branch coverage', () => {
     const r2=await api.rolesApi.list()
     expect(r2.data).toBe('plain text')
   })
+
+  it('sends the baptised filter to church-member and search endpoints', async () => {
+    const f = (globalThis.fetch as any)
+    f.mockResolvedValue(jsonResponse({ data: { content: [], totalElements: 0, totalPages: 0 } }))
+    const api = await import('./api')
+
+    await api.peopleApi.list({ churchId: '7', baptised: 'false', page: 1, size: 5, sort: 'firstName,asc' })
+    await api.peopleApi.list({ search: 'Jo', baptised: 'true' })
+
+    const churchUrl = String(f.mock.calls[0][0])
+    const searchUrl = String(f.mock.calls[1][0])
+    expect(churchUrl).toContain('/api/v1/members/church-members/7?')
+    expect(churchUrl).toContain('baptised=false')
+    expect(churchUrl).toContain('page=1')
+    expect(searchUrl).toContain('/api/v1/members/search?')
+    expect(searchUrl).toContain('baptised=true')
+  })
 })

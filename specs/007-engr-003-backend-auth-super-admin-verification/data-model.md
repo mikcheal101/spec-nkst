@@ -20,8 +20,8 @@
 | `username` | string, unique, not null | Login identifier |
 | `password_hash` | string, not null | BCrypt/approved hash; never exposed |
 | `account_status` | enum `ACTIVE,DISABLED,LOCKED,SUSPENDED,DELETED` | Disabled/locked/suspended/deleted cannot authenticate |
-| `is_root_super_admin` | boolean, default false | Immutable governance flag; only seeder/bootstrap may set true for canonical root account |
-| `permission_epoch` | bigint/int, default 0 | Increment on governance-critical changes; token epoch mismatch => 401/403 cutoff |
+| `is_root_super_admin` | boolean, default false | Immutable governance flag; only seeder/bootstrap may set true for the canonical root account (`username = "super-admin"`). Exactly one active root; secondary Super Admins hold `SUPER_ADMIN` with this flag `false`; flag is not API/UI-settable (CL-016). |
+| `permission_epoch` | bigint/int, default 0 | Increment on governance-critical changes; token epoch mismatch => `401 AUTH_TOKEN_STALE` cutoff (CL-006) |
 | `last_security_change_at` | timestamp | Password/credential/security invalidation marker |
 | `created_at/updated_at` | timestamp | Auditable |
 
@@ -82,7 +82,7 @@
 | `revocation_reason` | enum/string | `LOGOUT,ROTATED,REUSE_DETECTED,PERMISSION_REVOKED,ACCOUNT_STATE_CHANGE,ADMIN_ACTION,PASSWORD_CHANGE` |
 | `ip_address`/`user_agent` | string, nullable | Security audit context |
 
-**State transitions**: `ACTIVE -> ROTATED` (normal refresh), `ACTIVE -> REVOKED` (logout/cutoff), `ROTATED/REVOKED reuse attempt -> FAMILY_REVOKED + security alert`.
+**State transitions**: `ACTIVE -> ROTATED` (normal refresh), `ACTIVE -> REVOKED` (logout/cutoff), `ROTATED/REVOKED reuse attempt -> FAMILY_REVOKED + security alert`. Rotation MUST be serialized per token so exactly one concurrent presentation succeeds; all others return `401 AUTH_REFRESH_REUSE_DETECTED` and the family is revoked (CL-042).
 
 ### AccessTokenBlacklist / Revocation Record (Redis + optional DB audit)
 
@@ -123,11 +123,12 @@ Redis key TTL matches remaining token lifetime. Epoch check is authoritative eve
 |---|---|---|
 | `id` | PK | |
 | `church_id` | FK | Scoped access |
-| `baptism_status` | enum `BAPTISED,NON_BAPTISED` | Drives filtering/workflow |
+| `is_baptised` | boolean | Drives server-side filtering (`baptised=true|false`) and transitions |
+| `baptism_record_id` | FK nullable | Required when `is_baptised=true`; cleared when transitioning to `false` |
 | `membership_status` | enum/domain | Status transitions governed |
 | `profile fields` | ... | Existing |
 
-**Transition rule**: status/baptism transitions require active `MEMBERS:UPDATE` and domain-valid transition; unauthorized transitions rejected with 403.
+**Transition rule**: status/baptism transitions require active `MEMBERS:UPDATE` and church scope, plus a domain-valid transition; unauthorized or out-of-scope transitions are rejected with `403` and MUST NOT mutate the member. `false -> true` requires a complete baptism record (positive serial number, non-future date of baptism, worship center, bible verse, baptised by). `true -> false` clears the linked baptism record. Validation runs before any field is written so a rejected transition leaves the aggregate unchanged.
 
 ### Announcement (`announcements`)
 
@@ -191,12 +192,16 @@ Changes requiring immediate cutoff (FR-005/FR-018):
 
 ## Invariants
 
-- **INV-001 Root Immutability**: `is_root_super_admin=true` user cannot be deleted, disabled, demoted, or stripped of required Super Admin governance role through API/UI.
-- **INV-002 Last Super Admin**: active Super Admin count must remain >= 1 after any mutation.
+- **INV-001 Root Immutability**: the canonical Root Super Admin (`username = "super-admin"`, `is_root_super_admin=true`) cannot be deleted, disabled, demoted, or stripped of required Super Admin governance role through API/UI; exactly one active root must exist after seeding (CL-016, CL-044).
+- **INV-002 Last Super Admin**: active Super Admin count must remain >= 1 after any mutation, including concurrent demotion attempts (CL-044).
 - **INV-003 Explicit Church Scope**: church/sub-church authorization requires explicit scope assignment for target church id.
-- **INV-004 Immediate Cutoff**: governance-critical changes increment epoch and invalidate active sessions/tokens before operation completes successfully.
+- **INV-004 Immediate Cutoff**: governance-critical changes increment epoch and invalidate active sessions/tokens before the operation completes successfully; cutoff failure aborts the mutation (CL-006).
 - **INV-005 Canonical Permission Key**: every governed action maps to exactly one canonical `RESOURCE:ACTION` key and zero-or-more legacy aliases.
-- **INV-006 Audit Completeness**: privileged governance mutations and blocked safeguard attempts emit audit records.
+- **INV-006 Audit Completeness**: privileged governance mutations and blocked safeguard attempts emit audit records; a mutation is not reported successful unless its audit record is durably persisted (CL-046).
+- **INV-007 Deterministic Refresh Rotation**: at most one rotation succeeds per refresh token value; concurrent/replay presentations return `401 AUTH_REFRESH_REUSE_DETECTED` and revoke the family (CL-042).
+- **INV-008 Account-State Denial**: non-`ACTIVE` and tenant-suspended accounts receive `401 AUTH_ACCOUNT_NOT_ELIGIBLE` for sign-in/refresh/access, without disclosing account state to callers lacking valid credentials (CL-043).
+- **INV-009 Standardized Error Envelope**: every `400`/`401`/`403`/`429` uses the CL-014 envelope and stable `status` + `code` mapping.
+- **INV-010 Safe Denial Separation**: frontend `401` handling triggers re-authentication, while `403` handling preserves the session and denies only the action (CL-021).
 
 ## Migration Notes
 

@@ -19,12 +19,12 @@ public class ChurchMapper {
 
         ChurchDTO parentChurch = ChurchMapper.toDTO(church.getParentChurch(), false);
 
-        List<ChurchDTO> subChurches = fetchChildren ? church.getSubChurches().stream()
+        List<ChurchDTO> subChurches = fetchChildren && church.getSubChurches() != null ? church.getSubChurches().stream()
                 .map(subChurch -> ChurchMapper.toDTO(subChurch, true))
                 .toList() : List.of();
 
-        List<PastorDTO> pastors = fetchChildren ? church.getPastors().stream()
-                .map(pastor -> PastorMapper.toDTO(pastor))
+        List<PastorDTO> pastors = fetchChildren && church.getPastors() != null ? church.getPastors().stream()
+                .map(PastorMapper::toDTO)
                 .toList() : List.of();
 
         return ChurchDTO.builder()
@@ -33,6 +33,8 @@ public class ChurchMapper {
                 .address(church.getAddress())
                 .telNumber(church.getTelNumber())
                 .emailAddress(church.getEmailAddress())
+                .status(church.getStatus())
+                .churchType(church.getChurchType())
                 .parentChurch(parentChurch)
                 .pastors(pastors)
                 .subChurches(subChurches)
@@ -46,11 +48,11 @@ public class ChurchMapper {
 
         ChurchDTO parentChurch = ChurchMapper.toDTO(church.getParentChurch(), false);
 
-        List<PastorDTO> pastors = church.getPastors().stream()
-                .map(pastor -> PastorMapper.toDTO(pastor))
+        List<PastorDTO> pastors = church.getPastors() == null ? List.of() : church.getPastors().stream()
+                .map(PastorMapper::toDTO)
                 .toList();
 
-        List<ChurchDTO> subChurches = church.getSubChurches().stream()
+        List<ChurchDTO> subChurches = church.getSubChurches() == null ? List.of() : church.getSubChurches().stream()
                 .map(subChurch -> ChurchMapper.toDTO(subChurch, true))
                 .toList();
 
@@ -60,6 +62,8 @@ public class ChurchMapper {
                 .address(church.getAddress())
                 .telNumber(church.getTelNumber())
                 .emailAddress(church.getEmailAddress())
+                .status(church.getStatus())
+                .churchType(church.getChurchType())
                 .parentChurch(parentChurch)
                 .subChurches(subChurches)
                 .pastors(pastors)
@@ -73,12 +77,12 @@ public class ChurchMapper {
 
         Church parentCHurch = ChurchMapper.toEntity(churchDTO.getParentChurch());
 
-        List<Pastor> pastors = churchDTO.getPastors().stream()
-                .map(pastor -> PastorMapper.toEntity(pastor))
+        List<Pastor> pastors = churchDTO.getPastors() == null ? List.of() : churchDTO.getPastors().stream()
+                .map(PastorMapper::toEntity)
                 .toList();
 
-        List<Church> subChurches = churchDTO.getSubChurches().stream()
-                .map(subChurch -> ChurchMapper.toEntity(subChurch))
+        List<Church> subChurches = churchDTO.getSubChurches() == null ? List.of() : churchDTO.getSubChurches().stream()
+                .map(ChurchMapper::toEntity)
                 .toList();
 
         return Church.builder()

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SUPER_ADMIN } from '../tests/helpers/auth'
 
 test.describe('UX: Form Focus & Keyboard Navigation', () => {
   test('all input fields have visible focus indicators', async ({ page }) => {
@@ -79,7 +80,7 @@ test.describe('UX: Error States & Loading', () => {
     await page.goto('/login')
 
     // Trigger error with wrong password
-    await page.getByLabel('Username').fill('super-admin')
+    await page.getByLabel('Username').fill(SUPER_ADMIN.username)
     await page.getByLabel('Password').fill('wrong-password')
     await page.getByRole('button', { name: 'Sign In' }).click()
 
@@ -106,8 +107,8 @@ test.describe('UX: Error States & Loading', () => {
   test('loading states appear during async operations', async ({ page }) => {
     await page.goto('/login')
 
-    await page.getByLabel('Username').fill('super-admin')
-    await page.getByLabel('Password').fill('super-admin')
+    await page.getByLabel('Username').fill(SUPER_ADMIN.username)
+    await page.getByLabel('Password').fill(SUPER_ADMIN.password)
 
     const signInButton = page.locator('button[type="submit"]')
     await signInButton.click()

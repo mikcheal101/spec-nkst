@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Adds short-lived claim metadata so concurrent dispatchers cannot publish the
+         same outbox row twice. Legacy rows that already exhausted their attempts are
+         moved to the terminal FAILED state so the dispatcher stops retrying them. -->
+    <changeSet id="014-add-church-admin-outbox-claim-state" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="church_admin_outbox_events"/>
+                <not><columnExists tableName="church_admin_outbox_events" columnName="claimed_at"/></not>
+            </and>
+        </preConditions>
+        <addColumn tableName="church_admin_outbox_events">
+            <column name="claimed_at" type="TIMESTAMP"/>
+            <column name="claimed_by" type="VARCHAR(128)"/>
+        </addColumn>
+        <createIndex tableName="church_admin_outbox_events" indexName="idx_ca_outbox_claim_lease">
+            <column name="status"/>
+            <column name="claimed_at"/>
+        </createIndex>
+        <sql>
+            UPDATE church_admin_outbox_events
+            SET status = 'FAILED',
+                last_error = COALESCE(last_error, 'MAX_ATTEMPTS_EXHAUSTED_BEFORE_CLAIM_STATE')
+            WHERE status = 'PENDING' AND attempts &gt;= 5
+        </sql>
+        <rollback>
+            <dropIndex tableName="church_admin_outbox_events" indexName="idx_ca_outbox_claim_lease"/>
+            <dropColumn tableName="church_admin_outbox_events" columnName="claimed_by"/>
+            <dropColumn tableName="church_admin_outbox_events" columnName="claimed_at"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

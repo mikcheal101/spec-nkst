@@ -1,5 +1,6 @@
 package com.mikkytrionze.auth.service;
 
+import com.mikkytrionze.auth.common.application.service.ChurchAdminEventIdempotencyService;
 import com.mikkytrionze.auth.common.application.strategy.impl.ChurchAdminUpdatedStrategy;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.service.RoleService;
@@ -11,6 +12,7 @@ import com.mikkytrionze.role.application.dto.ERole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +37,9 @@ class ChurchAdminUpdatedStrategyTest {
     @Mock
     private RoleService roleService;
 
+    @Mock
+    private ChurchAdminEventIdempotencyService idempotencyService;
+
     @InjectMocks
     private ChurchAdminUpdatedStrategy churchAdminUpdatedStrategy;
 
@@ -45,6 +50,7 @@ class ChurchAdminUpdatedStrategyTest {
     void setUp() {
         churchAdminRole = Role.builder().id(2L).name(ERole.CHURCH_ADMIN).build();
         user = User.builder().id(1L).username("admin-user").roles(new HashSet<>()).build();
+        lenient().when(idempotencyService.shouldProcess(any())).thenReturn(true);
     }
 
     @Test
@@ -89,6 +95,51 @@ class ChurchAdminUpdatedStrategyTest {
     }
 
     @Test
+    void process_replayedActivateEvent_isIdempotent() {
+        ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
+                .memberId(1L).churchId(10L).activate(true).build();
+        Role secondInstanceSameRole = Role.builder().id(2L).name(ERole.CHURCH_ADMIN).build();
+
+        when(userLookupService.findByUserId(1L)).thenReturn(user);
+        when(roleService.findByName(ERole.CHURCH_ADMIN))
+                .thenReturn(Optional.of(churchAdminRole), Optional.of(secondInstanceSameRole));
+
+        churchAdminUpdatedStrategy.process(event);
+        churchAdminUpdatedStrategy.process(event);
+
+        assertEquals(1, user.getRoles().size());
+        assertTrue(user.getRoles().stream().anyMatch(role -> role.getId().equals(2L)));
+        verify(userService, times(2)).updateObject(user);
+    }
+
+    @Test
+    void process_replayedDeactivateEvent_isIdempotent() {
+        user.getRoles().add(churchAdminRole);
+        ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
+                .memberId(1L).churchId(10L).activate(false).build();
+
+        when(userLookupService.findByUserId(1L)).thenReturn(user);
+        when(roleService.findByName(ERole.CHURCH_ADMIN)).thenReturn(Optional.of(churchAdminRole));
+
+        churchAdminUpdatedStrategy.process(event);
+        churchAdminUpdatedStrategy.process(event);
+
+        assertTrue(user.getRoles().isEmpty());
+        verify(userService, times(2)).updateObject(user);
+    }
+
+    @Test
+    void process_duplicateEventId_skipsConsumerWork() {
+        ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
+                .eventId("55").memberId(1L).churchId(10L).activate(true).build();
+        when(idempotencyService.shouldProcess("55")).thenReturn(false);
+
+        churchAdminUpdatedStrategy.process(event);
+
+        verifyNoInteractions(userLookupService, roleService, userService);
+    }
+
+    @Test
     void process_roleNotFound_doesNotUpdate() {
         ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
                 .memberId(1L).churchId(10L).activate(true).build();
@@ -99,6 +150,37 @@ class ChurchAdminUpdatedStrategyTest {
         churchAdminUpdatedStrategy.process(event);
 
         verify(userService, never()).updateObject(any());
+    }
+
+    @Test
+    void process_withNewEventId_appliesRoleThenRecordsProcessedEvent() {
+        ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
+                .eventId("55").memberId(1L).churchId(10L).activate(true).build();
+
+        when(idempotencyService.shouldProcess("55")).thenReturn(true);
+        when(userLookupService.findByUserId(1L)).thenReturn(user);
+        when(roleService.findByName(ERole.CHURCH_ADMIN)).thenReturn(Optional.of(churchAdminRole));
+
+        churchAdminUpdatedStrategy.process(event);
+
+        assertTrue(user.getRoles().contains(churchAdminRole));
+        InOrder order = inOrder(userService, idempotencyService);
+        order.verify(userService).updateObject(user);
+        order.verify(idempotencyService).markProcessed("55");
+    }
+
+    @Test
+    void process_withDuplicateEventId_skipsRoleMutation() {
+        ChurchAdminUpdatedEvent event = ChurchAdminUpdatedEvent.builder()
+                .eventId("55").memberId(1L).churchId(10L).activate(true).build();
+
+        when(idempotencyService.shouldProcess("55")).thenReturn(false);
+
+        churchAdminUpdatedStrategy.process(event);
+
+        verify(idempotencyService).shouldProcess("55");
+        verify(idempotencyService, never()).markProcessed(anyString());
+        verifyNoInteractions(userLookupService, roleService, userService);
     }
 
     @Test

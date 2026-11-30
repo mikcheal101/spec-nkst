@@ -10,7 +10,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
+    "prepare:e2e": "node scripts/prepare-e2e-auth.mjs",
+    "pretest:e2e": "npm run prepare:e2e",
     "test:e2e": "playwright test",
+    "pretest:e2e:e2e": "npm run prepare:e2e",
     "test:e2e:e2e": "playwright test e2e",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
@@ -35,10 +38,10 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
-    "@vitest/coverage-v8": "^4.1.6",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^29.1.1",
     "typescript": "~5.8.0",
     "vite": "^6.3.0",
-    "vitest": "^4.1.5"
+    "vitest": "^4.1.12"
   }
 }

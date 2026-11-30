@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus } from './useChurches'
+import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
 
 vi.mock('../services/api', () => ({
   churchApi: {
@@ -12,6 +12,10 @@ vi.mock('../services/api', () => ({
     update: vi.fn(),
     delete: vi.fn(),
     getSubChurches: vi.fn(),
+    listAdminAssignments: vi.fn(),
+    assignAdmin: vi.fn(),
+    changeAdminAssignment: vi.fn(),
+    removeAdminAssignment: vi.fn(),
   },
   peopleApi: {
     hasChurchAdmin: vi.fn(),
@@ -54,12 +58,89 @@ describe('useChurches', () => {
 })
 
 describe('useAllChurches', () => {
-  it('fetches all churches via list with size=200', async () => {
-    vi.mocked(churchApi.list).mockResolvedValueOnce({ data: { content: [{ id: 1, name: 'A', address: '' }], totalPages: 1, totalElements: 1, number: 0, size: 200, last: true, first: true, empty: false } })
+  it('pages through every church so the parent selector can reach beyond the first page', async () => {
+    const page = (number: number, content: { id: number; name: string; address: string }[], last: boolean) => ({
+      data: { content, totalPages: 3, totalElements: 5, number, size: 2, last, first: number === 0, empty: content.length === 0 },
+    })
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce(page(0, [{ id: 1, name: 'First', address: '' }, { id: 2, name: 'Second', address: '' }], false) as any)
+      .mockResolvedValueOnce(page(1, [{ id: 3, name: 'Third', address: '' }, { id: 4, name: 'Fourth', address: '' }], false) as any)
+      .mockResolvedValueOnce(page(2, [{ id: 250, name: 'Beyond page zero', address: '' }], true) as any)
+
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.data?.content).toHaveLength(5))
+
+    expect(churchApi.list).toHaveBeenCalledWith(0, 2)
+    expect(churchApi.list).toHaveBeenCalledWith(1, 2)
+    expect(churchApi.list).toHaveBeenCalledWith(2, 2)
+    expect(result.current.data?.content.map((c) => c.id)).toEqual([1, 2, 3, 4, 250])
+    expect(result.current.data?.totalElements).toBe(5)
+    expect(result.current.data?.last).toBe(true)
+  })
+
+  it('stops after the first page when the API reports no further pages', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce({
+      data: { content: [{ id: 1, name: 'Only', address: '' }], totalPages: 1, totalElements: 1, number: 0, size: 200, last: true, first: true, empty: false },
+    } as any)
     const { result } = renderHook(() => useAllChurches(), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1)
     expect(churchApi.list).toHaveBeenCalledWith(0, 200)
     expect(result.current.data?.content).toHaveLength(1)
+  })
+
+  it('breaks immediately when a malformed non-last page is empty', async () => {
+    vi.mocked(churchApi.list).mockResolvedValue({
+      data: { content: [], totalPages: 5000, totalElements: 5000, number: 0, size: 2, last: false, first: true, empty: false },
+    } as any)
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1)
+    expect(churchApi.list).toHaveBeenCalledWith(0, 2)
+    expect(result.current.data?.content).toEqual([])
+  })
+
+  it('never requests beyond the defensive 1000-page ceiling when totalPages is absurd', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(churchApi.list).mockImplementation(async (page: number) => ({
+      data: {
+        content: [{ id: page, name: `Page ${page}`, address: '' }],
+        totalPages: 5000,
+        totalElements: 5000,
+        number: page,
+        size: 1,
+        last: false,
+        first: page === 0,
+        empty: false,
+      },
+    }) as any)
+    const { result } = renderHook(() => useAllChurches(1), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledTimes(1000)
+    expect(churchApi.list).toHaveBeenCalledWith(999, 1)
+    expect(churchApi.list).not.toHaveBeenCalledWith(1000, 1)
+    expect(result.current.data?.content).toHaveLength(1000)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('truncated'))
+    expect(result.current.data?.last).toBe(false)
+    expect(result.current.data?.totalPages).toBe(5000)
+    warn.mockRestore()
+  })
+
+  it('does not warn when the paginated lookup completes normally', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 1, name: 'First', address: '' }], totalPages: 2, totalElements: 2, number: 0, size: 1, last: false, first: true, empty: false },
+      } as any)
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 2, name: 'Second', address: '' }], totalPages: 2, totalElements: 2, number: 1, size: 1, last: true, first: false, empty: false },
+      } as any)
+    const { result } = renderHook(() => useAllChurches(1), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.data?.content.map((c) => c.id)).toEqual([1, 2])
+    expect(result.current.data?.last).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
 
@@ -170,5 +251,51 @@ describe('useChurchesAdminStatus', () => {
     const { result } = renderHook(() => useChurchesAdminStatus([1]), { wrapper: createWrapper() })
     await waitFor(() => expect(result.current.size).toBe(1))
     expect(result.current.get(1)).toBe(false)
+  })
+})
+
+describe('useSubChurchAdminAssignments permission gate', () => {
+  it('skips the assignment fetch when the caller is not permitted to manage assignments', () => {
+    const { result } = renderHook(() => useSubChurchAdminAssignments(1, false), { wrapper: createWrapper() })
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(churchApi.listAdminAssignments).not.toHaveBeenCalled()
+  })
+})
+
+describe('sub-church admin assignment mutations refresh hierarchy state', () => {
+  function expectHierarchyInvalidated(spy: ReturnType<typeof vi.spyOn>) {
+    const keys = spy.mock.calls.map((call: readonly unknown[]) => (call[0] as { queryKey?: unknown[] })?.queryKey)
+    expect(keys).toContainEqual(['subchurch-admin-assignments', 1])
+    expect(keys).toContainEqual(['church-admin-status'])
+    expect(keys).toContainEqual(['churches'])
+    expect(keys).toContainEqual(['church'])
+    expect(keys).toContainEqual(['sub-churches'])
+  }
+
+  it('assign invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.assignAdmin).mockResolvedValueOnce({ data: { assignmentId: 1 } } as any)
+    const { result } = renderHook(() => useAssignSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync({ assigneeUserId: 5, reason: 'test' } as any)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
+  })
+
+  it('change invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.changeAdminAssignment).mockResolvedValueOnce({ data: { assignmentId: 1 } } as any)
+    const { result } = renderHook(() => useChangeSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync({ assignmentId: 1, data: { assigneeUserId: 6, reason: 'test' } } as any)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
+  })
+
+  it('remove invalidates assignment and hierarchy queries', async () => {
+    const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    vi.mocked(churchApi.removeAdminAssignment).mockResolvedValueOnce({ data: {} } as any)
+    const { result } = renderHook(() => useRemoveSubChurchAdmin(1), { wrapper: createWrapper() })
+    await result.current.mutateAsync(1)
+    expectHierarchyInvalidated(spy)
+    spy.mockRestore()
   })
 })

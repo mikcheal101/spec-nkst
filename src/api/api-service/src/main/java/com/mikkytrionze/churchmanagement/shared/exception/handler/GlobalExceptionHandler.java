@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,11 +28,10 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(DataIntegrityViolationException exception, HttpServletRequest request) {
-        log.warn("Database conflict: {}", exception.getMostSpecificCause() != null ? exception.getMostSpecificCause().getMessage() : exception.getMessage());
-        return build(HttpStatus.CONFLICT, "CONFLICT", "A record with these details already exists.", request, null);
-    }
+    private static final Set<String> ASSIGNMENT_CONSTRAINT_NAMES =
+            Set.of("uk_scaa_active_church_assignee");
+    private static final Set<String> CHURCH_NAME_CONSTRAINT_NAMES =
+            Set.of("uk_church_parent_active_name", "uk_church_parent_normalized_name");
 
     @ExceptionHandler(ProfileContactConflictException.class)
     public ResponseEntity<ErrorResponse> handleProfileContactConflict(ProfileContactConflictException ex, HttpServletRequest request) {
@@ -86,10 +86,37 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", ex.getMessage(), request, Map.of("retryAfterSeconds", ex.getRetryAfterSeconds()));
     }
 
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(com.mikkytrionze.churchmanagement.shared.exception.ConflictException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        String message = "Request conflicts with existing data";
+        String code = "CONFLICT";
+        String raw = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        if (raw != null) {
+            String lower = raw.toLowerCase();
+            if (containsAny(lower, ASSIGNMENT_CONSTRAINT_NAMES)) {
+                message = "Administrator assignment already exists for this user and church scope.";
+                code = "ASSIGNMENT_DUPLICATE";
+            } else if (containsAny(lower, CHURCH_NAME_CONSTRAINT_NAMES)) {
+                message = "A sub-church with the same name already exists under the selected parent church.";
+                code = "SUBCHURCH_DUPLICATE";
+            }
+        }
+        return build(HttpStatus.CONFLICT, code, message, request, null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception: {}", ex.getMessage(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred. Please try again later.", request, null);
+    }
+
+    private boolean containsAny(String rawMessage, Set<String> knownConstraintNames) {
+        return knownConstraintNames.stream().anyMatch(rawMessage::contains);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message, HttpServletRequest request, Map<String, Object> details) {

@@ -37,10 +37,11 @@ public class MemberController {
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
     public ResponseEntity<Page<MemberResponse>> getMembers(
+            @RequestParam(value = "baptised", required = false) Boolean baptised,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
-        log.info("Getting all the members by page: {}", pageable);
+        log.info("Getting all the members by page: {}, baptised: {}", pageable, baptised);
 
-        Page<MemberResponse> page = memberService.getAllMembers(pageable);
+        Page<MemberResponse> page = memberService.getAllMembers(pageable, baptised);
 
         return ResponseEntity.ok(page);
     }
@@ -49,10 +50,11 @@ public class MemberController {
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
     public ResponseEntity<Page<MemberResponse>> getChurchMembers(
             @PathVariable("churchId") Long churchId,
+            @RequestParam(value = "baptised", required = false) Boolean baptised,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
-        log.info("Getting all the members of a church: {}", churchId);
+        log.info("Getting all the members of a church: {}, baptised: {}", churchId, baptised);
 
-        Page<MemberResponse> page = memberService.getAllChurchMembers(churchId, pageable);
+        Page<MemberResponse> page = memberService.getAllChurchMembers(churchId, pageable, baptised);
 
         return ResponseEntity.ok(page);
     }
@@ -95,11 +97,12 @@ public class MemberController {
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
     public ResponseEntity<Page<MemberResponse>> search(
             @RequestParam(value = "query") String query,
+            @RequestParam(value = "baptised", required = false) Boolean baptised,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
 
-        log.info("Searching for members with query: {}", query);
+        log.info("Searching for members with query: {}, baptised: {}", query, baptised);
 
-        Page<MemberResponse> results = memberService.searchMembers(query, pageable);
+        Page<MemberResponse> results = memberService.searchMembers(query, pageable, baptised);
 
         return ResponseEntity.ok(results);
     }

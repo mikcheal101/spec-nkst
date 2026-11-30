@@ -353,4 +353,46 @@ class DeaconServiceImplTest {
 
         assertEquals("Church not found with id: 9", ex.getMessage());
     }
+
+    @Test
+    void shouldCreateBaptismRecordWhenBaptisedDeaconHasNoExistingRecord() {
+        Long id = 1L;
+        Church church = church(1L);
+        Member member = member(id, 100L);
+        member.setChurch(church);
+        Deacon deacon = Deacon.builder().id(id).member(member).church(church).build();
+        BaptismRecord savedRecord = BaptismRecord.builder()
+                .id(11L)
+                .serialNumber(4)
+                .dateOfBaptism(LocalDate.of(2024, 1, 1))
+                .worshipCenter("Main")
+                .bibleVerse("John 3:16")
+                .baptizedBy("Pastor")
+                .build();
+
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .lastName("Doe")
+                .firstName("John")
+                .gender("MALE")
+                .isBaptised(true)
+                .serialNumber(4)
+                .dateOfBaptism(LocalDate.of(2024, 1, 1))
+                .worshipCenter("Main")
+                .bibleVerse("John 3:16")
+                .baptisedBy("Pastor")
+                .address("Addr")
+                .build();
+
+        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
+        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(baptismRecordService.save(any(BaptismRecord.class))).thenReturn(savedRecord);
+        when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MemberResponse result = deaconService.updateDeacon(id, request);
+
+        assertTrue(result.isBaptised());
+        assertNotNull(result.getBaptismRecord());
+        verify(baptismRecordService).save(any(BaptismRecord.class));
+        verify(baptismRecordService, never()).update(any(), any());
+    }
 }

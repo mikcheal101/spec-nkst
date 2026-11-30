@@ -13,6 +13,7 @@ import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
+import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
@@ -24,11 +25,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -63,6 +66,7 @@ public class MemberServiceImpl implements MemberService {
         log.info("Deleting Member with id: {}", id);
 
         Member member = findById(id, null);
+        securityUtils.assertChurchScope(member.getChurch().getId());
 
         member.setDeleted(true);
 
@@ -76,6 +80,7 @@ public class MemberServiceImpl implements MemberService {
         Church church = churchRepository.findById(memberRequest.getChurchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Church", memberRequest.getChurchId()));
         if (!"ACTIVE".equalsIgnoreCase(church.getStatus())) throw new IllegalArgumentException("Church is not active");
+        BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
 
         Member member = Member.builder()
                 .tel(memberRequest.getTel())
@@ -126,7 +131,15 @@ public class MemberServiceImpl implements MemberService {
     public MemberResponse updateMember(Long id, UpdateMemberRequest memberRequest) {
         Member savedMember = findById(id, null);
 
-        savedMember.setBaptised(memberRequest.getIsBaptised());
+        // Validate state and scope before any field is changed so rejected transitions
+        // cannot leave a partially mutated aggregate behind.
+        BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
+        securityUtils.assertChurchScope(savedMember.getChurch().getId());
+        if (memberRequest.getChurchId() != null) {
+            securityUtils.assertChurchScope(memberRequest.getChurchId());
+        }
+
+        savedMember.setBaptised(BaptismStateRules.isBaptised(memberRequest.getIsBaptised()));
         savedMember.setGender(Gender.valueOf(memberRequest.getGender()));
         savedMember.setFirstName(memberRequest.getFirstName());
         savedMember.setLastName(memberRequest.getLastName());
@@ -139,13 +152,10 @@ public class MemberServiceImpl implements MemberService {
             savedMember.setChurch(church);
         }
 
-        if (Boolean.TRUE.equals(memberRequest.getIsBaptised())) {
-            if (memberRequest.getDateOfBaptism() == null || memberRequest.getSerialNumber() == null) {
-                throw new IllegalArgumentException("Baptised members require baptism date and serial number");
-            }
+        if (BaptismStateRules.isBaptised(memberRequest.getIsBaptised())) {
             BaptismRecord existing = savedMember.getBaptismRecord();
             BaptismRecord baptismRecord = getBaptismRecord(memberRequest, existing);
-            if (existing == null) {
+            if (existing == null || existing.getId() == null) {
                 savedMember.setBaptismRecord(baptismRecordService.save(baptismRecord));
             } else {
                 savedMember.setBaptismRecord(baptismRecordService.update(existing.getId(), baptismRecord));
@@ -161,19 +171,44 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Page<MemberResponse> getAllMembers(Pageable pageable) {
-        log.info("Fetching all members based on: {}", pageable);
+        return getAllMembers(pageable, null);
+    }
 
-        Page<Member> members = memberRepository.findAll(pageable);
+    @Override
+    public Page<MemberResponse> getAllMembers(Pageable pageable, Boolean baptised) {
+        log.info("Fetching members based on: {}, baptised: {}", pageable, baptised);
+
+        Page<Member> members;
+        if (securityUtils.isSuperAdmin()) {
+            members = baptised == null
+                    ? memberRepository.findAll(pageable)
+                    : memberRepository.findAllByIsBaptised(baptised, pageable);
+        } else {
+            Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
+            if (scopedChurchIds.isEmpty()) {
+                return new PageImpl<Member>(List.of(), pageable, 0).map(MemberMapper::toResponse);
+            }
+            members = baptised == null
+                    ? memberRepository.findAllByChurchIdIn(scopedChurchIds, pageable)
+                    : memberRepository.findAllByChurchIdInAndIsBaptised(scopedChurchIds, baptised, pageable);
+        }
 
         return members.map(MemberMapper::toResponse);
     }
 
     @Override
     public Page<MemberResponse> getAllChurchMembers(Long churchId, Pageable pageable) {
-        log.info("Fetching all members of a church with id: {}, page: {}", churchId, pageable);
+        return getAllChurchMembers(churchId, pageable, null);
+    }
+
+    @Override
+    public Page<MemberResponse> getAllChurchMembers(Long churchId, Pageable pageable, Boolean baptised) {
+        log.info("Fetching members of church {} with page: {}, baptised: {}", churchId, pageable, baptised);
 
         securityUtils.assertChurchScope(churchId);
-        Page<Member> churchMembers = memberRepository.findAllByChurchId(churchId, pageable);
+        Page<Member> churchMembers = baptised == null
+                ? memberRepository.findAllByChurchId(churchId, pageable)
+                : memberRepository.findAllByChurchIdAndIsBaptised(churchId, baptised, pageable);
 
         return churchMembers.map(MemberMapper::toResponse);
     }
@@ -215,11 +250,17 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Page<MemberResponse> searchMembers(String query, Pageable pageable) {
+        return searchMembers(query, pageable, null);
+    }
+
+    @Override
+    public Page<MemberResponse> searchMembers(String query, Pageable pageable, Boolean baptised) {
         Church church = securityUtils.getLoggedInUserChurch();
 
-        // 3. Perform a simple search
-        return memberRepository.findByChurchIdAndName(church.getId(), query, pageable)
-                .map(MemberMapper::toResponse);
+        return baptised == null
+                ? memberRepository.findByChurchIdAndName(church.getId(), query, pageable).map(MemberMapper::toResponse)
+                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), query, baptised, pageable)
+                        .map(MemberMapper::toResponse);
     }
 
     private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest, BaptismRecord baptismRecord) {
@@ -250,6 +291,8 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional
     public MemberResponse registerMember(String baptismalNumber, Boolean isBaptised, Long churchId) {
+        securityUtils.assertChurchScope(churchId);
+
         // Validate baptismal number uniqueness against Member.tel
         if (baptismalNumber != null && !baptismalNumber.isEmpty() && memberRepository.existsByTel(baptismalNumber)) {
             log.error("Duplicate baptismal number: {}", baptismalNumber);

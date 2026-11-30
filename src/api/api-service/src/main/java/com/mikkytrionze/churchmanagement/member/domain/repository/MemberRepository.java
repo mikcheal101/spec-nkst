@@ -10,11 +10,28 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.Optional;
 
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long> {
     Page<Member> findAllByChurchId(Long churchId, Pageable pageable);
+
+    @Query("SELECT m FROM Member m WHERE m.isBaptised = :baptised")
+    Page<Member> findAllByIsBaptised(@Param("baptised") boolean baptised, Pageable pageable);
+
+    @Query("SELECT m FROM Member m WHERE m.church.id IN :churchIds")
+    Page<Member> findAllByChurchIdIn(@Param("churchIds") Collection<Long> churchIds, Pageable pageable);
+
+    @Query("SELECT m FROM Member m WHERE m.church.id IN :churchIds AND m.isBaptised = :baptised")
+    Page<Member> findAllByChurchIdInAndIsBaptised(@Param("churchIds") Collection<Long> churchIds,
+                                                  @Param("baptised") boolean baptised,
+                                                  Pageable pageable);
+
+    @Query("SELECT m FROM Member m WHERE m.church.id = :churchId AND m.isBaptised = :baptised")
+    Page<Member> findAllByChurchIdAndIsBaptised(@Param("churchId") Long churchId,
+                                                @Param("baptised") boolean baptised,
+                                                Pageable pageable);
 
     @Query("SELECT m FROM Member m WHERE m.church.id = :churchId AND m.userType = 'CHURCH_ADMIN'")
     Page<Member> findAllByChurchIdAndUserTypeChurchAdmin(@Param("churchId") Long churchId, Pageable pageable);
@@ -54,5 +71,18 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Page<Member> findByChurchIdAndName(@Param("churchId") Long churchId,
                                        @Param("query") String query,
                                        Pageable pageable);
+
+    @Query("SELECT m FROM Member m WHERE m.church.id = :churchId AND " +
+        "(:baptised IS NULL OR m.isBaptised = :baptised) AND " +
+        "(" +
+            "LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))" +
+        ")")
+    Page<Member> findByChurchIdAndNameAndIsBaptised(@Param("churchId") Long churchId,
+                                                    @Param("query") String query,
+                                                    @Param("baptised") Boolean baptised,
+                                                    Pageable pageable);
 
 }

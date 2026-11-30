@@ -2,7 +2,9 @@ package com.mikkytrionze.churchmanagement.member.api;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,6 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -64,7 +67,7 @@ class MemberControllerTest {
 
         Page<MemberResponse> page = new PageImpl<>(List.of(response));
 
-        when(memberService.getAllMembers(any(PageRequest.class))).thenReturn(page);
+        when(memberService.getAllMembers(any(PageRequest.class), isNull())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/members")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -100,7 +103,7 @@ class MemberControllerTest {
 
         Page<MemberResponse> page = new PageImpl<>(List.of(response));
 
-        when(memberService.getAllChurchMembers(eq(1L), any(PageRequest.class))).thenReturn(page);
+        when(memberService.getAllChurchMembers(eq(1L), any(PageRequest.class), isNull())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/members/church-members/1")
                         .contentType(MediaType.APPLICATION_JSON))
@@ -191,7 +194,7 @@ class MemberControllerTest {
 
         Page<MemberResponse> page = new PageImpl<>(List.of(response));
 
-        when(memberService.searchMembers(eq("John"), any(PageRequest.class))).thenReturn(page);
+        when(memberService.searchMembers(eq("John"), any(PageRequest.class), isNull())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/members/search")
                         .param("query", "John")
@@ -199,5 +202,38 @@ class MemberControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(1))
                 .andExpect(jsonPath("$.content[0].firstName").value("John"));
+    }
+
+    @Test
+    void shouldForwardBaptisedFilterForAllMembers() throws Exception {
+        when(memberService.getAllMembers(any(Pageable.class), eq(false)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/v1/members").param("baptised", "false"))
+                .andExpect(status().isOk());
+
+        verify(memberService).getAllMembers(any(Pageable.class), eq(false));
+    }
+
+    @Test
+    void shouldForwardBaptisedFilterForChurchMembers() throws Exception {
+        when(memberService.getAllChurchMembers(eq(1L), any(Pageable.class), eq(true)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/v1/members/church-members/1").param("baptised", "true"))
+                .andExpect(status().isOk());
+
+        verify(memberService).getAllChurchMembers(eq(1L), any(Pageable.class), eq(true));
+    }
+
+    @Test
+    void shouldForwardBaptisedFilterForSearch() throws Exception {
+        when(memberService.searchMembers(eq("John"), any(Pageable.class), eq(true)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        mockMvc.perform(get("/api/v1/members/search").param("query", "John").param("baptised", "true"))
+                .andExpect(status().isOk());
+
+        verify(memberService).searchMembers(eq("John"), any(Pageable.class), eq(true));
     }
 }

@@ -4,33 +4,61 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
  * Constitution III guard: runtime secret-bearing properties and compose environment
  * values must be injected from the environment/secret store, never committed literals.
+ * The guard covers properties, YAML, compose files, and tracked local env files, and
+ * allows explicit non-secret TEST-ONLY fixtures only under test resources.
  */
 class NoCommittedSecretsTest {
 
+  private static final Pattern SECRET_KEY = Pattern.compile(
+      "(?i)(^|[.\\-_])(password|passwd|secret|api[-_]?key|credential)([.\\-_]|=|:|$)");
+  private static final Pattern ENV_PLACEHOLDER =
+      Pattern.compile("^\\$\\{[A-Z][A-Z0-9_]*(:\\?[^}]*)?\\}$");
+  private static final String TEST_ONLY_MARKER = "TEST-ONLY";
+
   @Test
   void runtimeSecretPropertiesUseMandatoryEnvironmentPlaceholders() throws IOException {
-    List<Path> properties = mainRuntimeProperties();
-    assertFalse(properties.isEmpty(), "expected runtime application.properties files under src/api");
+    List<Path> configs = runtimeConfigFiles();
+    assertFalse(configs.isEmpty(), "expected runtime configuration under src/api");
 
-    for (Path file : properties) {
+    for (Path file : configs) {
       for (String line : Files.readAllLines(file)) {
-        if (!line.matches("\\s*(jwt\\.secret|spring\\.datasource\\.password)\\s*=.*")) {
+        String value = secretValue(line);
+        if (value == null) {
           continue;
         }
-        String value = line.substring(line.indexOf('=') + 1).trim();
-        assertTrue(
-            value.matches("\\$\\{[A-Z][A-Z0-9_]*\\}"),
+        assertTrue(ENV_PLACEHOLDER.matcher(value).matches(),
             () -> file + " must inject secrets via an environment placeholder, found: " + line);
+      }
+    }
+  }
+
+  @Test
+  void testConfigurationsOnlyUseBlankPlaceholderOrTestOnlyLiterals() throws IOException {
+    List<Path> configs = testConfigFiles();
+    assertFalse(configs.isEmpty(), "expected test configuration under src/api");
+
+    for (Path file : configs) {
+      for (String line : Files.readAllLines(file)) {
+        String value = secretValue(line);
+        if (value == null) {
+          continue;
+        }
+        assertTrue(value.isEmpty() || ENV_PLACEHOLDER.matcher(value).matches()
+                || value.contains(TEST_ONLY_MARKER),
+            () -> file + " may only use blank, injected, or TEST-ONLY values, found: " + line);
       }
     }
   }
@@ -54,23 +82,108 @@ class NoCommittedSecretsTest {
     assertTrue(compose.contains("JWT_SECRET: ${JWT_SECRET:"), "JWT signing key must come from JWT_SECRET");
   }
 
-  private static List<Path> mainRuntimeProperties() throws IOException {
+  @Test
+  void trackedLocalConfigurationNeverCommitsLiteralSecrets() throws IOException {
+    List<Path> tracked = trackedConfigurationFiles();
+    assertFalse(tracked.isEmpty(), "expected tracked configuration files to guard");
+
+    for (Path file : tracked) {
+      for (String line : Files.readAllLines(file)) {
+        String value = secretValue(line);
+        if (value == null) {
+          continue;
+        }
+        assertTrue(value.isEmpty() || ENV_PLACEHOLDER.matcher(value).matches()
+                || value.contains(TEST_ONLY_MARKER),
+            () -> "literal secret in tracked configuration " + file + ": " + line);
+      }
+    }
+  }
+
+  private static String secretValue(String line) {
+    String trimmed = line.trim();
+    if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("-")) {
+      return null;
+    }
+    int separator = trimmed.indexOf('=');
+    if (separator < 0) {
+      separator = trimmed.indexOf(':');
+    }
+    if (separator < 0) {
+      return null;
+    }
+    String key = trimmed.substring(0, separator).trim();
+    if (!SECRET_KEY.matcher(key).find()) {
+      return null;
+    }
+    return trimmed.substring(separator + 1).trim();
+  }
+
+  private static List<Path> runtimeConfigFiles() throws IOException {
+    return configurationFiles("src/main/resources");
+  }
+
+  private static List<Path> testConfigFiles() throws IOException {
+    return configurationFiles("src/test/resources");
+  }
+
+  private static List<Path> configurationFiles(String resourcesSegment) throws IOException {
     try (Stream<Path> files = Files.walk(repositoryRoot().resolve("src/api"))) {
       return files
-          .filter(path -> path.getFileName().toString().equals("application.properties"))
-          .filter(path -> path.toString().contains("src/main/resources"))
+          .filter(Files::isRegularFile)
+          .filter(path -> path.toString().contains(resourcesSegment))
+          .filter(path -> isConfigFileName(path.getFileName().toString()))
           .toList();
     }
   }
 
+  private static boolean isConfigFileName(String name) {
+    return name.equals("application.properties")
+        || name.equals("application.yml")
+        || name.equals("application.yaml");
+  }
+
+  private static List<Path> trackedConfigurationFiles() throws IOException {
+    Path root = repositoryRoot();
+    Process process = new ProcessBuilder("git", "ls-files")
+        .directory(root.toFile())
+        .start();
+    String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    String error = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+    try {
+      if (process.waitFor() != 0) {
+        throw new IllegalStateException("git ls-files failed: " + error);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("interrupted while listing tracked files", e);
+    }
+    return Arrays.stream(output.split("\\R"))
+        .filter(name -> !name.isBlank())
+        .map(root::resolve)
+        .filter(Files::isRegularFile)
+        .filter(path -> {
+          String name = path.getFileName().toString();
+          return name.startsWith(".env")
+              || name.startsWith("docker-compose")
+              || isConfigFileName(name);
+        })
+        .toList();
+  }
+
   private static Path repositoryRoot() {
-    Path current = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
+    String override = System.getenv("NKST_REPO_ROOT");
+    Path start = override != null && !override.isBlank()
+        ? Paths.get(override)
+        : Paths.get(System.getProperty("user.dir"));
+    Path current = start.toAbsolutePath();
     while (current != null) {
-      if (Files.exists(current.resolve(".git"))) {
+      if (Files.exists(current.resolve(".git"))
+          || Files.exists(current.resolve(".specify"))) {
         return current;
       }
       current = current.getParent();
     }
-    throw new IllegalStateException("could not locate repository root from " + System.getProperty("user.dir"));
+    throw new IllegalStateException("could not locate repository root from " + start);
   }
 }

@@ -18,6 +18,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.EnableCaching;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.data.domain.Page;
@@ -76,6 +82,47 @@ class ChurchServiceImplTest {
                 .getAnnotation(org.springframework.cache.annotation.Cacheable.class));
         assertNotNull(ChurchResponseCache.class.getMethod("load", Long.class)
                 .getAnnotation(org.springframework.cache.annotation.Cacheable.class));
+    }
+
+    @Test
+    void getChurch_realCacheHitCannotBypassScopeForSecondPrincipal() {
+        Church church = Church.builder().id(1L).name("Cached Church").build();
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+
+        CacheManager cacheManager = new ConcurrentMapCacheManager("churches");
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(CacheManager.class, () -> cacheManager);
+            context.registerBean(ChurchRepository.class, () -> churchRepository);
+            context.registerBean(ChurchResponseCache.class);
+            context.register(CacheProxyConfig.class);
+            context.refresh();
+
+            ChurchServiceImpl cacheAwareService = new ChurchServiceImpl(
+                    churchRepository, securityUtils, churchCreateAuditService, context.getBean(ChurchResponseCache.class));
+
+            ChurchResponse firstPrincipalRead = cacheAwareService.getChurch(1L);
+            ChurchResponse secondReadBySamePrincipal = cacheAwareService.getChurch(1L);
+
+            assertEquals(1L, firstPrincipalRead.getId());
+            assertEquals("Cached Church", firstPrincipalRead.getName());
+            assertEquals(1L, secondReadBySamePrincipal.getId());
+            assertEquals("Cached Church", secondReadBySamePrincipal.getName());
+            assertEquals(firstPrincipalRead, secondReadBySamePrincipal);
+            verify(churchRepository, times(1)).findById(1L);
+
+            Cache.ValueWrapper cached = cacheManager.getCache("churches").get(1L);
+            assertNotNull(cached);
+            assertEquals("Cached Church", ((ChurchResponse) cached.get()).getName());
+
+            doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(1L);
+
+            AccessDeniedException denied = assertThrows(AccessDeniedException.class,
+                    () -> cacheAwareService.getChurch(1L));
+            assertEquals("Church scope denied", denied.getMessage());
+            verify(securityUtils, times(3)).assertChurchScope(1L);
+            verify(churchRepository, times(1)).findById(1L);
+            assertEquals("Cached Church", ((ChurchResponse) cacheManager.getCache("churches").get(1L).get()).getName());
+        }
     }
 
     @Test
@@ -385,6 +432,7 @@ class ChurchServiceImplTest {
         ChurchRequest request = ChurchRequest.builder()
                 .name("Updated Church")
                 .address("321 New St")
+                .parentChurchId(null)
                 .build();
 
         Church existingChurch = Church.builder()
@@ -408,8 +456,13 @@ class ChurchServiceImplTest {
 
         ChurchResponse result = churchService.updateChurch(churchId, request);
 
+        ArgumentCaptor<Church> savedChurchCaptor = ArgumentCaptor.forClass(Church.class);
+        verify(churchRepository, times(1)).save(savedChurchCaptor.capture());
+
         assertNotNull(result);
         assertEquals("UPDATED CHURCH", result.getName());
+        assertEquals(1, savedChurchCaptor.getAllValues().size());
+        assertNull(savedChurchCaptor.getValue().getParentChurch());
     }
 
     @Test
@@ -600,5 +653,10 @@ class ChurchServiceImplTest {
         assertEquals(2L, response.getTotalElements());
         assertNotNull(response);
         assertEquals("Church II", response.getContent().getFirst().getName());
+    }
+
+    @Configuration
+    @EnableCaching
+    static class CacheProxyConfig {
     }
 }

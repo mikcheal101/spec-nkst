@@ -1,10 +1,13 @@
 package com.mikkytrionze.churchmanagement.church.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -17,6 +20,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchCreateAuditService;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchResponseCache;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchServiceImpl;
+import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
@@ -55,6 +62,21 @@ class ChurchControllerStandaloneTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(churchController)
+                .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    private MockMvc mockMvcWithRealChurchService(SecurityUtils scopedSecurityUtils,
+                                                  ChurchRepository scopedChurchRepository) {
+        ChurchServiceImpl realChurchService = new ChurchServiceImpl(
+                scopedChurchRepository,
+                scopedSecurityUtils,
+                mock(ChurchCreateAuditService.class),
+                mock(ChurchResponseCache.class));
+        ChurchController securedController = new ChurchController(
+                realChurchService, memberService, subChurchAdminAssignmentService, scopedSecurityUtils);
+        return MockMvcBuilders.standaloneSetup(securedController)
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -209,6 +231,137 @@ class ChurchControllerStandaloneTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(2))
                 .andExpect(jsonPath("$.content[0].name").value("Child"));
+    }
+
+    @Test
+    void shouldDenySubChurchesPathWhenScopeIsRevokedBeforeRepositoryQuery() throws Exception {
+        ChurchRepository churchRepository = mock(ChurchRepository.class);
+        SecurityUtils scopedSecurityUtils = mock(SecurityUtils.class);
+        MockMvc securedMockMvc = mockMvcWithRealChurchService(scopedSecurityUtils, churchRepository);
+        com.mikkytrionze.churchmanagement.church.domain.model.Church child =
+                com.mikkytrionze.churchmanagement.church.domain.model.Church.builder()
+                        .id(2L).name("Scoped Child").build();
+        when(churchRepository.findByParentChurchId(eq(10L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(child), PageRequest.of(0, 20), 1));
+
+        securedMockMvc.perform(get("/api/v1/churches/sub-churches/10")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child"));
+
+        doThrow(new org.springframework.security.access.AccessDeniedException("Church scope denied"))
+                .when(scopedSecurityUtils).assertChurchScope(10L);
+
+        securedMockMvc.perform(get("/api/v1/churches/sub-churches/10")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        verify(scopedSecurityUtils, times(2)).assertChurchScope(10L);
+        verify(churchRepository, times(1)).findByParentChurchId(eq(10L), any(Pageable.class));
+        verify(churchRepository, never()).findAll(any(Pageable.class));
+        verify(churchRepository, never()).findById(10L);
+        verify(memberService, never()).fetchProspectiveAdmins(anyLong(), any(Pageable.class));
+        verify(subChurchAdminAssignmentService, never()).list(anyLong());
+    }
+
+    @Test
+    void shouldDenySubChurchesByParentPathWhenScopeIsRevokedBeforeRepositoryQuery() throws Exception {
+        ChurchRepository churchRepository = mock(ChurchRepository.class);
+        SecurityUtils scopedSecurityUtils = mock(SecurityUtils.class);
+        MockMvc securedMockMvc = mockMvcWithRealChurchService(scopedSecurityUtils, churchRepository);
+        com.mikkytrionze.churchmanagement.church.domain.model.Church child =
+                com.mikkytrionze.churchmanagement.church.domain.model.Church.builder()
+                        .id(3L).name("Scoped Child").build();
+        when(churchRepository.findByParentChurchId(eq(10L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(child), PageRequest.of(0, 20), 1));
+
+        securedMockMvc.perform(get("/api/v1/churches/10/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(3))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child"));
+
+        doThrow(new org.springframework.security.access.AccessDeniedException("Church scope denied"))
+                .when(scopedSecurityUtils).assertChurchScope(10L);
+
+        securedMockMvc.perform(get("/api/v1/churches/10/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        verify(scopedSecurityUtils, times(2)).assertChurchScope(10L);
+        verify(churchRepository, times(1)).findByParentChurchId(eq(10L), any(Pageable.class));
+        verify(churchRepository, never()).findAll(any(Pageable.class));
+        verify(churchRepository, never()).findById(10L);
+        verify(memberService, never()).fetchProspectiveAdmins(anyLong(), any(Pageable.class));
+        verify(subChurchAdminAssignmentService, never()).list(anyLong());
+    }
+
+    @Test
+    void subChurchAliasesReturnIdenticalScopedTotalsAndContent() throws Exception {
+        ChurchRepository churchRepository = mock(ChurchRepository.class);
+        SecurityUtils scopedSecurityUtils = mock(SecurityUtils.class);
+        MockMvc securedMockMvc = mockMvcWithRealChurchService(scopedSecurityUtils, churchRepository);
+        PageRequest pageRequest = PageRequest.of(0, 20);
+        List<com.mikkytrionze.churchmanagement.church.domain.model.Church> scopedChildren = List.of(
+                com.mikkytrionze.churchmanagement.church.domain.model.Church.builder()
+                        .id(2L).name("Scoped Child A").build(),
+                com.mikkytrionze.churchmanagement.church.domain.model.Church.builder()
+                        .id(3L).name("Scoped Child B").build());
+        when(churchRepository.findByParentChurchId(eq(10L), eq(pageRequest)))
+                .thenReturn(new PageImpl<>(scopedChildren, pageRequest, 2));
+
+        String canonicalBody = securedMockMvc.perform(get("/api/v1/churches/sub-churches/10")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child A"))
+                .andExpect(jsonPath("$.content[1].id").value(3))
+                .andExpect(jsonPath("$.content[1].name").value("Scoped Child B"))
+                .andReturn().getResponse().getContentAsString();
+
+        String aliasBody = securedMockMvc.perform(get("/api/v1/churches/10/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child A"))
+                .andExpect(jsonPath("$.content[1].id").value(3))
+                .andExpect(jsonPath("$.content[1].name").value("Scoped Child B"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(canonicalBody, aliasBody);
+        verify(scopedSecurityUtils, times(2)).assertChurchScope(10L);
+        verify(churchRepository, times(2)).findByParentChurchId(eq(10L), eq(pageRequest));
+        verify(churchRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void subChurchAliasesDenyOutOfScopeParentIdWithoutRepositoryQuery() throws Exception {
+        ChurchRepository churchRepository = mock(ChurchRepository.class);
+        SecurityUtils scopedSecurityUtils = mock(SecurityUtils.class);
+        MockMvc securedMockMvc = mockMvcWithRealChurchService(scopedSecurityUtils, churchRepository);
+        doThrow(new org.springframework.security.access.AccessDeniedException("Church scope denied"))
+                .when(scopedSecurityUtils).assertChurchScope(99L);
+
+        securedMockMvc.perform(get("/api/v1/churches/sub-churches/99")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        securedMockMvc.perform(get("/api/v1/churches/99/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        verify(scopedSecurityUtils, times(2)).assertChurchScope(99L);
+        verify(churchRepository, never()).findByParentChurchId(anyLong(), any(Pageable.class));
+        verify(churchRepository, never()).findAll(any(Pageable.class));
     }
 
     @Test

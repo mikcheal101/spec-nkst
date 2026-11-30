@@ -159,9 +159,16 @@ class MySqlConcurrencyIntegrationTest {
         assertThat(assignmentRepository.findByChurchIdOrderByCreatedAtDesc(sub.getId()).stream()
                 .filter(assignment -> assignment.getStatus() == SubChurchAdminAssignment.Status.ACTIVE
                         && assignment.getAssigneeUserId().equals(909L)).count()).isEqualTo(1);
-        assertThat(assignmentAuditRepository.findAll().stream()
-                .anyMatch(audit -> "ASSIGN".equals(audit.getActionType())
+        assertThat(assignmentAuditRepository.findAll()).hasSize(2);
+        assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(audit -> "ASSIGN".equals(audit.getActionType())
                         && "FAILURE".equals(audit.getOutcome())
-                        && "ASSIGNMENT_DUPLICATE".equals(audit.getReasonCode()))).isTrue();
+                        && "ASSIGNMENT_DUPLICATE".equals(audit.getReasonCode()))
+                .hasSize(1);
+        assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(audit -> "ASSIGN".equals(audit.getActionType())
+                        && "SUCCESS".equals(audit.getOutcome())
+                        && audit.getReasonCode() == null)
+                .hasSize(1);
     }
 }

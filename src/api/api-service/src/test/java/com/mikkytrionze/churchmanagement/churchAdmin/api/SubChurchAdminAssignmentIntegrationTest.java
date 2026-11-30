@@ -1,6 +1,8 @@
 package com.mikkytrionze.churchmanagement.churchAdmin.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -13,6 +15,7 @@ import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchReposito
 import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.api.request.SubChurchAdminAssignmentRequest;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignmentAudit;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentAuditRepository;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
@@ -21,8 +24,10 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MemberReposito
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.*;
+import org.assertj.core.api.ListAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -220,6 +225,7 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .tel("outside-member").firstName("Out").lastName("Side").gender(Gender.MALE)
                 .emailAddress("outside@x.test").church(outside).userId(30L).isBaptised(false).build());
 
+        clearInvocations(churchAdminEventPublisher);
         mockMvc.perform(post("/api/v1/churches/{churchId}/admin-assignments", sub.getId())
                         .header("Authorization", "Bearer " + tok)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -230,6 +236,10 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Assignee must belong to the target church hierarchy/subtree"));
 
         assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "ASSIGNEE_INELIGIBLE").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
+        verifyNoInteractions(churchAdminEventPublisher);
     }
 
     @Test
@@ -324,7 +334,9 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("NOT_FOUND"));
 
         assertThat(assignmentRepository.findAll()).isEmpty();
-        assertThat(hasAudit(sub.getId(), "TARGET_NOT_FOUND")).isTrue();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "TARGET_NOT_FOUND").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
     }
 
     @Test
@@ -341,7 +353,9 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
 
         assertThat(assignmentRepository.findAll()).isEmpty();
-        assertThat(hasAudit(sub.getId(), "TARGET_INACTIVE")).isTrue();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "TARGET_INACTIVE").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
     }
 
     @Test
@@ -357,7 +371,9 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertThat(assignmentRepository.findAll()).isEmpty();
-        assertThat(hasAudit(sub.getId(), "TARGET_INACTIVE")).isTrue();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "TARGET_INACTIVE").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
     }
 
     @Test
@@ -374,7 +390,9 @@ class SubChurchAdminAssignmentIntegrationTest {
                 .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
 
         assertThat(assignmentRepository.findAll()).isEmpty();
-        assertThat(hasAudit(sub.getId(), "AUTHZ_FORBIDDEN")).isTrue();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "AUTHZ_FORBIDDEN").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
     }
 
     @Test
@@ -388,7 +406,10 @@ class SubChurchAdminAssignmentIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(20L, "deleted assignee"))))
                 .andExpect(status().isNotFound());
-        assertThat(hasAudit(sub.getId(), "ASSIGNEE_NOT_FOUND")).isTrue();
+        assertThat(assignmentRepository.findAll()).isEmpty();
+        assertThat(assignmentAuditRepository.findAll()).hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "ASSIGNEE_NOT_FOUND").hasSize(1);
+        assertThat(outboxRowCount()).isZero();
 
         Member replacement = memberRepository.save(Member.builder().tel("replacement").firstName("Re").lastName("Placement")
                 .gender(Gender.MALE).emailAddress("replacement@x.test").church(sub).userId(22L).isBaptised(false).build());
@@ -410,11 +431,24 @@ class SubChurchAdminAssignmentIntegrationTest {
                         .content(objectMapper.writeValueAsString(new SubChurchAdminAssignmentRequest(replacement.getUserId(), "stale"))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ASSIGNMENT_NOT_ACTIVE"));
-        assertThat(hasAudit(sub.getId(), "ASSIGNMENT_NOT_ACTIVE")).isTrue();
+
+        assertThat(assignmentAuditRepository.findAll()).hasSize(4);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "ASSIGNEE_NOT_FOUND").hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "SUCCESS", null).hasSize(1);
+        auditsMatching(sub.getId(), "REMOVE", "SUCCESS", null).hasSize(1);
+        auditsMatching(sub.getId(), "REASSIGN", "FAILURE", "ASSIGNMENT_NOT_ACTIVE").hasSize(1);
     }
 
-    private boolean hasAudit(Long churchId, String reasonCode) {
-        return assignmentAuditRepository.findAll().stream()
-                .anyMatch(a -> churchId.equals(a.getChurchId()) && reasonCode.equals(a.getReasonCode()));
+    private ListAssert<SubChurchAdminAssignmentAudit> auditsMatching(
+            Long churchId, String actionType, String outcome, String reasonCode) {
+        return assertThat(assignmentAuditRepository.findAll())
+                .filteredOn(a -> churchId.equals(a.getChurchId())
+                        && actionType.equals(a.getActionType())
+                        && outcome.equals(a.getOutcome())
+                        && Objects.equals(reasonCode, a.getReasonCode()));
+    }
+
+    private long outboxRowCount() {
+        return jdbcTemplate.queryForObject("select count(*) from church_admin_outbox_events", Long.class);
     }
 }

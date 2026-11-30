@@ -1,5 +1,6 @@
 package com.mikkytrionze.churchmanagement.church.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -170,5 +172,59 @@ class ChurchControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(2))
                 .andExpect(jsonPath("$.content[0].name").value("Sub"));
+    }
+
+    @Test
+    void shouldReturnIdenticalScopedSubChurchResultsForBothAliasPaths() throws Exception {
+        PageRequest pageRequest = PageRequest.of(0, 20);
+        List<ChurchResponse> scopedChildren = List.of(
+                ChurchResponse.builder().id(2L).name("Scoped Child A").build(),
+                ChurchResponse.builder().id(3L).name("Scoped Child B").build());
+        Page<ChurchResponse> page = new PageImpl<>(scopedChildren, pageRequest, 2);
+        when(churchService.getSubChurches(eq(10L), eq(pageRequest))).thenReturn(page);
+
+        String canonicalBody = mockMvc.perform(get("/api/v1/churches/sub-churches/10")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child A"))
+                .andExpect(jsonPath("$.content[1].id").value(3))
+                .andExpect(jsonPath("$.content[1].name").value("Scoped Child B"))
+                .andReturn().getResponse().getContentAsString();
+
+        String aliasBody = mockMvc.perform(get("/api/v1/churches/10/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Scoped Child A"))
+                .andExpect(jsonPath("$.content[1].id").value(3))
+                .andExpect(jsonPath("$.content[1].name").value("Scoped Child B"))
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(canonicalBody, aliasBody);
+        verify(churchService, times(2)).getSubChurches(eq(10L), eq(pageRequest));
+        verify(churchService, never()).getSubChurches(eq(99L), any(PageRequest.class));
+    }
+
+    @Test
+    void shouldDenyBothSubChurchAliasPathsForOutOfScopeParent() throws Exception {
+        PageRequest pageRequest = PageRequest.of(0, 20);
+        when(churchService.getSubChurches(eq(99L), eq(pageRequest)))
+                .thenThrow(new AccessDeniedException("Church scope denied"));
+
+        mockMvc.perform(get("/api/v1/churches/sub-churches/99")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        mockMvc.perform(get("/api/v1/churches/99/sub-churches")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"));
+
+        verify(churchService, times(2)).getSubChurches(eq(99L), eq(pageRequest));
+        verify(churchService, never()).getSubChurches(eq(10L), any(PageRequest.class));
     }
 }

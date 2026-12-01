@@ -1,5 +1,7 @@
 package com.mikkytrionze.churchmanagement.dashboard.api.response;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,4 +28,8 @@ public class DashboardResponse {
 
     @Builder.Default
     private Integer announcements = 0;
+
+    /** Explicit per-counter availability; the UI must not infer truth from the numeric fields. */
+    @Builder.Default
+    private Map<String, CounterAvailability> availability = new LinkedHashMap<>();
 }

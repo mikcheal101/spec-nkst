@@ -30,6 +30,9 @@ public class ElderServiceImpl implements ElderService {
     private final SecurityUtils securityUtils;
     private final ElderRepository elderRepository;
     private final ElderEventPublisher elderEventPublisher;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
+
 
     @Override
     public Page<MemberResponse> getElders(Pageable pageable) {
@@ -80,6 +83,7 @@ public class ElderServiceImpl implements ElderService {
                 .build();
 
         Elder elder = elderRepository.save(newElder);
+        enqueueMember(elder.getMember());
 
         // 4. Emit Kafka event to update the user service.
         elderEventPublisher.publishElderCreated(ElderCreatedEvent.builder()
@@ -92,6 +96,14 @@ public class ElderServiceImpl implements ElderService {
         log.info("Member {} successfully promoted to elder", member.getId());
         return true;
 
+    }
+
+    private void enqueueMember(Member member) {
+        if (searchOutboxService != null && member != null) {
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    member.getId(), System.currentTimeMillis(), org.slf4j.MDC.get("correlationId"));
+        }
     }
 
     @Override

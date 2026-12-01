@@ -37,4 +37,33 @@ public interface ChurchRepository extends JpaRepository<Church, Long> {
               AND c.id <> :id
             """)
     boolean existsDuplicateNameInParentExcludingId(@Param("parentId") Long parentId, @Param("name") String name, @Param("id") Long id);
+
+    @Query("""
+            SELECT c FROM Church c
+            LEFT JOIN c.parentChurch p
+            WHERE c.deleted = false
+              AND (LOWER(c.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(c.address) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(c.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Church> searchAll(@Param("query") String query, Pageable pageable);
+
+    @Query("""
+            SELECT c FROM Church c
+            LEFT JOIN c.parentChurch p
+            WHERE c.id IN :ids
+              AND c.deleted = false
+              AND (LOWER(c.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(c.address) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(c.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Church> searchByIdIn(@Param("ids") Collection<Long> ids,
+                              @Param("query") String query,
+                              Pageable pageable);
+
+    long countByIdInAndDeletedFalse(Collection<Long> ids);
+
+    long countByDeletedFalse();
 }

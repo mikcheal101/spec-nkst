@@ -59,7 +59,7 @@ class ChurchControllerTest {
 
         Page<ChurchResponse> page = new PageImpl<>(List.of(response));
 
-        when(churchService.getChurches(any(PageRequest.class))).thenReturn(page);
+        when(churchService.getChurches(any(PageRequest.class), isNull())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/churches")
                         .contentType(MediaType.APPLICATION_JSON))

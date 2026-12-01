@@ -40,6 +40,9 @@ public class DeaconServiceImpl implements DeaconService {
     private final BaptismRecordService baptismRecordService;
 
      private final DeaconEventPublisher deaconEventPublisher;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
+
 
     @Override
     public Page<MemberResponse> fetchDeacons(Pageable pageable) {
@@ -103,6 +106,7 @@ public class DeaconServiceImpl implements DeaconService {
                 .build();
 
         var savedDeacon = deaconRepository.save(newDeacon);
+        enqueueMember(savedDeacon.getMember());
 
         // 4. Publish event if your architecture requires syncing downstream services
          deaconEventPublisher.publishDeaconCreated(DeaconCreatedEvent.builder()
@@ -116,6 +120,15 @@ public class DeaconServiceImpl implements DeaconService {
         return true;
     }
 
+    private void enqueueMember(Member member) {
+        if (searchOutboxService != null && member != null) {
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    member.getId(), System.currentTimeMillis(), org.slf4j.MDC.get("correlationId"));
+        }
+    }
+
+    @Transactional
     public MemberResponse updateDeacon(final Long id, final UpdateMemberRequest deaconRequest) throws ResourceNotFoundException {
         // 1. Fetch the authenticated user to get the church
         var authenticatedUserChurch = securityUtils.getLoggedInUserChurch();
@@ -158,6 +171,7 @@ public class DeaconServiceImpl implements DeaconService {
         }
 
         Member updatedMember = memberRepository.save(member);
+        enqueueMember(updatedMember);
 
         return MemberMapper.toResponse(updatedMember);
     }

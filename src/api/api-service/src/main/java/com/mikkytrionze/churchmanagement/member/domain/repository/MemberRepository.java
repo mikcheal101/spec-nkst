@@ -49,6 +49,35 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByUserId(Long userId);
 
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.deleted = false
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchAll(@Param("query") String query, Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND m.deleted = false
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchByChurchIdIn(@Param("churchIds") Collection<Long> churchIds,
+                                    @Param("query") String query,
+                                    Pageable pageable);
+
+    long countByChurchIdIn(Collection<Long> churchIds);
+
     @Query("SELECT m FROM Member m WHERE m.tel = :tel")
     Optional<Member> findByTel(@Param("tel") String tel);
 

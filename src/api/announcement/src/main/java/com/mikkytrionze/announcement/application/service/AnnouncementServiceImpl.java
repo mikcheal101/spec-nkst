@@ -136,4 +136,17 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         }
         throw new IllegalStateException("Could not extract Bearer token from current request headers");
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countVisible(Authentication authentication) {
+        if (scopeService.isSuperAdmin(authentication)) {
+            return announcementRepository.countActive();
+        }
+        var allowed = scopeService.scopedChurchIds(authentication);
+        if (allowed.isEmpty()) {
+            return 0L;
+        }
+        return announcementRepository.countByChurchIdIn(allowed);
+    }
 }

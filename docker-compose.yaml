@@ -8,6 +8,7 @@ volumes:
   church_announcement_db:
   church_auth_db:
   church_api_db:
+  es-data:
   kafka-data:
   redis-data:
 
@@ -60,6 +61,28 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
+
+  elasticsearch:
+    container_name: identity-elasticsearch
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.8
+    networks:
+      - church-network
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports:
+      # Derived read model: expose on loopback only.
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
     restart: unless-stopped
 
   # ──────────────────────────────────────────────
@@ -123,9 +146,16 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
     environment:
       SERVER_PORT: 82
       GRPC_SERVER_PORT: 7075
+      # Elasticsearch is a derived read model reachable over the compose network.
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      # Same-network announcement count endpoint; the dashboard degrades gracefully
+      # to UNAVAILABLE if this service is still starting.
+      ANNOUNCEMENT_SERVICE_URL: http://announcement:83
       SPRING_DATASOURCE_URL: "jdbc:mysql://api-db:3306/church_api_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
       SPRING_DATASOURCE_USERNAME: sa
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
@@ -180,6 +210,14 @@ services:
       - church-network
     ports:
       - "3000:80"
+    depends_on:
+      # nginx resolves upstream names at startup, so the proxies must exist first.
+      auth:
+        condition: service_healthy
+      api-service:
+        condition: service_healthy
+      announcement:
+        condition: service_healthy
     restart: unless-stopped
 
   # ──────────────────────────────────────────────

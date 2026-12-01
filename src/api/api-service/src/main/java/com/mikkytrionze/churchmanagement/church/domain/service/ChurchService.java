@@ -21,6 +21,13 @@ public interface ChurchService {
     Page<ChurchResponse> getChurches(Pageable pageable);
 
     /**
+     * Retrieves a paginated, permission-scoped church list filtered by an optional search term.
+     * A blank term behaves as absent; the term is capped at 200 Unicode code points and matched
+     * case-insensitively against name, address, parent name, and email before pagination.
+     */
+    Page<ChurchResponse> getChurches(Pageable pageable, String search);
+
+    /**
      * Retrieves a paginated view of all available sub churches.
      * @param pageable Pagination and sorting information (page number, size, sort).
      * @return A {@link Page} of {@link ChurchResponse} objects.

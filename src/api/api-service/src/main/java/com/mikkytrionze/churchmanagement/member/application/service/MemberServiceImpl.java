@@ -44,6 +44,9 @@ public class MemberServiceImpl implements MemberService {
     private final MemberEventPublisher memberEventPublisher;
     private final SecurityUtils securityUtils;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
+
     @Override
     public MemberResponse getById(Long id) {
         log.info("Getting Member by Id: {}", id);
@@ -62,6 +65,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
+    @Transactional
     public void deleteMember(Long id) {
         log.info("Deleting Member with id: {}", id);
 
@@ -70,7 +74,8 @@ public class MemberServiceImpl implements MemberService {
 
         member.setDeleted(true);
 
-        memberRepository.save(member);
+        Member saved = memberRepository.save(member);
+        enqueueMemberDelete(saved);
     }
 
     @Override
@@ -107,6 +112,7 @@ public class MemberServiceImpl implements MemberService {
         }
 
         Member savedMember = memberRepository.save(member);
+        enqueueMemberUpsert(savedMember);
 
         // publish member to kafka
         MemberCreatedEvent memberCreatedEvent = MemberCreatedEvent.builder()
@@ -165,6 +171,7 @@ public class MemberServiceImpl implements MemberService {
         }
 
         Member updatedMember = memberRepository.save(savedMember);
+        enqueueMemberUpsert(updatedMember);
 
         return MemberMapper.toResponse(updatedMember);
     }
@@ -319,8 +326,38 @@ public class MemberServiceImpl implements MemberService {
         }
 
         Member savedMember = memberRepository.save(member);
+        enqueueMemberUpsert(savedMember);
 
         log.info("Registered Member with id: {}", savedMember.getId());
         return MemberMapper.toResponse(savedMember);
+    }
+
+    private void enqueueMemberUpsert(Member member) {
+        if (searchOutboxService != null) {
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    member.getId(),
+                    memberVersion(member),
+                    org.slf4j.MDC.get("correlationId"));
+        }
+    }
+
+    private void enqueueMemberDelete(Member member) {
+        if (searchOutboxService != null) {
+            searchOutboxService.enqueueDelete(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    member.getId(),
+                    memberVersion(member),
+                    org.slf4j.MDC.get("correlationId"));
+        }
+    }
+
+    private long memberVersion(Member member) {
+        java.time.LocalDateTime timestamp = member.getUpdatedAt() != null
+                ? member.getUpdatedAt()
+                : member.getCreatedAt();
+        return timestamp == null
+                ? System.currentTimeMillis()
+                : timestamp.toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
     }
 }

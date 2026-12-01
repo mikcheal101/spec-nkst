@@ -208,7 +208,7 @@ function RolesPanel() {
     return (
       <div className="settings-panel">
         <div className="empty-state" style={{ padding: '3rem 0' }}>
-          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>You don't have permission to view roles.</p>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>You don&apos;t have permission to view roles.</p>
         </div>
       </div>
     )
@@ -706,9 +706,9 @@ function AuditLogPanel() {
     } finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [])
 
-  if (!canRead) return <div className="settings-panel"><p style={{ color: 'var(--color-text-muted)' }}>You don't have permission to view audit logs.</p></div>
+  if (!canRead) return <div className="settings-panel"><p style={{ color: 'var(--color-text-muted)' }}>You don&apos;t have permission to view audit logs.</p></div>
 
   return (
     <div className="settings-panel">

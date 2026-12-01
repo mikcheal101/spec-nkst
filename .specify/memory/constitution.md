@@ -1,15 +1,9 @@
 <!--
 Sync Impact Report
-- Version change: 1.4.0 → 2.0.0
+- Version change: 2.0.0 → 3.0.0
 - Modified principles:
-  - III. Zero-Trust Security & RBAC Enforcement → III. Zero-Trust Security, Credential Lifecycle & RBAC Enforcement
-  - IV. Comprehensive Test Execution & 95% Coverage Mandate (active-build fail-fast and release-gate split hardened)
-  - V. Observability, Operability & Data Platform Discipline → V. Observability, Operability, Data Platform & Attack Surface Discipline
-  - VI. Supply Chain Security, Vulnerability Management & Enforced Linting → VI. Supply Chain Security, Enforceable Vulnerability Gates & Linting
-  - VII. Automated UX & QA Tests for All Web User-Facing Features → VII. Scoped Web UX/QA Automation & Negative Security Tests
-  - VIII. Cache-Safe Authorization & Query-Level Scoping → VIII. Cache-Safe Authorization, Multi-Tenant IDOR Defense & Query-Level Scoping
-  - X. Fail-Safe Configuration, Tooling & Test Integrity (private binding and secret-scanning guards hardened)
-- Added sections: XI. Adversarial Threat Modeling & Zero-Vulnerability Engineering; Pre-Plan Clarification Gate; Governance & Amendment
+  - I. Architecture Boundaries & Stack Integrity: backend stack mandate changed from Java Spring Boot 3 to Java Spring Boot 4; Spring Boot 3 is prohibited due to known vulnerabilities.
+- Added sections: none
 - Removed sections: none
 - Follow-up TODOs: none
 -->
@@ -20,7 +14,7 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 2.0.0 |
+| **Constitution Version** | 3.0.0 |
 | **Ratified** | 2026-11-29 |
 | **Last Amended** | 2026-11-30 |
 
@@ -34,7 +28,7 @@ The platform MUST maintain explicit architectural boundaries across its stack:
 
 - **Web frontend (`src/web/`)**: The web application MUST be built with React using TypeScript and Tailwind CSS, following established project conventions and producing a maintainable, component-driven UI.
 - **Mobile cross-platform app (`src/mobile/`)**: The mobile application MUST be built with React Native (Expo) using TypeScript and Tailwind CSS to deliver cross-platform iOS and Android experiences from a shared codebase in `src/mobile/`. Mobile implementations MUST follow established Expo/React Native project conventions, maintain platform-specific handling only where necessary, and preserve consistent behavior across supported platforms unless a platform difference is explicitly required and documented.
-- **Backend (`src/api/`)**: Java Spring Boot 3 microservices exclusively. Each microservice MUST own its domain logic, runtime configuration, and data access behavior within its bounded context.
+- **Backend (`src/api/`)**: Java Spring Boot 4 microservices exclusively. Spring Boot 3 MUST NOT be used because it carries known vulnerabilities. Each microservice MUST own its domain logic, runtime configuration, and data access behavior within its bounded context.
 
 Each application/service MUST have clear ownership of its domain, persistence interactions, and published contracts. Cross-service coupling MUST occur only through documented interfaces (HTTP/gRPC APIs, approved shared contract modules, or asynchronous events).
 
@@ -349,7 +343,7 @@ Security regression tests MUST assert exact denial status/error codes, exact sco
 |---|---|
 | Web frontend (`src/web/`) | React, TypeScript, Tailwind CSS; build/test via Vite/Vitest/Playwright as configured |
 | Mobile app (`src/mobile/`) | React Native (Expo), TypeScript, Tailwind CSS; cross-platform iOS + Android from shared codebase; documented platform-specific adaptations only when necessary |
-| Backend (`src/api/`) | Java Spring Boot 3 microservices; Spring Boot conventions for configuration, dependency management, Actuator/health/operability, security, test slices, and integration testing |
+| Backend (`src/api/`) | Java Spring Boot 4 microservices; Spring Boot conventions for configuration, dependency management, Actuator/health/operability, security, test slices, and integration testing |
 | Storage (relational) | MySQL — primary durable relational store; schema changes via reviewed versioned migrations (Flyway/Liquibase); production data access via least-privilege, audited, approved break-glass procedures; private network + TLS + auth |
 | Storage (non-relational) | MongoDB — document/non-relational data store; collection schemas and indexing documented; production data access via least-privilege, audited, approved break-glass procedures; private network + TLS + auth |
 | Cache/Ephemeral | Redis — non-authoritative cache/ephemeral state only; TTL/eviction/fallback required; outages MUST NOT corrupt MySQL or MongoDB truth; private network + TLS + auth |
@@ -454,4 +448,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-11-30
+**Version**: 3.0.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-11-30

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Profile from './Profile'
 const mockUpdate = vi.fn(); const mockChangePw = vi.fn(); const mockRefetch = vi.fn(); const mockUpdateCtx = vi.fn()

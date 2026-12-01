@@ -1,5 +1,8 @@
 import type { ProfileResponse, ProfileUpdateRequest } from '../../services/api'
 
+// Bounded, anchored validation pattern for a phone number; the lookahead
+// counts digits without unbounded backtracking.
+// eslint-disable-next-line security/detect-unsafe-regex
 export const PHONE_PATTERN = /^(?=.*(?:\d.*){7,15})[+()\-\s\d]{7,20}$/
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 

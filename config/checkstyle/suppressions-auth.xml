@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+    <!-- T102 baseline: pre-existing, untouched auth-module sources captured on 2026-12-01.
+         No feature code exists in this module; do not add new files here. -->
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]ChurchManagementApplicationMainTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]api[\\/]AuditLogController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]api[\\/]SystemConfigurationController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]application[\\/]service[\\/]SuperAdminGovernanceService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]domain[\\/]model[\\/]AuditLog[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]domain[\\/]model[\\/]Auditable[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]common[\\/]domain[\\/]model[\\/]SystemConfiguration[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]controller[\\/]AuthControllerTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]controller[\\/]RoleControllerTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]integration[\\/]AuthContractIntegrationTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]integration[\\/]AuthGovernanceIntegrationTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]integration[\\/]AuthLifecycleGovernanceIntegrationTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]repository[\\/]UserRepositoryTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]roles[\\/]api[\\/]RoleController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]roles[\\/]application[\\/]service[\\/]RoleServiceImpl[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]roles[\\/]application[\\/]service[\\/]RoleServiceImplGovernanceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]roles[\\/]domain[\\/]model[\\/]Permission[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]roles[\\/]domain[\\/]model[\\/]Role[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]security[\\/]AuthEntryPointTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]security[\\/]AuthTokenFilterTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]security[\\/]JwtUtilTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]AuthServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]ChurchAdminUpdatedStrategyTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]DeaconKafkaStrategyTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]ElderCreatedStrategyTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]GlobalExceptionHandlerTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]KafkaEventDispatcherTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]MemberCreatedStrategyTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]PermissionServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]RedisTokenBlacklistServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]RefreshTokenServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]RoleMapperImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]RoleServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]SessionCutoffServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]StepUpGuardServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]SuperAdminGovernanceServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]UserDetailsServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]UserEventPublisherImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]UserGovernanceServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]UserLookupServiceImplTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]service[\\/]UserServiceTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]AuthController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]ProfileSecurityController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]StepUpController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]UserGovernanceController[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]AuthServiceImpl[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]SessionCutoffService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]UserGovernanceService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]UserLookupServiceImpl[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]UserService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]domain[\\/]model[\\/]RefreshToken[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]domain[\\/]model[\\/]User[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]domain[\\/]service[\\/]TokenBlacklistService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]domain[\\/]service[\\/]UserLookupService[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]Seeder[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]SeederIntegrationTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]SeederTest[.]java" checks=".*"/>
+    <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]seed[\\/]CanonicalBaselineLoader[.]java" checks=".*"/>
+    <suppress files=".*performance[\\/]AuthPerformanceBudgetTest[.]java" checks=".*"/>
+</suppressions>

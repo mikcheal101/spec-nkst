@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<FindBugsFilter>
+    <!-- Generated sources and pre-existing untouched code may be listed here with an owner comment.
+         Feature code in this change set (search/**, dashboard/**, touched mutation wiring) is
+         analysed by the module's onlyAnalyze scope and must not be suppressed. -->
+    <Match>
+        <Class name="~.*\.generated\..*"/>
+    </Match>
+</FindBugsFilter>

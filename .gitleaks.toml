@@ -1,0 +1,52 @@
+# Gitleaks configuration for the T111 secret-scanning gate.
+#
+# The scan intentionally runs with `--no-git` so it inspects the working tree
+# (properties, YAML, compose, Dockerfiles, scripts, i18n bundles and built web
+# assets), not just commit history. Build output and dependency trees are
+# excluded because they contain third-party fixtures and minified bundles that
+# are not authored secrets.
+
+title = "NKST church management secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Build output, dependency trees, local-only env files, and test evidence"
+paths = [
+  '''node_modules/''',
+  '''target/''',
+  '''dist/''',
+  '''build/''',
+  '''coverage/''',
+  '''coverage-json/''',
+  '''playwright-report/''',
+  '''test-results/''',
+  '''\.git/''',
+  '''package-lock\.json''',
+  '''\.env$''',
+  '''\.env\.e2e$''',
+  '''\.env\.example$''',
+  '''e2e/evidence/''',
+  '''specs/.*/security/evidence/''',
+  # Historical test-run logs may contain Spring's random, per-JVM development
+  # password that the framework prints when no UserDetailsService is wired.
+  # It is not used by any environment and is not a committed credential.
+  '''specs/007-engr-003-backend-auth-super-admin-verification/artifacts/test-runs/''',
+]
+
+[[allowlists]]
+description = "Documented non-secret placeholders used by local compose and tests"
+regexes = [
+  '''local-check''',
+  '''local-check-not-real''',
+  '''test-secret''',
+  '''dummy-secret''',
+  '''change-me''',
+  '''example\.com''',
+  '''127\.0\.0\.1''',
+  '''localhost''',
+  # Deliberately expired token with an invalid signature used to prove the
+  # client redirects to /login. It cannot authenticate against any service.
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxfQ\.invalidsig''',
+]

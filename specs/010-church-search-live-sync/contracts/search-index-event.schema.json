@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nkst.local/schemas/search-index-event.schema.json",
+  "title": "Search Index Outbox Event",
+  "description": "Versioned envelope for a search-index upsert or delete intent published from the transactional outbox. MySQL remains authoritative; the dispatcher hydrates the current row before writing to Elasticsearch, so the snapshot is advisory and may be omitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "eventType",
+    "entityType",
+    "entityId",
+    "documentVersion",
+    "occurredAt",
+    "source"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Envelope schema version. Consumers must reject unknown major versions."
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique idempotency key for this intent. Matches the outbox event_id."
+    },
+    "eventType": {
+      "type": "string",
+      "enum": ["UPSERT", "DELETE"]
+    },
+    "entityType": {
+      "type": "string",
+      "enum": ["CHURCH", "MEMBER"]
+    },
+    "entityId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "documentVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic version used with Elasticsearch external_gte. Must never move backwards for an entity."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of the business mutation."
+    },
+    "source": {
+      "type": "string",
+      "const": "api-service",
+      "description": "Owning service that produced the event."
+    },
+    "traceId": {
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "description": "Correlation id propagated from the originating request."
+    },
+    "snapshot": {
+      "description": "Optional point-in-time projection. The dispatcher re-reads MySQL and must not trust a stale snapshot over the authoritative row.",
+      "oneOf": [
+        { "$ref": "#/$defs/ChurchSnapshot" },
+        { "$ref": "#/$defs/MemberSnapshot" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "entityType": { "const": "CHURCH" } },
+        "required": ["entityType"]
+      },
+      "then": {
+        "properties": {
+          "snapshot": { "$ref": "#/$defs/ChurchSnapshot" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "entityType": { "const": "MEMBER" } },
+        "required": ["entityType"]
+      },
+      "then": {
+        "properties": {
+          "snapshot": { "$ref": "#/$defs/MemberSnapshot" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ChurchSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "address", "status", "churchType"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "address": { "type": "string", "minLength": 1 },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED", "INACTIVE", "ARCHIVED"]
+        },
+        "churchType": {
+          "type": "string",
+          "enum": ["PARENT", "SUB_CHURCH"]
+        },
+        "parentChurchId": { "type": ["integer", "null"], "minimum": 1 },
+        "parentChurchName": { "type": ["string", "null"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "MemberSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "firstName", "lastName", "churchId"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "firstName": { "type": "string", "minLength": 1 },
+        "lastName": { "type": "string", "minLength": 1 },
+        "middleName": { "type": ["string", "null"] },
+        "tel": { "type": ["string", "null"] },
+        "emailAddress": { "type": ["string", "null"], "format": "email" },
+        "churchId": { "type": "integer", "minimum": 1 },
+        "churchName": { "type": ["string", "null"] },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["MEMBER", "PASTOR", "ELDER", "DEACON", "ADMIN"]
+          },
+          "uniqueItems": true
+        },
+        "isBaptised": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

@@ -21,7 +21,7 @@ export const RegistrationScreen = () => {
   const navigation = useNavigation()
   const queryClient = useQueryClient()
   const { isBaptised, setIsBaptised, baptismalNumber, setBaptismalNumber } = useBaptism()
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, _setIsLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const lastTapRef = useRef(Date.now())
 
@@ -38,7 +38,6 @@ export const RegistrationScreen = () => {
   }
 
   const churches = initialChurches
-  const church = churches.find(c => c.id === selectedChurchId) || churches[0]
 
   const { isLoading: queryIsLoading, isError } = useQuery({
     queryKey: ['member', 'current'],

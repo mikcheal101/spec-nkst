@@ -21,6 +21,7 @@ import Notifications from './pages/Notifications'
 import Settings from './pages/Settings'
 import Profile from './pages/Profile'
 import Admins from './pages/Admins'
+import SearchResults from './pages/SearchResults'
 import Layout from './components/Layout'
 import LanguageSwitcher from './shared/components/LanguageSwitcher'
 import ProtectedRoute from './shared/components/ProtectedRoute'
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
         <Route path="/reset-password" element={<PublicRoute><ResetPassword /></PublicRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
+        <Route path="/search" element={<ProtectedRoute><Layout><SearchResults /></Layout></ProtectedRoute>} />
         <Route path="/members" element={<PermissionRoute permission="can_read_members"><ProtectedRoute><Layout><Members /></Layout></ProtectedRoute></PermissionRoute>} />
         <Route path="/admins" element={<PermissionRoute permission={['can_update_church', 'can_update_member']}><ProtectedRoute><Layout><Admins /></Layout></ProtectedRoute></PermissionRoute>} />
         <Route path="/announcements" element={<PermissionRoute permission="can_read_announcements"><ProtectedRoute><Layout><Announcements /></Layout></ProtectedRoute></PermissionRoute>} />

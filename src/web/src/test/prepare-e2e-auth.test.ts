@@ -60,6 +60,7 @@ describe('prepare-e2e-auth helpers', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nkst-e2e-env-'))
     const envPath = path.join(dir, '.env.e2e')
     try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp path built from mkdtempSync
       fs.writeFileSync(envPath, '# local\nexport E2E_API_URL="http://file:82"\n', 'utf8')
       const parsed = loadEnvFile(envPath)
       expect(parsed.get('E2E_API_URL')).toBe('http://file:82')

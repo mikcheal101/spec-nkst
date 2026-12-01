@@ -1,14 +1,17 @@
 import { useState, useMemo, useEffect, useRef, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useChurches, useCreateChurch, useUpdateChurch, useDeleteChurch, useAllChurches, useChurchesAdminStatus } from '../hooks/useChurches'
+import { prependCreatedChurch } from '../hooks/queryInvalidation'
+import { unwrap } from '../hooks/useApi'
 import { useAuth } from '../context/AuthContext'
 import { SearchableSelect } from '../shared/components'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
-import { getActionableErrorMessage } from '../shared/utils/error'
-import type { Church, ChurchRequest } from '../services/api'
+import { ApiError, getActionableErrorMessage } from '../shared/utils/error'
+import { churchApi, type Church, type ChurchRequest } from '../services/api'
 
 const IconPlus = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -160,6 +163,7 @@ function SelectFilter({ value, onChange, options }: {
     <div style={{ position: 'relative' }}>
       <select
         value={value}
+        aria-label="Sort churches"
         onChange={(e) => onChange(e.target.value)}
         style={{
           padding: '0.375rem 1.75rem 0.375rem 0.625rem',
@@ -196,6 +200,7 @@ function SelectFilter({ value, onChange, options }: {
 export default function Churches() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { hasPermission } = useAuth()
   const canCreate = hasPermission(['CHURCHES:CREATE','CHURCH:CREATE'])
   const canUpdate = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE'])
@@ -217,21 +222,89 @@ export default function Churches() {
   const [formErrors, setFormErrors] = useState<FormErrors>({})
   const [deleteTarget, setDeleteTarget] = useState<Church | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [highlightedChurchId, setHighlightedChurchId] = useState<number | null>(null)
+  // The created church is pinned to page 1 for the current list session. A
+  // background refetch under the default sort could otherwise place it on a
+  // later page and silently drop the confirmation the user just saw.
+  const [pinnedChurch, setPinnedChurch] = useState<Church | null>(null)
+  const [confirmation, setConfirmation] = useState<string | null>(null)
+  const churchCardRefs = useRef(new Map<number, HTMLDivElement>())
 
   function closeForm() {
     setShowForm(false)
     setEditTarget(null)
+    setForm(emptyForm)
+    setFormErrors({})
   }
 
   const formDialogRef = useFormModalFocus(showForm, closeForm)
 
   const churches = data?.content ?? []
+  const displayedChurches = useMemo(() => {
+    if (!pinnedChurch) return churches
+    const withoutPinned = churches.filter((church) => church.id !== pinnedChurch.id)
+    return [pinnedChurch, ...withoutPinned]
+  }, [churches, pinnedChurch])
   const totalElements = data?.totalElements ?? 0
   const totalPages = data?.totalPages ?? 0
   const allChurches = allData?.content ?? []
 
   const churchIds = useMemo(() => churches.map((c) => c.id), [churches])
   const adminStatusMap = useChurchesAdminStatus(churchIds)
+
+  useEffect(() => {
+    if (highlightedChurchId === null) return
+    const node = churchCardRefs.current.get(highlightedChurchId)
+    if (!node) return
+    const reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    node.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' })
+  }, [highlightedChurchId, data])
+
+  function changePage(nextPage: number) {
+    setHighlightedChurchId(null)
+    setPinnedChurch(null)
+    setPage(nextPage)
+  }
+
+  async function finishCreatedChurch(created: Church) {
+    setQuery('')
+    setSort('')
+    setPage(0)
+    setShowForm(false)
+    setEditTarget(null)
+    setForm(emptyForm)
+    setFormErrors({})
+    const inserted = prependCreatedChurch(queryClient, created, PAGE_SIZE)
+    if (!inserted) {
+      await queryClient.refetchQueries({ queryKey: ['churches', 0, PAGE_SIZE, undefined, undefined] })
+    }
+    setPinnedChurch(created)
+    setHighlightedChurchId(created.id)
+    setConfirmation(t('churches.highlighted', { name: created.name }))
+    toast.success(t('churches.createdToast', { name: created.name }))
+  }
+
+  /**
+   * After an ambiguous network/timeout failure, check whether the mutation actually
+   * persisted. Only an exact single match (same parent, normalized name, address when
+   * supplied) is treated as success; everything else keeps the entered values.
+   */
+  async function findPersistedChurch(payload: ChurchRequest): Promise<Church | null> {
+    const page = await unwrap(churchApi.list(0, 50, payload.name))
+    const normalizedName = payload.name.trim().toUpperCase()
+    const parentId = payload.parentChurchId ?? null
+    const matches = page.content.filter((candidate) => {
+      const candidateParentId = candidate.parentChurchId ?? candidate.parentChurch?.id ?? null
+      const addressMatches = !payload.address
+        || candidate.address?.trim().toLowerCase() === payload.address.trim().toLowerCase()
+      return candidate.name.trim().toUpperCase() === normalizedName
+        && candidateParentId === parentId
+        && addressMatches
+    })
+    return matches.length === 1 ? matches[0] : null
+  }
 
   function openCreate() {
     setEditTarget(null); setForm(emptyForm); setFormErrors({}); setShowForm(true)
@@ -269,12 +342,27 @@ export default function Churches() {
       if (editTarget) {
         await updateMut.mutateAsync({ id: editTarget.id, data: payload })
         toast.success(t('common.success'))
+        setShowForm(false)
       } else {
-        await createMut.mutateAsync(payload)
-        toast.success(t('churches.createSuccess'))
+        const created = await createMut.mutateAsync(payload)
+        await finishCreatedChurch(created)
       }
-      setShowForm(false)
     } catch (err) {
+      const ambiguousCreate = !editTarget
+        && err instanceof ApiError
+        && (err.status === undefined || err.status === 408 || err.status === 504
+          || (typeof err.status === 'number' && err.status >= 500))
+      if (ambiguousCreate) {
+        try {
+          const persisted = await findPersistedChurch(payload)
+          if (persisted) {
+            await finishCreatedChurch(persisted)
+            return
+          }
+        } catch {
+          // Fall through to the actionable error when reconciliation also fails.
+        }
+      }
       toast.error(getActionableErrorMessage(err, 'Operation failed'))
     } finally {
       setSubmitting(false)
@@ -293,7 +381,10 @@ export default function Churches() {
   }
 
   function handleSearch(val: string) {
-    setQuery(val); setPage(0)
+    setHighlightedChurchId(null)
+    setPinnedChurch(null)
+    setQuery(val)
+    setPage(0)
   }
 
   function parentName(church: Church): string {
@@ -311,6 +402,16 @@ export default function Churches() {
 
   return (
     <div className="page">
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          position: 'absolute', width: 1, height: 1, overflow: 'hidden',
+          clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap',
+        }}
+      >
+        {confirmation ?? ''}
+      </div>
       <div className="page-header">
         <div>
           <h2 className="page-title">{t('churches.title')}</h2>
@@ -387,12 +488,12 @@ export default function Churches() {
               }}
               onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-bg)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
-              onClick={() => { setQuery(''); setPage(0) }}
+              onClick={() => { setHighlightedChurchId(null); setPinnedChurch(null); setQuery(''); setPage(0) }}
             >
               <IconX /> Clear
             </button>
           )}
-          <SelectFilter value={sort} onChange={(v) => { setSort(v); setPage(0) }} options={SORTS} />
+          <SelectFilter value={sort} onChange={(v) => { setHighlightedChurchId(null); setPinnedChurch(null); setSort(v); setPage(0) }} options={SORTS} />
           {totalElements > 0 && (
             <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: '0.25rem' }}>
               {totalElements} church{totalElements !== 1 ? 'es' : ''}
@@ -432,7 +533,7 @@ export default function Churches() {
             gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
             gap: '0.875rem',
           }}>
-            {churches.map((church) => {
+            {displayedChurches.map((church) => {
               const parent = parentName(church)
               const pastorCount = church.pastors?.length ?? 0
               const elderCount = church.elders?.length ?? 0
@@ -440,6 +541,11 @@ export default function Churches() {
               return (
                 <div
                   key={church.id}
+                  ref={(node) => {
+                    if (node) churchCardRefs.current.set(church.id, node)
+                    else churchCardRefs.current.delete(church.id)
+                  }}
+                  className={church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'}
                   style={{
                     background: 'var(--color-surface)',
                     border: '1px solid var(--color-border)',
@@ -608,18 +714,18 @@ export default function Churches() {
           </div>
 
           <div className="pagination pagination-right" style={{ marginTop: '1.25rem' }}>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(0)}>«</button>
+            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(safePage - 1)}>‹</button>
             {Array.from({ length: Math.max(totalPages, 1) }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
                 <span key={i} style={{ display: 'contents' }}>
                   {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="pagination-ellipsis">…</span>}
-                  <button className={`btn btn-sm ${i === safePage ? 'btn-primary' : 'btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                  <button className={`btn btn-sm ${i === safePage ? 'btn-primary' : 'btn-outline'}`} disabled={totalPages <= 1} onClick={() => changePage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
+            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(safePage + 1)}>›</button>
+            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(totalPages - 1)}>»</button>
           </div>
         </>
       )}

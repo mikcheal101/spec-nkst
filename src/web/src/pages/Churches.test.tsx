@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -88,9 +89,14 @@ beforeEach(() => {
   } as any)
 })
 
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(<QueryClientProvider client={client}><Churches /></QueryClientProvider>)
+}
+
 describe('Churches', () => {
   it('renders church list', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('Grace Church')).toBeInTheDocument()
     expect(screen.getByText('Hope Church')).toBeInTheDocument()
     expect(screen.getByText('churches.title')).toBeInTheDocument()
@@ -101,7 +107,7 @@ describe('Churches', () => {
       data: { content: [], totalPages: 0, totalElements: 0 },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('No churches found')).toBeInTheDocument()
   })
 
@@ -110,7 +116,7 @@ describe('Churches', () => {
       data: { content: [], totalPages: 0, totalElements: 0 },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
     const searchInput = screen.getByPlaceholderText('Search churches by name or address')
     fireEvent.change(searchInput, { target: { value: 'nonexistent' } })
     expect(screen.getByText('No churches match your search')).toBeInTheDocument()
@@ -121,13 +127,13 @@ describe('Churches', () => {
       data: undefined,
       isLoading: true,
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(document.querySelector('.skeleton-card')).toBeInTheDocument()
   })
 
   it('opens create form', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     expect(screen.getByText('churches.createChurch', { selector: 'h3' })).toBeInTheDocument()
   })
@@ -137,7 +143,7 @@ describe('Churches', () => {
 
     it('moves focus into the dialog when the form opens', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       const trigger = screen.getByText('churches.createChurch')
       await user.click(trigger)
 
@@ -149,7 +155,7 @@ describe('Churches', () => {
 
     it('keeps Tab and Shift+Tab focus inside the dialog', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       await user.click(screen.getByText('churches.createChurch'))
       const dialog = screen.getByRole('dialog', { name: 'Create Church' })
       const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
@@ -169,7 +175,7 @@ describe('Churches', () => {
 
     it('pulls focus back into the dialog if it escapes', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       await user.click(screen.getByText('churches.createChurch'))
       const dialog = screen.getByRole('dialog', { name: 'Create Church' })
 
@@ -183,7 +189,7 @@ describe('Churches', () => {
 
     it('closes the form on Escape and restores focus to the trigger', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       const trigger = screen.getByText('churches.createChurch')
       await user.click(trigger)
       expect(screen.getByRole('dialog', { name: 'Create Church' })).toBeInTheDocument()
@@ -196,7 +202,7 @@ describe('Churches', () => {
 
     it('restores focus to the trigger when the form is cancelled', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       const trigger = screen.getByText('churches.createChurch')
       await user.click(trigger)
 
@@ -208,7 +214,7 @@ describe('Churches', () => {
 
     it('restores focus to the edit button when the edit form is closed with Escape', async () => {
       const user = userEvent.setup()
-      render(<Churches />)
+      renderPage()
       const editButton = screen.getAllByTitle('Edit')[0]
       await user.click(editButton)
       expect(screen.getByRole('dialog', { name: 'Edit Church' })).toBeInTheDocument()
@@ -222,7 +228,7 @@ describe('Churches', () => {
 
   it('creates a church', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     if (inputs.length >= 2) {
@@ -234,7 +240,7 @@ describe('Churches', () => {
 
   it('create form validation error on empty fields', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const form = document.querySelector('form')!
     fireEvent.submit(form)
@@ -242,7 +248,7 @@ describe('Churches', () => {
 
   it('shows inline field-level feedback for missing required create fields', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
 
     const inputs = document.querySelectorAll('.mf-input')
@@ -261,7 +267,7 @@ describe('Churches', () => {
 
   it('rejects whitespace-only required fields with inline feedback and clears it on edit', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
 
     const inputs = document.querySelectorAll('.mf-input')
@@ -289,7 +295,7 @@ describe('Churches', () => {
       },
     } as any)
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
 
     const remoteOption = screen.getByRole('option', { name: 'Beyond page zero' })
@@ -310,7 +316,7 @@ describe('Churches', () => {
 
   it('edit form opens for existing church', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const editBtn = document.querySelector('[title="Edit"]') as HTMLButtonElement
     if (editBtn) {
       await user.click(editBtn)
@@ -320,7 +326,7 @@ describe('Churches', () => {
 
   it('edit church and save', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const editBtn = document.querySelector('[title="Edit"]') as HTMLButtonElement
     if (editBtn) {
       await user.click(editBtn)
@@ -330,7 +336,7 @@ describe('Churches', () => {
 
   it('opens delete confirm dialog', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -340,7 +346,7 @@ describe('Churches', () => {
 
   it('deletes a church', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -351,7 +357,7 @@ describe('Churches', () => {
 
   it('cancel button closes form', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const cancelBtn = screen.getByText('common.cancel')
     await user.click(cancelBtn)
@@ -359,7 +365,7 @@ describe('Churches', () => {
 
   it('close button in form header closes form', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const closeBtn = document.querySelector('.mf-close') as HTMLButtonElement
     if (closeBtn) await user.click(closeBtn)
@@ -367,14 +373,14 @@ describe('Churches', () => {
 
   it('overlay click closes form', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     fireEvent.click(document.querySelector('.mf-overlay')!)
   })
 
   it('clear search button works', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const searchInput = screen.getByPlaceholderText('Search churches by name or address')
     await user.type(searchInput, 'test')
     const clearBtns = document.querySelectorAll('button')
@@ -388,7 +394,7 @@ describe('Churches', () => {
 
   it('sort dropdown works', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const sortSelect = document.querySelector('select') as HTMLSelectElement
     if (sortSelect) {
       await user.selectOptions(sortSelect, 'name,asc')
@@ -396,29 +402,29 @@ describe('Churches', () => {
   })
 
   it('shows total elements count', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('2 churches')).toBeInTheDocument()
   })
 
   it('parent church name shows in card', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText(/Sub of/)).toBeInTheDocument()
   })
 
   it('navigates to church on card click', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const cards = document.querySelectorAll('[style*="cursor: pointer"]')
     if (cards.length > 0) await user.click(cards[0])
   })
 
   it('shows admin badge for admin churches', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('Admin')).toBeInTheDocument()
   })
 
   it('shows pastor/elder/deacon counts', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('1 pastor')).toBeInTheDocument()
     expect(screen.getByText('1 elder')).toBeInTheDocument()
   })
@@ -434,18 +440,18 @@ describe('Churches', () => {
       },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('No leadership assigned')).toBeInTheDocument()
   })
 
   it('plural labels for counts', () => {
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('1 pastor')).toBeInTheDocument()
   })
 
   it('clear filters button appears with filters', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const searchInput = screen.getByPlaceholderText('Search churches by name or address')
     await user.type(searchInput, 'test')
     expect(screen.getByText('Clear')).toBeInTheDocument()
@@ -453,14 +459,14 @@ describe('Churches', () => {
 
   it('view button navigates', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const viewBtn = document.querySelector('[title="View"]') as HTMLButtonElement
     if (viewBtn) await user.click(viewBtn)
   })
 
   it('edit form saves with parent church', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const editBtn = document.querySelector('[title="Edit"]') as HTMLButtonElement
     if (editBtn) {
       await user.click(editBtn)
@@ -472,7 +478,7 @@ describe('Churches', () => {
 
   it('create form with parent church', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     if (inputs.length >= 2) {
@@ -486,7 +492,7 @@ describe('Churches', () => {
 
   it('delete confirm dialog cancel', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -505,12 +511,12 @@ describe('Churches', () => {
       user: { username: 'user', permissions: ['can_read_church'], churchId: '1', roles: [] },
       login: vi.fn(), logout: vi.fn(), loading: false, refreshPermissions: vi.fn(), hasPermission: (req: any) => { const reqs=Array.isArray(req)?req:[req]; const perms: string[] = ['CHURCHES:READ','CHURCHES:VIEW','CHURCH:READ','CHURCH:VIEW']; return reqs.every((r:string)=>perms.includes(String(r).toUpperCase())) }
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.queryByText('churches.createChurch')).not.toBeInTheDocument()
   })
 
   it('mouse events on church card', async () => {
-    render(<Churches />)
+    renderPage()
     const card = document.querySelector('[style*="cursor: pointer"]') as HTMLElement
     if (card) {
       fireEvent.mouseEnter(card)
@@ -530,7 +536,7 @@ describe('Churches', () => {
       },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
 
     const page2Btns = Array.from(document.querySelectorAll('.pagination .btn-primary'))
     if (page2Btns.length > 0) {
@@ -577,7 +583,7 @@ describe('Churches', () => {
       },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
     const ellipsis = document.querySelector('.pagination-ellipsis')
     expect(ellipsis).toBeInTheDocument()
   })
@@ -594,7 +600,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText(/#999/)).toBeInTheDocument()
   })
 
@@ -611,7 +617,7 @@ describe('Churches', () => {
       user: { username: 'u', permissions: [], churchId: '1', roles: [] },
       login: vi.fn(), logout: vi.fn(), loading: false, refreshPermissions: vi.fn(), hasPermission: (req: any) => { const reqs=Array.isArray(req)?req:[req]; const perms: string[] = []; return reqs.every((r:string)=>perms.includes(String(r).toUpperCase())) }
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.queryByTitle('View')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Edit')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Delete')).not.toBeInTheDocument()
@@ -620,7 +626,7 @@ describe('Churches', () => {
   it('create mutation error shows toast', async () => {
     mockCreateMut.mockRejectedValueOnce(new Error('Create failed'))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     if (inputs.length >= 2) {
@@ -636,7 +642,7 @@ describe('Churches', () => {
   it('edit mutation error shows toast', async () => {
     mockUpdateMut.mockRejectedValueOnce(new Error('Edit failed'))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const editBtn = document.querySelector('[title="Edit"]') as HTMLButtonElement
     if (editBtn) {
       await user.click(editBtn)
@@ -650,7 +656,7 @@ describe('Churches', () => {
   it('delete mutation error shows toast', async () => {
     mockDeleteMut.mockRejectedValueOnce(new Error('Delete failed'))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -673,7 +679,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('1 deacon')).toBeInTheDocument()
   })
 
@@ -688,7 +694,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('2 deacons')).toBeInTheDocument()
   })
 
@@ -703,7 +709,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('2 pastors')).toBeInTheDocument()
   })
 
@@ -718,7 +724,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('2 elders')).toBeInTheDocument()
   })
 
@@ -731,13 +737,13 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('1 church')).toBeInTheDocument()
   })
 
   it('delete confirm dialog cancel clears target', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -759,20 +765,20 @@ describe('Churches', () => {
       refreshPermissions: vi.fn(),
       hasPermission: (_req: any) => false,
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.queryByText('churches.createChurch')).not.toBeInTheDocument()
   })
 
   it('handles undefined allData', () => {
     vi.mocked(useAllChurches).mockReturnValue({ data: undefined } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('Grace Church')).toBeInTheDocument()
   })
 
   it('create mutation non-Error rejection', async () => {
     mockCreateMut.mockRejectedValueOnce('string error')
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     if (inputs.length >= 2) {
@@ -788,7 +794,7 @@ describe('Churches', () => {
   it('delete mutation non-Error rejection', async () => {
     mockDeleteMut.mockRejectedValueOnce('string error')
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     if (deleteBtn) {
       await user.click(deleteBtn)
@@ -819,14 +825,14 @@ describe('Churches', () => {
         ],
       },
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText(/Sub of Grace Church/)).toBeInTheDocument()
   })
 
   it('shows pending state during create', async () => {
     vi.mocked(useCreateChurch).mockReturnValue({ mutateAsync: mockCreateMut, isPending: true } as any)
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     expect(screen.getByText('Saving...')).toBeInTheDocument()
   })
@@ -834,7 +840,7 @@ describe('Churches', () => {
   it('shows pending state during edit', async () => {
     vi.mocked(useUpdateChurch).mockReturnValue({ mutateAsync: mockUpdateMut, isPending: true } as any)
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const editBtn = document.querySelector('[title="Edit"]') as HTMLButtonElement
     if (editBtn) {
       await user.click(editBtn)
@@ -853,7 +859,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('?')).toBeInTheDocument()
   })
 
@@ -868,7 +874,7 @@ describe('Churches', () => {
       isLoading: false,
     } as any)
     vi.mocked(useChurchesAdminStatus).mockReturnValue(new Map())
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('Test')).toBeInTheDocument()
   })
 
@@ -877,7 +883,7 @@ describe('Churches', () => {
       user: { username: 'reader', permissions: ['can_read_church'], churchId: '1', roles: [] },
       login: vi.fn(), logout: vi.fn(), loading: false, refreshPermissions: vi.fn(), hasPermission: (req: any) => { const reqs=Array.isArray(req)?req:[req]; const perms: string[] = ['CHURCHES:READ','CHURCHES:VIEW','CHURCH:READ','CHURCH:VIEW']; return reqs.every((r:string)=>perms.includes(String(r).toUpperCase())) }
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.queryByText('churches.createChurch')).not.toBeInTheDocument()
     expect(screen.getAllByTitle('View').length).toBeGreaterThan(0)
     expect(screen.queryByTitle('Edit')).not.toBeInTheDocument()
@@ -889,12 +895,12 @@ describe('Churches', () => {
       data: { content: [], totalPages: 0, totalElements: 0 },
       isLoading: false,
     } as any)
-    render(<Churches />)
+    renderPage()
     expect(screen.getByText('No churches found')).toBeInTheDocument()
   })
 
   it('hover and leave on View buttons', async () => {
-    render(<Churches />)
+    renderPage()
     const viewBtns = screen.getAllByTitle('View')
     fireEvent.mouseEnter(viewBtns[0])
     fireEvent.mouseLeave(viewBtns[0])
@@ -902,7 +908,7 @@ describe('Churches', () => {
 
   it('hover and click on Clear button', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     const searchInput = screen.getByPlaceholderText(/Search/)
     await user.type(searchInput, 'test')
     const clearBtn = screen.getByText('Clear')
@@ -912,25 +918,77 @@ describe('Churches', () => {
   })
 
   it('SelectFilter focus and blur', async () => {
-    render(<Churches />)
+    renderPage()
     const selects = screen.getAllByRole('combobox')
     fireEvent.focus(selects[0])
     fireEvent.blur(selects[0])
   })
 
   it('click on church card navigates', async () => {
-    render(<Churches />)
+    renderPage()
     const churchText = screen.getByText('Grace Church')
     fireEvent.click(churchText)
   })
 
   it('hover on church card', async () => {
-    render(<Churches />)
+    renderPage()
     const churchText = screen.getByText('Grace Church')
     const card = churchText.closest('div[style]')
     if (card) {
       fireEvent.mouseEnter(card)
       fireEvent.mouseLeave(card)
     }
+  })
+
+  it('clears the address validation error when the address is edited', async () => {
+    vi.mocked(useCreateChurch).mockReturnValue({ mutateAsync: mockCreateMut, isPending: false } as any)
+    vi.mocked(useUpdateChurch).mockReturnValue({ mutateAsync: mockUpdateMut, isPending: false } as any)
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByText('churches.createChurch'))
+
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => {
+      expect(document.getElementById('church-address-input')).toHaveAttribute('aria-invalid', 'true')
+    })
+    expect(document.getElementById('church-address-error')).toBeInTheDocument()
+
+    await user.type(document.getElementById('church-address-input') as HTMLTextAreaElement, 'Somewhere new')
+    expect(document.getElementById('church-address-input')).toHaveAttribute('aria-invalid', 'false')
+    expect(document.getElementById('church-address-error')).not.toBeInTheDocument()
+  })
+
+  it('ignores a submit while a create mutation is already pending', async () => {
+    vi.mocked(useCreateChurch).mockReturnValue({ mutateAsync: mockCreateMut, isPending: true } as any)
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByText('churches.createChurch'))
+    const inputs = document.querySelectorAll('.mf-input')
+    await user.type(inputs[0], 'New Church')
+    await user.type(inputs[1], '1 New Street')
+    fireEvent.submit(document.querySelector('form')!)
+
+    expect(mockCreateMut).not.toHaveBeenCalled()
+  })
+
+  it('recovers focus when the dialog has no focusable controls', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(screen.getByText('churches.createChurch'))
+    const dialog = screen.getByRole('dialog', { name: 'Create Church' })
+    dialog.querySelectorAll('input, button, textarea, select').forEach((element) => {
+      element.setAttribute('disabled', '')
+    })
+    dialog.focus()
+    expect(document.activeElement).toBe(dialog)
+
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog)
+
+    fireEvent.focusIn(document.body)
+    expect(document.activeElement).toBe(dialog)
+
+    fireEvent.focusOut(dialog, { relatedTarget: document.body })
+    expect(document.activeElement).toBe(dialog)
   })
 })

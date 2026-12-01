@@ -235,6 +235,19 @@ async function request<T>(
 
 // ─── Dashboard ───
 
+export type CounterAvailabilityStatus = 'AVAILABLE' | 'UNAVAILABLE' | 'ERROR'
+export type CounterUnavailableReason =
+  | 'NO_PROVIDER_CONFIGURED'
+  | 'PROVIDER_TIMEOUT'
+  | 'PROVIDER_ERROR'
+  | 'FORBIDDEN'
+
+export interface CounterAvailability {
+  status: CounterAvailabilityStatus
+  value?: number | null
+  reason?: CounterUnavailableReason | null
+}
+
 export interface DashboardCounters {
   dailyMessage: string | null
   members: number
@@ -242,11 +255,71 @@ export interface DashboardCounters {
   churches: number
   projects: number
   announcements: number
+  /** Present on live responses; optional so cached/legacy payloads stay readable. */
+  availability?: {
+    members: CounterAvailability
+    contributions: CounterAvailability
+    churches: CounterAvailability
+    projects: CounterAvailability
+    announcements: CounterAvailability
+  }
 }
 
 export const dashboardApi = {
   getCounters() {
     return request<DashboardCounters>('/api/v1/dashboard/counters', {}, DASHBOARD_API_BASE)
+  },
+}
+
+// ─── Search ───
+
+export type SearchResultType = 'CHURCH' | 'MEMBER'
+export type SearchBackend = 'ELASTICSEARCH' | 'MYSQL_FALLBACK'
+
+export interface SearchResult {
+  type: SearchResultType
+  id: number
+  title: string
+  subtitle?: string | null
+  context?: string | null
+  targetPath: string
+  facets?: string[]
+}
+
+export interface SearchGroup {
+  type: SearchResultType
+  label: string
+  total: number
+  hasMore: boolean
+  results: SearchResult[]
+}
+
+export interface SearchResponse {
+  query: string
+  normalizedQuery: string
+  backend: SearchBackend
+  degraded: boolean
+  tookMs: number
+  groups: SearchGroup[]
+}
+
+export interface SearchParams {
+  q: string
+  types?: SearchResultType[]
+  limit?: number
+  page?: number
+  includeEmpty?: boolean
+}
+
+/** Permission-scoped global search (api-service, `/api/v1/search`). */
+export const searchApi = {
+  search({ q, types, limit, page, includeEmpty }: SearchParams) {
+    const qs = new URLSearchParams({ q })
+    if (types && types.length > 0) qs.set('types', types.join(','))
+    if (limit !== undefined) qs.set('limit', String(limit))
+    if (page !== undefined) qs.set('page', String(page))
+    if (includeEmpty !== undefined) qs.set('includeEmpty', String(includeEmpty))
+    return request<SearchResponse>(`/api/v1/search?${qs.toString()}`, {}, CHURCH_API_BASE)
   },
 }
 

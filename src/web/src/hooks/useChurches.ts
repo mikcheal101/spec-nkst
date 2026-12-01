@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query'
 import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse, type SubChurchAdminAssignmentRequest, type SubChurchAdminAssignmentResponse } from '../services/api'
 import { unwrap } from './useApi'
+import {
+  invalidateChurchQueries,
+  invalidateDashboardCounters,
+  invalidateSearchQueries,
+} from './queryInvalidation'
 
 export function useChurches(page: number, size = 10, search?: string, sort?: string) {
   return useQuery<PageResponse<Church>>({
     queryKey: ['churches', page, size, search, sort],
     queryFn: () => unwrap(churchApi.list(page, size, search, sort)),
     placeholderData: (prev) => prev,
+    refetchOnWindowFocus: true,
   })
 }
 
@@ -75,9 +81,11 @@ export function useCreateChurch() {
   return useMutation({
     mutationFn: (data: ChurchRequest) => unwrap(churchApi.create(data)),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['churches'] })
-      qc.invalidateQueries({ queryKey: ['church'] })
-      qc.invalidateQueries({ queryKey: ['sub-churches'] })
+      // The page-1 cache is updated by prependCreatedChurch in the create flow,
+      // so leave it alone; a refetch under the default sort could hide the card.
+      invalidateChurchQueries(qc, { preserveDefaultPageOne: true })
+      invalidateSearchQueries(qc)
+      invalidateDashboardCounters(qc)
     },
   })
 }
@@ -87,8 +95,9 @@ export function useUpdateChurch() {
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: ChurchRequest }) => unwrap(churchApi.update(id, data)),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['churches'] })
-      qc.invalidateQueries({ queryKey: ['church'] })
+      invalidateChurchQueries(qc)
+      invalidateSearchQueries(qc)
+      invalidateDashboardCounters(qc)
     },
   })
 }
@@ -97,7 +106,11 @@ export function useDeleteChurch() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: number) => unwrap(churchApi.delete(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['churches'] }),
+    onSuccess: () => {
+      invalidateChurchQueries(qc)
+      invalidateSearchQueries(qc)
+      invalidateDashboardCounters(qc)
+    },
   })
 }
 
@@ -157,9 +170,9 @@ export function useSubChurchAdminAssignments(churchId: number | null, enabled = 
 function invalidateHierarchyAfterAssignment(qc: ReturnType<typeof useQueryClient>, churchId: number) {
   qc.invalidateQueries({ queryKey: ['subchurch-admin-assignments', churchId] })
   qc.invalidateQueries({ queryKey: ['church-admin-status'] })
-  qc.invalidateQueries({ queryKey: ['churches'] })
-  qc.invalidateQueries({ queryKey: ['church'] })
-  qc.invalidateQueries({ queryKey: ['sub-churches'] })
+  invalidateChurchQueries(qc)
+  invalidateSearchQueries(qc)
+  invalidateDashboardCounters(qc)
 }
 
 export function useAssignSubChurchAdmin(churchId: number) {

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -22,13 +23,18 @@ vi.mock('../shared/components', () => ({ SearchableSelect: ({ placeholder, onCha
 
 import Churches from './Churches'
 
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  return render(<QueryClientProvider client={client}><Churches /></QueryClientProvider>)
+}
+
 describe('Churches 009 subchurch create', () => {
   beforeEach(() => { vi.clearAllMocks(); createMut.mutateAsync.mockReset(); createMut.isPending = false })
 
   it('keeps form open and shows conflict error on duplicate create', async () => {
     createMut.mutateAsync.mockRejectedValueOnce(new Error('SUB_CHURCH_DUPLICATE: Sub-church with this name already exists under this parent church'))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'Branch A')
@@ -44,7 +50,7 @@ describe('Churches 009 subchurch create', () => {
     let resolve!: (v: any) => void
     createMut.mutateAsync.mockImplementation(() => new Promise(r => { resolve = r }))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'Branch B')
@@ -59,14 +65,14 @@ describe('Churches 009 subchurch create', () => {
   it('creates a sub-church successfully and closes the form without a false-success error', async () => {
     createMut.mutateAsync.mockResolvedValueOnce({ id: 11, name: 'Branch C' })
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'Branch C')
     await user.type(inputs[1], 'Addr')
     fireEvent.change(screen.getByTestId('ss'), { target: { value: '1' } })
     await user.click(screen.getByRole('button', { name: /common.save/i }))
-    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('churches.createSuccess'))
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('churches.createdToast'))
     expect(createMut.mutateAsync).toHaveBeenCalledWith({ name: 'Branch C', address: 'Addr', parentChurchId: 1 })
     expect(toastMock.error).not.toHaveBeenCalled()
     expect(screen.queryByText('churches.createChurch', { selector: 'h3' })).not.toBeInTheDocument()
@@ -74,7 +80,7 @@ describe('Churches 009 subchurch create', () => {
 
   it('rejects empty required fields before calling the API', async () => {
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('validation.requiredFields'))
@@ -86,7 +92,7 @@ describe('Churches 009 subchurch create', () => {
     const { ApiError } = await import('../shared/utils/error')
     createMut.mutateAsync.mockRejectedValueOnce(new ApiError('Church scope denied', { status: 403, code: 'AUTHZ_FORBIDDEN' }))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'Branch D')
@@ -101,7 +107,7 @@ describe('Churches 009 subchurch create', () => {
   it('surfaces unexpected errors without closing the form', async () => {
     createMut.mutateAsync.mockRejectedValueOnce(new Error('Network unavailable'))
     const user = userEvent.setup()
-    render(<Churches />)
+    renderPage()
     await user.click(screen.getByText('churches.createChurch'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'Branch E')

@@ -37,8 +37,13 @@ export async function loginAsSuperAdmin(page: Page) {
 
 /** Sign out using the sidebar action. */
 export async function logout(page: Page) {
-  await page.getByText('Logout', { exact: true }).click()
+  // The footer item renders an icon alongside the label, so an exact text match
+  // never resolves; target the footer control itself.
+  await page.locator('.sidebar-footer .sidebar-item').filter({ hasText: /logout/i }).click()
   await expect(page).toHaveURL(/\/login/, { timeout: 15000 })
+  // The auth guard may still be finishing its client-side redirect; let the
+  // login document settle so a following navigation is not interrupted.
+  await page.waitForLoadState('networkidle')
 }
 
 export const unique = (prefix: string) =>

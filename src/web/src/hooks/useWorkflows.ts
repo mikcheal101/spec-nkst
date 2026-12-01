@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { workflowApi } from '../services/api'
 import { unwrap } from './useApi'
+import { invalidateDashboardCounters } from './queryInvalidation'
 
 export function usePendingTasks() {
   return useQuery({
@@ -13,6 +14,6 @@ export function useTakeAction() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ stepId, data }: { stepId: string; data: Record<string, unknown> }) => unwrap(workflowApi.takeAction(stepId, data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['pendingTasks'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pendingTasks'] }); invalidateDashboardCounters(qc) },
   })
 }

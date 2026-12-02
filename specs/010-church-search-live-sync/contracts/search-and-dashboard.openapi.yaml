@@ -180,8 +180,8 @@ paths:
       description: |
         Super-admin-only administrative command. Creates a new versioned physical
         index, backfills from MySQL in keyset-paginated batches, verifies counts,
-        and atomically swaps the read/write aliases. Returns 202 with a job id;
-        progress is observable through metrics and structured logs.
+        swaps the read/write aliases atomically, and re-queues outbox rows created
+        during the snapshot. The call is synchronous and returns per-type counts.
       security:
         - bearerAuth: []
       requestBody:
@@ -191,8 +191,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SearchReindexRequest'
       responses:
-        '202':
-          description: Reindex accepted
+        '200':
+          description: Reindex completed
           content:
             application/json:
               schema:
@@ -205,6 +205,64 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/search/outbox/requeue:
+    post:
+      tags: [Administration]
+      summary: Re-queue terminal search-index outbox failures
+      operationId: requeueSearchOutbox
+      description: |
+        Super-admin-only recovery command. Moves FAILED outbox rows back to
+        PENDING with a zero attempt count so the dispatcher retries them.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Number of rows re-queued
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [requeued]
+                properties:
+                  requeued:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/internal/scopes:
+    get:
+      tags: [Internal]
+      summary: Resolve the caller's church scope
+      operationId: currentChurchScope
+      description: |
+        Returns the caller's resolved church scope, including descendants and
+        active sub-church assignments. Used by sibling services so they apply
+        identical authorization semantics.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Resolved scope
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [unrestricted, churchIds]
+                properties:
+                  unrestricted:
+                    type: boolean
+                  churchIds:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
 components:
   securitySchemes:
@@ -251,10 +309,13 @@ components:
       in: query
       name: page
       required: false
-      description: Zero-based page per type group.
+      description: |
+        Zero-based page per type group. ``(page + 1) * limit`` must not exceed
+        Elasticsearch's 10,000 result window; larger values are a 400.
       schema:
         type: integer
         minimum: 0
+        maximum: 10000
         default: 0
     IncludeEmptyGroups:
       in: query
@@ -596,11 +657,9 @@ components:
     SearchReindexResponse:
       type: object
       additionalProperties: false
-      required: [jobId, accepted, types, dryRun, startedAt]
+      required: [completed, types, dryRun, startedAt, completedAt, indexedCounts]
       properties:
-        jobId:
-          type: string
-        accepted:
+        completed:
           type: boolean
         types:
           type: array
@@ -611,6 +670,14 @@ components:
         startedAt:
           type: string
           format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        indexedCounts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
     ErrorResponse:
       type: object
       additionalProperties: false

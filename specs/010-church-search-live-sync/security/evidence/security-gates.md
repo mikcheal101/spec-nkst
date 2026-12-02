@@ -1,7 +1,7 @@
 # Security & Evidence Gates — `010-church-search-live-sync`
 
 **Feature**: `010-church-search-live-sync` | **Tasks**: T109–T117
-**Last updated**: 2026-12-01
+**Last updated**: 2026-12-02
 **CI source of truth**: `.github/workflows/security.yml`
 
 One row per release gate. A gate is **PASS** only when it ran in this environment and its
@@ -45,8 +45,8 @@ the same gates on every pull request and protected-branch push.
 
 `./mvnw verify` runs Checkstyle, SpotBugs with FindSecBugs, and JaCoCo in each module. The final
 local run completed with **0 Checkstyle violations** and **0 SpotBugs/FindSecBugs findings**, and
-all tests pass: `api-service` 681, `announcement` 27, `auth` 209. The api-service in-scope JaCoCo set
-(`search/**`, `dashboard/**`) measured **99.32% instruction / 95.14% branch**; the announcement
+all tests pass: `api-service` 723, `announcement` 27, `auth` 209. The api-service in-scope JaCoCo set
+(`search/**`, `dashboard/**`) measured **99.43% instruction / 97.07% branch**; the announcement
 count classes measured **100% instruction / 100% branch**; auth runs its pre-existing baseline.
 Reports: `src/api/*/target/checkstyle-result.xml`, `src/api/*/target/spotbugsXml.xml`,
 `src/api/*/target/site/jacoco/`. The api-service SpotBugs `onlyAnalyze` scope covers
@@ -81,16 +81,19 @@ discoverability target.
 
 ### Web quality and coverage (T104)
 
-`npx eslint src --max-warnings=0`, `npx tsc -b`, and `npx vitest run --coverage` all exit 0. The
+`npx eslint src --max-warnings=0`, `npx tsc -b`, and `npx vitest run --coverage` all exit 0.
+The final Vitest run executes **1,266 tests** and reports **99.39% statements / 97.60% branches /
+99.76% functions / 99.75% lines** overall; `GlobalSearch.tsx` is at 100% on every metric. The
 in-scope per-glob thresholds for `GlobalSearch.tsx`, `SearchResults.tsx`, `Churches.tsx`,
 `Dashboard.tsx`, the search/dashboard hooks, and `queryInvalidation.ts` are met; legacy files
 that predate the feature are listed with their measured baseline in `coverage-baseline.md`.
 
 ### E2E, accessibility, and latency (T105/T116/T118)
 
-Executed 2026-12-01 across all four release-gate browsers, exit 0, **56 passed / 12 skipped**.
-This is a re-run after the created-church search-visibility fix (T121), which waits for the
-asynchronous index to expose a newly created record before the stale-record journey proceeds.
+Executed 2026-12-02 across all four release-gate browsers, exit 0, **56 passed / 12 skipped**.
+This is a re-run after the page-envelope/lookup fix: Spring Data's `VIA_DTO` page shape is now
+flattened at the web request boundary, and a newly created church is inserted into the paginated
+hierarchy lookup so the parent selector no longer depends on an in-flight page read.
 
 - `church-search-live-sync.spec.ts`: 10 passed / 3 skipped per browser on Chromium, Firefox,
   WebKit, and Edge. The three cross-principal tests stay skipped locally because no
@@ -101,8 +104,8 @@ asynchronous index to expose a newly created record before the stale-record jour
   violations in every browser.
 - `search-latency.spec.ts`: 35 measured corpus queries per browser (2 documented warm-ups
   excluded), 140/140 within the 2 s SLA with zero silent no-ops. Per-browser p95: Chromium
-  439 ms suggestions / 182 ms results; Firefox 558 ms / 212 ms; WebKit 571 ms / 237 ms;
-  Edge 444 ms / 185 ms. Pooled p50/p95: 440/546 ms suggestions, 166/222 ms results. Files:
+  442 ms suggestions / 182 ms results; Firefox 502 ms / 217 ms; WebKit 593 ms / 273 ms;
+  Edge 448 ms / 193 ms. Pooled p50/p95: 442/551 ms suggestions, 176/240 ms results. Files:
   `src/web/e2e/evidence/search-latency-<browser>.json`.
 
 ## Time-bound exceptions

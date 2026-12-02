@@ -8,7 +8,7 @@ statement/branch/function/line (Vitest) mandate for in-scope code. Each exclusio
 justified, and kept visible so a future owner can raise coverage deliberately rather than by
 accident.
 
-Measured on 2026-12-01 with:
+Measured on 2026-12-02 with:
 
 ```bash
 cd src/api/api-service && ./mvnw verify          # target/site/jacoco/jacoco.csv
@@ -28,7 +28,7 @@ Both modules enforce JaCoCo on an explicit include set:
 - `announcement`: `AnnouncementController`, `AnnouncementServiceImpl`, and
   `AnnouncementRepository` — the count endpoint added by this feature.
 
-Measured 2026-12-01: `api-service` in-scope **99.32% instruction / 95.14% branch**;
+Measured 2026-12-02: `api-service` in-scope **99.43% instruction / 97.07% branch** (723 tests);
 `announcement` in-scope **100.00% instruction / 100.00% branch** (27 tests).
 
 #### Touched legacy service classes (time-bound coverage exception)
@@ -150,22 +150,22 @@ and dashboard caches), so it is **not** excluded. Tests were added for its pagin
 the `useSubChurchAdminAssignments` fetch/disabled paths, raising it from 85.7% to 100% on every
 metric.
 
-After the exclusions the frontend gate reports `99.38% statements / 97.50% branches / 99.76%
+After the exclusions the frontend gate reports `99.39% statements / 97.60% branches / 99.76%
 functions / 99.75% lines` overall, and the in-scope per-glob thresholds all pass:
 
 | In-scope file | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| `GlobalSearch.tsx` | 100% | 96.77% | 100% | 100% |
+| `GlobalSearch.tsx` | 100% | 100% | 100% | 100% |
 | `Layout.tsx` | 100% | 100% | 100% | 100% |
-| `SearchResults.tsx` | 100% | 100% | 100% | 100% |
-| `Churches.tsx` | 98.34% | 97.43% | 100% | 98.83% |
+| `SearchResults.tsx` | 100% | 96.55% | 100% | 100% |
+| `Churches.tsx` | 98.35% | 97.43% | 100% | 98.83% |
 | `Dashboard.tsx` | 100% | 100% | 100% | 100% |
 | `useGlobalSearch.ts` | 100% | 100% | 100% | 100% |
 | `queryInvalidation.ts` | 100% | 100% | 100% | 100% |
 | `useChurches.ts` | 100% | 100% | 100% | 100% |
 | `useDashboard.ts` | 100% | 100% | 100% | 100% |
 | `useAnnouncements.ts` | 100% | 100% | 100% | 100% |
-| `api.ts` (search types/wrappers) | 99.70% | 98.50% | 100% | 100% |
+| `api.ts` (search types/wrappers) | 99.71% | 98.57% | 100% | 100% |
 
 ## In-scope thresholds that must not be lowered
 

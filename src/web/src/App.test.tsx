@@ -39,7 +39,11 @@ vi.mock('./pages/ForgotPassword', () => ({ default: () => <div /> }))
 vi.mock('./pages/ResetPassword', () => ({ default: () => <div /> }))
 vi.mock('./components/Layout', () => ({ default: ({ children }: any) => <div>{children}</div> }))
 vi.mock('./shared/components/LanguageSwitcher', () => ({ default: () => <div className="language-switcher" /> }))
-vi.mock('./shared/components/ProtectedRoute', () => ({ default: ({ children }: any) => <>{children}</> }))
+vi.mock('./components/SecurityGate', () => ({ default: ({ children }: any) => <>{children}</> }))
+vi.mock('./pages/Onboarding', () => ({
+  default: () => <div data-testid="onboarding" />,
+  OnboardingRoute: ({ children }: any) => <>{children}</>,
+}))
 vi.mock('./shared/components/PermissionRoute', () => ({ default: ({ children }: any) => <>{children}</> }))
 vi.mock('./App.css', () => ({}))
 

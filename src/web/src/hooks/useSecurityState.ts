@@ -1,9 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   authApi,
   type CredentialResetResponse,
   type FirstLoginChangePasswordRequest,
   type ManagedUser,
+  type OnboardingProfileRequest,
+  type OnboardingStatus,
 } from '../services/api'
 import { unwrap } from './useApi'
 import {
@@ -36,9 +38,34 @@ export function useFirstLoginChangePassword() {
   })
 }
 
-/** Administrator credential reset; returns a fresh one-time credential exactly once. */
-export function useResetUserCredential() {
+/** Read the caller's authoritative onboarding state, including prefilled profile values. */
+export function useOnboardingStatus(options?: { enabled?: boolean }) {
+  return useQuery<OnboardingStatus>({
+    queryKey: ['onboardingStatus'],
+    queryFn: () => unwrap(authApi.getOnboardingStatus()) as Promise<OnboardingStatus>,
+    enabled: options?.enabled ?? true,
+    staleTime: 0,
+  })
+}
+
+/**
+ * Save all three required profile values. An empty string is the explicit-clear sentinel;
+ * the server decides whether a clear is allowed and re-arms the gate when it is.
+ */
+export function useUpdateOnboardingProfile() {
   const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (data: OnboardingProfileRequest) =>
+      unwrap(authApi.updateOnboardingProfile(data)) as Promise<OnboardingStatus>,
+    onSuccess: (status) => {
+      queryClient.setQueryData(['onboardingStatus'], status)
+      void queryClient.invalidateQueries({ queryKey: ['onboardingStatus'] })
+    },
+  })
+}
+
+/** Administrator credential reset; returns a fresh one-time credential exactly once. */
+export function useResetUserCredential() {  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ userId, stepUpToken }: { userId: string | number; stepUpToken?: string }) =>
       unwrap(authApi.resetUserCredential(userId, stepUpToken)) as Promise<CredentialResetResponse>,

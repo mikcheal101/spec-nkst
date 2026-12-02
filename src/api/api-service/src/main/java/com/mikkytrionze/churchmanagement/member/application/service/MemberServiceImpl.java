@@ -29,6 +29,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.data.domain.Page;
@@ -113,7 +114,7 @@ public class MemberServiceImpl implements MemberService {
                     "VALIDATION_ERROR");
         }
         if (memberRepository.existsByTel(canonicalTel)) {
-            throw new ConflictException("DUPLICATE_MEMBER",
+            throw new ConflictException("MEMBER_PHONE_CONFLICT",
                     "A member with this canonical phone number already exists");
         }
 
@@ -136,24 +137,33 @@ public class MemberServiceImpl implements MemberService {
         // Explicit programmatic boundary: the member and its outbox row commit together and
         // before any provisioning call, so auth is never contacted while a transaction is open.
         TransactionTemplate template = new TransactionTemplate(transactionManager);
-        CommittedMember committed = template.execute(status -> {
-            if (Boolean.TRUE.equals(memberRequest.getIsBaptised())) {
-                BaptismRecord baptismRecord = BaptismRecord.builder()
-                        .dateOfBaptism(memberRequest.getDateOfBaptism())
-                        .bibleVerse(memberRequest.getBibleVerse())
-                        .serialNumber(memberRequest.getSerialNumber())
-                        .baptizedBy(memberRequest.getBaptisedBy())
-                        .worshipCenter(memberRequest.getWorshipCenter())
-                        .remark(memberRequest.getRemark())
-                        .build();
-                member.setBaptismRecord(baptismRecordService.save(baptismRecord));
-            }
-            Member persisted = memberRepository.saveAndFlush(member);
-            enqueueMemberUpsert(persisted);
-            MemberEventOutbox.Enqueued outbox = memberEventOutbox.enqueueMemberCreated(
-                    persisted.getId(), username, roles);
-            return new CommittedMember(persisted, outbox);
-        });
+        CommittedMember committed;
+        try {
+            committed = template.execute(status -> {
+                if (Boolean.TRUE.equals(memberRequest.getIsBaptised())) {
+                    BaptismRecord baptismRecord = BaptismRecord.builder()
+                            .dateOfBaptism(memberRequest.getDateOfBaptism())
+                            .bibleVerse(memberRequest.getBibleVerse())
+                            .serialNumber(memberRequest.getSerialNumber())
+                            .baptizedBy(memberRequest.getBaptisedBy())
+                            .worshipCenter(memberRequest.getWorshipCenter())
+                            .remark(memberRequest.getRemark())
+                            .build();
+                    member.setBaptismRecord(baptismRecordService.save(baptismRecord));
+                }
+                Member persisted = memberRepository.saveAndFlush(member);
+                enqueueMemberUpsert(persisted);
+                MemberEventOutbox.Enqueued outbox = memberEventOutbox.enqueueMemberCreated(
+                        persisted.getId(), username, roles);
+                return new CommittedMember(persisted, outbox);
+            });
+        } catch (DataIntegrityViolationException duplicate) {
+            // Two concurrent creates can both pass the existsByTel pre-check; the database
+            // unique constraint on members.tel is the arbiter, and the loser must surface the
+            // same truthful conflict instead of a generic 500.
+            throw new ConflictException("MEMBER_PHONE_CONFLICT",
+                    "A member with this canonical phone number already exists");
+        }
         if (committed == null) {
             throw new IllegalStateException("Member transaction did not commit");
         }

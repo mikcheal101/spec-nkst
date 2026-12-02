@@ -140,6 +140,13 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           set -euo pipefail
+          if [ -z "${NVD_API_KEY:-}" ]; then
+            echo "::warning::NVD_API_KEY is not configured. Recording the time-bound NOT RUN exception (owner: DevSecOps, expiry 2027-01-31)."
+            cat > dependency-check-exception.json <<'EOF'
+          {"status":"NOT_RUN","reason":"NVD_API_KEY not configured; the NVD API update cannot complete","owner":"DevSecOps","expiry":"2027-01-31"}
+          EOF
+            exit 0
+          fi
           for module in api-service announcement auth; do
             (cd "src/api/$module" && ./mvnw -B org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7)
           done
@@ -151,6 +158,7 @@ jobs:
           path: |
             dependency-audit-web.json
             dependency-audit-mobile.json
+            dependency-check-exception.json
             src/api/*/target/dependency-check-report.html
             src/api/*/target/dependency-check-report.json
           retention-days: 30
@@ -278,7 +286,11 @@ jobs:
           DB_ROOT_PASSWORD=ci-not-a-production-secret
           JWT_SECRET=ci-not-a-production-signing-key
           EOF
-          docker compose up -d --build
+          if ! docker compose up -d --build; then
+            docker compose ps
+            docker compose logs --no-color --tail=400
+            exit 1
+          fi
           status() { curl -sS -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true; }
           for _ in $(seq 1 60); do
             auth=$(status http://127.0.0.1:81/actuator/health)

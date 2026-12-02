@@ -91,7 +91,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (user) void refreshPermissions()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const login = useCallback(async (username: string, password: string): Promise<string | null> => {
@@ -115,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutMut.mutateAsync({ accessToken, refreshToken })
     } catch {
+      // Best-effort server logout: local tokens are cleared regardless.
     }
     clearTokens()
     setUser(null)

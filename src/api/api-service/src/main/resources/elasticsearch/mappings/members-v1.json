@@ -1,0 +1,59 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "1s",
+    "analysis": {
+      "normalizer": {
+        "lowercase_normalizer": {
+          "type": "custom",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      },
+      "analyzer": {
+        "autocomplete_index": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding", "autocomplete_edge"]
+        },
+        "autocomplete_search": {
+          "type": "custom",
+          "tokenizer": "standard",
+          "filter": ["lowercase", "asciifolding"]
+        }
+      },
+      "filter": {
+        "autocomplete_edge": {
+          "type": "edge_ngram",
+          "min_gram": 2,
+          "max_gram": 20
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "id": { "type": "long" },
+      "fullName": {
+        "type": "text",
+        "analyzer": "autocomplete_index",
+        "search_analyzer": "autocomplete_search",
+        "fields": {
+          "keyword": { "type": "keyword", "normalizer": "lowercase_normalizer" }
+        }
+      },
+      "firstName": { "type": "text", "analyzer": "autocomplete_index", "search_analyzer": "autocomplete_search" },
+      "lastName": { "type": "text", "analyzer": "autocomplete_index", "search_analyzer": "autocomplete_search" },
+      "middleName": { "type": "text", "analyzer": "autocomplete_index", "search_analyzer": "autocomplete_search" },
+      "tel": { "type": "keyword", "normalizer": "lowercase_normalizer" },
+      "emailAddress": { "type": "keyword", "normalizer": "lowercase_normalizer" },
+      "churchId": { "type": "long" },
+      "churchName": { "type": "keyword" },
+      "roles": { "type": "keyword" },
+      "isBaptised": { "type": "boolean" },
+      "updatedAt": { "type": "date", "format": "epoch_millis" },
+      "documentVersion": { "type": "long" }
+    }
+  }
+}

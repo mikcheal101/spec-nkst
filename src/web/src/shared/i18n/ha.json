@@ -37,7 +37,14 @@
     "churches": "Coci-coci",
     "churchesDesc": "Gudanar da coci-coci",
     "projects": "Ayyuka",
-    "projectsDesc": "Bibiyar ayyukan coci"
+    "projectsDesc": "Bibiyar ayyukan coci",
+    "unavailable": "Ba ya samuwa",
+    "unavailableReasons": {
+      "NO_PROVIDER_CONFIGURED": "Babu mai bayarwa da aka saita",
+      "PROVIDER_TIMEOUT": "Mai bayarwa ya wuce lokaci",
+      "PROVIDER_ERROR": "Kuskuren mai bayarwa",
+      "FORBIDDEN": "Ba a yarda ba"
+    }
   },
   "members": {
     "title": "Membobi",
@@ -124,6 +131,27 @@
     "3": { "text": "Ka dogara ga Ubangiji da dukan zuciyarka, kada ka jingina ga hikimarka.", "ref": "Misalai 3:5" },
     "4": { "text": "Ka yi ƙarfi, ka yi jajircewa. Kada ka tsorata ko ka firgita, gama Ubangiji Allahnka yana tare da kai.", "ref": "Yoshuwa 1:9" }
   },
-  "common": { "loading": "Ana ɗauka...", "saving": "Ana ajiyewa...", "error": "Kuskure ya faru", "save": "Ajiye", "cancel": "Soke", "delete": "Share", "edit": "Gyara", "create": "Ƙirƙiri", "search": "Bincika", "noData": "Babu bayanai", "confirm": "Tabbatar", "success": "Aiki ya kammala cikin nasara", "thisWeek": "wannan makon", "close": "Rufe", "actions": "Ayyuka", "status": "Matsayi", "active": "Aiki", "inactive": "Ba aiki ba" },
-  "validation": { "required": "Ana buƙatar wannan filin", "requiredFields": "Don Allah cika dukkan filaye da ake buƙata", "email": "Adireshin imel mara inganci", "minLength": "Dole ne ya zama aƙalla {{min}} haruffa", "passwordMismatch": "Kalmomin sirri ba su daidaita ba", "passwordMinLength": "Kalmar sirri dole ta zama aƙalla haruffa 8", "phoneRequired": "Don Allah shigar da lambar wayyarka" }
+  "common": { "loading": "Ana ɗauka...", "saving": "Ana ajiyewa...", "error": "Kuskure ya faru", "save": "Ajiye", "cancel": "Soke", "delete": "Share", "edit": "Gyara", "create": "Ƙirƙiri", "search": "Bincika", "noData": "Babu bayanai", "confirm": "Tabbatar", "success": "Aiki ya kammala cikin nasara", "thisWeek": "wannan makon", "close": "Rufe", "actions": "Ayyuka", "status": "Matsayi", "active": "Aiki", "inactive": "Ba aiki ba" , "back": "Koma"},
+  "validation": { "required": "Ana buƙatar wannan filin", "requiredFields": "Don Allah cika dukkan filaye da ake buƙata", "email": "Adireshin imel mara inganci", "minLength": "Dole ne ya zama aƙalla {{min}} haruffa", "passwordMismatch": "Kalmomin sirri ba su daidaita ba", "passwordMinLength": "Kalmar sirri dole ta zama aƙalla haruffa 8", "phoneRequired": "Don Allah shigar da lambar wayyarka" },
+  "churches": {
+  "sort": "Tsara majami'u",
+    "createdToast": "An ƙirƙiri \"{{name}}\" cikin nasara",
+    "highlighted": "An ƙirƙiri \"{{name}}\" kuma an haskaka shi",
+    "notFound": "Ba a sami coci ba"  },
+  "search": {
+    "placeholder": "Nemo coci da mutane",
+"minLength": "Rubuta aƙalla haruffa 2",
+"tooLong": "An iyakance bincike ga haruffa 200",
+    "loading": "Ana bincike…",
+    "noResults": "Babu sakamako don \"{{query}}\"",
+    "error": "Bincike ba ya samuwa a yanzu.",
+    "retry": "Sake gwadawa",
+    "groups": {
+      "churches": "Coci",
+      "people": "Mutane"
+    },
+    "more": "Duba duk sakamako",
+"degraded": "Wasu sakamako ana ba da su na wucin gadi daga ajiyar madadin.",
+    "openResult": "Buɗe {{title}}"
+  }
 }

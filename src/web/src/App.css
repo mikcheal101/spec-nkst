@@ -351,6 +351,9 @@
 .main-wrapper {
   flex: 1; margin-left: var(--sidebar-width);
   display: flex; flex-direction: column; min-height: 100vh;
+  /* Flex items default to min-width:auto, which lets the header's intrinsic
+     width push the whole page wider than a small viewport. */
+  min-width: 0;
 }
 
 /* Header */
@@ -407,7 +410,7 @@
 .header-user-name { font-size: 0.875rem; font-weight: 500; }
 
 /* Main Content Area */
-.main-content { flex: 1; padding: 1.5rem; }
+.main-content { flex: 1; padding: 1.5rem; min-width: 0; }
 
 /* ── Dashboard ── */
 .page-title { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.25rem; }
@@ -1711,7 +1714,16 @@ select.mf-input {
 @media (max-width: 767px) {
   .hamburger { display: flex; }
 
-  .header-search input { min-width: 120px; }
+  /* Let the search field shrink instead of forcing the header wider than the
+     viewport; at 375px the fixed bell/language/avatar cluster plus an
+     intrinsically-sized search input overflowed the page by ~100px. */
+  .main-header-inner { gap: 0.5rem; min-width: 0; }
+  .header-left { flex: 1 1 auto; min-width: 0; gap: 0.5rem; }
+  .header-search { flex: 1 1 auto; min-width: 0; }
+  .header-search input { min-width: 0; width: 100%; }
+  .header-right { flex: 0 0 auto; gap: 0.5rem; }
+  .lang-code { display: none; }
+  .header-user { min-width: 0; }
   .header-user-name { display: none; }
 
   .sidebar {

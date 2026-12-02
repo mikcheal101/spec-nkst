@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -92,7 +93,7 @@ class ChurchControllerStandaloneTest {
 
         Page<ChurchResponse> page = new PageImpl<>(List.of(response), PageRequest.of(0, 20), 1);
 
-        when(churchService.getChurches(any(Pageable.class))).thenReturn(page);
+        when(churchService.getChurches(any(Pageable.class), isNull())).thenReturn(page);
 
         mockMvc.perform(get("/api/v1/churches")
                         .contentType(MediaType.APPLICATION_JSON))

@@ -11,7 +11,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
 
 @RestController
@@ -33,6 +40,12 @@ public class AnnouncementController {
     public ResponseEntity<AnnouncementResponse> announcement(@PathVariable("id") Long id, Authentication authentication) {
         var response = announcementService.findById(id, authentication);
         return ResponseEntity.ok().body(response);
+    }
+
+    @GetMapping("/count")
+    @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW')")
+    public ResponseEntity<java.util.Map<String, Long>> count(Authentication authentication) {
+        return ResponseEntity.ok(java.util.Map.of("count", announcementService.countVisible(authentication)));
     }
 
     @PostMapping

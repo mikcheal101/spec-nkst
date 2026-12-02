@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { peopleApi, pastorsApi, eldersApi, deaconsApi, pastorRolesApi, type Person, type PageResponse } from '../services/api'
 import { unwrap } from './useApi'
+import { invalidateDashboardCounters, invalidateSearchQueries } from './queryInvalidation'
 
 export function usePastorRoles() {
   return useQuery<{ id: number; name: string }[]>({
@@ -45,7 +46,7 @@ export function useCreatePerson() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: Partial<Person>) => unwrap(peopleApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['people'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['people'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -53,7 +54,7 @@ export function useUpdatePerson() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: string | number; data: Partial<Person> }) => unwrap(peopleApi.update(String(id), data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['people'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['people'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -61,7 +62,7 @@ export function useDeletePerson() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string | number) => unwrap(peopleApi.delete(String(id))),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['people'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['people'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -86,7 +87,7 @@ export function useCreatePastor() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { memberId: number; pastorRoleId: number; churchId: number }) => unwrap(pastorsApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['pastors'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pastors'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -94,7 +95,7 @@ export function useUpdatePastor() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: { memberId: number; pastorRoleId: number; churchId: number } }) => unwrap(pastorsApi.update(id, data)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pastors'] }); qc.invalidateQueries({ queryKey: ['pastor'] }) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pastors'] }); qc.invalidateQueries({ queryKey: ['pastor'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -102,7 +103,7 @@ export function useDeletePastor() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => unwrap(pastorsApi.delete(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['pastors'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pastors'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -127,7 +128,7 @@ export function useCreateElder() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { memberId: number }) => unwrap(eldersApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['elders'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['elders'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -135,7 +136,7 @@ export function useDeleteElder() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => unwrap(eldersApi.delete(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['elders'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['elders'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -143,7 +144,7 @@ export function useUpdateElder() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<Person> }) => unwrap(eldersApi.update(id, data)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['elders'] }); qc.invalidateQueries({ queryKey: ['elder'] }) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['elders'] }); qc.invalidateQueries({ queryKey: ['elder'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -168,7 +169,7 @@ export function useCreateDeacon() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (data: { memberId: number }) => unwrap(deaconsApi.create(data)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['deacons'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['deacons'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -176,7 +177,7 @@ export function useUpdateDeacon() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<Person> }) => unwrap(deaconsApi.update(id, data)),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['deacons'] }); qc.invalidateQueries({ queryKey: ['deacon'] }) },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['deacons'] }); qc.invalidateQueries({ queryKey: ['deacon'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -184,7 +185,7 @@ export function useDeleteDeacon() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => unwrap(deaconsApi.delete(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['deacons'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['deacons'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }
 
@@ -194,6 +195,6 @@ export function useMakeChurchAdmin() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string | number) => unwrap(peopleApi.makeChurchAdmin(String(id))),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['people'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['people'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
   })
 }

@@ -1,7 +1,8 @@
 installed:
 - git
 settings:
-  # Fail-safe default (Constitution X): hooks are declared but never auto-executed.
+  # Mandatory hooks (currently before_specify) run automatically. Optional hooks
+  # remain surfaced for explicit operator approval only.
   auto_execute_hooks: false
 hooks:
   before_constitution:

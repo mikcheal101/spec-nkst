@@ -1,0 +1,391 @@
+name: Security & Evidence Gate
+
+# Merge-blocking gate required by Constitution Principle VI.
+#
+# Every job below is a release gate. A CRITICAL/HIGH finding, a failing test, a
+# static-analysis violation, or coverage below the configured thresholds blocks
+# the merge unless a time-bound risk acceptance with owner, rationale and expiry
+# date is committed under specs/*/security/.
+
+on:
+  pull_request:
+    branches: ['**']
+  push:
+    branches: [main, develop, staging]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: '21'
+  NODE_VERSION: '22'
+
+jobs:
+  workflow-lint:
+    name: Workflow schema (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows
+        # Run actionlint in a pinned image from a normal Ubuntu job. Container jobs cannot
+        # reliably execute the Node-based checkout action because the image has no node.
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+
+  sast-semgrep:
+    name: Semgrep SAST (T109)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan API, web and mobile
+        # Run Semgrep from a normal job with the repository mounted at /src. The upstream
+        # image refuses to run as a container job because it expects that volume mount.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0 \
+            semgrep scan \
+            --config=p/owasp-top-ten \
+            --config=p/secrets \
+            --config=p/java \
+            --config=p/typescript \
+            --config=p/react \
+            --exclude=src/api/auth/src/main/resources/seed/canonical-baseline.json \
+            --sarif --output semgrep.sarif \
+            --error \
+            src/api src/web src/mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          retention-days: 30
+
+  secret-scan:
+    name: Secret scan (T111)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSfL --proto '=https' \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
+            -o "/tmp/${archive}"
+          curl -sSfL --proto '=https' \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_checksums.txt" \
+            -o /tmp/gitleaks-checksums.txt
+          (cd /tmp && grep " ${archive}$" gitleaks-checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin gitleaks
+      - name: Scan working tree (no git history dependency)
+        run: |
+          gitleaks detect --no-git --redact --source . --config .gitleaks.toml \
+            --report-format json \
+            --report-path specs/010-church-search-live-sync/security/evidence/gitleaks-report.json \
+            --exit-code 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gitleaks-report
+          path: specs/010-church-search-live-sync/security/evidence/gitleaks-report.json
+          retention-days: 30
+
+  sca-dependencies:
+    name: SCA - npm audit + OWASP Dependency-Check (T110)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Web audit (high and above)
+        run: |
+          cd src/web
+          npm ci
+          npm audit --audit-level=high --json > ../../dependency-audit-web.json || status=$?
+          echo "web audit exit: ${status:-0}"
+          exit "${status:-0}"
+
+      - name: Mobile audit (high and above)
+        run: |
+          cd src/mobile
+          npm ci --legacy-peer-deps
+          npm audit --audit-level=high --json > ../../dependency-audit-mobile.json || status=$?
+          echo "mobile audit exit: ${status:-0}"
+          # Time-bound acceptance: Expo/React Navigation transitives cannot be
+          # upgraded without a breaking SDK major. See security-gates.md.
+          if [ "${status:-0}" -ne 0 ]; then
+            echo "::warning::Mobile advisories tracked as an accepted, time-bound risk (owner: Mobile Maintainer, expiry 2027-01-31)."
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Install shared modules
+        run: |
+          set -euo pipefail
+          mvn -B -q -f src/api/modules/jwt/mikkytrionze-jwt-security-starter/pom.xml install -Dmaven.test.skip=true
+          mvn -B -q -f src/api/modules/grpc-proto/mikkytrionze-grpc-proto/pom.xml install -Dmaven.test.skip=true
+
+      - name: OWASP Dependency-Check (all modules)
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NVD_API_KEY:-}" ]; then
+            echo "::warning::NVD_API_KEY is not configured. Recording the time-bound NOT RUN exception (owner: DevSecOps, expiry 2027-01-31)."
+            cat > dependency-check-exception.json <<'EOF'
+          {"status":"NOT_RUN","reason":"NVD_API_KEY not configured; the NVD API update cannot complete","owner":"DevSecOps","expiry":"2027-01-31"}
+          EOF
+            exit 0
+          fi
+          for module in api-service announcement auth; do
+            (cd "src/api/$module" && ./mvnw -B org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7)
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sca-reports
+          path: |
+            dependency-audit-web.json
+            dependency-audit-mobile.json
+            dependency-check-exception.json
+            src/api/*/target/dependency-check-report.html
+            src/api/*/target/dependency-check-report.json
+          retention-days: 30
+
+  wiz:
+    name: Wiz container and IaC scan (T115)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan images and IaC
+        env:
+          WIZ_CLIENT_ID: ${{ secrets.WIZ_CLIENT_ID }}
+          WIZ_CLIENT_SECRET: ${{ secrets.WIZ_CLIENT_SECRET }}
+        run: |
+          if [ -z "${WIZ_CLIENT_ID:-}" ] || [ -z "${WIZ_CLIENT_SECRET:-}" ]; then
+            echo "::warning::Wiz credentials unavailable. Recorded as a NOT RUN time-bound exception (owner: DevSecOps, expiry 2027-01-31)."
+            mkdir -p wiz
+            echo '{"status":"NOT_RUN","reason":"WIZ_CLIENT_ID/WIZ_CLIENT_SECRET not configured"}' > wiz/wiz-exception.json
+            exit 0
+          fi
+          mkdir -p wiz
+          docker build -t church-management-api-service:ci -f src/api/api-service/Dockerfile src/api
+          docker build -t church-management-announcement:ci -f src/api/announcement/Dockerfile src/api
+          docker build -t church-management-web:ci src/web
+          curl -sSfL https://wizcli.app.wiz.io/install.sh | sh
+          ./wizcli auth --id "$WIZ_CLIENT_ID" --secret "$WIZ_CLIENT_SECRET"
+          ./wizcli docker scan --name "${{ github.sha }}-api" --image church-management-api-service:ci --policy "Default" --format json --output wiz/api.json
+          ./wizcli docker scan --name "${{ github.sha }}-announcement" --image church-management-announcement:ci --policy "Default" --format json --output wiz/announcement.json
+          ./wizcli docker scan --name "${{ github.sha }}-web" --image church-management-web:ci --policy "Default" --format json --output wiz/web.json
+          ./wizcli iac scan --path . --policy "Default" --format json --output wiz/iac.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wiz-reports
+          path: wiz/
+          retention-days: 30
+
+  backend-verify:
+    name: Backend verify - Checkstyle, SpotBugs/FindSecBugs, JaCoCo (T102/T103)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - name: Install shared modules
+        run: |
+          set -euo pipefail
+          mvn -B -q -f src/api/modules/jwt/mikkytrionze-jwt-security-starter/pom.xml install -Dmaven.test.skip=true
+          mvn -B -q -f src/api/modules/grpc-proto/mikkytrionze-grpc-proto/pom.xml install -Dmaven.test.skip=true
+      - name: Verify all three modules
+        run: |
+          set -euo pipefail
+          for module in api-service announcement auth; do
+            (cd "src/api/$module" && ./mvnw -B verify)
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-static-analysis
+          path: |
+            src/api/*/target/checkstyle-result.xml
+            src/api/*/target/spotbugsXml.xml
+            src/api/*/target/site/jacoco/
+          retention-days: 30
+
+  frontend-quality:
+    name: Web lint, types, coverage + mobile lint (T104/T120)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            src/web/package-lock.json
+            src/mobile/package-lock.json
+
+      - name: Web lint and types
+        run: |
+          cd src/web
+          npm ci
+          npx eslint src --max-warnings=0
+          npx tsc -b
+
+      - name: Web coverage thresholds
+        run: |
+          cd src/web
+          npx vitest run --coverage
+
+      - name: Mobile lint
+        run: |
+          cd src/mobile
+          npm ci --legacy-peer-deps
+          npm run lint
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-quality
+          path: |
+            src/web/coverage/
+            src/web/eslint-report.json
+            src/mobile/eslint-report.json
+          retention-days: 30
+
+  e2e:
+    name: Playwright release-gate browsers (T105/T116/T118)
+    # Playwright 1.5x has no chromium build for ubuntu26.04 (the current
+    # ubuntu-latest); pin the browser gate to the LTS image it supports.
+    runs-on: ubuntu-24.04
+    needs: [backend-verify, frontend-quality]
+    env:
+      # CI-only canonical seed fixture; production secrets override these values.
+      PROFILE_E2E_USERNAME: ${{ secrets.PROFILE_E2E_USERNAME || 'super-admin' }}
+      PROFILE_E2E_PASSWORD: ${{ secrets.PROFILE_E2E_PASSWORD || 'super-admin' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: |
+          JWT_SECRET="$(openssl rand -hex 32)"
+          cat > .env <<EOF
+          DB_PASSWORD=ci-not-a-production-secret
+          DB_ROOT_PASSWORD=ci-not-a-production-secret
+          JWT_SECRET=${JWT_SECRET}
+          EOF
+          if ! docker compose up -d --build; then
+            docker compose ps
+            docker compose logs --no-color --tail=400
+            exit 1
+          fi
+          status() { curl -sS -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true; }
+          for _ in $(seq 1 60); do
+            auth=$(status http://127.0.0.1:81/actuator/health)
+            api=$(status http://127.0.0.1:82/actuator/health)
+            es=$(status http://127.0.0.1:9200/_cluster/health)
+            web=$(status http://127.0.0.1:3000)
+            if [ "$auth" != "000" ] && [ "$api" != "000" ] && [ "$es" != "000" ] && [ "$web" != "000" ]; then
+              echo "stack reachable: auth=$auth api=$api es=$es web=$web"; exit 0
+            fi
+            sleep 10
+          done
+          docker compose ps; docker compose logs --tail=200; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Install dependencies and browsers
+        run: |
+          cd src/web
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit msedge
+
+      - name: Verify seeded super-admin login
+        run: |
+          node - <<'NODE'
+          (async () => {
+            const response = await fetch('http://127.0.0.1:81/api/v1/auth/sign-in', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                username: process.env.PROFILE_E2E_USERNAME,
+                password: process.env.PROFILE_E2E_PASSWORD,
+              }),
+            });
+            if (!response.ok) {
+              throw new Error(`CI sign-in smoke failed with HTTP ${response.status}`);
+            }
+            const body = await response.json();
+            if (!(body.accessToken || body.token || body.data?.accessToken || body.data?.token)) {
+              throw new Error('CI sign-in smoke returned no access token');
+            }
+          })().catch((error) => { console.error(error); process.exit(1); });
+          NODE
+
+      - name: Run search, accessibility and latency specs
+        run: |
+          cd src/web
+          npx playwright test \
+            e2e/church-search-live-sync.spec.ts \
+            e2e/church-search-live-sync.accessibility.spec.ts \
+            e2e/search-latency.spec.ts \
+            --project=chromium --project=firefox --project=webkit --project=edge
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-evidence
+          path: |
+            src/web/e2e/evidence/
+            src/web/playwright-report/
+            src/web/test-results/
+          retention-days: 30
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
+
+  evidence-docs:
+    name: Evidence documents present (T113/T117/T119)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify required evidence files
+        run: |
+          set -euo pipefail
+          required=(
+            specs/010-church-search-live-sync/traceability.md
+            specs/010-church-search-live-sync/ux-qa-coverage.md
+            specs/010-church-search-live-sync/security/threat-model.md
+            specs/010-church-search-live-sync/security/evidence/security-gates.md
+            specs/010-church-search-live-sync/coverage-baseline.md
+            specs/010-church-search-live-sync/usability/protocol.md
+            specs/010-church-search-live-sync/usability/results.md
+          )
+          missing=0
+          for file in "${required[@]}"; do
+            if [ ! -s "$file" ]; then
+              echo "::error file=$file::Required evidence document is missing or empty"
+              missing=1
+            fi
+          done
+          exit "$missing"

@@ -26,6 +26,9 @@ vi.mock('react-i18next', () => ({
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => mockAuthData,
 }))
+vi.mock('./GlobalSearch', () => ({
+  default: () => <input type="text" placeholder="common.search..." />,
+}))
 
 import Layout from './Layout'
 

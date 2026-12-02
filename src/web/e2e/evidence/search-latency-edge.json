@@ -1,0 +1,366 @@
+{
+  "browser": "edge",
+  "generatedAt": "2026-12-02T07:42:46.973Z",
+  "slaMs": 2000,
+  "corpusSize": 37,
+  "measuredQueries": 35,
+  "warmUpQueries": 2,
+  "suggestion": {
+    "passRate": 1,
+    "p50Ms": 411,
+    "p95Ms": 430
+  },
+  "result": {
+    "passRate": 1,
+    "p50Ms": 152,
+    "p95Ms": 170
+  },
+  "pagination": [
+    {
+      "query": "church",
+      "available": true,
+      "ms": 55
+    }
+  ],
+  "silentNoOps": [],
+  "failures": [],
+  "queries": [
+    {
+      "query": "church",
+      "kind": "multi-page",
+      "warmUp": true,
+      "suggestionMs": 404,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 153,
+      "resultOutcome": "results",
+      "paginationAvailable": true,
+      "paginationMs": 57
+    },
+    {
+      "query": "grace",
+      "kind": "matching",
+      "warmUp": true,
+      "suggestionMs": 409,
+      "suggestionOutcome": "no-results",
+      "resultMs": 44,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "hope",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 416,
+      "suggestionOutcome": "no-results",
+      "resultMs": 43,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "centre",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 412,
+      "suggestionOutcome": "no-results",
+      "resultMs": 170,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "st",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 403,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 155,
+      "resultOutcome": "results"
+    },
+    {
+      "query": "admin",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 405,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 151,
+      "resultOutcome": "results"
+    },
+    {
+      "query": "member",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 410,
+      "suggestionOutcome": "no-results",
+      "resultMs": 158,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "pastor",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 410,
+      "suggestionOutcome": "no-results",
+      "resultMs": 160,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "deacon",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 416,
+      "suggestionOutcome": "no-results",
+      "resultMs": 163,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "elder",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 415,
+      "suggestionOutcome": "no-results",
+      "resultMs": 47,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "announcement",
+      "kind": "matching",
+      "warmUp": false,
+      "suggestionMs": 415,
+      "suggestionOutcome": "no-results",
+      "resultMs": 165,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "ch",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 418,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 163,
+      "resultOutcome": "results"
+    },
+    {
+      "query": "ma",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 406,
+      "suggestionOutcome": "no-results",
+      "resultMs": 41,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "jo",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 403,
+      "suggestionOutcome": "no-results",
+      "resultMs": 50,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "te",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 411,
+      "suggestionOutcome": "no-results",
+      "resultMs": 46,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "pr",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 409,
+      "suggestionOutcome": "no-results",
+      "resultMs": 74,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "an",
+      "kind": "multi-type",
+      "warmUp": false,
+      "suggestionMs": 422,
+      "suggestionOutcome": "no-results",
+      "resultMs": 57,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "church",
+      "kind": "multi-page",
+      "warmUp": false,
+      "suggestionMs": 402,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 160,
+      "resultOutcome": "results",
+      "paginationAvailable": true,
+      "paginationMs": 55
+    },
+    {
+      "query": "zzz-no-such-1",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 421,
+      "suggestionOutcome": "no-results",
+      "resultMs": 158,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "qqqzzz",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 406,
+      "suggestionOutcome": "no-results",
+      "resultMs": 158,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "not-a-real-church-xyz",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 411,
+      "suggestionOutcome": "no-results",
+      "resultMs": 156,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "~~~",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 410,
+      "suggestionOutcome": "no-results",
+      "resultMs": 51,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "0000000000",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 400,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 157,
+      "resultOutcome": "results"
+    },
+    {
+      "query": "nonexistentplace",
+      "kind": "no-results",
+      "warmUp": false,
+      "suggestionMs": 408,
+      "suggestionOutcome": "no-results",
+      "resultMs": 158,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "café",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 414,
+      "suggestionOutcome": "no-results",
+      "resultMs": 46,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "naïve",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 403,
+      "suggestionOutcome": "no-results",
+      "resultMs": 46,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "ΩΩ",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 404,
+      "suggestionOutcome": "no-results",
+      "resultMs": 47,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "東京",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 411,
+      "suggestionOutcome": "no-results",
+      "resultMs": 52,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "🙂🙂",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 412,
+      "suggestionOutcome": "no-results",
+      "resultMs": 57,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "münchen",
+      "kind": "unicode",
+      "warmUp": false,
+      "suggestionMs": 418,
+      "suggestionOutcome": "no-results",
+      "resultMs": 170,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "o'brien",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 414,
+      "suggestionOutcome": "no-results",
+      "resultMs": 179,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "st. mary",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 430,
+      "suggestionOutcome": "no-results",
+      "resultMs": 152,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "a-b",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 407,
+      "suggestionOutcome": "no-results",
+      "resultMs": 86,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "50%",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 421,
+      "suggestionOutcome": "no-results",
+      "resultMs": 45,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "\"quoted\"",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 432,
+      "suggestionOutcome": "no-results",
+      "resultMs": 158,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "a&b",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 413,
+      "suggestionOutcome": "no-results",
+      "resultMs": 43,
+      "resultOutcome": "no-results"
+    },
+    {
+      "query": "(paren)",
+      "kind": "punctuation",
+      "warmUp": false,
+      "suggestionMs": 407,
+      "suggestionOutcome": "suggestions",
+      "resultMs": 161,
+      "resultOutcome": "results"
+    }
+  ]
+}

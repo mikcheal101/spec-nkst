@@ -37,7 +37,14 @@
     "churches": "Églises",
     "churchesDesc": "Gérer les églises locales",
     "projects": "Projets",
-    "projectsDesc": "Suivi des projets et initiatives d'église"
+    "projectsDesc": "Suivi des projets et initiatives d'église",
+    "unavailable": "Indisponible",
+    "unavailableReasons": {
+      "NO_PROVIDER_CONFIGURED": "Aucun fournisseur configuré",
+      "PROVIDER_TIMEOUT": "Délai du fournisseur dépassé",
+      "PROVIDER_ERROR": "Erreur du fournisseur",
+      "FORBIDDEN": "Non autorisé"
+    }
   },
   "members": {
     "title": "Membres",
@@ -124,6 +131,27 @@
     "3": { "text": "Confie-toi en l'Éternel de tout ton cœur, et ne t'appuie pas sur ta sagesse.", "ref": "Proverbes 3:5" },
     "4": { "text": "Fortifie-toi et prends courage. Ne crains point et ne t'effraie point, car l'Éternel, ton Dieu, est avec toi.", "ref": "Josué 1:9" }
   },
-  "common": { "loading": "Chargement...", "saving": "Enregistrement...", "error": "Une erreur s'est produite", "save": "Enregistrer", "cancel": "Annuler", "delete": "Supprimer", "edit": "Modifier", "create": "Créer", "search": "Rechercher", "noData": "Aucune donnée disponible", "confirm": "Confirmer", "success": "Opération réussie", "thisWeek": "cette semaine", "close": "Fermer", "actions": "Actions", "status": "Statut", "active": "Actif", "inactive": "Inactif" },
-  "validation": { "required": "Ce champ est obligatoire", "requiredFields": "Veuillez remplir tous les champs requis", "email": "Adresse e-mail invalide", "minLength": "Doit contenir au moins {{min}} caractères", "passwordMismatch": "Les mots de passe ne correspondent pas", "passwordMinLength": "Le mot de passe doit contenir au moins 8 caractères", "phoneRequired": "Veuillez entrer votre numéro de téléphone" }
+  "common": { "loading": "Chargement...", "saving": "Enregistrement...", "error": "Une erreur s'est produite", "save": "Enregistrer", "cancel": "Annuler", "delete": "Supprimer", "edit": "Modifier", "create": "Créer", "search": "Rechercher", "noData": "Aucune donnée disponible", "confirm": "Confirmer", "success": "Opération réussie", "thisWeek": "cette semaine", "close": "Fermer", "actions": "Actions", "status": "Statut", "active": "Actif", "inactive": "Inactif" , "back": "Retour"},
+  "validation": { "required": "Ce champ est obligatoire", "requiredFields": "Veuillez remplir tous les champs requis", "email": "Adresse e-mail invalide", "minLength": "Doit contenir au moins {{min}} caractères", "passwordMismatch": "Les mots de passe ne correspondent pas", "passwordMinLength": "Le mot de passe doit contenir au moins 8 caractères", "phoneRequired": "Veuillez entrer votre numéro de téléphone" },
+  "churches": {
+  "sort": "Trier les églises",
+    "createdToast": "\"{{name}}\" a été créée avec succès",
+    "highlighted": "\"{{name}}\" a été créée et est mise en évidence",
+    "notFound": "Église introuvable"  },
+  "search": {
+    "placeholder": "Rechercher des églises et des personnes",
+"minLength": "Saisissez au moins 2 caractères",
+"tooLong": "La recherche est limitée à 200 caractères",
+    "loading": "Recherche…",
+    "noResults": "Aucun résultat pour « {{query}} »",
+    "error": "La recherche est temporairement indisponible.",
+    "retry": "Réessayer",
+    "groups": {
+      "churches": "Églises",
+      "people": "Personnes"
+    },
+    "more": "Voir tous les résultats",
+"degraded": "Certains résultats proviennent temporairement de l'index de secours.",
+    "openResult": "Ouvrir {{title}}"
+  }
 }

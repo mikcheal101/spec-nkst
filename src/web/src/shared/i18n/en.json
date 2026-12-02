@@ -40,7 +40,14 @@
     "announcements": "Announcements",
     "announcementsDesc": "View and manage church announcements",
     "contributionsByType": "Contributions by Type",
-    "membersByChurch": "Members by Church"
+    "membersByChurch": "Members by Church",
+    "unavailable": "Unavailable",
+    "unavailableReasons": {
+      "NO_PROVIDER_CONFIGURED": "No provider configured",
+      "PROVIDER_TIMEOUT": "Provider timed out",
+      "PROVIDER_ERROR": "Provider error",
+      "FORBIDDEN": "Not permitted"
+    }
   },
   "members": {
     "title": "Members",
@@ -126,6 +133,7 @@
     "4": { "text": "Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go.", "ref": "Joshua 1:9" }
   },
   "churches": {
+  "sort": "Sort churches",
     "title": "Churches",
     "description": "Manage church branches",
     "createChurch": "Create Church",
@@ -145,8 +153,10 @@
     "level": "Level {{n}}",
     "viewDetails": "View Details",
     "admin": "Admin",
-    "headPastor": "Head Pastor"
-  },
+    "headPastor": "Head Pastor",
+    "createdToast": "\"{{name}}\" created successfully",
+    "highlighted": "\"{{name}}\" was created and is highlighted",
+    "notFound": "Church not found"  },
   "profile": {
     "title": "Profile",
     "description": "Your account information",
@@ -161,6 +171,22 @@
     "churchAdmin": "Church Admin",
     "superAdmin": "Super Admin"
   },
-  "common": { "loading": "Loading...", "saving": "Saving...", "error": "An error occurred", "save": "Save", "cancel": "Cancel", "delete": "Delete", "edit": "Edit", "create": "Create", "search": "Search", "noData": "No data available", "confirm": "Confirm", "success": "Operation completed successfully", "thisWeek": "this week", "close": "Close", "actions": "Actions", "status": "Status", "active": "Active", "inactive": "Inactive" },
-  "validation": { "required": "This field is required", "requiredFields": "Please fill in all required fields", "email": "Invalid email address", "minLength": "Must be at least {{min}} characters", "passwordMismatch": "Passwords do not match", "passwordMinLength": "Password must be at least 8 characters", "phoneRequired": "Please enter your phone number" }
+  "common": { "loading": "Loading...", "saving": "Saving...", "error": "An error occurred", "save": "Save", "cancel": "Cancel", "delete": "Delete", "edit": "Edit", "create": "Create", "search": "Search", "noData": "No data available", "confirm": "Confirm", "success": "Operation completed successfully", "thisWeek": "this week", "close": "Close", "actions": "Actions", "status": "Status", "active": "Active", "inactive": "Inactive" , "back": "Back"},
+  "validation": { "required": "This field is required", "requiredFields": "Please fill in all required fields", "email": "Invalid email address", "minLength": "Must be at least {{min}} characters", "passwordMismatch": "Passwords do not match", "passwordMinLength": "Password must be at least 8 characters", "phoneRequired": "Please enter your phone number" },
+  "search": {
+    "placeholder": "Search churches and people",
+"minLength": "Type at least 2 characters",
+"tooLong": "Search is limited to 200 characters",
+    "loading": "Searching…",
+    "noResults": "No results for \"{{query}}\"",
+    "error": "Search is temporarily unavailable.",
+    "retry": "Retry",
+    "groups": {
+      "churches": "Churches",
+      "people": "People"
+    },
+    "more": "View all results",
+"degraded": "Some results are temporarily served from the fallback index.",
+    "openResult": "Open {{title}}"
+  }
 }

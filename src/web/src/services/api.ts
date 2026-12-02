@@ -227,13 +227,26 @@ async function request<T>(
       }
       return { error: statusMessages[res.status] || `Request failed (${res.status})`, errorMeta }
     }
-    return { data: (body as Record<string, unknown>)?.data as T ?? body as T }
+    return { data: normalizePagedResponse((body as Record<string, unknown>)?.data as T ?? body as T) }
   } catch {
     return { error: 'Network error. Please check your connection.' }
   }
 }
 
 // ─── Dashboard ───
+
+export type CounterAvailabilityStatus = 'AVAILABLE' | 'UNAVAILABLE' | 'ERROR'
+export type CounterUnavailableReason =
+  | 'NO_PROVIDER_CONFIGURED'
+  | 'PROVIDER_TIMEOUT'
+  | 'PROVIDER_ERROR'
+  | 'FORBIDDEN'
+
+export interface CounterAvailability {
+  status: CounterAvailabilityStatus
+  value?: number | null
+  reason?: CounterUnavailableReason | null
+}
 
 export interface DashboardCounters {
   dailyMessage: string | null
@@ -242,11 +255,71 @@ export interface DashboardCounters {
   churches: number
   projects: number
   announcements: number
+  /** Present on live responses; optional so cached/legacy payloads stay readable. */
+  availability?: {
+    members: CounterAvailability
+    contributions: CounterAvailability
+    churches: CounterAvailability
+    projects: CounterAvailability
+    announcements: CounterAvailability
+  }
 }
 
 export const dashboardApi = {
   getCounters() {
     return request<DashboardCounters>('/api/v1/dashboard/counters', {}, DASHBOARD_API_BASE)
+  },
+}
+
+// ─── Search ───
+
+export type SearchResultType = 'CHURCH' | 'MEMBER'
+export type SearchBackend = 'ELASTICSEARCH' | 'MYSQL_FALLBACK'
+
+export interface SearchResult {
+  type: SearchResultType
+  id: number
+  title: string
+  subtitle?: string | null
+  context?: string | null
+  targetPath: string
+  facets?: string[]
+}
+
+export interface SearchGroup {
+  type: SearchResultType
+  label: string
+  total: number
+  hasMore: boolean
+  results: SearchResult[]
+}
+
+export interface SearchResponse {
+  query: string
+  normalizedQuery: string
+  backend: SearchBackend
+  degraded: boolean
+  tookMs: number
+  groups: SearchGroup[]
+}
+
+export interface SearchParams {
+  q: string
+  types?: SearchResultType[]
+  limit?: number
+  page?: number
+  includeEmpty?: boolean
+}
+
+/** Permission-scoped global search (api-service, `/api/v1/search`). */
+export const searchApi = {
+  search({ q, types, limit, page, includeEmpty }: SearchParams) {
+    const qs = new URLSearchParams({ q })
+    if (types && types.length > 0) qs.set('types', types.join(','))
+    if (limit !== undefined) qs.set('limit', String(limit))
+    if (page !== undefined) qs.set('page', String(page))
+    if (includeEmpty !== undefined) qs.set('includeEmpty', String(includeEmpty))
+    return request<SearchResponse>(`/api/v1/search?${qs.toString()}`, {}, CHURCH_API_BASE)
   },
 }
 
@@ -555,6 +628,38 @@ export interface PageResponse<T> {
   last: boolean
   first: boolean
   empty: boolean
+}
+
+/**
+ * Spring Data can serialize pages as `{ content, page: { size, number, totalElements, totalPages } }`
+ * (`PageSerializationMode.VIA_DTO`). The UI consumes a flat page shape, so flatten the
+ * metadata envelope once here instead of teaching every caller both shapes.
+ */
+function normalizePagedResponse<T>(payload: T): T {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload
+  const record = payload as Record<string, unknown>
+  const content = record.content
+  const meta = record.page
+  if (!Array.isArray(content) || !meta || typeof meta !== 'object') return payload
+  const page = meta as Record<string, unknown>
+  if (
+    typeof page.number !== 'number' ||
+    typeof page.size !== 'number' ||
+    typeof page.totalElements !== 'number' ||
+    typeof page.totalPages !== 'number'
+  ) {
+    return payload
+  }
+  return {
+    ...record,
+    number: page.number,
+    size: page.size,
+    totalElements: page.totalElements,
+    totalPages: page.totalPages,
+    first: page.number <= 0,
+    last: page.number >= page.totalPages - 1,
+    empty: content.length === 0,
+  } as unknown as T
 }
 
 /** Church & sub-church endpoints (church-service, `CHURCH_API_BASE`). */

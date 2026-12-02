@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
-import toast from 'react-hot-toast'
 
 const mockFetch = vi.fn()
 global.fetch = mockFetch as any

@@ -14,6 +14,23 @@ Church management system branded for **Church Management System Church**.
 - Web: `cd src/web && npm install && npm run dev`
 - Mobile: `cd src/mobile && npm install && npm run start`
 
+### Search, church confirmation, and dashboard counters
+
+- MySQL is authoritative; Elasticsearch is a derived, rebuildable read model. The compose
+  stack binds Elasticsearch to `127.0.0.1:9200` only and exposes `ELASTICSEARCH_URL` to
+  `api-service`.
+- The top-of-page search starts at two non-whitespace characters. It returns grouped
+  suggestions and never acts as a silent no-op; a query with no matches shows an explicit
+  no-results state.
+- Creating a church shows an auto-dismissing toast plus a persistent, scrolled-to
+  highlight. The created church stays pinned to page 1 for the current list session and is
+  cleared when the user changes the search, filter, sort, or page.
+- Dashboard counters refresh after successful in-app mutations, on dashboard navigation,
+  and when the window regains focus (no background polling). Counters whose provider is not
+  configured or unreachable show an explicit `Unavailable` state, never a fake zero.
+- Administrative reindex and rollback procedures are documented in
+  `specs/010-church-search-live-sync/quickstart.md` §12.
+
 ### Runtime secrets
 
 Credentials and signing keys are never committed. `docker-compose.yaml` requires

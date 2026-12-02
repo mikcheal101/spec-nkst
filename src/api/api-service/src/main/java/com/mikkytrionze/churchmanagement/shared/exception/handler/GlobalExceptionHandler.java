@@ -91,6 +91,14 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, null);
     }
 
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.search.domain.exception.SearchException.class)
+    public ResponseEntity<ErrorResponse> handleSearch(
+            com.mikkytrionze.churchmanagement.search.domain.exception.SearchException ex,
+            HttpServletRequest request) {
+        log.warn("Search request rejected: code={}", ex.getCode());
+        return build(ex.getCode().status(), ex.getCode().name(), ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
         String message = "Request conflicts with existing data";

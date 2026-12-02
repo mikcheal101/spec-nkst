@@ -37,6 +37,13 @@ public class ChurchServiceImpl implements ChurchService {
     private final ChurchCreateAuditService churchCreateAuditService;
     private final ChurchResponseCache churchResponseCache;
 
+    /**
+     * Optional so unit tests that construct the service directly remain valid. Production wires
+     * the outbox, and an enqueue failure then rolls the mutation back.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
+
     @Override
     @CacheEvict(value = "churches", beforeInvocation = true, allEntries = true)
     public void deleteChurch(Long id) throws ResourceNotFoundException {
@@ -44,7 +51,8 @@ public class ChurchServiceImpl implements ChurchService {
         securityUtils.assertChurchScope(id);
         Church church = getChurchById(id);
         church.setDeleted(true);
-        churchRepository.save(church);
+        Church saved = churchRepository.save(church);
+        enqueueChurchDelete(saved);
     }
 
     @Override
@@ -102,6 +110,7 @@ public class ChurchServiceImpl implements ChurchService {
             // translated here (409 + failure audit) instead of surfacing at commit
             // as UnexpectedRollbackException/500.
             Church savedChurch = churchRepository.saveAndFlush(church);
+            enqueueChurchUpsert(savedChurch);
             auditSubChurchCreate(savedChurch.getId(), requestedParentId, "SUCCESS", null);
             return ChurchMapper.toResponse(savedChurch);
         } catch (RuntimeException ex) {
@@ -176,6 +185,7 @@ public class ChurchServiceImpl implements ChurchService {
         existingChurch.setChurchType(existingChurch.getParentChurch() == null ? "PARENT" : "SUB_CHURCH");
 
         Church updatedChurch = churchRepository.save(existingChurch);
+        enqueueChurchUpsert(updatedChurch);
         return ChurchMapper.toResponse(updatedChurch);
     }
 
@@ -190,6 +200,35 @@ public class ChurchServiceImpl implements ChurchService {
             return new PageImpl<>(List.of(), pageable, 0);
         }
         return churchRepository.findByIdIn(scopedIds, pageable).map(ChurchMapper::toResponse);
+    }
+
+    @Override
+    public Page<ChurchResponse> getChurches(Pageable pageable, String search) {
+        String term = search == null ? null : search.trim();
+        if (term != null && !term.isEmpty() && term.codePointCount(0, term.length()) > 200) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "Search term must be 200 characters or fewer");
+        }
+        Pageable effective = pageable.getSort().isSorted()
+                ? pageable
+                : org.springframework.data.domain.PageRequest.of(
+                        pageable.getPageNumber(),
+                        pageable.getPageSize(),
+                        org.springframework.data.domain.Sort.by(
+                                org.springframework.data.domain.Sort.Order.asc("name"),
+                                org.springframework.data.domain.Sort.Order.asc("id")));
+        if (term == null || term.isEmpty()) {
+            return getChurches(effective);
+        }
+        log.info("Searching churches with a term of {} code points", term.codePointCount(0, term.length()));
+        if (securityUtils.isSuperAdmin()) {
+            return churchRepository.searchAll(term, effective).map(ChurchMapper::toResponse);
+        }
+        Set<Long> scopedIds = securityUtils.getScopedChurchIds();
+        if (scopedIds.isEmpty()) {
+            return new PageImpl<>(List.of(), effective, 0);
+        }
+        return churchRepository.searchByIdIn(scopedIds, term, effective).map(ChurchMapper::toResponse);
     }
 
     @Override
@@ -211,6 +250,35 @@ public class ChurchServiceImpl implements ChurchService {
         }
         return churchRepository.findById(id).orElseThrow(
                 () -> new ResourceNotFoundException(Church.class.getName(), id));
+    }
+
+    private void enqueueChurchUpsert(Church church) {
+        if (searchOutboxService != null) {
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.CHURCH,
+                    church.getId(),
+                    churchVersion(church),
+                    MDC.get("correlationId"));
+        }
+    }
+
+    private void enqueueChurchDelete(Church church) {
+        if (searchOutboxService != null) {
+            searchOutboxService.enqueueDelete(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.CHURCH,
+                    church.getId(),
+                    churchVersion(church),
+                    MDC.get("correlationId"));
+        }
+    }
+
+    private long churchVersion(Church church) {
+        java.time.LocalDateTime timestamp = church.getUpdatedAt() != null
+                ? church.getUpdatedAt()
+                : church.getCreatedAt();
+        return timestamp == null
+                ? System.currentTimeMillis()
+                : timestamp.toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
     }
 
     private void validateChurchRequest(ChurchRequest request) {

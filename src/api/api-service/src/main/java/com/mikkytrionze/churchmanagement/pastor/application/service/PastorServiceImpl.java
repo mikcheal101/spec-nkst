@@ -32,6 +32,9 @@ public class PastorServiceImpl implements PastorService {
     private final ChurchService churchService;
     private final PastorRoleService pastorRoleService;
     private final MemberService memberService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
+
 
     @Override
     public Page<PastorResponse> getPastors(Pageable pageable) {
@@ -75,7 +78,9 @@ public class PastorServiceImpl implements PastorService {
                 .church(church)
                 .build();
 
-        return PastorMapper.toResponse(pastorRepository.save(pastor));
+        Pastor saved = pastorRepository.save(pastor);
+        enqueueMember(saved);
+        return PastorMapper.toResponse(saved);
     }
 
     @Override
@@ -95,11 +100,13 @@ public class PastorServiceImpl implements PastorService {
         Church church = churchService.findChurchById(pastorRequest.getChurchId());
         pastor.setChurch(church);
 
-        pastorRepository.save(pastor);
-        return PastorMapper.toResponse(pastor);
+        Pastor saved = pastorRepository.save(pastor);
+        enqueueMember(saved);
+        return PastorMapper.toResponse(saved);
     }
 
     @Override
+    @Transactional
     @CacheEvict(value = "pastors", allEntries = true, beforeInvocation = true)
     public void deletePastorById(Long id) throws IllegalArgumentException {
         log.info("Deleting a pastor entity with id: {}", id);
@@ -108,7 +115,17 @@ public class PastorServiceImpl implements PastorService {
 
         pastor.setDeleted(true);
 
-        pastorRepository.save(pastor);
+        Pastor saved = pastorRepository.save(pastor);
+        enqueueMember(saved);
+    }
+
+    private void enqueueMember(Pastor pastor) {
+        if (searchOutboxService != null && pastor.getMember() != null) {
+            long version = System.currentTimeMillis();
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    pastor.getMember().getId(), version, org.slf4j.MDC.get("correlationId"));
+        }
     }
 
     private Pastor findPastorById(Long id) throws IllegalArgumentException, ResourceNotFoundException {

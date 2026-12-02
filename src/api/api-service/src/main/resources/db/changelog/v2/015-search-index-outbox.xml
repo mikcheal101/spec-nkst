@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Durable search-index outbox. Rows are written in the same MySQL transaction as the
+         business mutation and dispatched to Elasticsearch only after commit, so a lost
+         Elasticsearch response can never lose the authoritative write. -->
+    <changeSet id="015-create-search-index-outbox" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="search_index_outbox"/></not>
+        </preConditions>
+        <createTable tableName="search_index_outbox">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="event_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="schema_version" type="INT" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entity_type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entity_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="TIMESTAMP(3)"/>
+            <column name="claimed_at" type="TIMESTAMP(3)"/>
+            <column name="claimed_by" type="VARCHAR(64)"/>
+            <column name="last_error" type="VARCHAR(512)"/>
+            <column name="trace_id" type="VARCHAR(64)"/>
+            <column name="created_at" type="TIMESTAMP(3)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sent_at" type="TIMESTAMP(3)"/>
+        </createTable>
+        <addUniqueConstraint tableName="search_index_outbox"
+                             columnNames="event_id"
+                             constraintName="uk_search_outbox_event_id"/>
+        <addUniqueConstraint tableName="search_index_outbox"
+                             columnNames="entity_type, entity_id, document_version, event_type"
+                             constraintName="uk_search_outbox_dedupe"/>
+        <createIndex tableName="search_index_outbox" indexName="idx_search_outbox_dispatch">
+            <column name="status"/>
+            <column name="next_attempt_at"/>
+            <column name="id"/>
+        </createIndex>
+        <createIndex tableName="search_index_outbox" indexName="idx_search_outbox_claim">
+            <column name="status"/>
+            <column name="claimed_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="search_index_outbox"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

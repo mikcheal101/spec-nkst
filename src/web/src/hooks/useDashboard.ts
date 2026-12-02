@@ -6,5 +6,8 @@ export function useDashboardCounters() {
   return useQuery<DashboardCounters>({
     queryKey: ['dashboard', 'counters'],
     queryFn: () => unwrap(dashboardApi.getCounters()),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   })
 }

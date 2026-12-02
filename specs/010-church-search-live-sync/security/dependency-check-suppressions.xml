@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP Dependency-Check suppressions for the T110 SCA gate.
+
+  Every entry must cite the advisory, the affected dependency path, a
+  time-bound risk acceptance in security/evidence/security-gates.md, and an
+  expiry date. Do not add entries to silence a CRITICAL finding.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>

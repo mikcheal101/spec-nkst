@@ -273,7 +273,7 @@ export default function PastorDetail() {
                 <div className="mf-section">
                   <h4 className="mf-section-title"><IconUser /> Link to Member</h4>
                   <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0 0 0.75rem' }}>
-                    Search for a member to update this pastor's personal details.
+                    Search for a member to update this pastor&apos;s personal details.
                   </p>
                   <div className="mf-field full" ref={memberRef}>
                     <div style={{ position: 'relative' }}>

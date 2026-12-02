@@ -37,8 +37,36 @@
     "contributions": "Awọn ẹbun",
     "contributionsDesc": "Tọpa idamẹwa ati awọn ọrẹ",
     "announcements": "Awọn ikede",
-    "announcementsDesc": "Awọn iroyin ati iṣẹlẹ ile ijọsin"
+    "announcementsDesc": "Awọn iroyin ati iṣẹlẹ ile ijọsin",
+    "unavailable": "Ko si",
+    "unavailableReasons": {
+      "NO_PROVIDER_CONFIGURED": "Ko si olupese ti a ṣeto",
+      "PROVIDER_TIMEOUT": "Olupese ti kọja akoko",
+      "PROVIDER_ERROR": "Aṣiṣe olupese",
+      "FORBIDDEN": "A ko gba laaye"
+    }
   },
-  "common": { "loading": "Ń gbé ẹrù...", "error": "Aṣiṣe kan ti ṣẹlẹ", "save": "Fipamọ", "cancel": "Fagilee", "delete": "Pa rẹ", "edit": "Ṣatunkọ", "create": "Ṣẹda", "search": "Wa", "noData": "Ko si data", "confirm": "Jẹrisi", "success": "Iṣẹ ti pari ni aṣeyọri", "thisWeek": "ni ọsẹ yii" },
-  "validation": { "required": "Aaye yii ni a nilo", "requiredFields": "Jọwọ fọwọsi gbogbo awọn aaye ti a beere", "email": "Adirẹsi imeeli ti ko tọ", "minLength": "Gbọdọ jẹ o kere ju {{min}} awọn ohun kikọ", "passwordMismatch": "Awọn ọrọ aṣínà ko baramu", "passwordMinLength": "Ọrọ aṣínà gbọdọ jẹ o kere ju awọn ohun kikọ 8", "phoneRequired": "Jọwọ tẹ nọmba foonu rẹ" }
+  "common": { "loading": "Ń gbé ẹrù...", "error": "Aṣiṣe kan ti ṣẹlẹ", "save": "Fipamọ", "cancel": "Fagilee", "delete": "Pa rẹ", "edit": "Ṣatunkọ", "create": "Ṣẹda", "search": "Wa", "noData": "Ko si data", "confirm": "Jẹrisi", "success": "Iṣẹ ti pari ni aṣeyọri", "thisWeek": "ni ọsẹ yii" , "back": "Pada"},
+  "validation": { "required": "Aaye yii ni a nilo", "requiredFields": "Jọwọ fọwọsi gbogbo awọn aaye ti a beere", "email": "Adirẹsi imeeli ti ko tọ", "minLength": "Gbọdọ jẹ o kere ju {{min}} awọn ohun kikọ", "passwordMismatch": "Awọn ọrọ aṣínà ko baramu", "passwordMinLength": "Ọrọ aṣínà gbọdọ jẹ o kere ju awọn ohun kikọ 8", "phoneRequired": "Jọwọ tẹ nọmba foonu rẹ" },
+  "churches": {
+  "sort": "To awọn ile ijọsin lẹsẹsẹ",
+    "createdToast": "A ṣẹda \"{{name}}\" ni aṣeyọri",
+    "highlighted": "A ṣẹda \"{{name}}\" ati pe o wa ni afihan",
+    "notFound": "A ko ri ile ijọsin"  },
+  "search": {
+    "placeholder": "Wa awọn ile ijọsin ati awọn eniyan",
+"minLength": "Tẹ o kere ju lẹ́tà 2",
+"tooLong": "Ìwádìí ní ààlà lẹ́tà 200",
+    "loading": "N wa…",
+    "noResults": "Ko si abajade fun \"{{query}}\"",
+    "error": "Wiwa ko si ni bayi.",
+    "retry": "Gbiyanju lẹẹkansi",
+    "groups": {
+      "churches": "Awọn ile ijọsin",
+      "people": "Awọn eniyan"
+    },
+    "more": "Wo gbogbo awọn abajade",
+"degraded": "Diẹ ninu awọn abajade wa lati inu ipamọ akoko.",
+    "openResult": "Ṣii {{title}}"
+  }
 }

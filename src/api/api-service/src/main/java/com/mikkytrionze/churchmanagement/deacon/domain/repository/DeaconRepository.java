@@ -9,12 +9,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface DeaconRepository extends JpaRepository<Deacon, Long> {
 
     Optional<Deacon> findByIdAndChurchId(Long id, Long churchId);
+
+    @Query("SELECT d.member.id FROM Deacon d WHERE d.member.id IN :memberIds")
+    List<Long> findMemberIdsByMemberIdIn(@Param("memberIds") Collection<Long> memberIds);
 
     @Query("SELECT d.member FROM Deacon d WHERE d.church.id = :id")
     Page<Member> findAllByChurchId(@Param("id") Long id, Pageable pageable);

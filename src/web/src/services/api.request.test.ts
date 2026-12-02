@@ -57,6 +57,61 @@ describe('services/api request + wrappers', () => {
     expect((await rolesApi.list()).data).toEqual([{ id: 2 }])
   })
 
+  it('flattens Spring Data VIA_DTO page envelopes for the UI', async () => {
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({
+      content: [{ id: 1, name: 'Grace Church' }],
+      page: { size: 200, number: 0, totalElements: 201, totalPages: 2 },
+    }))
+    const { churchApi } = await import('./api')
+    const res = await churchApi.list(0, 200)
+
+    expect(res.data).toMatchObject({
+      content: [{ id: 1, name: 'Grace Church' }],
+      number: 0,
+      size: 200,
+      totalElements: 201,
+      totalPages: 2,
+      first: true,
+      last: false,
+      empty: false,
+    })
+  })
+
+  it('keeps flat page payloads and non-page payloads unchanged', async () => {
+    const flat = { content: [], totalPages: 1, totalElements: 0, number: 0, size: 10, last: true, first: true, empty: true }
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse(flat))
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({ content: [], page: { size: 10, number: 0, totalElements: 0 } }))
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({ content: 'not-a-page', page: { size: 10, number: 0, totalElements: 0, totalPages: 1 } }))
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({ items: [] }))
+    const { churchApi } = await import('./api')
+
+    expect((await churchApi.list()).data).toEqual(flat)
+    expect((await churchApi.list()).data).toEqual({ content: [], page: { size: 10, number: 0, totalElements: 0 } })
+    expect((await churchApi.list()).data).toEqual({ content: 'not-a-page', page: { size: 10, number: 0, totalElements: 0, totalPages: 1 } })
+    expect((await churchApi.list()).data).toEqual({ items: [] })
+  })
+
+  it('ignores malformed page metadata instead of inventing pagination', async () => {
+    const variants = [
+      { content: [], page: 'not-an-object' },
+      { content: [], page: { size: 10 } },
+      { content: [], page: { size: 10, number: 0 } },
+      { content: [], page: { size: 10, number: 0, totalElements: 0 } },
+      { content: [], page: { size: 10, number: 0, totalElements: 0, totalPages: '1' } },
+    ]
+    const fetchMock = globalThis.fetch as any
+    for (const variant of variants) fetchMock.mockResolvedValueOnce(jsonResponse(variant))
+    const { churchApi } = await import('./api')
+
+    for (const variant of variants) {
+      expect((await churchApi.list()).data).toEqual(variant)
+    }
+    ;(fetchMock as any).mockResolvedValueOnce(jsonResponse(null))
+    expect((await churchApi.list()).data).toBeNull()
+    fetchMock.mockResolvedValueOnce(jsonResponse('plain-text'))
+    expect((await churchApi.list()).data).toBe('plain-text')
+  })
+
   it('refreshes token on 401 and retries successfully', async () => {
     localStorage.setItem('accessToken', 'old')
     localStorage.setItem('refreshToken', 'rt')

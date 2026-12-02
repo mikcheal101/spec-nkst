@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
+import GlobalSearch from './GlobalSearch'
 
 const languages = [
   { code: 'en', label: 'English' },
@@ -89,7 +90,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               </button>
               <div className="header-search">
                 <span>🔍</span>
-                <input type="text" placeholder={t('common.search') + '...'} />
+                <GlobalSearch />
               </div>
             </div>
             <div className="header-right">

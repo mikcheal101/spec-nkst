@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -61,6 +62,9 @@ class DeaconServiceImplTest {
 
     @Mock
     private DeaconEventPublisher deaconEventPublisher;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
 
     @InjectMocks
     private DeaconServiceImpl deaconService;
@@ -239,6 +243,8 @@ class DeaconServiceImplTest {
         when(baptismRecordService.update(eq(7L), any(BaptismRecord.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                deaconService, "searchOutboxService", searchOutboxService);
 
         MemberResponse result = deaconService.updateDeacon(id, request);
 
@@ -250,6 +256,9 @@ class DeaconServiceImplTest {
         verify(churchRepository).findById(2L);
         verify(baptismRecordService).update(eq(7L), any(BaptismRecord.class));
         verify(memberRepository).save(member);
+        verify(searchOutboxService).enqueueUpsert(
+                eq(com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER),
+                eq(id), any(Long.class), isNull());
     }
 
     @Test

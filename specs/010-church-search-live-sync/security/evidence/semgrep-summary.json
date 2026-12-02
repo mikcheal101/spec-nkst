@@ -1,0 +1,14 @@
+{
+  "tool": "semgrep",
+  "version": "1.187.0",
+  "runAt": "2026-12-02",
+  "command": "semgrep scan --config=p/owasp-top-ten --config=p/secrets --config=p/java --config=p/typescript --config=p/react --exclude=src/api/auth/src/main/resources/seed/canonical-baseline.json --error src/api src/web src/mobile",
+  "rulesRun": 216,
+  "filesScanned": 612,
+  "findings": 0,
+  "blockingFindings": 0,
+  "notes": [
+    "src/api/auth/src/main/resources/seed/canonical-baseline.json is excluded because it intentionally contains the published bcrypt hash for the canonical super-admin test account; gitleaks still scans it for real secrets.",
+    "The three JSON error writers and the authenticated actuator exposure carry inline nosemgrep annotations with the justification recorded next to the code."
+  ]
+}

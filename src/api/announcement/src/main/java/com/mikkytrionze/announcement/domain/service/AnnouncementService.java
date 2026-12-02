@@ -56,4 +56,7 @@ public interface AnnouncementService {
      * @throws ResourceNotFoundException if the announcement does not exist
      */
     void deleteAnnouncement(Long id, Authentication authentication) throws ResourceNotFoundException;
+
+    /** Counts non-deleted announcements within the caller's scope. */
+    long countVisible(Authentication authentication);
 }

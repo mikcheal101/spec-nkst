@@ -35,8 +35,9 @@ public class ChurchController {
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'CHURCH', 'VIEW')")
     public ResponseEntity<Page<ChurchResponse>> getChurches(
+            @RequestParam(value = "search", required = false) String search,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
-        Page<ChurchResponse> churches = this.churchService.getChurches(pageable);
+        Page<ChurchResponse> churches = this.churchService.getChurches(pageable, search);
         return ResponseEntity.ok().body(churches);
     }
 

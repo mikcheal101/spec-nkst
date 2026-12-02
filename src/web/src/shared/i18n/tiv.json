@@ -37,7 +37,14 @@
     "churches": "Mhambe a ajo",
     "churchesDesc": "Kaa aki ga mhambe a ajo",
     "projects": "Akaa a er",
-    "projectsDesc": "Binda akaa a er mhambe"
+    "projectsDesc": "Binda akaa a er mhambe",
+    "unavailable": "Kera kwagh",
+    "unavailableReasons": {
+      "NO_PROVIDER_CONFIGURED": "Kwagh u mzeyol u a ver",
+      "PROVIDER_TIMEOUT": "Mzeyol u a ver u gbenda",
+      "PROVIDER_ERROR": "Kwagh u mzeyol",
+      "FORBIDDEN": "A kera zende"
+    }
   },
   "members": {
     "title": "Ajo",
@@ -124,6 +131,27 @@
     "churchAdmin": "Admin a Kaa",
     "superAdmin": "Super Admin"
   },
-  "common": { "loading": "I er se...", "saving": "I fembe se...", "error": "Kpasen er", "save": "Fembe", "cancel": "Zaaki", "delete": "Gbaa sha", "edit": "Tom aki a", "create": "Er a", "search": "Binda", "noData": "Ngun i er ga", "confirm": "Kwaghfan", "success": "Er a eren sha iyol", "thisWeek": "ngu u je", "close": "Kaa", "actions": "Akaa a er", "status": "Kera", "active": "Ngu iyol", "inactive": "Ngu iyol ga" },
-  "validation": { "required": "A er a kera ga a shin", "requiredFields": "Tseen akaa a kuma a er a kera", "email": "Adiresi i-imeeli i er i iyo", "minLength": "A er a eren a kuma {{min}} mishima", "passwordMismatch": "Pasiidi a or a gber ga", "passwordMinLength": "Pasiidi a er a eren a kuma mishima 8", "phoneRequired": "Tseen namba tere wa" }
+  "common": { "loading": "I er se...", "saving": "I fembe se...", "error": "Kpasen er", "save": "Fembe", "cancel": "Zaaki", "delete": "Gbaa sha", "edit": "Tom aki a", "create": "Er a", "search": "Binda", "noData": "Ngun i er ga", "confirm": "Kwaghfan", "success": "Er a eren sha iyol", "thisWeek": "ngu u je", "close": "Kaa", "actions": "Akaa a er", "status": "Kera", "active": "Ngu iyol", "inactive": "Ngu iyol ga" , "back": "Kase"},
+  "validation": { "required": "A er a kera ga a shin", "requiredFields": "Tseen akaa a kuma a er a kera", "email": "Adiresi i-imeeli i er i iyo", "minLength": "A er a eren a kuma {{min}} mishima", "passwordMismatch": "Pasiidi a or a gber ga", "passwordMinLength": "Pasiidi a er a eren a kuma mishima 8", "phoneRequired": "Tseen namba tere wa" },
+  "churches": {
+  "sort": "Kende ikyav",
+    "createdToast": "A zenden \"{{name}}\" vea kwagh",
+    "highlighted": "A zenden \"{{name}}\" vea a ne a zenden",
+    "notFound": "Ityough i yilan ga"  },
+  "search": {
+    "placeholder": "Zenden uikyav mba uikyaa",
+"minLength": "Nyor uhar a mi 2",
+"tooLong": "Ìcìgh kera uhar 200",
+    "loading": "Ka zenden…",
+    "noResults": "Ka a kera kwagh u \"{{query}}\"",
+    "error": "Zenden kera kwagh a yô.",
+    "retry": "Kae zenden",
+    "groups": {
+      "churches": "Uikyav",
+      "people": "Mbam"
+    },
+    "more": "Neng iyol i zenden cii",
+"degraded": "Akaa u yue iyol i zenden cii ken hemen u nengen ga.",
+    "openResult": "Tôô {{title}}"
+  }
 }

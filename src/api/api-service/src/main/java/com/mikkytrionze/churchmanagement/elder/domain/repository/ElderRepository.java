@@ -9,10 +9,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface ElderRepository extends JpaRepository<Elder, Long> {
+
+    @Query("SELECT e.member.id FROM Elder e WHERE e.member.id IN :memberIds")
+    List<Long> findMemberIdsByMemberIdIn(@Param("memberIds") Collection<Long> memberIds);
 
     @Query("SELECT e.member FROM Elder e WHERE e.church.id = :id")
     Page<Member> findAllByChurchId(@Param("id") Long id, Pageable pageable);

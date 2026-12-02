@@ -480,7 +480,7 @@ This section records the frontend, security/infra, and coverage fixes for PR #6.
 
 ### Security and infrastructure fixes
 
-- T137: Kafka `9092/9094`, Redis `6379`, gRPC `7075`, and MySQL `3307/3308/3309` are bound to `127.0.0.1`; intentionally public app/admin HTTP ports (`81`, `82`, `83`, `3000:80`) remain unchanged. `LocalInfrastructurePortBindingTest` asserts the exact loopback bindings and unchanged public ports.
+- T137: Kafka `9092/9094`, Redis `6379`, gRPC `7075`, and MySQL `3307/3308/3309` are bound to `127.0.0.1`; intentionally public app/admin HTTP ports (`81`, `82`, `83`, `3000:8080`) remain unchanged. `LocalInfrastructurePortBindingTest` asserts the exact loopback bindings and unchanged public ports.
 - T138: Git hook installation, auto-commit, and network fetch are opt-in; Bash/PowerShell/Python scripts use scoped `git add -- ...` and delete only named `speckit-commit-message-*` files under the hook temp root. `GitAutomationSafetyTest` guards these invariants; `bash -n` plus `python3 -m py_compile` returned `SYNTAX_OK` and generated `__pycache__` files were removed.
 - T139: `NoCommittedSecretsTest` now scans runtime property files, `.env*`, tracked config from `git ls-files`, and compose entries, allowing only blank, injected, or `TEST-ONLY` values. The guard executed with 4 tests passing.
 - T140: safe non-major fixes upgraded `react-router`/`react-router-dom` to `7.18.7` and `vitest`/`@vitest/coverage-v8` to `4.1.12`. `npm audit --omit=dev` still reports one moderate advisory: `i18next <26.3.4`, GHSA-6jcc-5g8w-32mx, whose only fix is breaking major `i18next@26.7.2`. This is a documented, tracked exception; `npm audit fix --force` was intentionally not run.

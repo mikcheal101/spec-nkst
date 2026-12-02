@@ -17,7 +17,8 @@
     "test:e2e:e2e": "playwright test e2e",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
-    "test:all": "npm run test && npm run test:e2e:e2e"
+    "test:all": "npm run test && npm run test:e2e:e2e",
+    "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.101.0",
@@ -31,6 +32,8 @@
     "sweetalert2": "^11.26.25"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "9.39.5",
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -39,8 +42,15 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
     "@vitest/coverage-v8": "^4.1.12",
+    "axe-core": "4.14.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "6.1.1",
+    "eslint-plugin-security": "4.2.1",
+    "globals": "17.14.0",
     "jsdom": "^29.1.1",
     "typescript": "~5.8.0",
+    "typescript-eslint": "8.74.0",
     "vite": "^6.3.0",
     "vitest": "^4.1.12"
   }

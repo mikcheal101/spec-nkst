@@ -78,6 +78,39 @@ describe('useAllChurches', () => {
     expect(result.current.data?.last).toBe(true)
   })
 
+  it('survives responses with missing pagination metadata and caps the final count', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce({
+      data: { content: [{ id: 1, name: 'One', address: '' }, { id: 2, name: 'Two', address: '' }] },
+    } as any)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    expect(churchApi.list).toHaveBeenCalledTimes(1)
+    expect(result.current.data?.totalPages).toBe(1)
+    expect(result.current.data?.totalElements).toBe(2)
+    expect(result.current.data?.last).toBe(false)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('truncated at 1'))
+    warn.mockRestore()
+  })
+
+  it('treats a short next page as the last page and stops on an empty page', async () => {
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 1, name: 'One', address: '' }, { id: 2, name: 'Two', address: '' }], totalPages: 3, totalElements: 2, number: 0, size: 2, last: false, first: true, empty: false },
+      } as any)
+      .mockResolvedValueOnce({
+        data: { content: [], totalPages: 3, totalElements: 2, number: 1, size: 2 } ,
+      } as any)
+
+    const { result } = renderHook(() => useAllChurches(2), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    expect(churchApi.list).toHaveBeenCalledTimes(2)
+    expect(result.current.data?.content).toHaveLength(2)
+    expect(result.current.data?.last).toBe(true)
+  })
+
   it('stops after the first page when the API reports no further pages', async () => {
     vi.mocked(churchApi.list).mockResolvedValueOnce({
       data: { content: [{ id: 1, name: 'Only', address: '' }], totalPages: 1, totalElements: 1, number: 0, size: 200, last: true, first: true, empty: false },
@@ -257,6 +290,22 @@ describe('useChurchesAdminStatus', () => {
 describe('useSubChurchAdminAssignments permission gate', () => {
   it('skips the assignment fetch when the caller is not permitted to manage assignments', () => {
     const { result } = renderHook(() => useSubChurchAdminAssignments(1, false), { wrapper: createWrapper() })
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(churchApi.listAdminAssignments).not.toHaveBeenCalled()
+  })
+})
+
+describe('useSubChurchAdminAssignments fetch', () => {
+  it('fetches assignments for a concrete church', async () => {
+    vi.mocked(churchApi.listAdminAssignments).mockResolvedValueOnce({ data: [{ assignmentId: 1 }] } as any)
+    const { result } = renderHook(() => useSubChurchAdminAssignments(1), { wrapper: createWrapper() })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.listAdminAssignments).toHaveBeenCalledWith(1)
+    expect(result.current.data).toHaveLength(1)
+  })
+
+  it('stays idle when no church is selected', () => {
+    const { result } = renderHook(() => useSubChurchAdminAssignments(null), { wrapper: createWrapper() })
     expect(result.current.fetchStatus).toBe('idle')
     expect(churchApi.listAdminAssignments).not.toHaveBeenCalled()
   })

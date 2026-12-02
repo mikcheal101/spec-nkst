@@ -55,3 +55,48 @@ a { color: var(--color-primary); text-decoration: none; cursor: pointer; }
 a:hover { color: var(--color-primary-light); text-decoration: underline; }
 button { cursor: pointer; font-family: inherit; }
 input { font-family: inherit; }
+
+/* Always-visible keyboard focus indicator for every interactive control,
+   including Bootstrap buttons that otherwise suppress the native outline. */
+a:focus,
+button:focus,
+input:focus,
+select:focus,
+textarea:focus,
+[tabindex]:focus,
+[role='option']:focus {
+  outline: 3px solid var(--color-accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 1px var(--color-text) !important;
+}
+
+/* Created-church highlight: persists for the current list session and is only
+   cleared by navigation or a search/filter/sort/page change. */
+.church-card--highlight {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+  scroll-margin-top: 6rem;
+  animation: church-card-highlight-in 600ms ease-out;
+}
+
+@keyframes church-card-highlight-in {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-primary) 45%, transparent); }
+  to { box-shadow: 0 0 0 10px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .church-card--highlight { animation: none; }
+}
+
+/* Visually hidden but available to assistive technology. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

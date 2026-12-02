@@ -68,5 +68,59 @@
     "more": "Wo gbogbo awọn abajade",
 "degraded": "Diẹ ninu awọn abajade wa lati inu ipamọ akoko.",
     "openResult": "Ṣii {{title}}"
+  },
+  "credentials": {
+    "title": "Ọrọ aṣínà fun igba diẹ",
+    "description": "Fi ọrọ aṣínà yii fun oniwun akọọlẹ. A máa ń fi hàn lẹ́ẹ̀kan ṣoṣo.",
+    "username": "Orukọ olumulo",
+    "temporaryPassword": "Ọrọ aṣínà fun igba diẹ",
+    "expiresAt": "Yoo pari {{date}}",
+    "copy": "Da ọrọ aṣínà",
+    "copied": "Ti da",
+    "shownOnce": "A fi ọrọ aṣínà yii hàn lẹ́ẹ̀kan ṣoṣo. Fi pamọ ni aabo ki o to ti.",
+    "dismiss": "Mo ti fi pamọ",
+    "status": {
+      "ISSUED": "Ti fun ni ẹri",
+      "PENDING": "Ìpèsè ń lọ",
+      "FAILED": "Ìpèsè kuna"
+    },
+    "retry": "Tun gbiyanju ìpèsè",
+    "copyFailed": "Dida kuna. Yan ọrọ aṣínà naa ki o da pẹlu ọwọ."
+  },
+  "members": {
+    "title": "Awọn ọmọ ẹgbẹ",
+    "description": "Ṣakoso awọn ọmọ ẹgbẹ ile ijọsin",
+    "addMember": "Fi ọmọ ẹgbẹ kun",
+    "editMember": "Ṣatunkọ ọmọ ẹgbẹ",
+    "firstName": "Orúkọ ìbí",
+    "lastName": "Orúkọ ìdílé",
+    "middleName": "Orúkọ àárín",
+    "email": "Ímeèlì",
+    "phone": "Foonu",
+    "gender": "Ìbáṣepọ̀",
+    "male": "Ọkùnrin",
+    "female": "Obìnrin",
+    "memberSince": "Ọmọ ẹgbẹ láti",
+    "confirmDelete": "Pa ọmọ ẹgbẹ yìí rẹ́?",
+    "deleteWarning": "A kò lè yí ìgbésẹ̀ yìí padà.",
+    "createSuccess": "A ṣẹ̀dá ọmọ ẹgbẹ ní àṣeyọrí",
+    "updateSuccess": "A ṣe àtúnṣe ọmọ ẹgbẹ ní àṣeyọrí",
+    "deleteSuccess": "A pa ọmọ ẹgbẹ rẹ́ ní àṣeyọrí",
+    "churchRequired": "Yan ìjọ tí a fún ní àṣẹ kí o tó fi ọmọ ẹgbẹ yìí kun.",
+    "churchInactive": "Ìjọ tí o yan kò ṣiṣẹ́. Yan ìjọ mìíràn.",
+    "churchSearch": {
+      "label": "Ìjọ",
+      "placeholder": "Wá ìjọ ní orúkọ, àdírẹ́sì, tàbí ìjọ òbí",
+      "listLabel": "Àwọn àbájáde ìjọ tí a fún ní àṣẹ",
+      "loading": "Ń wá àwọn ìjọ tí a fún ní àṣẹ…",
+      "loadingMore": "Ń gbé àwọn ìjọ mìíràn wá…",
+      "loadMore": "Gbé àwọn ìjọ mìíràn wá",
+      "noResults": "Kò sí ìjọ tí a fún ní àṣẹ tí ó bá ìwádìí rẹ mu.",
+      "error": "Ìwádìí ìjọ kùnà. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú.",
+      "retry": "Tún ìwádìí ìjọ gbìyànjú",
+      "total": "{{count}} àwọn ìjọ tí a fún ní àṣẹ",
+      "selected": "Ìjọ tí a yan",
+      "clear": "Pa yíyàn ìjọ rẹ́"
+    }
   }
 }

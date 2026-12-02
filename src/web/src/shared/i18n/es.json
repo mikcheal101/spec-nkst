@@ -68,5 +68,59 @@
     "more": "Ver todos los resultados",
 "degraded": "Algunos resultados se sirven temporalmente desde el índice de respaldo.",
     "openResult": "Abrir {{title}}"
+  },
+  "credentials": {
+    "title": "Contraseña temporal",
+    "description": "Entregue esta contraseña al titular de la cuenta. Solo se muestra una vez.",
+    "username": "Nombre de usuario",
+    "temporaryPassword": "Contraseña temporal",
+    "expiresAt": "Vence el {{date}}",
+    "copy": "Copiar contraseña",
+    "copied": "Copiada",
+    "shownOnce": "Esta contraseña solo se muestra una vez. Guárdela de forma segura antes de cerrar.",
+    "dismiss": "La he guardado",
+    "status": {
+      "ISSUED": "Credencial emitida",
+      "PENDING": "Aprovisionamiento en curso",
+      "FAILED": "Error de aprovisionamiento"
+    },
+    "retry": "Reintentar aprovisionamiento",
+    "copyFailed": "No se pudo copiar. Seleccione la contraseña y cópiela manualmente."
+  },
+  "members": {
+    "title": "Miembros",
+    "description": "Gestionar miembros de la iglesia",
+    "addMember": "Agregar miembro",
+    "editMember": "Editar miembro",
+    "firstName": "Nombre",
+    "lastName": "Apellido",
+    "middleName": "Segundo nombre",
+    "email": "Correo electrónico",
+    "phone": "Teléfono",
+    "gender": "Género",
+    "male": "Hombre",
+    "female": "Mujer",
+    "memberSince": "Miembro desde",
+    "confirmDelete": "¿Eliminar este miembro?",
+    "deleteWarning": "Esta acción no se puede deshacer.",
+    "createSuccess": "Miembro creado correctamente",
+    "updateSuccess": "Miembro actualizado correctamente",
+    "deleteSuccess": "Miembro eliminado correctamente",
+    "churchRequired": "Seleccione una iglesia autorizada antes de agregar este miembro.",
+    "churchInactive": "La iglesia seleccionada no está activa. Elija otra iglesia.",
+    "churchSearch": {
+      "label": "Iglesia",
+      "placeholder": "Buscar por nombre, dirección o iglesia principal",
+      "listLabel": "Resultados de iglesias autorizadas",
+      "loading": "Buscando iglesias autorizadas…",
+      "loadingMore": "Cargando más iglesias…",
+      "loadMore": "Cargar más iglesias",
+      "noResults": "Ninguna iglesia autorizada coincide con su búsqueda.",
+      "error": "La búsqueda de iglesias falló. Revise su conexión e inténtelo de nuevo.",
+      "retry": "Reintentar búsqueda de iglesias",
+      "total": "{{count}} iglesias autorizadas",
+      "selected": "Iglesia seleccionada",
+      "clear": "Borrar selección de iglesia"
+    }
   }
 }

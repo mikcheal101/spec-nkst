@@ -63,7 +63,23 @@
     "deleteWarning": "Ba za a iya soke wannan aikin ba.",
     "createSuccess": "An ƙirƙiri memba cikin nasara",
     "updateSuccess": "An sabunta memba cikin nasara",
-    "deleteSuccess": "An share memba cikin nasara"
+    "deleteSuccess": "An share memba cikin nasara",
+    "churchRequired": "Zaɓi coci da aka ba da izini kafin ƙara wannan memba.",
+    "churchInactive": "Cocin da aka zaɓa ba ya aiki. Zaɓi wata coci.",
+    "churchSearch": {
+      "label": "Coci",
+      "placeholder": "Nemo coci ta suna, adireshi, ko cocin iyaye",
+      "listLabel": "Sakamakon cocin da aka ba da izini",
+      "loading": "Ana neman cocin da aka ba da izini…",
+      "loadingMore": "Ana loda ƙarin coci…",
+      "loadMore": "Load ƙarin coci",
+      "noResults": "Babu cocin da aka ba da izini da ya dace da bincikenka.",
+      "error": "Binciken coci ya kasa. Duba haɗin ka sannan ka sake gwadawa.",
+      "retry": "Sake binciken coci",
+      "total": "{{count}} cocin da aka ba da izini",
+      "selected": "Cocin da aka zaɓa",
+      "clear": "Share zaɓin coci"
+    }
   },
   "contributions": {
     "title": "Gudunmawa",
@@ -153,5 +169,23 @@
     "more": "Duba duk sakamako",
 "degraded": "Wasu sakamako ana ba da su na wucin gadi daga ajiyar madadin.",
     "openResult": "Buɗe {{title}}"
+  },
+  "credentials": {
+    "title": "Kalmar sirri ta wucin gadi",
+    "description": "Ba da wannan kalmar sirri ga mai asusu. Ana nuna ta sau ɗaya kawai.",
+    "username": "Sunan mai amfani",
+    "temporaryPassword": "Kalmar sirri ta wucin gadi",
+    "expiresAt": "Zai ƙare {{date}}",
+    "copy": "Kwafi kalmar sirri",
+    "copied": "An kwafa",
+    "shownOnce": "Ana nuna wannan kalmar sirri sau ɗaya kawai. Ajiye ta lafiya kafin rufewa.",
+    "dismiss": "Na ajiye ta",
+    "status": {
+      "ISSUED": "An bayar da takardar shiga",
+      "PENDING": "Ana samarwa",
+      "FAILED": "Samarwa ya kasa"
+    },
+    "retry": "Sake gwada samarwa",
+    "copyFailed": "Kwafi ya kasa. Zaɓi kalmar sirri ka kwafa da hannu."
   }
 }

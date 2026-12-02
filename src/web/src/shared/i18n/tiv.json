@@ -63,7 +63,23 @@
     "deleteWarning": "Kpa a gbaa er a kera ga",
     "createSuccess": "A er or sha iyol",
     "updateSuccess": "A tom aki or sha iyol",
-    "deleteSuccess": "A gbaa or sha iyol"
+    "deleteSuccess": "A gbaa or sha iyol",
+    "churchRequired": "Zende uwegh ku u zenden a or u zamber kwagh ne.",
+    "churchInactive": "Uwegh u zendan u kera a mi. Zende uwegh ugen.",
+    "churchSearch": {
+      "label": "Uwegh",
+      "placeholder": "Zende uwegh ken iyol, adres, shin uwegh u ahemba",
+      "listLabel": "Iyol i uwegh i a zenden a mi",
+      "loading": "A zende uwegh i a zenden a mi…",
+      "loadingMore": "A kera uwegh ugen…",
+      "loadMore": "Kera uwegh ugen",
+      "noResults": "Uwegh u a zenden a mi kera ken zenden u u.",
+      "error": "Zenden uwegh kera. Kôr a tsav u a ngu a mi, a zende a mi we.",
+      "retry": "Zende uwegh we",
+      "total": "{{count}} iwegh i a zenden a mi",
+      "selected": "Uwegh u zendan",
+      "clear": "Kera uwegh u zendan"
+    }
   },
   "contributions": {
     "title": "Ikyav",
@@ -153,5 +169,23 @@
     "more": "Neng iyol i zenden cii",
 "degraded": "Akaa u yue iyol i zenden cii ken hemen u nengen ga.",
     "openResult": "Tôô {{title}}"
+  },
+  "credentials": {
+    "title": "Pasiidi u hingir",
+    "description": "Nan pasiidi ne u or u akaunt ne. A nengen hen ikyav iyol iyol.",
+    "username": "Orkohol",
+    "temporaryPassword": "Pasiidi u hingir",
+    "expiresAt": "I gbenda {{date}}",
+    "copy": "Kopu pasiidi",
+    "copied": "A kopu",
+    "shownOnce": "A nengen pasiidi ne hen ikyav iyol iyol. Fembe u ken iyol a kera u kaa.",
+    "dismiss": "M fembe u",
+    "status": {
+      "ISSUED": "A ne u ikyav u ngohol",
+      "PENDING": "A er u se",
+      "FAILED": "Er u kera ga"
+    },
+    "retry": "Kae er u",
+    "copyFailed": "Kopu kera ga. Sor pasiidi ne u kopu u a uwegh."
   }
 }

@@ -67,7 +67,23 @@
     "deleteWarning": "This action cannot be undone.",
     "createSuccess": "Member created successfully",
     "updateSuccess": "Member updated successfully",
-    "deleteSuccess": "Member deleted successfully"
+    "deleteSuccess": "Member deleted successfully",
+    "churchRequired": "Select an authorized church before adding this member.",
+    "churchInactive": "The selected church is not active. Choose another church.",
+    "churchSearch": {
+      "label": "Church",
+      "placeholder": "Search churches by name, address, or parent church",
+      "listLabel": "Authorized church results",
+      "loading": "Searching authorized churches…",
+      "loadingMore": "Loading more churches…",
+      "loadMore": "Load more churches",
+      "noResults": "No authorized churches match your search.",
+      "error": "Church search failed. Check your connection and try again.",
+      "retry": "Retry church search",
+      "total": "{{count}} authorized churches",
+      "selected": "Selected church",
+      "clear": "Clear church selection"
+    }
   },
   "contributions": {
     "title": "Contributions",
@@ -188,5 +204,23 @@
     "more": "View all results",
 "degraded": "Some results are temporarily served from the fallback index.",
     "openResult": "Open {{title}}"
+  },
+  "credentials": {
+    "title": "Temporary password",
+    "description": "Give this password to the account holder. It is displayed only once.",
+    "username": "Username",
+    "temporaryPassword": "Temporary password",
+    "expiresAt": "Expires {{date}}",
+    "copy": "Copy password",
+    "copied": "Copied",
+    "shownOnce": "This password is shown only once. Save it securely before closing.",
+    "dismiss": "I have saved it",
+    "status": {
+      "ISSUED": "Credential issued",
+      "PENDING": "Provisioning in progress",
+      "FAILED": "Provisioning failed"
+    },
+    "retry": "Retry provisioning",
+    "copyFailed": "Copy failed. Select the password and copy it manually."
   }
 }

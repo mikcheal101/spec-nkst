@@ -68,5 +68,59 @@
     "more": "Lee nsonaazụ niile",
 "degraded": "Ụfọdụ nsonaazụ na-abịa site na ndabere nwa oge.",
     "openResult": "Mepee {{title}}"
+  },
+  "credentials": {
+    "title": "Okwuntughe nwa oge",
+    "description": "Nye onye nwe akaụntụ okwuntughe a. A na-egosi ya naanị otu ugboro.",
+    "username": "Aha ojiji",
+    "temporaryPassword": "Okwuntughe nwa oge",
+    "expiresAt": "Ga-agwụ {{date}}",
+    "copy": "Detuo okwuntughe",
+    "copied": "Edetugo",
+    "shownOnce": "A na-egosi okwuntughe a naanị otu ugboro. Chekwaa ya nke ọma tupu imechi.",
+    "dismiss": "Echekwala m ya",
+    "status": {
+      "ISSUED": "Enyela ikike nbanye",
+      "PENDING": "A na-enye ya",
+      "FAILED": "Inye ya dara"
+    },
+    "retry": "Nwaa inye ya ọzọ",
+    "copyFailed": "Detuo agaghị. Họrọ okwuntughe ahụ detuo ya n'aka."
+  },
+  "members": {
+    "title": "Ndị otu",
+    "description": "Jikwaa ndị otu chọọchị",
+    "addMember": "Tinye onye otu",
+    "editMember": "Dezie onye otu",
+    "firstName": "Aha mbụ",
+    "lastName": "Aha nna",
+    "middleName": "Aha etiti",
+    "email": "Ozi ịntanetị",
+    "phone": "Ekwentị",
+    "gender": "Ọdịdị",
+    "male": "Nwoke",
+    "female": "Nwanyị",
+    "memberSince": "Onye otu kemgbe",
+    "confirmDelete": "Hichapụ onye otu a?",
+    "deleteWarning": "Enweghị ike ịlaghachi azụ na nke a.",
+    "createSuccess": "E mepụtara onye otu nke ọma",
+    "updateSuccess": "E degharịrị onye otu nke ọma",
+    "deleteSuccess": "E hichapụrụ onye otu nke ọma",
+    "churchRequired": "Họrọ chọọchị enyere ikike tupu ịtinye onye otu a.",
+    "churchInactive": "Chọọchị ahụ ahọpụtara adịghị arụ ọrụ. Họrọ chọọchị ọzọ.",
+    "churchSearch": {
+      "label": "Chọọchị",
+      "placeholder": "Chọọ chọọchị site na aha, adreesị, ma ọ bụ chọọchị nne na nna",
+      "listLabel": "Nsonaazụ chọọchị enyere ikike",
+      "loading": "Na-achọ chọọchị enyere ikike…",
+      "loadingMore": "Na-ebu chọọchị ndị ọzọ…",
+      "loadMore": "Buo chọọchị ndị ọzọ",
+      "noResults": "Ọnweghị chọọchị enyere ikike dabara na nchọta gị.",
+      "error": "Nchọta chọọchị dara. Lelee njikọ gị ma nwaa ọzọ.",
+      "retry": "Nwaa nchọta chọọchị ọzọ",
+      "total": "{{count}} chọọchị enyere ikike",
+      "selected": "Chọọchị ahọpụtara",
+      "clear": "Hichapụ nhọrọ chọọchị"
+    }
   }
 }

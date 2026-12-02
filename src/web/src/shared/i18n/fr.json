@@ -63,7 +63,23 @@
     "deleteWarning": "Cette action est irréversible.",
     "createSuccess": "Membre créé avec succès",
     "updateSuccess": "Membre mis à jour avec succès",
-    "deleteSuccess": "Membre supprimé avec succès"
+    "deleteSuccess": "Membre supprimé avec succès",
+    "churchRequired": "Sélectionnez une église autorisée avant d'ajouter ce membre.",
+    "churchInactive": "L'église sélectionnée n'est pas active. Choisissez une autre église.",
+    "churchSearch": {
+      "label": "Église",
+      "placeholder": "Rechercher par nom, adresse ou église parente",
+      "listLabel": "Résultats des églises autorisées",
+      "loading": "Recherche des églises autorisées…",
+      "loadingMore": "Chargement d'autres églises…",
+      "loadMore": "Charger plus d'églises",
+      "noResults": "Aucune église autorisée ne correspond à votre recherche.",
+      "error": "La recherche d'églises a échoué. Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer la recherche",
+      "total": "{{count}} églises autorisées",
+      "selected": "Église sélectionnée",
+      "clear": "Effacer la sélection d'église"
+    }
   },
   "contributions": {
     "title": "Contributions",
@@ -153,5 +169,23 @@
     "more": "Voir tous les résultats",
 "degraded": "Certains résultats proviennent temporairement de l'index de secours.",
     "openResult": "Ouvrir {{title}}"
+  },
+  "credentials": {
+    "title": "Mot de passe temporaire",
+    "description": "Remettez ce mot de passe au titulaire du compte. Il n'est affiché qu'une seule fois.",
+    "username": "Nom d'utilisateur",
+    "temporaryPassword": "Mot de passe temporaire",
+    "expiresAt": "Expire le {{date}}",
+    "copy": "Copier le mot de passe",
+    "copied": "Copié",
+    "shownOnce": "Ce mot de passe n'est affiché qu'une seule fois. Enregistrez-le en lieu sûr avant de fermer.",
+    "dismiss": "Je l'ai enregistré",
+    "status": {
+      "ISSUED": "Identifiant émis",
+      "PENDING": "Provisionnement en cours",
+      "FAILED": "Échec du provisionnement"
+    },
+    "retry": "Réessayer le provisionnement",
+    "copyFailed": "La copie a échoué. Sélectionnez le mot de passe et copiez-le manuellement."
   }
 }

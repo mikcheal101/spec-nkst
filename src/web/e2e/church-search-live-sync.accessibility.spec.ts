@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { loginAsSuperAdmin, unique } from '../tests/helpers/auth'
+import { waitForChurchInGlobalSearch } from './helpers/search'
 import {
   expectEveryControlHasFocusIndicator,
   expectNoA11yViolations,
@@ -24,7 +25,7 @@ const VIEWPORTS = [
 const SEARCH_LABEL = /search churches and people/i
 
 async function createChurch(page: Page) {
-  const name = unique('E2E A11Y')
+  const name = unique('E2E A11Y CHURCH')
   const address = `${Date.now()} Accessibility Avenue`
 
   await page.getByRole('button', { name: /create church/i }).click()
@@ -67,7 +68,9 @@ for (const viewport of VIEWPORTS) {
       await expect(combobox).toHaveAttribute('aria-autocomplete', 'list')
       await expectVisibleFocus(combobox)
 
-      await combobox.fill('church')
+      // Indexing is asynchronous; wait for the created church before searching it.
+      await waitForChurchInGlobalSearch(page, name)
+      await combobox.fill(name)
       await expect(combobox).toHaveAttribute('aria-expanded', 'true')
 
       const panel = page.getByRole('listbox', { name: SEARCH_LABEL })
@@ -85,7 +88,7 @@ for (const viewport of VIEWPORTS) {
       // Enter submits the typed query to the full results page.
       await combobox.press('Escape')
       await combobox.press('Enter')
-      await expect(page).toHaveURL(/\/search\?q=church/)
+      await expect(page).toHaveURL(new RegExp(`/search\\?q=${encodeURIComponent(name)}`))
       await expect(page.getByRole('heading', { name: /view all results/i })).toBeVisible()
 
       const resultButtons = page.getByRole('button', { name: /^open /i })

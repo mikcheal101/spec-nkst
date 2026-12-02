@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { loginAsSuperAdmin, logout, unique } from '../tests/helpers/auth'
+import { waitForChurchInGlobalSearch } from './helpers/search'
 
 const SEARCH_PLACEHOLDER = 'Search churches by name or address'
 
@@ -141,6 +142,8 @@ test.describe('US1 - church creation confirmation and immediate visibility', () 
 test.describe('US2 - top-of-page search', () => {
   test('shows grouped suggestions, opens a result, and opens the full results page', async ({ page }) => {
     await loginAsSuperAdmin(page)
+    // Seed a searchable church so the journey does not depend on demo fixtures.
+    await createChurch(page, unique('E2E SEARCH CHURCH'), '1 Search Church Row')
     await page.goto('/dashboard')
 
     const combobox = page.getByRole('combobox', { name: /search/i }).first()
@@ -312,34 +315,6 @@ async function loginAs(page: Page, username: string, password: string) {
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 30000 })
 }
 
-async function waitForChurchInGlobalSearch(page: Page, name: string) {
-  // Interactive indexing is asynchronous: the durable outbox row is committed
-  // before the post-commit worker refreshes Elasticsearch. A page load issued
-  // immediately after create can therefore race the refresh. Poll the real
-  // search API (bounded, well inside the user-visible 2 s window) before any
-  // assertion that depends on the created church being discoverable.
-  const token = await page.evaluate(() => localStorage.getItem('accessToken') || '')
-  const baseURL = new URL(page.url()).origin
-  await expect
-    .poll(
-      async () => {
-        const response = await page.request.get(
-          `${baseURL}/api/v1/search?q=${encodeURIComponent(name)}`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        )
-        if (!response.ok()) return false
-        const body = (await response.json()) as {
-          groups?: Array<{ results?: Array<{ title?: string }> }>
-        }
-        return (body.groups ?? []).some((group) =>
-          (group.results ?? []).some((result) => result.title === name),
-        )
-      },
-      { timeout: 5000, intervals: [100, 200, 500] },
-    )
-    .toBe(true)
-}
-
 async function createChurch(page: Page, name: string, address: string): Promise<number> {
   await page.goto('/churches')
   await openCreateForm(page)
@@ -387,13 +362,15 @@ test.describe('Security - cross-principal scope and stale authorization', () => 
 
   test('signing out between query and selection applies current authorization', async ({ page }) => {
     await loginAsSuperAdmin(page)
+    const name = unique('E2E SIGNOUT CHURCH')
+    await createChurch(page, name, '1 Signout Row')
     await page.goto('/dashboard')
     const combobox = page.getByRole('combobox', { name: /search/i }).first()
-    await combobox.fill('church')
+    await combobox.fill(name)
     await expect(page.getByRole('listbox').first()).toBeVisible()
 
     await logout(page)
-    await page.goto('/search?q=church')
+    await page.goto(`/search?q=${encodeURIComponent(name)}`)
 
     await expect(page).toHaveURL(/\/login/)
     await expect(page.getByRole('combobox', { name: /search/i })).toHaveCount(0)

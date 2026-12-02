@@ -17,21 +17,21 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import lombok.RequiredArgsConstructor;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
 /** T086 - live, scoped dashboard aggregation with explicit availability per counter. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class DashboardServiceImpl implements DashboardService {
 
     private final MemberRepository memberRepository;
@@ -40,9 +40,47 @@ public class DashboardServiceImpl implements DashboardService {
     private final AnnouncementClient announcementClient;
     private final DashboardProviderProperties providerProperties;
     private final ObjectProvider<List<DashboardAggregateProvider>> providers;
+    private final ExecutorService dashboardExecutor;
+
+    @Autowired
+    public DashboardServiceImpl(MemberRepository memberRepository,
+                                ChurchRepository churchRepository,
+                                SecurityUtils securityUtils,
+                                AnnouncementClient announcementClient,
+                                DashboardProviderProperties providerProperties,
+                                ObjectProvider<List<DashboardAggregateProvider>> providers,
+                                ExecutorService dashboardExecutor) {
+        this.memberRepository = memberRepository;
+        this.churchRepository = churchRepository;
+        this.securityUtils = securityUtils;
+        this.announcementClient = announcementClient;
+        this.providerProperties = providerProperties;
+        this.providers = providers;
+        this.dashboardExecutor = dashboardExecutor;
+    }
+
+    /** Test-friendly constructor with an isolated daemon pool. */
+    public DashboardServiceImpl(MemberRepository memberRepository,
+                                ChurchRepository churchRepository,
+                                SecurityUtils securityUtils,
+                                AnnouncementClient announcementClient,
+                                DashboardProviderProperties providerProperties,
+                                ObjectProvider<List<DashboardAggregateProvider>> providers) {
+        this(memberRepository, churchRepository, securityUtils, announcementClient, providerProperties,
+                providers, daemonPool());
+    }
+
+    private static ExecutorService daemonPool() {
+        AtomicInteger counter = new AtomicInteger();
+        ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "dashboard-test-counter-" + counter.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+        return Executors.newFixedThreadPool(3, factory);
+    }
 
     @Override
-    @Transactional(readOnly = true)
     public DashboardResponse getCounters() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean superAdmin = securityUtils.isSuperAdmin();
@@ -55,7 +93,7 @@ public class DashboardServiceImpl implements DashboardService {
                 ? CounterAvailability.available(churchRepository.countByDeletedFalse())
                 : CounterAvailability.available(scopedIds.isEmpty() ? 0 : churchRepository.countByIdInAndDeletedFalse(scopedIds));
 
-        ExecutorService pool = Executors.newFixedThreadPool(3);
+        ExecutorService pool = dashboardExecutor;
         RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
         try {
             CompletableFuture<CounterAvailability> announcements = CompletableFuture.supplyAsync(
@@ -97,8 +135,6 @@ public class DashboardServiceImpl implements DashboardService {
                     .churches(intValue(churches))
                     .availability(availability)
                     .build();
-        } finally {
-            pool.shutdownNow();
         }
     }
 

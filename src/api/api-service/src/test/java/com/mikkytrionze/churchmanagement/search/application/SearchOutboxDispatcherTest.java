@@ -4,7 +4,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -73,7 +72,7 @@ class SearchOutboxDispatcherTest {
         when(repository.findNextEligible(any(), eq(10))).thenReturn(List.of(row));
         when(repository.claim(eq(1L), anyString(), any())).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(row));
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong())).thenReturn(
                 new SearchDocument(SearchEntityType.CHURCH, 42L, java.util.Map.of("name", "GRACE"), 100L));
 
@@ -90,7 +89,7 @@ class SearchOutboxDispatcherTest {
         when(repository.findNextEligible(any(), eq(10))).thenReturn(List.of(row));
         when(repository.claim(eq(1L), anyString(), any())).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(row));
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong())).thenReturn(
                 new SearchDocument(SearchEntityType.CHURCH, 42L, java.util.Map.of("name", "GRACE"), 100L));
         org.mockito.Mockito.doThrow(new IllegalStateException("elasticsearch down"))
@@ -109,7 +108,7 @@ class SearchOutboxDispatcherTest {
         when(repository.findNextEligible(any(), eq(10))).thenReturn(List.of(row));
         when(repository.claim(eq(1L), anyString(), any())).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(row));
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong())).thenReturn(
                 new SearchDocument(SearchEntityType.CHURCH, 42L, java.util.Map.of("name", "GRACE"), 100L));
         org.mockito.Mockito.doThrow(new IllegalStateException("elasticsearch down"))
@@ -122,13 +121,13 @@ class SearchOutboxDispatcherTest {
     }
 
     @Test
-    void staleVersionIsTreatedAsSent() {
+    void versionConflictMessageIsRetriedLikeAnyFailure() {
         SearchIndexOutboxEvent row = row(1);
         Church church = Church.builder().id(42L).name("GRACE").address("A").status("ACTIVE").build();
         when(repository.findNextEligible(any(), eq(10))).thenReturn(List.of(row));
         when(repository.claim(eq(1L), anyString(), any())).thenReturn(1);
         when(repository.findById(1L)).thenReturn(Optional.of(row));
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong())).thenReturn(
                 new SearchDocument(SearchEntityType.CHURCH, 42L, java.util.Map.of("name", "GRACE"), 100L));
         org.mockito.Mockito.doThrow(new IllegalStateException("version_conflict_engine_exception"))
@@ -136,7 +135,7 @@ class SearchOutboxDispatcherTest {
 
         dispatcher.dispatchPending();
 
-        verify(repository).finalizeSent(eq(1L), any());
-        verify(metrics, never()).recordDispatchFailure();
+        verify(repository).finalizeFailure(eq(1L), eq("PENDING"), eq(2), any(), anyString());
+        verify(metrics).recordDispatchFailure();
     }
 }

@@ -51,9 +51,12 @@ public class SearchIndexInitializer {
                 ensureAliases(index, type);
             }
             applyBootstrapMode();
-        } catch (Exception exception) {
+        } catch (IOException exception) {
             log.warn("Search index bootstrap skipped because Elasticsearch is unreachable: {}",
                     exception.getMessage());
+        } catch (RuntimeException exception) {
+            log.error("Search index bootstrap failed; search may serve partial or empty results",
+                    exception);
         }
     }
 

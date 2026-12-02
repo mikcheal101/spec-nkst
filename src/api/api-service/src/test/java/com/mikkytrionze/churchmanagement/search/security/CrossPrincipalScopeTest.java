@@ -193,7 +193,7 @@ class CrossPrincipalScopeTest {
     void aRecordDeletedAfterResultsLoadIsDroppedByTheAssembler() {
         Church deleted = Church.builder().id(10L).name("DELETED").address("1 Gone Way")
                 .deleted(true).status("ACTIVE").churchType("PARENT").build();
-        when(churchRepository.findAllById(List.of(10L))).thenReturn(List.of(deleted));
+        when(churchRepository.findAllWithParentByIdIn(List.of(10L))).thenReturn(List.of(deleted));
 
         SearchResponseAssembler assembler = new SearchResponseAssembler(churchRepository, memberRepository, null);
         SearchGroup raw = new SearchGroup(SearchEntityType.CHURCH, "Churches", 1, false,

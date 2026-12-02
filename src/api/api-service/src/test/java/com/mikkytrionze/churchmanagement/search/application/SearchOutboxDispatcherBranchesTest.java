@@ -77,6 +77,18 @@ class SearchOutboxDispatcherBranchesTest {
     }
 
     @Test
+    void deletedMemberBecomesADelete() {
+        SearchIndexOutboxEvent row = row(SearchEntityType.MEMBER, SearchIndexEventType.UPSERT, 0);
+        claimed(row);
+        Member deleted = Member.builder().id(42L).deleted(true).build();
+        when(memberRepository.findWithChurchById(42L)).thenReturn(Optional.of(deleted));
+
+        dispatcher.dispatchPending();
+
+        verify(gateway).delete(SearchEntityType.MEMBER, 42L, 100L);
+    }
+
+    @Test
     void emptyBatchRecordsPendingGauge() {
         when(repository.findNextEligible(any(), eq(10))).thenReturn(List.of());
         when(repository.countByStatus(SearchOutboxStatus.PENDING)).thenReturn(4L);
@@ -134,14 +146,14 @@ class SearchOutboxDispatcherBranchesTest {
     void missingOrDeletedChurchBecomesADelete() {
         SearchIndexOutboxEvent row = row(SearchEntityType.CHURCH, SearchIndexEventType.UPSERT, 0);
         claimed(row);
-        when(churchRepository.findById(42L)).thenReturn(Optional.empty());
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.empty());
 
         dispatcher.dispatchPending();
 
         verify(gateway).delete(SearchEntityType.CHURCH, 42L, 100L);
 
         Church deleted = Church.builder().id(42L).deleted(true).build();
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(deleted));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(deleted));
         dispatcher.dispatchPending();
 
         verify(gateway, org.mockito.Mockito.times(2)).delete(SearchEntityType.CHURCH, 42L, 100L);
@@ -152,7 +164,7 @@ class SearchOutboxDispatcherBranchesTest {
         SearchIndexOutboxEvent row = row(SearchEntityType.MEMBER, SearchIndexEventType.UPSERT, 0);
         claimed(row);
         Member member = Member.builder().id(42L).firstName("Ada").lastName("Okafor").build();
-        when(memberRepository.findById(42L)).thenReturn(Optional.of(member));
+        when(memberRepository.findWithChurchById(42L)).thenReturn(Optional.of(member));
         when(documentFactory.member(eq(member), anyLong()))
                 .thenReturn(new SearchDocument(SearchEntityType.MEMBER, 42L, Map.of("fullName", "Ada Okafor"), 100L));
 
@@ -160,7 +172,7 @@ class SearchOutboxDispatcherBranchesTest {
 
         verify(gateway).upsert(any(SearchDocument.class));
 
-        when(memberRepository.findById(42L)).thenReturn(Optional.empty());
+        when(memberRepository.findWithChurchById(42L)).thenReturn(Optional.empty());
         dispatcher.dispatchPending();
 
         verify(gateway).delete(SearchEntityType.MEMBER, 42L, 100L);
@@ -171,7 +183,7 @@ class SearchOutboxDispatcherBranchesTest {
         SearchIndexOutboxEvent row = row(SearchEntityType.CHURCH, SearchIndexEventType.UPSERT, 0);
         claimed(row);
         Church church = Church.builder().id(42L).name("GRACE").build();
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong()))
                 .thenReturn(new SearchDocument(SearchEntityType.CHURCH, 42L, Map.of(), 100L));
         doThrow(new IllegalStateException()).when(gateway).upsert(any(SearchDocument.class));
@@ -193,7 +205,7 @@ class SearchOutboxDispatcherBranchesTest {
         SearchIndexOutboxEvent row = row(SearchEntityType.CHURCH, SearchIndexEventType.UPSERT, null);
         claimed(row);
         Church church = Church.builder().id(42L).name("GRACE").build();
-        when(churchRepository.findById(42L)).thenReturn(Optional.of(church));
+        when(churchRepository.findWithParentById(42L)).thenReturn(Optional.of(church));
         when(documentFactory.church(eq(church), anyLong()))
                 .thenReturn(new SearchDocument(SearchEntityType.CHURCH, 42L, Map.of(), 100L));
         doThrow(new IllegalStateException("boom")).when(gateway).upsert(any(SearchDocument.class));

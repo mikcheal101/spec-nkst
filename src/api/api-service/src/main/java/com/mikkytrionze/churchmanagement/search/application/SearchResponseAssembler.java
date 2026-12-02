@@ -54,7 +54,7 @@ public class SearchResponseAssembler {
             return hydrated;
         }
         if (type == SearchEntityType.CHURCH) {
-            for (Church church : churchRepository.findAllById(ids)) {
+            for (Church church : churchRepository.findAllWithParentByIdIn(ids)) {
                 if (church.isDeleted()) {
                     continue;
                 }
@@ -68,7 +68,7 @@ public class SearchResponseAssembler {
                         church.getChurchType() == null ? List.of() : List.of(church.getChurchType())));
             }
         } else {
-            List<Member> members = memberRepository.findAllById(ids);
+            List<Member> members = memberRepository.findAllWithChurchByIdIn(ids);
             Map<Long, List<String>> rolesByMember = roleFacetResolver == null
                     ? Map.of()
                     : roleFacetResolver.resolveAll(members);

@@ -100,6 +100,27 @@ class AnnouncementClientTest {
     }
 
     @Test
+    void otherClientErrorsMapToProviderError() {
+        status = 400;
+
+        CounterAvailability availability = new AnnouncementClient(baseUrl, 250).count();
+
+        assertThat(availability.status().name()).isEqualTo("ERROR");
+        assertThat(availability.reason()).isEqualTo(CounterUnavailableReason.PROVIDER_ERROR);
+    }
+
+    @Test
+    void missingAuthorizationHeaderIsNotForwarded() {
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(new MockHttpServletRequest()));
+
+        CounterAvailability availability = new AnnouncementClient(baseUrl, 250).count();
+
+        assertThat(authorization.get()).isNull();
+        assertThat(availability).isEqualTo(CounterAvailability.available(5));
+    }
+
+    @Test
     void missingConfigurationIsUnavailableWithoutACall() {
         assertThat(new AnnouncementClient("", 250).count().reason())
                 .isEqualTo(CounterUnavailableReason.NO_PROVIDER_CONFIGURED);

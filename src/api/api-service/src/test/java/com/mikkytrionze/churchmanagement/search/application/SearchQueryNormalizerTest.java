@@ -85,6 +85,19 @@ class SearchQueryNormalizerTest {
     }
 
     @Test
+    void rejectsPagesOutsideTheElasticsearchResultWindow() {
+        assertThatThrownBy(() -> normalizer.normalize("grace", null, 5, -1, false))
+                .isInstanceOf(SearchException.class)
+                .extracting(exception -> ((SearchException) exception).getCode())
+                .isEqualTo(SearchErrorCode.INVALID_LIMIT);
+        assertThatThrownBy(() -> normalizer.normalize("grace", null, 5, 2000, false))
+                .isInstanceOf(SearchException.class)
+                .extracting(exception -> ((SearchException) exception).getCode())
+                .isEqualTo(SearchErrorCode.INVALID_LIMIT);
+        assertThat(normalizer.normalize("grace", null, 5, 1999, false).page()).isEqualTo(1999);
+    }
+
+    @Test
     void rejectsBlankAndMalformedRequests() {
         assertThatThrownBy(() -> normalizer.normalize("   ", null, 5, 0, false))
                 .isInstanceOf(SearchException.class)
@@ -100,6 +113,24 @@ class SearchQueryNormalizerTest {
                 .isEqualTo(SearchErrorCode.INVALID_RESULT_TYPE);
         assertThatThrownBy(() -> normalizer.normalize("grace", null, 5, -1, false))
                 .isInstanceOf(SearchException.class);
+    }
+
+    @Test
+    void rejectsPagesBeyondTheMaximumPageAndEmptyCandidateValues() {
+        assertThatThrownBy(() -> normalizer.normalize("grace", null, 5, SearchQueryNormalizer.MAX_PAGE + 1, false))
+                .isInstanceOf(SearchException.class)
+                .extracting(exception -> ((SearchException) exception).getCode())
+                .isEqualTo(SearchErrorCode.INVALID_LIMIT);
+        assertThatThrownBy(() -> normalizer.normalize("grace", List.of(" ,"), 5, 0, false))
+                .isInstanceOf(SearchException.class)
+                .extracting(exception -> ((SearchException) exception).getCode())
+                .isEqualTo(SearchErrorCode.INVALID_RESULT_TYPE);
+    }
+
+    @Test
+    void emptyTypeListDefaultsToAllTypes() {
+        assertThat(normalizer.normalize("grace", List.of(), 5, 0, false).types())
+                .containsExactlyInAnyOrder(SearchEntityType.CHURCH, SearchEntityType.MEMBER);
     }
 
     @Test

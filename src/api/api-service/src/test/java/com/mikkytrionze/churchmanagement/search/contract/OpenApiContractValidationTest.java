@@ -120,7 +120,9 @@ class OpenApiContractValidationTest {
         validate(Map.of("count", 0L), schema("AnnouncementCountResponse"), "AnnouncementCountResponse");
 
         SearchReindexResponse reindex = new SearchReindexResponse(
-                "reindex-1", true, List.of("CHURCH"), true, Instant.parse("2026-12-01T00:00:00Z"));
+                true, List.of("CHURCH"), true,
+                Instant.parse("2026-12-01T00:00:00Z"), Instant.parse("2026-12-01T00:00:05Z"),
+                Map.of("CHURCH", 1L));
         validate(toMap(reindex), schema("SearchReindexResponse"), "SearchReindexResponse");
     }
 

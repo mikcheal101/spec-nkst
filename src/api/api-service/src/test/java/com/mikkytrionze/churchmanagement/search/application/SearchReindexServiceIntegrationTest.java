@@ -47,9 +47,10 @@ class SearchReindexServiceIntegrationTest {
     void dryRunBuildsTheIndexAndReportsAccepted() {
         var response = reindexService.reindex(List.of(SearchEntityType.CHURCH), true);
 
-        assertThat(response.accepted()).isTrue();
+        assertThat(response.completed()).isTrue();
         assertThat(response.dryRun()).isTrue();
         assertThat(response.types()).containsExactly("CHURCH");
-        assertThat(response.jobId()).isNotBlank();
+        assertThat(response.completedAt()).isNotNull();
+        assertThat(response.indexedCounts()).containsEntry("CHURCH", 1L);
     }
 }

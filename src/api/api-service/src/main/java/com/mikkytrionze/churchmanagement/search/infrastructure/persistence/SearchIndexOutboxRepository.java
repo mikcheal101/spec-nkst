@@ -72,15 +72,45 @@ public interface SearchIndexOutboxRepository extends JpaRepository<SearchIndexOu
                 (event_id, schema_version, event_type, entity_type, entity_id, document_version, status, attempts, trace_id, created_at)
             VALUES
                 (:eventId, 1, :eventType, :entityType, :entityId, :documentVersion, 'PENDING', 0, :traceId, :createdAt)
-            ON DUPLICATE KEY UPDATE id = id
+            ON DUPLICATE KEY UPDATE
+                document_version = document_version + 1,
+                status = 'PENDING',
+                attempts = 0,
+                next_attempt_at = NULL,
+                claimed_at = NULL,
+                claimed_by = NULL,
+                sent_at = NULL
             """, nativeQuery = true)
-    int insertIgnoreDuplicate(@Param("eventId") String eventId,
+    int insertOrBumpDuplicate(@Param("eventId") String eventId,
                               @Param("eventType") String eventType,
                               @Param("entityType") String entityType,
                               @Param("entityId") Long entityId,
                               @Param("documentVersion") Long documentVersion,
                               @Param("traceId") String traceId,
                               @Param("createdAt") Instant createdAt);
+
+    /** Re-queues terminal failures after an operator fixes the underlying cause. */
+    @Modifying
+    @Query(value = """
+            UPDATE search_index_outbox
+            SET status = 'PENDING', attempts = 0, next_attempt_at = NULL,
+                claimed_at = NULL, claimed_by = NULL, last_error = NULL
+            WHERE status = 'FAILED'
+            """, nativeQuery = true)
+    int requeueFailed();
+
+    /**
+     * Replays every row created after the reindex snapshot so mutations committed while the
+     * rebuild was running are re-applied to the newly swapped index.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE search_index_outbox
+            SET status = 'PENDING', attempts = 0, next_attempt_at = NULL,
+                claimed_at = NULL, claimed_by = NULL, last_error = NULL, sent_at = NULL
+            WHERE created_at >= :since AND status <> 'PENDING'
+            """, nativeQuery = true)
+    int requeueCreatedSince(@Param("since") Instant since);
 
     @Query("SELECT MAX(e.documentVersion) FROM SearchIndexOutboxEvent e WHERE e.entityType = :entityType AND e.entityId = :entityId")
     Optional<Long> findMaxDocumentVersion(@Param("entityType") SearchEntityType entityType,

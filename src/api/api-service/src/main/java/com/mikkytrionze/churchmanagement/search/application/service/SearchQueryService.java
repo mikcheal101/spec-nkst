@@ -54,12 +54,14 @@ public class SearchQueryService {
                 try {
                     groups.add(gateway.searchType(query, type, scope.scopedChurchIds(), scope.unrestricted()));
                     completedTypes++;
+                    if ("MYSQL_FALLBACK".equals(gateway.lastBackend())) {
+                        fallbackUsed = true;
+                    }
                 } catch (RuntimeException exception) {
                     degraded = true;
                     log.warn("Search type {} failed; continuing with the remaining types", type, exception);
                 }
             }
-            fallbackUsed = degraded || "MYSQL_FALLBACK".equals(gateway.lastBackend());
         }
 
         if (completedTypes == 0) {
@@ -72,8 +74,11 @@ public class SearchQueryService {
         }
         long tookMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
         metrics.recordQueryDuration(Duration.ofMillis(tookMs));
-        return new SearchServiceResult(query, fallbackUsed ? "MYSQL_FALLBACK" : "ELASTICSEARCH",
-                degraded || fallbackUsed, tookMs, assembled);
+        // A failed type means at least one group could not be served by Elasticsearch,
+        // so report the degraded/fallback backend even if the remaining types succeeded.
+        boolean fallbackBackend = degraded || fallbackUsed;
+        return new SearchServiceResult(query, fallbackBackend ? "MYSQL_FALLBACK" : "ELASTICSEARCH",
+                fallbackBackend, tookMs, assembled);
     }
 
     private List<SearchGroup> withEmptyGroups(SearchQuery query,

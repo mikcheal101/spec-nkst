@@ -67,6 +67,43 @@ class SearchGatewayRouterTest {
     }
 
     @Test
+    void clientErrorFallsBackWithoutOpeningTheBreaker() {
+        when(circuitBreaker.allowRequest()).thenReturn(true);
+        when(elasticsearchGateway.searchType(any(), any(), any(), anyBoolean()))
+                .thenThrow(new com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException(
+                        com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException.Kind.CLIENT_ERROR,
+                        400, "bad request"));
+        when(mySqlGateway.searchType(any(), any(), any(), anyBoolean())).thenReturn(group("Fallback"));
+
+        SearchGroup result = router.searchType(query, SearchEntityType.CHURCH, Set.of(1L), false);
+
+        assertThat(result.label()).isEqualTo("Fallback");
+        verify(circuitBreaker, org.mockito.Mockito.never()).recordFailure();
+        verify(metrics).recordQueryFallback();
+    }
+
+    @Test
+    void serverErrorFallsBackAndOpensTheBreaker() {
+        when(circuitBreaker.allowRequest()).thenReturn(true);
+        when(elasticsearchGateway.searchType(any(), any(), any(), anyBoolean()))
+                .thenThrow(new com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException(
+                        com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException.Kind.SERVER_ERROR,
+                        503, "unavailable"));
+        when(mySqlGateway.searchType(any(), any(), any(), anyBoolean())).thenReturn(group("Fallback"));
+
+        SearchGroup result = router.searchType(query, SearchEntityType.CHURCH, Set.of(1L), false);
+
+        assertThat(result.label()).isEqualTo("Fallback");
+        verify(circuitBreaker).recordFailure();
+        verify(metrics).recordQueryFallback();
+    }
+
+    @Test
+    void aFreshRouterDefaultsToTheElasticsearchBackendLabel() {
+        assertThat(router.lastBackend()).isEqualTo("ELASTICSEARCH");
+    }
+
+    @Test
     void openBreakerSkipsElasticsearchEntirely() {
         when(circuitBreaker.allowRequest()).thenReturn(false);
         when(mySqlGateway.searchType(any(), any(), any(), anyBoolean())).thenReturn(group("Fallback"));

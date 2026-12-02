@@ -3,6 +3,7 @@ package com.mikkytrionze.churchmanagement.search.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,7 +25,6 @@ import java.util.List;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 /** T066/T067 - versioned reindex, dry-run, count verification, and alias swap. */
@@ -45,7 +45,9 @@ class SearchReindexServiceTest {
         memberRepository = mock(MemberRepository.class);
         service = new SearchReindexService(client, properties, churchRepository, memberRepository,
                 new SearchDocumentFactory(), mock(com.mikkytrionze.churchmanagement.search.application.SearchRoleFacetResolver.class),
-                mock(SearchMetrics.class));
+                mock(SearchMetrics.class),
+                mock(com.mikkytrionze.churchmanagement.search.infrastructure.persistence.SearchIndexOutboxRepository.class),
+                mock(org.springframework.beans.factory.ObjectProvider.class));
     }
 
     private Response response(int status, String body) {
@@ -60,8 +62,8 @@ class SearchReindexServiceTest {
     private void stubChurchIndex() throws IOException {
         Church church = Church.builder().id(1L).name("GRACE").address("1 Way")
                 .status("ACTIVE").churchType("PARENT").build();
-        when(churchRepository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(church), PageRequest.of(0, 1000), 1));
+        when(churchRepository.findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class)))
+                .thenReturn(List.of(church));
         when(churchRepository.countByDeletedFalse()).thenReturn(1L);
         Response notFound = response(404, null);
         Response bulkOk = response(200, "{\"errors\":false}");
@@ -84,10 +86,10 @@ class SearchReindexServiceTest {
 
         var result = service.reindex(List.of(SearchEntityType.CHURCH), true);
 
-        assertThat(result.accepted()).isTrue();
+        assertThat(result.completed()).isTrue();
         assertThat(result.dryRun()).isTrue();
         assertThat(result.types()).containsExactly("CHURCH");
-        assertThat(result.jobId()).isNotBlank();
+        assertThat(result.completedAt()).isNotNull();
         verify(client, never()).performRequest(org.mockito.ArgumentMatchers.argThat(
                 request -> "_aliases".equals(request.getEndpoint())));
     }
@@ -125,8 +127,8 @@ class SearchReindexServiceTest {
     void repeatReindexAllocatesTheNextPhysicalVersion() throws IOException {
         Church church = Church.builder().id(1L).name("GRACE").address("1 Way")
                 .status("ACTIVE").churchType("PARENT").build();
-        when(churchRepository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(church), PageRequest.of(0, 1000), 1));
+        when(churchRepository.findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class)))
+                .thenReturn(List.of(church));
         when(churchRepository.countByDeletedFalse()).thenReturn(1L);
         Response notFound = response(404, null);
         Response cat = response(200, "[{\"index\":\"test-churches-v2\"}]");
@@ -191,9 +193,8 @@ class SearchReindexServiceTest {
 
     @Test
     void memberReindexUsesTheMemberRepository() throws IOException {
-        when(memberRepository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(Member.builder().id(2L).firstName("Ada").build()),
-                        PageRequest.of(0, 1000), 1));
+        when(memberRepository.findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class)))
+                .thenReturn(List.of(Member.builder().id(2L).firstName("Ada").build()));
         when(memberRepository.count()).thenReturn(1L);
         Response notFound = response(404, null);
         Response bulkOk = response(200, "{\"errors\":false}");
@@ -212,17 +213,17 @@ class SearchReindexServiceTest {
         var result = service.reindex(List.of(SearchEntityType.MEMBER), true);
 
         assertThat(result.types()).containsExactly("MEMBER");
-        verify(memberRepository).findAll(any(PageRequest.class));
+        verify(memberRepository).findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class));
     }
 
     @Test
     void missingTypesDefaultToAllRegisteredTypes() throws IOException {
         Church church = Church.builder().id(1L).name("GRACE").build();
         Member member = Member.builder().id(2L).firstName("Ada").build();
-        when(churchRepository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(church), PageRequest.of(0, 1000), 1));
-        when(memberRepository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(member), PageRequest.of(0, 1000), 1));
+        when(churchRepository.findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class)))
+                .thenReturn(List.of(church));
+        when(memberRepository.findByIdGreaterThanOrderByIdAsc(anyLong(), any(PageRequest.class)))
+                .thenReturn(List.of(member));
         when(churchRepository.countByDeletedFalse()).thenReturn(1L);
         when(memberRepository.count()).thenReturn(1L);
         Response notFound = response(404, null);

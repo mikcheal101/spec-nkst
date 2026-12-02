@@ -129,7 +129,7 @@ public class SearchOutboxDispatcher {
             if (row.getEventType() == SearchIndexEventType.DELETE) {
                 gateway.delete(row.getEntityType(), row.getEntityId(), row.getDocumentVersion());
             } else {
-                upsert(row);
+                requiresNew.executeWithoutResult(status -> upsert(row));
             }
             requiresNew.executeWithoutResult(status -> repository.finalizeSent(id, Instant.now()));
         } catch (RuntimeException exception) {
@@ -139,7 +139,7 @@ public class SearchOutboxDispatcher {
 
     private void upsert(SearchIndexOutboxEvent row) {
         if (row.getEntityType() == SearchEntityType.CHURCH) {
-            Church church = churchRepository.findById(row.getEntityId()).orElse(null);
+            Church church = churchRepository.findWithParentById(row.getEntityId()).orElse(null);
             if (church == null || church.isDeleted()) {
                 gateway.delete(row.getEntityType(), row.getEntityId(), row.getDocumentVersion());
                 return;
@@ -147,7 +147,7 @@ public class SearchOutboxDispatcher {
             gateway.upsert(documentFactory.church(church, row.getDocumentVersion()));
             return;
         }
-        Member member = memberRepository.findById(row.getEntityId()).orElse(null);
+        Member member = memberRepository.findWithChurchById(row.getEntityId()).orElse(null);
         if (member == null || member.isDeleted()) {
             gateway.delete(row.getEntityType(), row.getEntityId(), row.getDocumentVersion());
             return;
@@ -156,13 +156,6 @@ public class SearchOutboxDispatcher {
     }
 
     private void handleFailure(SearchIndexOutboxEvent row, RuntimeException exception) {
-        boolean staleVersion = exception.getMessage() != null
-                && exception.getMessage().contains("version_conflict_engine_exception");
-        if (staleVersion) {
-            requiresNew.executeWithoutResult(status -> repository.finalizeSent(row.getId(), Instant.now()));
-            log.debug("Search outbox row {} was a stale-version no-op", row.getId());
-            return;
-        }
         int attempts = (row.getAttempts() == null ? 0 : row.getAttempts()) + 1;
         if (attempts >= properties.getOutbox().getMaxAttempts()) {
             requiresNew.executeWithoutResult(status -> repository.finalizeFailure(

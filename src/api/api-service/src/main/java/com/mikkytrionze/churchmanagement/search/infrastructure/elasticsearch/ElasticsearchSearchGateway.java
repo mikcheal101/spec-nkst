@@ -6,6 +6,7 @@ import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.search.domain.SearchGateway;
+import com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchDocument;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchGroup;
@@ -45,11 +46,12 @@ public class ElasticsearchSearchGateway implements SearchGateway {
             request.setJsonEntity(objectMapper.writeValueAsString(body));
             Response response = rest5Client.performRequest(request);
             if (response.getStatusCode() >= 300) {
-                throw new IllegalStateException("Elasticsearch search failed with HTTP " + response.getStatusCode());
+                throw failure("Elasticsearch search failed", response.getStatusCode());
             }
             return parse(type, query, response);
         } catch (IOException exception) {
-            throw new IllegalStateException("Elasticsearch search failed", exception);
+            throw new SearchBackendException(SearchBackendException.Kind.IO, 0,
+                    "Elasticsearch search failed", exception);
         }
     }
 
@@ -84,10 +86,11 @@ public class ElasticsearchSearchGateway implements SearchGateway {
                 return;
             }
             if (response.getStatusCode() >= 300) {
-                throw new IllegalStateException("Elasticsearch upsert failed with HTTP " + response.getStatusCode());
+                throw failure("Elasticsearch upsert failed", response.getStatusCode());
             }
         } catch (IOException exception) {
-            throw new IllegalStateException("Elasticsearch upsert failed", exception);
+            throw new SearchBackendException(SearchBackendException.Kind.IO, 0,
+                    "Elasticsearch upsert failed", exception);
         }
     }
 
@@ -101,12 +104,37 @@ public class ElasticsearchSearchGateway implements SearchGateway {
             if (response.getStatusCode() == 404) {
                 return;
             }
+            if (response.getStatusCode() == 409) {
+                // A newer document version is present. The caller only requests a delete when the
+                // authoritative row is gone or soft-deleted, so remove the stale document outright.
+                forceDelete(alias, id);
+                return;
+            }
             if (response.getStatusCode() >= 300) {
-                throw new IllegalStateException("Elasticsearch delete failed with HTTP " + response.getStatusCode());
+                throw failure("Elasticsearch delete failed", response.getStatusCode());
             }
         } catch (IOException exception) {
-            throw new IllegalStateException("Elasticsearch delete failed", exception);
+            throw new SearchBackendException(SearchBackendException.Kind.IO, 0,
+                    "Elasticsearch delete failed", exception);
         }
+    }
+
+    private void forceDelete(String alias, long id) throws IOException {
+        Response response = rest5Client.performRequest(new Request("DELETE", "/" + alias + "/_doc/" + id
+                + "?refresh=wait_for&timeout=" + properties.getElasticsearch().getRefreshWaitTimeoutMs() + "ms"));
+        if (response.getStatusCode() == 404) {
+            return;
+        }
+        if (response.getStatusCode() >= 300) {
+            throw failure("Elasticsearch force delete failed", response.getStatusCode());
+        }
+    }
+
+    private SearchBackendException failure(String message, int status) {
+        SearchBackendException.Kind kind = status >= 500
+                ? SearchBackendException.Kind.SERVER_ERROR
+                : SearchBackendException.Kind.CLIENT_ERROR;
+        return new SearchBackendException(kind, status, message + " with HTTP " + status);
     }
 
     @Override

@@ -22,7 +22,7 @@ public class AnnouncementClient {
 
     public AnnouncementClient(
             @Value("${announcement.service.url:http://localhost:83}") String baseUrl,
-            @Value("${announcement.service.timeout-ms:250}") int timeoutMs) {
+            @Value("${announcement.service.timeout-ms:750}") int timeoutMs) {
         this.baseUrl = baseUrl;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(timeoutMs));

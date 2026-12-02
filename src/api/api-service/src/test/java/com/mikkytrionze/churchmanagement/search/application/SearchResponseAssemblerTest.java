@@ -43,7 +43,7 @@ class SearchResponseAssemblerTest {
         Church active = Church.builder().id(10L).name("GRACE").address("1 Way")
                 .churchType("SUB_CHURCH").parentChurch(parent).build();
         Church deleted = Church.builder().id(11L).name("GONE").deleted(true).build();
-        when(churchRepository.findAllById(List.of(10L, 11L))).thenReturn(List.of(active, deleted));
+        when(churchRepository.findAllWithParentByIdIn(List.of(10L, 11L))).thenReturn(List.of(active, deleted));
 
         List<SearchGroup> groups = assembler.assemble(query(5, 0), List.of(
                 new SearchGroup(SearchEntityType.CHURCH, "Churches", 7, false,
@@ -69,7 +69,7 @@ class SearchResponseAssemblerTest {
         Member member = Member.builder().id(20L).firstName("Ada").lastName("Okafor")
                 .tel("0800").isAdmin(true).userType("DEACON").church(church).build();
         Member deleted = Member.builder().id(21L).deleted(true).build();
-        when(memberRepository.findAllById(List.of(20L, 21L))).thenReturn(List.of(member, deleted));
+        when(memberRepository.findAllWithChurchByIdIn(List.of(20L, 21L))).thenReturn(List.of(member, deleted));
 
         List<SearchGroup> groups = assembler.assemble(query(2, 0), List.of(
                 new SearchGroup(SearchEntityType.MEMBER, "People", 2, false,
@@ -93,7 +93,7 @@ class SearchResponseAssemblerTest {
                 churchRepository, memberRepository, resolver);
         Church church = Church.builder().id(5L).name("CENTRAL").build();
         Member member = Member.builder().id(20L).firstName("Ada").lastName("Okafor").church(church).build();
-        when(memberRepository.findAllById(List.of(20L))).thenReturn(List.of(member));
+        when(memberRepository.findAllWithChurchByIdIn(List.of(20L))).thenReturn(List.of(member));
         when(resolver.resolveAll(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(java.util.Map.of(20L, List.of("PASTOR", "ELDER")));
 

@@ -1,9 +1,11 @@
 package com.mikkytrionze.churchmanagement.search.infrastructure.observability;
 
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,6 +19,7 @@ public class SearchMetrics {
     private final Counter queryFallback;
     private final Counter dispatchFailure;
     private final Counter dispatchTerminal;
+    private final AtomicLong pendingOutbox = new AtomicLong();
 
     public SearchMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -28,6 +31,11 @@ public class SearchMetrics {
                 .register(registry);
         this.dispatchTerminal = Counter.builder("search.index.dispatch.terminal")
                 .description("Search outbox rows that reached terminal FAILED")
+                .register(registry);
+        // Register the gauge once against a mutable holder. Micrometer binds a gauge to the
+        // first Number it sees, so re-registering with a fresh long would freeze the value.
+        Gauge.builder("search.index.outbox.pending", pendingOutbox, AtomicLong::doubleValue)
+                .description("Search outbox rows waiting to be dispatched")
                 .register(registry);
     }
 
@@ -43,7 +51,7 @@ public class SearchMetrics {
     }
 
     public void recordOutboxPending(long pending) {
-        registry.gauge("search.index.outbox.pending", pending);
+        pendingOutbox.set(pending);
     }
 
     public void recordDispatchFailure() {

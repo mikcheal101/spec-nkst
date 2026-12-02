@@ -45,6 +45,13 @@ class SearchRoleFacetResolverTest {
     }
 
     @Test
+    void allNullOrUnsavedMembersProduceNoFacets() {
+        SearchRoleFacetResolver resolver = new SearchRoleFacetResolver(null, null, null);
+
+        assertThat(resolver.resolveAll(java.util.Arrays.asList(null, Member.builder().build()))).isEmpty();
+    }
+
+    @Test
     void blankUserTypeDoesNotCreateAnEmptyFacet() {
         SearchRoleFacetResolver resolver = new SearchRoleFacetResolver(null, null, null);
         Member member = Member.builder().id(3L).userType("  ").build();

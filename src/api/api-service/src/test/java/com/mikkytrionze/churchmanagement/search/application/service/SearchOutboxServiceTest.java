@@ -38,7 +38,7 @@ class SearchOutboxServiceTest {
         service.enqueueUpsert(SearchEntityType.CHURCH, 1L, 9L, "trace-1");
 
         ArgumentCaptor<Long> version = ArgumentCaptor.forClass(Long.class);
-        verify(repository).insertIgnoreDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
+        verify(repository).insertOrBumpDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
                 version.capture(), eq("trace-1"), any(Instant.class));
         assertThat(version.getValue()).isEqualTo(9L);
         verify(eventPublisher).publishEvent(any(Object.class));
@@ -51,7 +51,7 @@ class SearchOutboxServiceTest {
         service.enqueueDelete(SearchEntityType.MEMBER, 2L, 3L, null);
 
         ArgumentCaptor<Long> version = ArgumentCaptor.forClass(Long.class);
-        verify(repository).insertIgnoreDuplicate(any(), eq("DELETE"), eq("MEMBER"), eq(2L),
+        verify(repository).insertOrBumpDuplicate(any(), eq("DELETE"), eq("MEMBER"), eq(2L),
                 version.capture(), eq(null), any(Instant.class));
         assertThat(version.getValue()).isEqualTo(6L);
     }
@@ -63,7 +63,7 @@ class SearchOutboxServiceTest {
         service.enqueueUpsert(SearchEntityType.CHURCH, 1L, 0L, "trace");
 
         ArgumentCaptor<Long> version = ArgumentCaptor.forClass(Long.class);
-        verify(repository).insertIgnoreDuplicate(any(), any(), any(), any(), version.capture(), any(), any());
+        verify(repository).insertOrBumpDuplicate(any(), any(), any(), any(), version.capture(), any(), any());
         assertThat(version.getValue()).isZero();
     }
 
@@ -75,7 +75,7 @@ class SearchOutboxServiceTest {
         service.enqueueUpsert(SearchEntityType.CHURCH, 1L, 9L, "trace");
 
         ArgumentCaptor<Long> version = ArgumentCaptor.forClass(Long.class);
-        verify(repository).insertIgnoreDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
+        verify(repository).insertOrBumpDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
                 version.capture(), eq("trace"), any(Instant.class));
         assertThat(version.getValue()).isEqualTo(11L);
     }
@@ -88,7 +88,7 @@ class SearchOutboxServiceTest {
         service.enqueueUpsert(SearchEntityType.CHURCH, 1L, 4L, "trace");
 
         ArgumentCaptor<Long> version = ArgumentCaptor.forClass(Long.class);
-        verify(repository).insertIgnoreDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
+        verify(repository).insertOrBumpDuplicate(any(), eq("UPSERT"), eq("CHURCH"), eq(1L),
                 version.capture(), eq("trace"), any(Instant.class));
         assertThat(version.getValue()).isEqualTo(5L);
     }
@@ -100,8 +100,26 @@ class SearchOutboxServiceTest {
         service.enqueueUpsert(SearchEntityType.CHURCH, 1L, 1L, "x".repeat(100));
 
         ArgumentCaptor<String> trace = ArgumentCaptor.forClass(String.class);
-        verify(repository).insertIgnoreDuplicate(any(), any(), any(), any(), anyLong(), trace.capture(), any());
+        verify(repository).insertOrBumpDuplicate(any(), any(), any(), any(), anyLong(), trace.capture(), any());
         assertThat(trace.getValue()).hasSize(64);
+    }
+
+    @Test
+    void requeueFailedResetsTerminalRows() {
+        when(repository.requeueFailed()).thenReturn(3);
+
+        assertThat(service.requeueFailed()).isEqualTo(3);
+
+        verify(repository).requeueFailed();
+    }
+
+    @Test
+    void requeueFailedWithNoTerminalRowsIsANoOp() {
+        when(repository.requeueFailed()).thenReturn(0);
+
+        assertThat(service.requeueFailed()).isZero();
+
+        verify(repository).requeueFailed();
     }
 
     @Test

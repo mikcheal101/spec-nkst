@@ -32,7 +32,7 @@ public class SearchProperties {
     @Setter
     public static class Index {
         private String prefix = "nkst";
-        private String bootstrapMode = "create";
+        private String bootstrapMode = "reindex-if-empty";
         private int replicas = 0;
     }
 

@@ -55,7 +55,7 @@ public class SearchOutboxService {
         long documentVersion = previousVersion >= 0 && version <= previousVersion
                 ? previousVersion + 1
                 : version;
-        repository.insertIgnoreDuplicate(
+        repository.insertOrBumpDuplicate(
                 UUID.randomUUID().toString(),
                 eventType.name(),
                 entityType.name(),
@@ -67,6 +67,16 @@ public class SearchOutboxService {
                 eventType, entityType, entityId, documentVersion);
         eventPublisher.publishEvent(new com.mikkytrionze.churchmanagement.search.application.SearchIndexEnqueuedEvent(
                 entityType, entityId));
+    }
+
+    /** Re-queues terminal failures so an operator can retry after fixing the cause. */
+    @Transactional(propagation = Propagation.REQUIRED)
+    public int requeueFailed() {
+        int requeued = repository.requeueFailed();
+        if (requeued > 0) {
+            log.info("Re-queued {} terminal search-index outbox rows", requeued);
+        }
+        return requeued;
     }
 
     private String truncate(String traceId) {

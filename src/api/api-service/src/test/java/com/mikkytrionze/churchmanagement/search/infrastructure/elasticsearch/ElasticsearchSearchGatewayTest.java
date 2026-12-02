@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import co.elastic.clients.transport.rest5_client.low_level.Request;
 import co.elastic.clients.transport.rest5_client.low_level.Response;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
+import com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchDocument;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchGroup;
@@ -101,7 +102,7 @@ class ElasticsearchSearchGatewayTest {
         stub(503, "{}");
 
         assertThatThrownBy(() -> gateway.searchType(query(5, 0), SearchEntityType.CHURCH, Set.of(), true))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("503");
     }
 
@@ -110,7 +111,7 @@ class ElasticsearchSearchGatewayTest {
         when(client.performRequest(any(Request.class))).thenThrow(new IOException("boom"));
 
         assertThatThrownBy(() -> gateway.searchType(query(5, 0), SearchEntityType.CHURCH, Set.of(), true))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("Elasticsearch search failed");
     }
 
@@ -134,13 +135,49 @@ class ElasticsearchSearchGatewayTest {
     void upsertFailureAndIOExceptionAreWrapped() throws IOException {
         stub(500, null);
         assertThatThrownBy(() -> gateway.upsert(new SearchDocument(SearchEntityType.CHURCH, 7L, Map.of(), 1L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("500");
 
         when(client.performRequest(any(Request.class))).thenThrow(new IOException("boom"));
         assertThatThrownBy(() -> gateway.upsert(new SearchDocument(SearchEntityType.CHURCH, 7L, Map.of(), 1L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("upsert failed");
+    }
+
+    @Test
+    void forceDeleteToleratesAMissingStaleDocument() throws IOException {
+        Response conflict = mock(Response.class);
+        when(conflict.getStatusCode()).thenReturn(409);
+        Response missing = mock(Response.class);
+        when(missing.getStatusCode()).thenReturn(404);
+        when(client.performRequest(any(Request.class))).thenReturn(conflict, missing);
+
+        gateway.delete(SearchEntityType.CHURCH, 4L, 1L);
+
+        verify(client, org.mockito.Mockito.times(2)).performRequest(any(Request.class));
+    }
+
+    @Test
+    void forceDeleteFailureIsSurfaced() throws IOException {
+        Response conflict = mock(Response.class);
+        when(conflict.getStatusCode()).thenReturn(409);
+        Response broken = mock(Response.class);
+        when(broken.getStatusCode()).thenReturn(500);
+        when(client.performRequest(any(Request.class))).thenReturn(conflict, broken);
+
+        assertThatThrownBy(() -> gateway.delete(SearchEntityType.CHURCH, 5L, 1L))
+                .isInstanceOf(SearchBackendException.class)
+                .hasMessageContaining("force delete failed");
+    }
+
+    @Test
+    void clientErrorDeleteIsNotClassifiedAsAServerOutage() throws IOException {
+        stub(400, null);
+
+        assertThatThrownBy(() -> gateway.delete(SearchEntityType.CHURCH, 6L, 1L))
+                .isInstanceOf(SearchBackendException.class)
+                .satisfies(exception -> assertThat(((SearchBackendException) exception).kind())
+                        .isEqualTo(SearchBackendException.Kind.CLIENT_ERROR));
     }
 
     @Test
@@ -150,13 +187,30 @@ class ElasticsearchSearchGatewayTest {
 
         stub(500, null);
         assertThatThrownBy(() -> gateway.delete(SearchEntityType.MEMBER, 3L, 9L))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("delete failed");
 
         when(client.performRequest(any(Request.class))).thenThrow(new IOException("boom"));
         assertThatThrownBy(() -> gateway.delete(SearchEntityType.MEMBER, 3L, 9L))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(SearchBackendException.class)
                 .hasMessageContaining("delete failed");
+    }
+
+    @Test
+    void deleteOnVersionConflictForcesRemovalOfTheStaleDocument() throws IOException {
+        Response conflict = mock(Response.class);
+        when(conflict.getStatusCode()).thenReturn(409);
+        Response deleted = mock(Response.class);
+        when(deleted.getStatusCode()).thenReturn(200);
+        when(client.performRequest(any(Request.class))).thenReturn(conflict, deleted);
+
+        gateway.delete(SearchEntityType.CHURCH, 3L, 9L);
+
+        ArgumentCaptor<Request> requests = ArgumentCaptor.forClass(Request.class);
+        verify(client, org.mockito.Mockito.times(2)).performRequest(requests.capture());
+        assertThat(requests.getAllValues().get(1).getEndpoint())
+                .contains("/test-churches-write/_doc/3")
+                .doesNotContain("version=");
     }
 
     @Test

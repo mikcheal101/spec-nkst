@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
+import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository;
 import com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
@@ -13,6 +14,7 @@ import com.mikkytrionze.churchmanagement.search.domain.model.SearchDocument;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** T049 - projection of authoritative rows into derived index documents. */
@@ -49,6 +51,24 @@ class SearchDocumentFactoryTest {
         assertThat(document.fields().get("pathIds")).isEqualTo(java.util.List.of(2L, 1L));
         assertThat(document.fields().get("updatedAt")).isEqualTo(
                 LocalDateTime.of(2026, 1, 1, 0, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli());
+    }
+
+    @Test
+    void churchDocumentUsesTheRepositoryResolverWhenAvailable() {
+        ChurchRepository repository = mock(ChurchRepository.class);
+        when(repository.findParentIdById(10L)).thenReturn(Optional.of(2L));
+        when(repository.findNameById(2L)).thenReturn(Optional.of("ROOT"));
+        when(repository.findParentIdById(2L)).thenReturn(Optional.empty());
+        SearchDocumentFactory resolved = new SearchDocumentFactory(null,
+                new ChurchAncestryResolver(repository));
+        Church church = Church.builder().id(10L).name("GRACE").build();
+
+        SearchDocument document = resolved.church(church, 3L);
+
+        assertThat(document.fields())
+                .containsEntry("parentChurchId", 2L)
+                .containsEntry("parentChurchName", "ROOT");
+        assertThat(document.fields().get("pathIds")).isEqualTo(java.util.List.of(2L));
     }
 
     @Test
@@ -135,6 +155,15 @@ class SearchDocumentFactoryTest {
         SearchDocument document = factory.member(member, 2L);
 
         assertThat(document.fields().get("roles")).isEqualTo(List.of("ADMIN"));
+    }
+
+    @Test
+    void nullRolesAreNormalizedToAnEmptyList() {
+        Member member = Member.builder().id(23L).firstName("Ada").build();
+
+        SearchDocument document = factory.member(member, 1L, null);
+
+        assertThat(document.fields().get("roles")).isEqualTo(List.of());
     }
 
     @Test

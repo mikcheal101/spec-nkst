@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.search.api.request.SearchReindexRequest;
+import com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService;
 import com.mikkytrionze.churchmanagement.search.application.service.SearchReindexService;
 import com.mikkytrionze.churchmanagement.search.domain.exception.SearchErrorCode;
 import com.mikkytrionze.churchmanagement.search.domain.exception.SearchException;
@@ -26,13 +27,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class AdminSearchReindexControllerTest {
 
     @Mock private SearchReindexService reindexService;
+    @Mock private SearchOutboxService outboxService;
 
     @InjectMocks private AdminSearchReindexController controller;
 
     private com.mikkytrionze.churchmanagement.search.api.response.SearchReindexResponse response(
             List<String> types, boolean dryRun) {
+        Instant now = Instant.now();
         return new com.mikkytrionze.churchmanagement.search.api.response.SearchReindexResponse(
-                "job-1", true, types, dryRun, Instant.now());
+                true, types, dryRun, now, now, java.util.Map.of());
     }
 
     @Test
@@ -41,7 +44,7 @@ class AdminSearchReindexControllerTest {
 
         var result = controller.reindex(null);
 
-        assertThat(result.getStatusCode().value()).isEqualTo(202);
+        assertThat(result.getStatusCode().value()).isEqualTo(200);
         assertThat(result.getBody()).isNotNull();
         assertThat(result.getBody().types()).containsExactly("CHURCH", "MEMBER");
         assertThat(result.getBody().dryRun()).isFalse();
@@ -54,7 +57,7 @@ class AdminSearchReindexControllerTest {
 
         var result = controller.reindex(new SearchReindexRequest(List.of("church"), true));
 
-        assertThat(result.getStatusCode().value()).isEqualTo(202);
+        assertThat(result.getStatusCode().value()).isEqualTo(200);
         assertThat(result.getBody()).isNotNull();
         assertThat(result.getBody().dryRun()).isTrue();
     }
@@ -83,6 +86,16 @@ class AdminSearchReindexControllerTest {
                 .isInstanceOf(SearchException.class)
                 .extracting(exception -> ((SearchException) exception).getCode())
                 .isEqualTo(SearchErrorCode.INVALID_RESULT_TYPE);
+    }
+
+    @Test
+    void requeueFailedOutboxRowsReturnsTheAffectedCount() {
+        when(outboxService.requeueFailed()).thenReturn(4);
+
+        var result = controller.requeueFailedOutboxRows();
+
+        assertThat(result.getStatusCode().value()).isEqualTo(200);
+        assertThat(result.getBody()).containsEntry("requeued", 4);
     }
 
     @Test

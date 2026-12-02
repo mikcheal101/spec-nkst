@@ -38,9 +38,42 @@ class SearchResponseAssemblerBranchesTest {
     }
 
     @Test
+    void alreadyHydratedGroupsArePassedThroughWithoutRepositoryLookups() {
+        SearchResult hydrated = new SearchResult(SearchEntityType.CHURCH, 10L,
+                "GRACE", "1 Way", null, "/churches/10", List.of("PARENT"));
+
+        List<SearchGroup> groups = assembler.assemble(query(5, 0), List.of(
+                new SearchGroup(SearchEntityType.CHURCH, "Churches", 1, false, List.of(hydrated))));
+
+        assertThat(groups.get(0).results()).containsExactly(hydrated);
+        assertThat(groups.get(0).label()).isEqualTo("Churches");
+        org.mockito.Mockito.verifyNoInteractions(churchRepository, memberRepository);
+    }
+
+    @Test
+    void blankLegacyUserTypeIsIgnored() {
+        Member member = Member.builder().id(22L).firstName("Ada").userType("   ").build();
+        when(memberRepository.findAllWithChurchByIdIn(List.of(22L))).thenReturn(List.of(member));
+
+        List<SearchGroup> groups = assembler.assemble(query(5, 0), List.of(
+                new SearchGroup(SearchEntityType.MEMBER, "People", 1, false, List.of(raw(SearchEntityType.MEMBER, 22L)))));
+
+        assertThat(groups.get(0).results().get(0).facets()).isEmpty();
+    }
+
+    @Test
+    void emptyIdListsReturnNoHydratedRows() {
+        @SuppressWarnings("unchecked")
+        java.util.Map<Long, SearchResult> hydrated = org.springframework.test.util.ReflectionTestUtils
+                .invokeMethod(assembler, "hydrate", SearchEntityType.CHURCH, List.of());
+
+        assertThat(hydrated).isEmpty();
+    }
+
+    @Test
     void churchWithoutParentOrTypeHasNoContextOrFacets() {
         Church church = Church.builder().id(10L).name("GRACE").address("1 Way").build();
-        when(churchRepository.findAllById(List.of(10L))).thenReturn(List.of(church));
+        when(churchRepository.findAllWithParentByIdIn(List.of(10L))).thenReturn(List.of(church));
 
         List<SearchGroup> groups = assembler.assemble(query(5, 1), List.of(
                 new SearchGroup(SearchEntityType.CHURCH, "Churches", 6, false, List.of(raw(SearchEntityType.CHURCH, 10L)))));
@@ -54,7 +87,7 @@ class SearchResponseAssemblerBranchesTest {
     @Test
     void memberWithoutNamesOrChurchHasAnEmptyTitleAndNoFacets() {
         Member member = Member.builder().id(20L).build();
-        when(memberRepository.findAllById(List.of(20L))).thenReturn(List.of(member));
+        when(memberRepository.findAllWithChurchByIdIn(List.of(20L))).thenReturn(List.of(member));
 
         List<SearchGroup> groups = assembler.assemble(query(5, 0), List.of(
                 new SearchGroup(SearchEntityType.MEMBER, "People", 1, false, List.of(raw(SearchEntityType.MEMBER, 20L)))));
@@ -68,7 +101,7 @@ class SearchResponseAssemblerBranchesTest {
     @Test
     void memberWithOnlyAFirstNameStillUsesAStableTitle() {
         Member member = Member.builder().id(21L).firstName("Ada").userType("PASTOR").build();
-        when(memberRepository.findAllById(List.of(21L))).thenReturn(List.of(member));
+        when(memberRepository.findAllWithChurchByIdIn(List.of(21L))).thenReturn(List.of(member));
 
         List<SearchGroup> groups = assembler.assemble(query(5, 0), List.of(
                 new SearchGroup(SearchEntityType.MEMBER, "People", 1, false, List.of(raw(SearchEntityType.MEMBER, 21L)))));

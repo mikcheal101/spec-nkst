@@ -18,6 +18,7 @@ import com.mikkytrionze.churchmanagement.search.domain.model.SearchDocument;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import com.mikkytrionze.churchmanagement.search.infrastructure.config.SearchProperties;
 import com.mikkytrionze.churchmanagement.search.infrastructure.observability.SearchMetrics;
+import com.mikkytrionze.churchmanagement.search.infrastructure.persistence.SearchIndexOutboxRepository;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -25,25 +26,29 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** T066 - rebuilds a versioned physical index from MySQL and swaps aliases atomically. */
+/**
+ * T066 - rebuilds a versioned physical index from MySQL and swaps aliases atomically. The rebuild
+ * uses keyset pagination, holds a database advisory lease so replicas cannot reindex concurrently,
+ * and replays outbox rows created during the snapshot after the alias swap.
+ */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SearchReindexService {
 
     private static final int BATCH_SIZE = 1000;
     private static final int INITIAL_VERSION = 1;
+    private static final String ADVISORY_LOCK = "nkst_search_reindex";
 
     private final Rest5Client rest5Client;
     private final SearchProperties properties;
@@ -51,12 +56,35 @@ public class SearchReindexService {
     private final MemberRepository memberRepository;
     private final SearchDocumentFactory documentFactory;
     private final SearchRoleFacetResolver roleFacetResolver;
-    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final SearchMetrics metrics;
+    private final SearchIndexOutboxRepository outboxRepository;
+    private final ObjectProvider<JdbcTemplate> jdbcProvider;
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean advisoryLocked = new AtomicBoolean(false);
+
+    public SearchReindexService(Rest5Client rest5Client,
+                                SearchProperties properties,
+                                ChurchRepository churchRepository,
+                                MemberRepository memberRepository,
+                                SearchDocumentFactory documentFactory,
+                                SearchRoleFacetResolver roleFacetResolver,
+                                SearchMetrics metrics,
+                                SearchIndexOutboxRepository outboxRepository,
+                                ObjectProvider<JdbcTemplate> jdbcProvider) {
+        this.rest5Client = rest5Client;
+        this.properties = properties;
+        this.churchRepository = churchRepository;
+        this.memberRepository = memberRepository;
+        this.documentFactory = documentFactory;
+        this.roleFacetResolver = roleFacetResolver;
+        this.metrics = metrics;
+        this.outboxRepository = outboxRepository;
+        this.jdbcProvider = jdbcProvider;
+    }
 
     public SearchReindexResponse reindex(List<SearchEntityType> requestedTypes, boolean dryRun) {
-        if (!running.compareAndSet(false, true)) {
+        if (!acquireLease()) {
             throw new SearchException(SearchErrorCode.REINDEX_IN_PROGRESS);
         }
         Instant startedAt = Instant.now();
@@ -64,15 +92,22 @@ public class SearchReindexService {
         List<SearchEntityType> types = requestedTypes == null || requestedTypes.isEmpty()
                 ? List.of(SearchEntityType.values())
                 : requestedTypes;
+        Map<String, Long> indexedCounts = new LinkedHashMap<>();
         try {
             for (SearchEntityType type : types) {
-                rebuild(type, dryRun);
+                indexedCounts.put(type.name(), rebuild(type, dryRun));
+            }
+            if (!dryRun) {
+                int replayed = outboxRepository.requeueCreatedSince(startedAt);
+                if (replayed > 0) {
+                    log.info("Re-queued {} search outbox rows committed during reindex", replayed);
+                }
             }
             metrics.recordReindexDuration(Duration.ofNanos(System.nanoTime() - started));
-            return new SearchReindexResponse(UUID.randomUUID().toString(), true,
-                    types.stream().map(Enum::name).toList(), dryRun, startedAt);
+            return new SearchReindexResponse(true, types.stream().map(Enum::name).toList(),
+                    dryRun, startedAt, Instant.now(), Map.copyOf(indexedCounts));
         } finally {
-            running.set(false);
+            releaseLease();
         }
     }
 
@@ -80,7 +115,43 @@ public class SearchReindexService {
         return running.get();
     }
 
-    private void rebuild(SearchEntityType type, boolean dryRun) {
+    private boolean acquireLease() {
+        JdbcTemplate jdbc = jdbcProvider == null ? null : jdbcProvider.getIfAvailable();
+        if (jdbc == null) {
+            return running.compareAndSet(false, true);
+        }
+        try {
+            Integer acquired = jdbc.queryForObject("SELECT GET_LOCK(?, 0)", Integer.class, ADVISORY_LOCK);
+            if (acquired != null && acquired == 1) {
+                running.set(true);
+                advisoryLocked.set(true);
+                return true;
+            }
+            return false;
+        } catch (RuntimeException exception) {
+            log.warn("Database reindex lease unavailable; falling back to the per-instance lock: {}",
+                    exception.getMessage());
+            return running.compareAndSet(false, true);
+        }
+    }
+
+    private void releaseLease() {
+        running.set(false);
+        if (!advisoryLocked.getAndSet(false)) {
+            return;
+        }
+        JdbcTemplate jdbc = jdbcProvider == null ? null : jdbcProvider.getIfAvailable();
+        if (jdbc == null) {
+            return;
+        }
+        try {
+            jdbc.queryForObject("SELECT RELEASE_LOCK(?)", Integer.class, ADVISORY_LOCK);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to release the reindex lease: {}", exception.getMessage());
+        }
+    }
+
+    private long rebuild(SearchEntityType type, boolean dryRun) {
         try {
             String newIndex = type.physicalIndex(properties.getIndex().getPrefix(), nextVersion(type));
             deleteIfExists(newIndex);
@@ -98,6 +169,7 @@ public class SearchReindexService {
             if (!dryRun) {
                 swapAliases(type, newIndex);
             }
+            return indexed;
         } catch (IOException exception) {
             throw new IllegalStateException("Reindex failed for " + type, exception);
         }
@@ -105,13 +177,13 @@ public class SearchReindexService {
 
     private long indexChurches(String index) throws IOException {
         long count = 0;
-        int page = 0;
+        long lastId = 0L;
         while (true) {
-            var pageResult = churchRepository.findAll(PageRequest.of(page, BATCH_SIZE, Sort.by("id")));
-            if (pageResult.isEmpty()) {
+            List<Church> churches = churchRepository.findByIdGreaterThanOrderByIdAsc(
+                    lastId, PageRequest.of(0, BATCH_SIZE));
+            if (churches.isEmpty()) {
                 break;
             }
-            List<Church> churches = pageResult.getContent();
             StringBuilder bulk = new StringBuilder();
             for (Church church : churches) {
                 long version = version(church.getUpdatedAt(), church.getCreatedAt());
@@ -120,23 +192,23 @@ public class SearchReindexService {
             }
             executeBulk(bulk.toString());
             count += churches.size();
-            if (!pageResult.hasNext()) {
+            lastId = churches.get(churches.size() - 1).getId();
+            if (churches.size() < BATCH_SIZE) {
                 break;
             }
-            page++;
         }
         return count;
     }
 
     private long indexMembers(String index) throws IOException {
         long count = 0;
-        int page = 0;
+        long lastId = 0L;
         while (true) {
-            var pageResult = memberRepository.findAll(PageRequest.of(page, BATCH_SIZE, Sort.by("id")));
-            if (pageResult.isEmpty()) {
+            List<Member> members = memberRepository.findByIdGreaterThanOrderByIdAsc(
+                    lastId, PageRequest.of(0, BATCH_SIZE));
+            if (members.isEmpty()) {
                 break;
             }
-            List<Member> members = pageResult.getContent();
             Map<Long, List<String>> rolesByMember = roleFacetResolver.resolveAll(members);
             StringBuilder bulk = new StringBuilder();
             for (Member member : members) {
@@ -147,10 +219,10 @@ public class SearchReindexService {
             }
             executeBulk(bulk.toString());
             count += members.size();
-            if (!pageResult.hasNext()) {
+            lastId = members.get(members.size() - 1).getId();
+            if (members.size() < BATCH_SIZE) {
                 break;
             }
-            page++;
         }
         return count;
     }

@@ -1,6 +1,7 @@
 package com.mikkytrionze.churchmanagement.search.infrastructure.fallback;
 
 import com.mikkytrionze.churchmanagement.search.domain.SearchGateway;
+import com.mikkytrionze.churchmanagement.search.domain.exception.SearchBackendException;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchDocument;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchGroup;
@@ -8,7 +9,6 @@ import com.mikkytrionze.churchmanagement.search.domain.model.SearchQuery;
 import com.mikkytrionze.churchmanagement.search.infrastructure.elasticsearch.ElasticsearchSearchGateway;
 import com.mikkytrionze.churchmanagement.search.infrastructure.observability.SearchMetrics;
 import java.util.Collection;
-import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
@@ -16,6 +16,10 @@ import org.springframework.stereotype.Component;
 /**
  * T057 - routes reads to Elasticsearch while the breaker is closed and to the scoped MySQL
  * fallback while open or on failure. Writes always target Elasticsearch; the outbox retries them.
+ *
+ * <p>Client errors (4xx) do not open the circuit breaker: an invalid or out-of-window request is
+ * not evidence that Elasticsearch is unavailable. The last-backend marker is request-scoped so
+ * concurrent searches cannot report each other's backend.</p>
  */
 @Primary
 @Component
@@ -26,7 +30,7 @@ public class SearchGatewayRouter implements SearchGateway {
     private final MySqlSearchGateway mySqlGateway;
     private final SearchCircuitBreaker circuitBreaker;
     private final SearchMetrics metrics;
-    private final AtomicReference<String> lastBackend = new AtomicReference<>("ELASTICSEARCH");
+    private final ThreadLocal<String> lastBackend = ThreadLocal.withInitial(() -> "ELASTICSEARCH");
 
     @Override
     public SearchGroup searchType(SearchQuery query,
@@ -39,6 +43,11 @@ public class SearchGatewayRouter implements SearchGateway {
                 circuitBreaker.recordSuccess();
                 lastBackend.set("ELASTICSEARCH");
                 return group;
+            } catch (SearchBackendException exception) {
+                metrics.recordQueryFallback();
+                if (!exception.isClientError()) {
+                    circuitBreaker.recordFailure();
+                }
             } catch (RuntimeException exception) {
                 circuitBreaker.recordFailure();
                 metrics.recordQueryFallback();

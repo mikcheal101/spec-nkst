@@ -5,17 +5,31 @@ import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface MemberRepository extends JpaRepository<Member, Long> {
     Page<Member> findAllByChurchId(Long churchId, Pageable pageable);
+
+    /** Loads the owning church eagerly for outbox dispatches without an ambient session. */
+    @EntityGraph(attributePaths = "church")
+    Optional<Member> findWithChurchById(Long id);
+
+    /** Batch variant used by search result hydration. */
+    @EntityGraph(attributePaths = "church")
+    List<Member> findAllWithChurchByIdIn(Collection<Long> ids);
+
+    /** Keyset-paginated projection used by the reindex job; church is fetched for documents. */
+    @EntityGraph(attributePaths = "church")
+    List<Member> findByIdGreaterThanOrderByIdAsc(Long id, Pageable pageable);
 
     @Query("SELECT m FROM Member m WHERE m.isBaptised = :baptised")
     Page<Member> findAllByIsBaptised(@Param("baptised") boolean baptised, Pageable pageable);

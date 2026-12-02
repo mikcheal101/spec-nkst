@@ -21,14 +21,21 @@ import org.springframework.stereotype.Component;
 public class SearchDocumentFactory {
 
     private final SearchRoleFacetResolver roleFacetResolver;
+    private final ChurchAncestryResolver ancestryResolver;
 
     public SearchDocumentFactory() {
-        this(null);
+        this(null, null);
+    }
+
+    public SearchDocumentFactory(SearchRoleFacetResolver roleFacetResolver) {
+        this(roleFacetResolver, null);
     }
 
     @Autowired
-    public SearchDocumentFactory(SearchRoleFacetResolver roleFacetResolver) {
+    public SearchDocumentFactory(SearchRoleFacetResolver roleFacetResolver,
+                                 ChurchAncestryResolver ancestryResolver) {
         this.roleFacetResolver = roleFacetResolver;
+        this.ancestryResolver = ancestryResolver;
     }
 
     public SearchDocument church(Church church, long documentVersion) {
@@ -38,11 +45,12 @@ public class SearchDocumentFactory {
         putIfPresent(fields, "address", church.getAddress());
         putIfPresent(fields, "status", church.getStatus());
         putIfPresent(fields, "churchType", church.getChurchType());
-        if (church.getParentChurch() != null) {
-            fields.put("parentChurchId", church.getParentChurch().getId());
-            putIfPresent(fields, "parentChurchName", church.getParentChurch().getName());
+        ChurchAncestry ancestry = ancestry(church);
+        if (ancestry.parentId() != null) {
+            fields.put("parentChurchId", ancestry.parentId());
+            putIfPresent(fields, "parentChurchName", ancestry.parentName());
         }
-        fields.put("pathIds", ancestorIds(church));
+        fields.put("pathIds", ancestry.pathIds());
         fields.put("updatedAt", epochMillis(church.getUpdatedAt(), church.getCreatedAt()));
         fields.put("documentVersion", documentVersion);
         return new SearchDocument(SearchEntityType.CHURCH, church.getId(), fields, documentVersion);
@@ -90,15 +98,11 @@ public class SearchDocumentFactory {
         return roles;
     }
 
-    private List<Long> ancestorIds(Church church) {
-        List<Long> ids = new ArrayList<>();
-        Church current = church.getParentChurch();
-        int guard = 0;
-        while (current != null && guard++ < 64) {
-            ids.add(current.getId());
-            current = current.getParentChurch();
+    private ChurchAncestry ancestry(Church church) {
+        if (ancestryResolver != null && church.getId() != null) {
+            return ancestryResolver.resolve(church.getId());
         }
-        return ids;
+        return ChurchAncestry.fromEntity(church);
     }
 
     private long epochMillis(LocalDateTime primary, LocalDateTime fallback) {

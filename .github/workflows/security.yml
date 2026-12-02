@@ -281,11 +281,11 @@ jobs:
 
       - name: Start the stack
         run: |
-          cat > .env <<'EOF'
+          JWT_SECRET="$(openssl rand -hex 32)"
+          cat > .env <<EOF
           DB_PASSWORD=ci-not-a-production-secret
           DB_ROOT_PASSWORD=ci-not-a-production-secret
-          # 64 hex characters: HS256 requires at least a 256-bit key.
-          JWT_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          JWT_SECRET=${JWT_SECRET}
           EOF
           if ! docker compose up -d --build; then
             docker compose ps

@@ -113,7 +113,7 @@ jobs:
       - name: Mobile audit (high and above)
         run: |
           cd src/mobile
-          npm ci
+          npm ci --legacy-peer-deps
           npm audit --audit-level=high --json > ../../dependency-audit-mobile.json || status=$?
           echo "mobile audit exit: ${status:-0}"
           # Time-bound acceptance: Expo/React Navigation transitives cannot be
@@ -268,7 +268,7 @@ jobs:
           EOF
           docker compose up -d --build
           status() { curl -sS -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true; }
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             auth=$(status http://127.0.0.1:81/actuator/health)
             api=$(status http://127.0.0.1:82/actuator/health)
             es=$(status http://127.0.0.1:9200/_cluster/health)

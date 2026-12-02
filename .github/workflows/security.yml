@@ -9,9 +9,9 @@ name: Security & Evidence Gate
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: ['**']
   push:
-    branches: [main, develop]
+    branches: [main, develop, staging]
 
 permissions:
   contents: read
@@ -25,11 +25,21 @@ env:
   NODE_VERSION: '22'
 
 jobs:
+  workflow-lint:
+    name: Workflow schema (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows
+        # Run actionlint in a pinned image from a normal Ubuntu job. Container jobs cannot
+        # reliably execute the Node-based checkout action because the image has no node.
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+
   sast-semgrep:
     name: Semgrep SAST (T109)
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep:latest
+      image: semgrep/semgrep:1.187.0
     steps:
       - uses: actions/checkout@v4
       - name: Scan API, web and mobile
@@ -58,8 +68,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install gitleaks
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
-            | tar -xz -C /usr/local/bin gitleaks
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSfL --proto '=https' \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}" \
+            -o "/tmp/${archive}"
+          curl -sSfL --proto '=https' \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_checksums.txt" \
+            -o /tmp/gitleaks-checksums.txt
+          (cd /tmp && grep " ${archive}$" gitleaks-checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/${archive}" -C /usr/local/bin gitleaks
       - name: Scan working tree (no git history dependency)
         run: |
           gitleaks detect --no-git --redact --source . --config .gitleaks.toml \

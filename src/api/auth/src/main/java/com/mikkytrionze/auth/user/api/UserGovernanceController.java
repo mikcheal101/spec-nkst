@@ -44,6 +44,14 @@ public class UserGovernanceController {
         return ResponseEntity.ok(userGovernanceService.provisionUser(username, password, roles, status));
     }
 
+    @PostMapping("/{id}/credential/reset")
+    @PreAuthorize("hasAuthority('MEMBERS:UPDATE') or hasAuthority('can_update_members') or hasAuthority('SETTINGS:UPDATE') or hasAuthority('can_update_settings')")
+    public ResponseEntity<UserGovernanceService.CredentialResetResponse> resetCredential(
+            @PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
+        return ResponseEntity.ok(userGovernanceService.resetCredential(id,
+                body == null ? null : body.get("stepUpToken")));
+    }
+
     @PostMapping("/{id}/roles/{role}")
     @PreAuthorize("hasAuthority('ROLES:UPDATE') or hasAuthority('can_update_roles')")
     public ResponseEntity<Void> assignRole(@PathVariable Long id, @PathVariable ERole role, @RequestBody(required = false) Map<String,String> body) {

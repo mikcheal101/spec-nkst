@@ -6,6 +6,7 @@ import com.mikkytrionze.auth.common.application.service.RateLimitService;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import com.mikkytrionze.auth.user.api.request.RefreshTokenRequest;
 import com.mikkytrionze.auth.user.api.response.RefreshTokenResponse;
+import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.RefreshToken;
 import com.mikkytrionze.auth.user.domain.model.User;
@@ -47,6 +48,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     private final RateLimitService rateLimitService;
     private final RateLimitConfig rateLimitConfig;
     private final AuditLogService auditLogService;
+    private final CredentialLifecycleService credentialLifecycleService;
 
     @Override
     @Transactional
@@ -86,10 +88,20 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
             refreshTokenRepository.save(token);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_REFRESH_EXPIRED", "Refresh token expired");
         }
+        // Re-derive credential/profile state from the database on every refresh; a refresh
+        // must never clear a gate or trust state baked into the previous token.
         User user = token.getUser();
+        if (user == null || user.getUsername() == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE", "Account is not eligible for authentication");
+        }
+        user = userRepository.findByUsername(user.getUsername())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE",
+                        "Account is not eligible for authentication"));
         if (user.getAccountStatus() != AccountStatus.ACTIVE) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE", "Account is not eligible for authentication");
         }
+        credentialLifecycleService.assertCanAuthenticate(user, Instant.now());
+        CredentialEvaluation evaluation = credentialLifecycleService.evaluate(user, Instant.now());
         String oldJti = token.getTokenJti();
         token.setRotatedAt(Instant.now());
         token.setRevokedAt(Instant.now());
@@ -104,7 +116,12 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .map(p -> p.getKey() != null ? p.getKey() : p.getName())
                 .collect(Collectors.toSet());
         long ttlMs = accessTtlMinutes * 60 * 1000;
-        String access = jwtUtil.generateToken(user.getUsername(), ttlMs, "access", Map.of("authorities", authorities, "perm_epoch", user.getPermissionEpoch(), "uid", user.getId()));
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("authorities", authorities);
+        claims.put("perm_epoch", user.getPermissionEpoch());
+        claims.put("uid", user.getId());
+        claims.putAll(AuthServiceImpl.securityClaims(user, evaluation));
+        String access = jwtUtil.generateToken(user.getUsername(), ttlMs, "access", claims);
         auditLogService.record("AUTH_REFRESH", "USER", String.valueOf(user.getId()), "SUCCESS", null, user.getId(), user.getUsername(), null, null, ip, ua);
         return RefreshTokenResponse.builder()
                 .accessToken(access)
@@ -112,6 +129,8 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .tokenType("Bearer")
                 .expiresIn(ttlMs / 1000)
                 .permissionsVersion(user.getPermissionEpoch())
+                .securityState(AuthServiceImpl.toSecurityState(user, evaluation))
+                .mustChangePassword(evaluation.rotationRequired())
                 .build();
     }
 

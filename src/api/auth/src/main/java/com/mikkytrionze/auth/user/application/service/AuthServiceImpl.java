@@ -7,8 +7,10 @@ import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
 import com.mikkytrionze.auth.user.api.request.SignupRequest;
+import com.mikkytrionze.auth.user.api.response.SecurityState;
 import com.mikkytrionze.auth.user.api.response.SignInResponse;
 import com.mikkytrionze.auth.user.application.exception.UserAlreadyExistsException;
+import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.RefreshToken;
 import com.mikkytrionze.auth.user.domain.model.User;
@@ -33,6 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -51,6 +54,8 @@ public class AuthServiceImpl implements AuthService {
     private final RateLimitService rateLimitService;
     private final RateLimitConfig rateLimitConfig;
     private final AuditLogService auditLogService;
+    private final CredentialLifecycleService credentialLifecycleService;
+    private final PhoneNumberNormalizer phoneNumberNormalizer;
 
     @Value("${auth.access-token.ttl-minutes:15}")
     private long accessTtlMinutes;
@@ -60,23 +65,43 @@ public class AuthServiceImpl implements AuthService {
         HttpServletRequest req = currentRequest();
         String ip = req != null ? req.getRemoteAddr() : "unknown";
         String ua = req != null ? req.getHeader("User-Agent") : null;
-        rateLimitService.check("signin:" + ip + ":" + signInRequest.getUsername(), rateLimitConfig.getSigninMaxAttempts(), rateLimitConfig.getSigninWindowMinutes());
+        String canonicalUsername = resolveCanonicalUsername(signInRequest.getUsername());
+        rateLimitService.check("signin:" + ip + ":" + canonicalUsername,
+                rateLimitConfig.getSigninMaxAttempts(), rateLimitConfig.getSigninWindowMinutes());
         try {
+            User knownAccount = userRepository.findByUsername(canonicalUsername).orElse(null);
+            if (knownAccount != null && knownAccount.getAccountStatus() != AccountStatus.ACTIVE) {
+                auditLogService.record("AUTH_SIGN_IN", "USER", String.valueOf(knownAccount.getId()), "DENIED",
+                        "ACCOUNT_NOT_ELIGIBLE", knownAccount.getId(), knownAccount.getUsername(), null, null, ip, ua);
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE",
+                        "Account is not eligible for authentication");
+            }
+
             UserDetails userDetails = (UserDetails) authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(signInRequest.getUsername(), signInRequest.getPassword())
+                    new UsernamePasswordAuthenticationToken(canonicalUsername, signInRequest.getPassword())
             ).getPrincipal();
             User user = userRepository.findByUsername(userDetails.getUsername())
                     .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", "Invalid credentials"));
-            if (user.getAccountStatus() != AccountStatus.ACTIVE) {
-                auditLogService.record("AUTH_SIGN_IN", "USER", String.valueOf(user.getId()), "DENIED", "ACCOUNT_NOT_ELIGIBLE", user.getId(), user.getUsername(), null, null, ip, ua);
-                throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE", "Account is not eligible for authentication");
+
+            // Single source of truth: the lifecycle service owns eligibility and expiry.
+            try {
+                credentialLifecycleService.assertCanAuthenticate(user, Instant.now());
+            } catch (ApiException denied) {
+                if ("AUTH_TEMPORARY_CREDENTIAL_EXPIRED".equals(denied.getCode())) {
+                    auditLogService.record("AUTH_SIGN_IN", "USER", String.valueOf(user.getId()), "DENIED",
+                            "CREDENTIAL_EXPIRED_DENIED", user.getId(), user.getUsername(), null, null, ip, ua);
+                }
+                throw denied;
             }
+
+            CredentialEvaluation evaluation = credentialLifecycleService.evaluate(user, Instant.now());
             Set<String> authorities = userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
             Map<String, Object> claims = new HashMap<>();
             claims.put("authorities", authorities);
             claims.put("is_mobile", Boolean.TRUE.equals(signInRequest.getIsMobileAuthentication()));
             claims.put("perm_epoch", user.getPermissionEpoch());
             claims.put("uid", user.getId());
+            claims.putAll(securityClaims(user, evaluation));
             long ttlMs = accessTtlMinutes * 60 * 1000;
             String access = jwtUtil.generateToken(userDetails.getUsername(), ttlMs, "access", claims);
             String refresh = refreshTokenService.createRefreshToken(userDetails.getUsername()).getToken();
@@ -87,6 +112,8 @@ public class AuthServiceImpl implements AuthService {
                     .tokenType("Bearer")
                     .expiresIn(ttlMs / 1000)
                     .permissionsVersion(user.getPermissionEpoch())
+                    .securityState(toSecurityState(user, evaluation))
+                    .mustChangePassword(evaluation.rotationRequired())
                     .build();
         } catch (ApiException e) {
             throw e;
@@ -94,6 +121,40 @@ public class AuthServiceImpl implements AuthService {
             auditLogService.record("AUTH_SIGN_IN", "USER", null, "DENIED", "AUTH_INVALID_CREDENTIALS", null, signInRequest.getUsername(), null, null, ip, ua);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", "Invalid credentials");
         }
+    }
+
+    /** Canonical phone/email lookup, preserving exact legacy usernames when possible. */
+    private String resolveCanonicalUsername(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim();
+        try {
+            String normalized = phoneNumberNormalizer.normalize(trimmed);
+            if (!normalized.isBlank()) return normalized;
+        } catch (IllegalArgumentException ignored) {
+            // Not a phone number: fall through to exact/lower-case lookup.
+        }
+        if (userRepository.findByUsername(trimmed).isPresent()) return trimmed;
+        return trimmed.toLowerCase(Locale.ROOT);
+    }
+
+    static Map<String, Object> securityClaims(User user, CredentialEvaluation evaluation) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(SecurityState.CLAIM_MUST_CHANGE_PASSWORD, evaluation.rotationRequired());
+        claims.put(SecurityState.CLAIM_ONBOARDING_REQUIRED, evaluation.onboardingRequired());
+        claims.put(SecurityState.CLAIM_ONBOARDING_MISSING, evaluation.onboardingMissing());
+        claims.put(SecurityState.CLAIM_CREDENTIAL_STATE, evaluation.credentialState().name());
+        claims.put(SecurityState.CLAIM_CREDENTIAL_EPOCH, user.getCredentialStateVersion());
+        claims.put(SecurityState.CLAIM_SECURITY_STATE_VERSION, SecurityState.SECURITY_STATE_VERSION);
+        return claims;
+    }
+
+    static SecurityState toSecurityState(User user, CredentialEvaluation evaluation) {
+        return new SecurityState(
+                evaluation.rotationRequired(),
+                evaluation.onboardingRequired(),
+                evaluation.onboardingMissing(),
+                evaluation.credentialState().name(),
+                user.getCredentialStateVersion());
     }
 
     @Override

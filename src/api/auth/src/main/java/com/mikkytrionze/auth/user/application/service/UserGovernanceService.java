@@ -2,8 +2,11 @@ package com.mikkytrionze.auth.user.application.service;
 
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.common.application.service.AuditLogService;
+import com.mikkytrionze.auth.common.application.service.RateLimitService;
 import com.mikkytrionze.auth.common.application.service.StepUpGuardService;
 import com.mikkytrionze.auth.common.application.service.SuperAdminGovernanceService;
+import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
+import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
 import com.mikkytrionze.auth.roles.domain.model.Permission;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.repository.RoleRepository;
@@ -40,6 +43,10 @@ public class UserGovernanceService {
     private final SuperAdminGovernanceService governanceService;
     private final MeterRegistry meterRegistry;
     private final PasswordEncoder passwordEncoder;
+    private final CredentialLifecycleService credentialLifecycleService;
+    private final RateLimitService rateLimitService;
+    private final RateLimitConfig rateLimitConfig;
+    private final PhoneNumberNormalizer phoneNumberNormalizer;
 
     @Transactional(readOnly = true)
     public List<ManagedUserResponse> listUsers() {
@@ -55,13 +62,17 @@ public class UserGovernanceService {
         return Timer.builder("governance.user.view.timer").register(meterRegistry).record(() -> toManagedUserResponse(user(targetUserId)));
     }
 
+    /**
+     * Provisioning never accepts a caller-supplied password. The plaintext is generated
+     * here, returned exactly once in this response, and never reproduced by list/get.
+     */
     @Transactional
-    public ManagedUserResponse provisionUser(String username, String rawPassword, Set<ERole> roles, AccountStatus status) {
+    public ManagedUserResponse provisionUser(String username, String ignoredRawPassword, Set<ERole> roles, AccountStatus status) {
         return Timer.builder("governance.user.provision.timer").register(meterRegistry).record(() -> {
             User actor = actor();
-            if (username == null || username.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "username is required");
-            if (rawPassword == null || rawPassword.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "password is required");
-            if (userRepository.existsByUsername(username)) throw new ApiException(HttpStatus.CONFLICT, "USERNAME_ALREADY_EXISTS", "Username already exists");
+            String canonical = canonicalUsername(username);
+            if (canonical.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "username is required");
+            if (userRepository.existsByUsername(canonical)) throw new ApiException(HttpStatus.CONFLICT, "USERNAME_ALREADY_EXISTS", "Username already exists");
             AccountStatus effectiveStatus = status == null ? AccountStatus.ACTIVE : status;
             Set<Role> resolvedRoles = (roles == null || roles.isEmpty())
                     ? Set.of(roleRepository.findByName(ERole.MEMBER_UNBAPTISED).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "ROLE_INVALID", "Default role not found")))
@@ -70,18 +81,47 @@ public class UserGovernanceService {
                 throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN", "Only Super Admin can provision Super Admin users");
             }
             User created = User.builder()
-                    .username(username.trim())
-                    .password(passwordEncoder.encode(rawPassword))
+                    .username(canonical)
                     .accountStatus(effectiveStatus)
                     .rootSuperAdmin(false)
                     .permissionEpoch(0L)
                     .roles(new HashSet<>(resolvedRoles))
                     .permissions(new HashSet<>())
                     .build();
-            User saved = userRepository.save(created);
-            auditLogService.record("USER_PROVISIONED", "USER", String.valueOf(saved.getId()), "SUCCESS", saved.getAccountStatus().name(), actor.getId(), actor.getUsername(), null, null, null, null);
-            return toManagedUserResponse(saved);
+            TemporaryCredential credential = credentialLifecycleService.issue(created, actor.getId(),
+                    actor.getUsername(), "PROVISION");
+            auditLogService.record("USER_PROVISIONED", "USER", String.valueOf(created.getId()), "SUCCESS", created.getAccountStatus().name(), actor.getId(), actor.getUsername(), null, null, null, null);
+            return toManagedUserResponse(created, credential.plaintext(), credential.expiresAt());
         });
+    }
+
+    /**
+     * Authorized reset: the only recovery path for a lost/expired one-time credential.
+     * Requires step-up for privileged targets and returns a fresh plaintext exactly once.
+     */
+    @Transactional
+    public CredentialResetResponse resetCredential(Long targetUserId, String stepUpToken) {
+        User actor = actor();
+        rateLimitService.check("credential-reset:" + actor.getUsername() + ":" + targetUserId,
+                rateLimitConfig.getCredentialResetMaxRequests(), rateLimitConfig.getCredentialResetWindowMinutes());
+        User target = user(targetUserId);
+        governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
+        TemporaryCredential credential = credentialLifecycleService.reset(target, actor.getId(),
+                actor.getUsername(), "ADMIN_RESET");
+        return new CredentialResetResponse(target.getId(), target.getUsername(),
+                credential.plaintext(), credential.expiresAt(), "ISSUED");
+    }
+
+    private String canonicalUsername(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim();
+        try {
+            String normalized = phoneNumberNormalizer.normalize(trimmed);
+            if (!normalized.isBlank()) return normalized;
+        } catch (IllegalArgumentException ignored) {
+            // Non-phone username.
+        }
+        return trimmed.toLowerCase(java.util.Locale.ROOT);
     }
 
     @Transactional
@@ -152,12 +192,18 @@ public class UserGovernanceService {
     }
 
     private ManagedUserResponse toManagedUserResponse(User u) {
+        return toManagedUserResponse(u, null, null);
+    }
+
+    private ManagedUserResponse toManagedUserResponse(User u, String oneTimePassword, java.time.Instant credentialExpiresAt) {
         Set<String> roles = u.getRoles() == null ? Set.of() : u.getRoles().stream().map(r -> r.getName().name()).collect(Collectors.toSet());
         Set<String> permissions = u.getPermissions() == null ? Set.of() : u.getPermissions().stream()
                 .flatMap(p -> java.util.stream.Stream.of(p.getKey(), p.getName()))
                 .filter(v -> v != null && !v.isBlank())
                 .collect(Collectors.toSet());
-        return new ManagedUserResponse(String.valueOf(u.getId()), u.getUsername(), roles, u.getAccountStatus() == null ? "ACTIVE" : u.getAccountStatus().name(), null, permissions);
+        return new ManagedUserResponse(String.valueOf(u.getId()), u.getUsername(), roles,
+                u.getAccountStatus() == null ? "ACTIVE" : u.getAccountStatus().name(), null, permissions,
+                oneTimePassword, oneTimePassword == null ? null : "ISSUED", credentialExpiresAt);
     }
 
     private User actor() {
@@ -168,5 +214,10 @@ public class UserGovernanceService {
 
     private User user(Long id) { return userRepository.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found")); }
 
-    public record ManagedUserResponse(String id, String username, Set<String> roles, String status, String churchId, Set<String> permissions) {}
+    public record ManagedUserResponse(String id, String username, Set<String> roles, String status,
+                                      String churchId, Set<String> permissions, String oneTimePassword,
+                                      String credentialStatus, java.time.Instant credentialExpiresAt) {}
+
+    public record CredentialResetResponse(Long userId, String username, String temporaryPassword,
+                                          java.time.Instant expiresAt, String credentialStatus) {}
 }

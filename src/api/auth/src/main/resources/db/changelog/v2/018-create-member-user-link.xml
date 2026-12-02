@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Idempotency marker for the auth-owned user-updated publisher. -->
+    <changeSet id="018-create-member-user-link" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="member_user_links"/></not>
+        </preConditions>
+        <createTable tableName="member_user_links">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="linked_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="member_user_links" columnNames="member_id, user_id"
+                             constraintName="ux_member_user_link"/>
+        <rollback>
+            <dropTable tableName="member_user_links"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

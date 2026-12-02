@@ -34,6 +34,7 @@ import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -67,6 +68,10 @@ class AuthServiceImplTest {
     private com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig rateLimitConfig;
     @Mock
     private com.mikkytrionze.auth.common.application.service.AuditLogService auditLogService;
+    @Mock
+    private com.mikkytrionze.auth.user.application.service.CredentialLifecycleService credentialLifecycleService;
+    @Mock
+    private com.mikkytrionze.auth.user.application.service.PhoneNumberNormalizer phoneNumberNormalizer;
 
     private AuthServiceImpl authService;
 
@@ -81,10 +86,17 @@ class AuthServiceImplTest {
                 refreshTokenService,
                 rateLimitService,
                 rateLimitConfig,
-                auditLogService);
+                auditLogService,
+                credentialLifecycleService,
+                phoneNumberNormalizer);
         org.springframework.test.util.ReflectionTestUtils.setField(authService, "accessTtlMinutes", 15L);
         lenient().when(rateLimitConfig.getSigninMaxAttempts()).thenReturn(5);
         lenient().when(rateLimitConfig.getSigninWindowMinutes()).thenReturn(15);
+        lenient().when(phoneNumberNormalizer.normalize(anyString())).thenReturn("");
+        lenient().when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
+                        com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState.ACTIVE,
+                        false, false, false, false, java.util.List.of()));
     }
 
     @Test
@@ -260,10 +272,6 @@ class AuthServiceImplTest {
     @Test
     void authenticateUser_withDisabledAccount_throwsNotEligibleAndAuditsDenial() {
         SignInRequest request = SignInRequest.builder().username("disabled-user").password("pw").build();
-        UserDetails userDetails = new org.springframework.security.core.userdetails.User("disabled-user", "pw", Collections.emptyList());
-        Authentication authentication = mock(Authentication.class);
-        when(authentication.getPrincipal()).thenReturn(userDetails);
-        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(authentication);
         when(userRepository.findByUsername("disabled-user")).thenReturn(Optional.of(User.builder().id(9L).username("disabled-user").accountStatus(AccountStatus.DISABLED).permissionEpoch(0L).build()));
 
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.authenticateUser(request));
@@ -342,5 +350,163 @@ class AuthServiceImplTest {
 
         assertTrue(result);
         verify(refreshTokenRepository).save(storedToken);
+    }
+
+    // ---------------------------------------------------------------
+    // US2/T047: sign-in security state, canonicalization and gating
+    // ---------------------------------------------------------------
+
+    private record SignInResult(SignInResponse response, Map<String, Object> claims) {
+    }
+
+    private SignInResult signIn(String rawUsername, String canonicalUsername, User user) {
+        SignInRequest request = SignInRequest.builder().username(rawUsername).password("pw").build();
+        UserDetails userDetails = new org.springframework.security.core.userdetails.User(
+                canonicalUsername, "pw", Collections.emptyList());
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getPrincipal()).thenReturn(userDetails);
+        if (!rawUsername.equals(canonicalUsername)) {
+            lenient().when(phoneNumberNormalizer.normalize(rawUsername)).thenReturn(canonicalUsername);
+        }
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(authentication);
+        when(userRepository.findByUsername(canonicalUsername)).thenReturn(Optional.of(user));
+        when(refreshTokenService.createRefreshToken(canonicalUsername))
+                .thenReturn(RefreshToken.builder().token("rt").build());
+        when(jwtUtil.generateToken(eq(canonicalUsername), anyLong(), eq("access"), any(Map.class)))
+                .thenReturn("at");
+
+        SignInResponse response = authService.authenticateUser(request);
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, Object>> claims =
+                org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(jwtUtil).generateToken(eq(canonicalUsername), anyLong(), eq("access"), claims.capture());
+        return new SignInResult(response, claims.getValue());
+    }
+
+    @Test
+    void authenticateUser_canonicalizesPhoneNumberForLookupAndToken() {
+        String raw = "0801 234 5678";
+        String canonical = "2348012345678";
+
+        SignInResult result = signIn(raw, canonical,
+                User.builder().id(5L).username(canonical).accountStatus(AccountStatus.ACTIVE)
+                        .permissionEpoch(0L).build());
+
+        org.mockito.ArgumentCaptor<UsernamePasswordAuthenticationToken> authCaptor =
+                org.mockito.ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(authCaptor.capture());
+        assertEquals(canonical, authCaptor.getValue().getPrincipal());
+        verify(userRepository, atLeastOnce()).findByUsername(canonical);
+        assertEquals(5L, result.claims().get("uid"));
+        assertEquals("at", result.response().getAccessToken());
+    }
+
+    @Test
+    void authenticateUser_whenRotationRequired_receivesGatedStateWithoutBeingDenied() {
+        User user = User.builder().id(7L).username("gate-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).mustChangePassword(true).credentialStateVersion(4L).build();
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
+                        com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState.TEMPORARY,
+                        true, false, false, true, java.util.List.of("PASSWORD")));
+
+        SignInResult result = signIn("gate-user", "gate-user", user);
+        SignInResponse response = result.response();
+        Map<String, Object> claims = result.claims();
+
+        assertNotNull(response.getSecurityState());
+        assertTrue(response.getSecurityState().mustChangePassword());
+        assertTrue(response.getSecurityState().onboardingRequired());
+        assertEquals(java.util.List.of("PASSWORD"), response.getSecurityState().onboardingMissing());
+        assertEquals("TEMPORARY", response.getSecurityState().credentialState());
+        assertEquals(4L, response.getSecurityState().credentialEpoch());
+        assertEquals(Boolean.TRUE, response.getMustChangePassword());
+        assertEquals(Boolean.TRUE, claims.get("must_change_password"));
+        assertEquals(Boolean.TRUE, claims.get("onboarding_required"));
+        assertEquals(java.util.List.of("PASSWORD"), claims.get("onboarding_missing"));
+        assertEquals("TEMPORARY", claims.get("cred_state"));
+        assertEquals(4L, claims.get("cred_epoch"));
+        assertEquals(1, claims.get("sec_state_v"));
+        verify(credentialLifecycleService).assertCanAuthenticate(eq(user), any(Instant.class));
+    }
+
+    @Test
+    void authenticateUser_whenProfileIncomplete_reportsOnboardingWithoutDenial() {
+        User user = User.builder().id(8L).username("profile-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).profileRequired(true).credentialStateVersion(2L).build();
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
+                        com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState.ACTIVE,
+                        false, false, true, true, java.util.List.of("PROFILE")));
+
+        Map<String, Object> claims = signIn("profile-user", "profile-user", user).claims();
+
+        assertEquals(Boolean.FALSE, claims.get("must_change_password"));
+        assertEquals(Boolean.TRUE, claims.get("onboarding_required"));
+        assertEquals(java.util.List.of("PROFILE"), claims.get("onboarding_missing"));
+        assertEquals("ACTIVE", claims.get("cred_state"));
+    }
+
+    @Test
+    void authenticateUser_activeAccountMirrorsLegacyMustChangePasswordFalse() {
+        User user = User.builder().id(9L).username("active-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).build();
+
+        SignInResponse response = signIn("active-user", "active-user", user).response();
+
+        assertEquals(Boolean.FALSE, response.getMustChangePassword());
+        assertFalse(response.getSecurityState().mustChangePassword());
+        assertEquals("ACTIVE", response.getSecurityState().credentialState());
+    }
+
+    @Test
+    void authenticateUser_whenTemporaryCredentialExpired_deniesWithoutTokenOrDetails() {
+        User user = User.builder().id(10L).username("expired-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).mustChangePassword(true).build();
+        when(userRepository.findByUsername("expired-user")).thenReturn(Optional.of(user));
+        UserDetails userDetails = new org.springframework.security.core.userdetails.User(
+                "expired-user", "pw", Collections.emptyList());
+        Authentication authentication = mock(Authentication.class);
+        lenient().when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(authentication);
+        doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "AUTH_TEMPORARY_CREDENTIAL_EXPIRED",
+                "The temporary credential has expired"))
+                .when(credentialLifecycleService).assertCanAuthenticate(any(User.class), any(Instant.class));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(SignInRequest.builder()
+                        .username("expired-user").password("pw").build()));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("AUTH_TEMPORARY_CREDENTIAL_EXPIRED", ex.getCode());
+        assertEquals("The temporary credential has expired", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("10"), eq("DENIED"),
+                eq("CREDENTIAL_EXPIRED_DENIED"), eq(10L), eq("expired-user"), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+        verify(refreshTokenService, never()).createRefreshToken(anyString());
+    }
+
+    @Test
+    void authenticateUser_suspendedAccountIsDeniedAsNotEligible() {
+        SignInRequest request = SignInRequest.builder().username("suspended-user").password("pw").build();
+        when(userRepository.findByUsername("suspended-user")).thenReturn(Optional.of(User.builder()
+                .id(11L).username("suspended-user").accountStatus(AccountStatus.SUSPENDED)
+                .permissionEpoch(0L).build()));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(request));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("11"), eq("DENIED"),
+                eq("ACCOUNT_NOT_ELIGIBLE"), eq(11L), eq("suspended-user"), any(), any(), any(), any());
+        verify(authenticationManager, never()).authenticate(any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
     }
 }

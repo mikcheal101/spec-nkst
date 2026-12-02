@@ -43,10 +43,15 @@ class UserGovernanceServiceTest {
     @Mock StepUpGuardService stepUpGuardService;
     @Mock SuperAdminGovernanceService governanceService;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock com.mikkytrionze.auth.user.application.service.CredentialLifecycleService credentialLifecycleService;
+    @Mock com.mikkytrionze.auth.common.application.service.RateLimitService rateLimitService;
+    @Mock com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig rateLimitConfig;
+    @Mock com.mikkytrionze.auth.user.application.service.PhoneNumberNormalizer phoneNumberNormalizer;
     UserGovernanceService service;
 
     @BeforeEach void setUp() {
-        service = new UserGovernanceService(userRepository, roleRepository, permissionService, sessionCutoffService, auditLogService, stepUpGuardService, governanceService, new SimpleMeterRegistry(), passwordEncoder);
+        service = new UserGovernanceService(userRepository, roleRepository, permissionService, sessionCutoffService, auditLogService, stepUpGuardService, governanceService, new SimpleMeterRegistry(), passwordEncoder, credentialLifecycleService, rateLimitService, rateLimitConfig, phoneNumberNormalizer);
+        org.mockito.Mockito.lenient().when(phoneNumberNormalizer.normalize(org.mockito.ArgumentMatchers.anyString())).thenReturn("");
     }
 
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -129,5 +134,127 @@ class UserGovernanceServiceTest {
         verify(sessionCutoffService).cutoffUser(eq(target), eq("DIRECT_PERMISSIONS_CHANGED"), eq(1L), eq("actor"));
         verify(auditLogService).record(eq("USER_DIRECT_PERMISSIONS"), eq("USER"), eq("2"), eq("SUCCESS"), any(), eq(1L), eq("actor"), any(), any(), any(), any());
         assertTrue(target.getPermissions().stream().anyMatch(x -> "USERS:VIEW".equals(x.getKey())));
+    }
+
+    // ---------------------------------------------------------------
+    // US2/T050: generated one-time credentials, reset and non-disclosure
+    // ---------------------------------------------------------------
+
+    private com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential credential() {
+        java.time.Instant issuedAt = java.time.Instant.now();
+        return new com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential(
+                "Gen!eratedPassw0rd", "bcrypt-hash", issuedAt, issuedAt.plusSeconds(30L * 24 * 3600));
+    }
+
+    private void authenticateActor() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("actor", "n"));
+        lenient().when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor()));
+    }
+
+    @Test
+    void provisionUser_ignoresCallerPasswordAndReturnsOneTimeCredentialOnce() {
+        authenticateActor();
+        Role memberRole = Role.builder().id(20L).name(ERole.MEMBER_UNBAPTISED).build();
+        when(roleRepository.findByName(ERole.MEMBER_UNBAPTISED)).thenReturn(Optional.of(memberRole));
+        when(userRepository.existsByUsername("new-admin")).thenReturn(false);
+        com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential credential = credential();
+        org.mockito.ArgumentCaptor<User> createdCaptor = org.mockito.ArgumentCaptor.forClass(User.class);
+        when(credentialLifecycleService.issue(createdCaptor.capture(), eq(1L), eq("actor"), eq("PROVISION")))
+                .thenAnswer(invocation -> {
+                    createdCaptor.getValue().setId(42L);
+                    return credential;
+                });
+
+        UserGovernanceService.ManagedUserResponse response = service.provisionUser(
+                "New-Admin", "CallerSupplied!1", Set.of(ERole.MEMBER_UNBAPTISED), AccountStatus.ACTIVE);
+
+        assertEquals("new-admin", response.username());
+        assertEquals("42", response.id());
+        assertEquals(credential.plaintext(), response.oneTimePassword());
+        assertEquals("ISSUED", response.credentialStatus());
+        assertEquals(credential.expiresAt(), response.credentialExpiresAt());
+        assertNull(createdCaptor.getValue().getPassword(),
+                "caller-supplied password must never be stored");
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void listAndGetNeverExposeTheOneTimeCredential() {
+        authenticateActor();
+        User stored = User.builder().id(2L).username("stored-user").accountStatus(AccountStatus.ACTIVE)
+                .roles(new HashSet<>()).permissions(new HashSet<>()).build();
+        when(userRepository.findAll()).thenReturn(java.util.List.of(stored));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(stored));
+
+        UserGovernanceService.ManagedUserResponse listed = service.listUsers().get(0);
+        UserGovernanceService.ManagedUserResponse fetched = service.getUser(2L);
+
+        assertNull(listed.oneTimePassword());
+        assertNull(listed.credentialStatus());
+        assertNull(listed.credentialExpiresAt());
+        assertNull(fetched.oneTimePassword());
+        assertNull(fetched.credentialStatus());
+        verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetCredential_requiresStepUpAndReturnsFreshOneTimeCredential() {
+        authenticateActor();
+        User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+        com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential credential = credential();
+        when(credentialLifecycleService.reset(eq(target), eq(1L), eq("actor"), eq("ADMIN_RESET")))
+                .thenReturn(credential);
+
+        UserGovernanceService.CredentialResetResponse response =
+                service.resetCredential(2L, "step-up-token");
+
+        assertEquals(2L, response.userId());
+        assertEquals("target", response.username());
+        assertEquals(credential.plaintext(), response.temporaryPassword());
+        assertEquals(credential.expiresAt(), response.expiresAt());
+        assertEquals("ISSUED", response.credentialStatus());
+        verify(governanceService).assertStepUpRequiredForSecondarySuperAdmin(
+                any(User.class), eq(target), eq("step-up-token"), eq(stepUpGuardService));
+        verify(rateLimitService).check(eq("credential-reset:actor:2"), anyInt(), anyInt());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetCredential_rateLimitedReturns429WithoutIssuingACredential() {
+        authenticateActor();
+        when(rateLimitConfig.getCredentialResetMaxRequests()).thenReturn(5);
+        when(rateLimitConfig.getCredentialResetWindowMinutes()).thenReturn(15);
+        doThrow(new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                "Too many requests", java.util.Map.of("retryAfterSeconds", 900)))
+                .when(rateLimitService).check(anyString(), anyInt(), anyInt());
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.resetCredential(2L, "step-up-token"));
+
+        assertEquals(429, ex.getStatus().value());
+        assertEquals("RATE_LIMITED", ex.getCode());
+        assertEquals(900, ex.getDetails().get("retryAfterSeconds"));
+        verify(credentialLifecycleService, never()).reset(any(), any(), any(), any());
+        verify(userRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    void provisionUser_superAdminRoleStillRequiresAnActiveRootActor() {
+        authenticateActor();
+        Role superRole = Role.builder().id(10L).name(ERole.SUPER_ADMIN).build();
+        when(roleRepository.findByName(ERole.SUPER_ADMIN)).thenReturn(Optional.of(superRole));
+        when(userRepository.existsByUsername("new-root")).thenReturn(false);
+        when(governanceService.isSuperAdmin(any(User.class))).thenReturn(false);
+
+        ApiException ex = assertThrows(ApiException.class, () -> service.provisionUser(
+                "new-root", null, Set.of(ERole.SUPER_ADMIN), AccountStatus.ACTIVE));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
+        verify(userRepository, never()).save(any(User.class));
     }
 }

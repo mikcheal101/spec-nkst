@@ -1,14 +1,21 @@
-import { useEffect, useState, useMemo, type FormEvent } from 'react'
+import { useEffect, useRef, useState, useMemo, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
-import { usePeopleList, useCreatePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin } from '../hooks/usePeople'
+import {
+  usePeopleList, useCreatePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin,
+  useRetryMemberCredential,
+} from '../hooks/usePeople'
 import { useChurch } from '../hooks/useChurches'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
 import ChurchCombobox from '../components/ChurchCombobox'
-import { getMemberChurchError, type Church, type Person } from '../services/api'
+import CredentialReveal from '../components/CredentialReveal'
+import {
+  getMemberApiErrorCode, getMemberChurchError, peopleApi,
+  type Church, type Person, type MemberCreateResponse, type OneTimeCredential,
+} from '../services/api'
 
 const IconPlus = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -72,6 +79,36 @@ const emptyForm: FormData = {
   gender: 'Female', address: '', isBaptised: false, churchId: '',
   serialNumber: '', dateOfBaptism: '', worshipCenter: '',
   bibleVerse: '', baptisedBy: '', remark: '',
+}
+
+type CreationOutcomeKind = 'ISSUED' | 'PENDING' | 'FAILED'
+
+interface CreationOutcome {
+  member: MemberCreateResponse
+  name: string
+  kind: CreationOutcomeKind
+}
+
+type FieldErrors = Partial<Record<keyof FormData, string>>
+
+const FIELD_ORDER: Array<keyof FormData> = ['firstName', 'lastName', 'tel', 'churchId']
+const FIELD_ELEMENT_IDS: Partial<Record<keyof FormData, string>> = {
+  firstName: 'member-first-name',
+  lastName: 'member-last-name',
+  tel: 'member-phone',
+  churchId: 'member-church-combobox',
+}
+
+function canonicalDigits(value: string | undefined): string {
+  return (value ?? '').replace(/\D/g, '')
+}
+
+/** A lost/timed-out create must be reconciled before a retry can send another request. */
+function looksLikeTimedOutCreate(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const status = (err as { status?: number }).status
+  const message = err instanceof Error ? err.message : String((err as { message?: unknown }).message ?? '')
+  return status === undefined && /timeout|timed out|network|failed to fetch|abort|socket/i.test(message)
 }
 
 function getBaptised(p: Person) {
@@ -149,7 +186,7 @@ export default function Members() {
   const [statusFilter, setStatusFilter] = useState('')
   const [sort, setSort] = useState('')
 
-  const { data: pageResponse, isLoading } = usePeopleList({
+  const { data: pageResponse, isLoading, refetch } = usePeopleList({
     search: query || undefined,
     position: position || undefined,
     sort: sort || undefined,
@@ -191,6 +228,7 @@ export default function Members() {
   const updateMut = useUpdatePerson()
   const deleteMut = useDeletePerson()
   const makeAdminMut = useMakeChurchAdmin()
+  const retryMut = useRetryMemberCredential()
 
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Person | null>(null)
@@ -199,6 +237,20 @@ export default function Members() {
   const [churchError, setChurchError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Person | null>(null)
   const [adminTarget, setAdminTarget] = useState<Person | null>(null)
+
+  // Authoritative creation outcome. A credential object exists only for the single render
+  // following an ISSUED response; it is never stored or re-fetched.
+  const [outcome, setOutcome] = useState<CreationOutcome | null>(null)
+  const [credential, setCredential] = useState<OneTimeCredential | null>(null)
+  const [retryFeedback, setRetryFeedback] = useState<CreationOutcomeKind | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+  const [formSummary, setFormSummary] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [hiddenMemberName, setHiddenMemberName] = useState<string | null>(null)
+  const submitGuardRef = useRef(false)
+  // Set after a lost/timeout create; the next submit looks the member up by phone first instead
+  // of blindly creating a duplicate.
+  const reconcileBeforeRetryRef = useRef(false)
 
   const CHURCH_INPUT_ID = 'member-church-combobox'
   // Load the saved church by id when editing so a church outside the first
@@ -222,6 +274,8 @@ export default function Members() {
     setForm(emptyForm)
     setSelectedChurch(null)
     setChurchError(null)
+    setFieldErrors({})
+    setFormSummary(null)
     setShowForm(true)
   }
   function openEdit(p: Person) {
@@ -244,45 +298,242 @@ export default function Members() {
     setShowForm(true)
   }
 
+  function closeForm() {
+    setShowForm(false)
+    setCredential(null)
+    setFieldErrors({})
+    setFormSummary(null)
+  }
+
+  function clearFieldError(field: keyof FormData) {
+    setFieldErrors((current) => {
+      if (!current[field]) return current
+      const next = { ...current }
+      delete next[field]
+      return next
+    })
+    if (formSummary) setFormSummary(null)
+  }
+
+  function buildPayload(): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      firstName: form.firstName, lastName: form.lastName, middleName: form.middleName || null,
+      emailAddress: form.emailAddress, tel: form.tel, gender: form.gender,
+      address: form.address, isBaptised: form.isBaptised,
+      churchId: form.churchId ? Number(form.churchId) : null,
+    }
+    if (form.isBaptised) {
+      payload.serialNumber = form.serialNumber ? Number(form.serialNumber) : null
+      payload.dateOfBaptism = form.dateOfBaptism || null
+      payload.worshipCenter = form.worshipCenter || null
+      payload.bibleVerse = form.bibleVerse || null
+      payload.baptisedBy = form.baptisedBy || null
+      payload.remark = form.remark || null
+    }
+    return payload
+  }
+
+  function validateCreateForm(): FieldErrors {
+    const errors: FieldErrors = {}
+    if (!form.firstName.trim()) errors.firstName = t('members.outcome.firstNameRequired')
+    if (!form.lastName.trim()) errors.lastName = t('members.outcome.lastNameRequired')
+    if (!form.tel.trim()) errors.tel = t('members.outcome.phoneRequired')
+    if (!form.churchId) errors.churchId = t('members.churchRequired')
+    return errors
+  }
+
+  function focusFirstInvalid(errors: FieldErrors) {
+    const field = FIELD_ORDER.find((candidate) => errors[candidate])
+    if (!field) return
+    document.getElementById(FIELD_ELEMENT_IDS[field] ?? '')?.focus()
+  }
+
+  function isHiddenByActiveFilters() {
+    return !!(query || position || genderFilter || statusFilter || sort || page > 0)
+  }
+
+  async function findExistingMemberByPhone(tel: string): Promise<Person | null> {
+    const digits = canonicalDigits(tel)
+    if (!digits) return null
+    try {
+      const res = await peopleApi.list({ search: tel, size: 5 })
+      if (res.error) return null
+      return res.data?.content?.find((candidate) => canonicalDigits(candidate.tel) === digits) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  function recoverTimedOutMember(existing: Person) {
+    const name = [existing.firstName, existing.lastName].filter(Boolean).join(' ')
+      || t('members.outcome.unnamedMember')
+    // The member exists, but the lost response means credential state is unknown. Treat it as
+    // pending so the operator retries provisioning instead of creating a second member.
+    const recovered = { ...existing, credentialStatus: 'PENDING' } as MemberCreateResponse
+    setShowForm(false)
+    setFieldErrors({})
+    setFormSummary(null)
+    setChurchError(null)
+    setCredential(null)
+    setRetryFeedback(null)
+    setOutcome({ member: recovered, name, kind: 'PENDING' })
+    setHiddenMemberName(isHiddenByActiveFilters() ? name : null)
+    void refetch?.()
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!form.firstName.trim() || !form.lastName.trim()) { toast.error('Name is required'); return }
-    if (!form.tel.trim()) { toast.error('Phone number is required'); return }
-    if (!form.churchId) {
-      setChurchError(t('members.churchRequired'))
+    // Synchronous guard: repeated clicks or submits before React re-renders must never send a
+    // second create request.
+    if (submitGuardRef.current) return
+
+    if (editing) {
+      submitGuardRef.current = true
+      setSubmitting(true)
+      try {
+        await updateMut.mutateAsync({ id: editing.id, data: buildPayload() as Partial<Person> })
+        toast.success(t('members.updateSuccess'))
+        setShowForm(false)
+      } catch (err) {
+        const churchFailure = getMemberChurchError(err)
+        if (churchFailure) {
+          setChurchError(t(churchFailure === 'INACTIVE' ? 'members.churchInactive' : 'members.churchRequired'))
+          return
+        }
+        toast.error(err instanceof Error ? err.message : 'Operation failed')
+      } finally {
+        submitGuardRef.current = false
+        setSubmitting(false)
+      }
       return
     }
+
+    const errors = validateCreateForm()
+    setFieldErrors(errors)
+    setFormSummary(Object.keys(errors).length ? t('members.outcome.validationSummary') : null)
+    setChurchError(errors.churchId ?? null)
+    if (Object.keys(errors).length) {
+      focusFirstInvalid(errors)
+      return
+    }
+
+    submitGuardRef.current = true
+    setSubmitting(true)
     try {
-      const payload: Record<string, unknown> = {
-        firstName: form.firstName, lastName: form.lastName, middleName: form.middleName || null,
-        emailAddress: form.emailAddress, tel: form.tel, gender: form.gender,
-        address: form.address, isBaptised: form.isBaptised,
-        churchId: form.churchId ? Number(form.churchId) : null,
+      // A previous attempt timed out. Resolve the ambiguity by phone before sending another
+      // create request, so a member that already committed is never duplicated.
+      if (reconcileBeforeRetryRef.current) {
+        const existing = await findExistingMemberByPhone(form.tel)
+        reconcileBeforeRetryRef.current = false
+        if (existing) {
+          recoverTimedOutMember(existing)
+          return
+        }
       }
-      if (form.isBaptised) {
-        payload.serialNumber = form.serialNumber ? Number(form.serialNumber) : null
-        payload.dateOfBaptism = form.dateOfBaptism || null
-        payload.worshipCenter = form.worshipCenter || null
-        payload.bibleVerse = form.bibleVerse || null
-        payload.baptisedBy = form.baptisedBy || null
-        payload.remark = form.remark || null
-      }
-      if (editing) {
-        await updateMut.mutateAsync({ id: editing.id, data: payload as Partial<Person> })
-        toast.success(t('members.updateSuccess'))
-      } else {
-        await createMut.mutateAsync(payload as Partial<Person>)
-        toast.success(t('members.createSuccess'))
-      }
+
+      const created = await createMut.mutateAsync(buildPayload() as Partial<Person>)
+      const name = [created.firstName, created.lastName].filter(Boolean).join(' ') || t('members.outcome.unnamedMember')
+      const kind: CreationOutcomeKind = created.credentialStatus === 'ISSUED'
+        ? 'ISSUED'
+        : created.credentialStatus === 'FAILED' ? 'FAILED' : 'PENDING'
+
       setShowForm(false)
+      setFieldErrors({})
+      setFormSummary(null)
+      setChurchError(null)
+      setRetryFeedback(null)
+
+      if (kind === 'ISSUED' && created.credential) {
+        // Plaintext is held in memory for this one render only; it is never stored.
+        setCredential(created.credential)
+        setOutcome({ member: created, name, kind })
+        // Keep the single success notification visible for longer than the default 4s so it
+        // remains readable (FR-020) while never being emitted twice for one attempt.
+        toast.success(t('members.outcome.successIssued', { name }), { duration: 8000 })
+      } else {
+        setCredential(null)
+        setOutcome({ member: created, name, kind })
+      }
+
+      // The creat hook already invalidates the cache; refetching here makes the new row visible
+      // without a manual reload even when the current page/filter would not include it.
+      await refetch?.()
+
+      if (isHiddenByActiveFilters()) {
+        setHiddenMemberName(name)
+      } else {
+        setHiddenMemberName(null)
+      }
     } catch (err) {
+      if (looksLikeTimedOutCreate(err)) {
+        const existing = await findExistingMemberByPhone(form.tel)
+        if (existing) {
+          reconcileBeforeRetryRef.current = false
+          recoverTimedOutMember(existing)
+          return
+        }
+        reconcileBeforeRetryRef.current = true
+        toast.error(t('members.outcome.timedOut'))
+        return
+      }
+      const code = getMemberApiErrorCode(err)
       const churchFailure = getMemberChurchError(err)
-      if (churchFailure) {
+      if (churchFailure || code === 'MEMBER_CHURCH_REQUIRED') {
         setChurchError(t(churchFailure === 'INACTIVE' ? 'members.churchInactive' : 'members.churchRequired'))
         return
       }
-      toast.error(err instanceof Error ? err.message : 'Operation failed')
+      if (code === 'MEMBER_PHONE_CONFLICT') {
+        toast.error(t('members.outcome.phoneConflict'))
+      } else if (code === 'USERNAME_ALREADY_EXISTS') {
+        toast.error(t('members.outcome.usernameConflict'))
+      } else if (code === 'AUTH_SECURITY_STATE_REQUIRED') {
+        toast.error(t('members.outcome.securityStateRequired'))
+      } else if (code === 'CREDENTIAL_PROVISIONING_FAILED') {
+        toast.error(t('members.outcome.credentialProvisioningFailed'))
+      } else if ((err as { status?: number } | null)?.status === 403) {
+        toast.error(t('members.outcome.notAuthorized'))
+      } else {
+        toast.error(t('members.outcome.unexpected'))
+      }
+    } finally {
+      submitGuardRef.current = false
+      setSubmitting(false)
     }
+  }
+
+  async function handleRetryCredential() {
+    if (!outcome) return
+    try {
+      const status = await retryMut.mutateAsync(outcome.member.id)
+      const kind: CreationOutcomeKind = status.credentialStatus === 'ISSUED'
+        ? 'ISSUED'
+        : status.credentialStatus === 'FAILED' ? 'FAILED' : 'PENDING'
+      setRetryFeedback(kind)
+      setOutcome({ ...outcome, kind })
+    } catch (err) {
+      const code = getMemberApiErrorCode(err)
+      if (code === 'USERNAME_ALREADY_EXISTS') {
+        toast.error(t('members.outcome.usernameConflict'))
+      } else {
+        toast.error(t('members.outcome.retryFailed'))
+      }
+    }
+  }
+
+  function dismissOutcome() {
+    setOutcome(null)
+    setRetryFeedback(null)
+  }
+
+  function revealHiddenMember() {
+    setQuery('')
+    setPosition('')
+    setGenderFilter('')
+    setStatusFilter('')
+    setSort('')
+    setPage(0)
+    setHiddenMemberName(null)
+    void refetch?.()
   }
 
   async function handleDelete() {
@@ -576,8 +827,85 @@ export default function Members() {
         </>
       )}
 
+      {hiddenMemberName && (
+        <section
+          role="status"
+          aria-live="polite"
+          aria-label={t('members.outcome.hiddenByFiltersLabel')}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
+            flexWrap: 'wrap', marginBottom: '1rem', padding: '0.75rem 1rem',
+            border: '1px solid var(--color-border)', borderRadius: 8,
+            background: 'var(--color-surface)', color: 'var(--color-text-secondary)',
+            fontSize: '0.8125rem',
+          }}
+        >
+          <span>{t('members.outcome.hiddenByFilters', { name: hiddenMemberName })}</span>
+          <button type="button" className="btn btn-sm btn-outline" onClick={revealHiddenMember}>
+            {t('members.outcome.revealMember', { name: hiddenMemberName })}
+          </button>
+        </section>
+      )}
+
+      {outcome && (outcome.kind === 'PENDING' || outcome.kind === 'FAILED') && (
+        <section
+          role="status"
+          aria-live="polite"
+          aria-label={t('members.outcome.savedCredentialOutcome')}
+          style={{
+            marginBottom: '1rem', padding: '0.875rem 1rem',
+            border: '1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-border))',
+            borderRadius: 8,
+            background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-surface))',
+            color: 'var(--color-text)', fontSize: '0.8125rem',
+          }}
+        >
+          <p style={{ margin: 0, fontWeight: 600 }}>
+            {outcome.kind === 'FAILED'
+              ? t('members.outcome.credentialFailed', { name: outcome.name })
+              : t('members.outcome.credentialPending', { name: outcome.name })}
+          </p>
+          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-muted)' }}>
+            {t('members.outcome.notSignInReady')}
+          </p>
+          {retryFeedback && (
+            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-muted)' }}>
+              {retryFeedback === 'ISSUED'
+                ? t('members.outcome.retryIssued')
+                : retryFeedback === 'FAILED'
+                  ? t('members.outcome.retryFailed')
+                  : t('members.outcome.retryPending')}
+            </p>
+          )}
+          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.625rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              disabled={retryMut.isPending}
+              onClick={handleRetryCredential}
+            >
+              {retryMut.isPending && <span className="mf-spinner" />}
+              {retryMut.isPending ? t('members.outcome.retryingCredential') : t('members.outcome.retryCredential')}
+            </button>
+            <button type="button" className="btn btn-sm btn-outline" onClick={dismissOutcome}>
+              {t('members.outcome.dismiss')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {credential && (
+        <CredentialReveal
+          open
+          username={credential.username}
+          temporaryPassword={credential.temporaryPassword}
+          expiresAt={credential.expiresAt}
+          onDismiss={() => setCredential(null)}
+        />
+      )}
+
       {showForm && (
-        <div className="mf-overlay" onClick={() => setShowForm(false)}>
+        <div className="mf-overlay" onClick={closeForm}>
           <div className="mf-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="mf-header">
               <div className="mf-header-icon"><IconUser /></div>
@@ -585,10 +913,15 @@ export default function Members() {
                 <h3 className="mf-header-title">{editing ? t('members.editMember') : t('members.addMember')}</h3>
                 <p className="mf-header-sub">{editing ? 'Update member information' : 'Add a new member to the church'}</p>
               </div>
-              <button className="mf-close" onClick={() => setShowForm(false)}><IconClose /></button>
+              <button className="mf-close" onClick={closeForm}><IconClose /></button>
             </div>
             <form onSubmit={handleSubmit}>
               <div className="mf-body">
+                {formSummary && (
+                  <div className="form-error" role="status" aria-live="polite" style={{ marginBottom: '0.75rem' }}>
+                    {formSummary}
+                  </div>
+                )}
                 <div className="mf-section">
                   <h4 className="mf-section-title"><IconUser /> Personal Information</h4>
                   <div className="mf-grid">
@@ -596,15 +929,35 @@ export default function Members() {
                       <label className="mf-label">{t('members.firstName')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+                        <input
+                          id="member-first-name"
+                          className="mf-input"
+                          style={{ paddingLeft: '2.25rem' }}
+                          value={form.firstName}
+                          onChange={(e) => { setForm({ ...form, firstName: e.target.value }); clearFieldError('firstName') }}
+                          aria-invalid={fieldErrors.firstName ? 'true' : undefined}
+                          aria-describedby={fieldErrors.firstName ? 'member-first-name-error' : undefined}
+                          required
+                        />
                       </div>
+                      {fieldErrors.firstName && <p className="form-error" id="member-first-name-error" role="alert">{fieldErrors.firstName}</p>}
                     </div>
                     <div className="mf-field">
                       <label className="mf-label">{t('members.lastName')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+                        <input
+                          id="member-last-name"
+                          className="mf-input"
+                          style={{ paddingLeft: '2.25rem' }}
+                          value={form.lastName}
+                          onChange={(e) => { setForm({ ...form, lastName: e.target.value }); clearFieldError('lastName') }}
+                          aria-invalid={fieldErrors.lastName ? 'true' : undefined}
+                          aria-describedby={fieldErrors.lastName ? 'member-last-name-error' : undefined}
+                          required
+                        />
                       </div>
+                      {fieldErrors.lastName && <p className="form-error" id="member-last-name-error" role="alert">{fieldErrors.lastName}</p>}
                     </div>
                     <div className="mf-field">
                       <label className="mf-label">Middle Name</label>
@@ -646,8 +999,19 @@ export default function Members() {
                       <label className="mf-label">{t('members.phone')}</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconPhone /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} type="tel" value={form.tel} onChange={(e) => setForm({ ...form, tel: e.target.value })} required />
+                        <input
+                          id="member-phone"
+                          className="mf-input"
+                          style={{ paddingLeft: '2.25rem' }}
+                          type="tel"
+                          value={form.tel}
+                          onChange={(e) => { setForm({ ...form, tel: e.target.value }); clearFieldError('tel') }}
+                          aria-invalid={fieldErrors.tel ? 'true' : undefined}
+                          aria-describedby={fieldErrors.tel ? 'member-phone-error' : undefined}
+                          required
+                        />
                       </div>
+                      {fieldErrors.tel && <p className="form-error" id="member-phone-error" role="alert">{fieldErrors.tel}</p>}
                     </div>
                   </div>
                 </div>
@@ -746,10 +1110,15 @@ export default function Members() {
                 </div>
               </div>
               <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={() => setShowForm(false)}><IconX /> {t('common.cancel')}</button>
-                <button type="submit" className="mf-btn mf-btn-save" disabled={createMut.isPending || updateMut.isPending}>
-                  {(createMut.isPending || updateMut.isPending) && <span className="mf-spinner" />}
-                  {createMut.isPending || updateMut.isPending ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
+                <button type="button" className="mf-btn mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
+                <button
+                  type="submit"
+                  className="mf-btn mf-btn-save"
+                  disabled={submitting || createMut.isPending || updateMut.isPending}
+                  aria-busy={submitting || createMut.isPending || updateMut.isPending || undefined}
+                >
+                  {(submitting || createMut.isPending || updateMut.isPending) && <span className="mf-spinner" />}
+                  {submitting || createMut.isPending || updateMut.isPending ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
                 </button>
               </div>
             </form>

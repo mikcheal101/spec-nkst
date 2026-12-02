@@ -46,6 +46,7 @@ vi.mock('../hooks/usePeople', () => ({
   useUpdatePerson: () => ({ mutateAsync: mockUpdateAsync, isPending: false }),
   useDeletePerson: () => ({ mutateAsync: mockDeleteAsync, isPending: false }),
   useMakeChurchAdmin: () => ({ mutateAsync: mockAdminAsync, isPending: false }),
+  useRetryMemberCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('../hooks/useChurches', () => ({
   useChurchSearch: vi.fn(() => ({
@@ -146,7 +147,11 @@ describe('Members', () => {
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Name is required') })
+    await waitFor(() => { expect(screen.getByText('members.outcome.validationSummary')).toBeInTheDocument() })
+    expect(screen.getByText('members.outcome.firstNameRequired')).toBeInTheDocument()
+    expect(screen.getByText('members.outcome.lastNameRequired')).toBeInTheDocument()
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('shows validation error when phone missing', async () => {
@@ -165,7 +170,10 @@ describe('Members', () => {
     })
     if (lastNameInput) await user.type(lastNameInput, 'Person')
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Phone number is required') })
+    await waitFor(() => { expect(screen.getByText('members.outcome.phoneRequired')).toBeInTheDocument() })
+    expect(screen.getByText('members.outcome.validationSummary')).toBeInTheDocument()
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('submits create form with valid data', async () => {
@@ -568,7 +576,8 @@ describe('Members', () => {
     if (phoneInput) await user.type(phoneInput, '5551234')
     await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Create failed') })
+    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('members.outcome.unexpected') })
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('clears all filters via clear button', async () => {
@@ -822,7 +831,8 @@ describe('Members', () => {
     await user.type(phoneInput, '5551234')
     await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Operation failed') })
+    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('members.outcome.unexpected') })
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('shows single page pagination disabled', async () => {

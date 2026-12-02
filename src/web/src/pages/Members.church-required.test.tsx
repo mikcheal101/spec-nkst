@@ -50,6 +50,7 @@ vi.mock('../hooks/usePeople', () => ({
   useUpdatePerson: () => ({ mutateAsync: mockUpdateAsync, isPending: false }),
   useDeletePerson: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMakeChurchAdmin: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRetryMemberCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 const churches = [

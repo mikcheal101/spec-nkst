@@ -8,6 +8,7 @@ import {
   useEldersList, useElder, useCreateElder, useUpdateElder, useDeleteElder,
   useDeaconsList, useDeacon, useCreateDeacon, useUpdateDeacon, useDeleteDeacon,
   useMakeChurchAdmin, usePastorRoles, useChurchMembers, usePerson,
+  useRetryMemberCredential,
 } from './usePeople'
 
 vi.mock('../services/api', () => ({
@@ -18,6 +19,7 @@ vi.mock('../services/api', () => ({
     update: vi.fn(),
     delete: vi.fn(),
     makeChurchAdmin: vi.fn(),
+    retryCredential: vi.fn(),
   },
   pastorsApi: {
     list: vi.fn(),
@@ -73,6 +75,79 @@ describe('useCreatePerson', () => {
     const { result } = renderHook(() => useCreatePerson(), { wrapper: createWrapper() })
     await waitFor(async () => { await result.current.mutateAsync({ firstName: 'John' }) })
     expect(peopleApi.create).toHaveBeenCalledWith({ firstName: 'John' })
+  })
+
+  it('returns the typed MemberCreateResponse including credential fields', async () => {
+    const created = {
+      id: 7,
+      firstName: 'New',
+      lastName: 'Member',
+      tel: '08012345678',
+      gender: 'MALE',
+      emailAddress: 'new@example.com',
+      isBaptised: false,
+      church: { id: 1, name: 'Test Church' },
+      userId: 12,
+      credentialStatus: 'ISSUED' as const,
+      credential: {
+        username: 'new.member',
+        temporaryPassword: 'Temp!Passw0rd123',
+        expiresAt: '2027-01-01T00:00:00Z',
+      },
+    }
+    vi.mocked(peopleApi.create).mockResolvedValueOnce({ data: created })
+    const { result } = renderHook(() => useCreatePerson(), { wrapper: createWrapper() })
+
+    const response = await result.current.mutateAsync({ firstName: 'New' })
+    expect(response).toEqual(created)
+    expect(response.credentialStatus).toBe('ISSUED')
+    expect(response.credential?.temporaryPassword).toBe('Temp!Passw0rd123')
+    expect(response.userId).toBe(12)
+  })
+
+  it('invalidates the people cache after creation without a manual refresh', async () => {
+    vi.mocked(peopleApi.create).mockResolvedValueOnce({ data: { id: 1, firstName: 'John', lastName: 'Doe', gender: 'Male', isBaptised: false } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useCreatePerson(), { wrapper })
+
+    await result.current.mutateAsync({ firstName: 'John' })
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] })
+  })
+})
+
+describe('useRetryMemberCredential', () => {
+  it('calls the retry endpoint with the member id', async () => {
+    vi.mocked(peopleApi.retryCredential).mockResolvedValueOnce({
+      data: { memberId: 99, userId: 5, credentialStatus: 'ISSUED', recoverableViaReset: false },
+    })
+    const { result } = renderHook(() => useRetryMemberCredential(), { wrapper: createWrapper() })
+
+    const response = await result.current.mutateAsync(99)
+
+    expect(peopleApi.retryCredential).toHaveBeenCalledWith(99)
+    expect(response.credentialStatus).toBe('ISSUED')
+    expect(response.memberId).toBe(99)
+  })
+
+  it('invalidates the people cache after a retry without a manual refresh', async () => {
+    vi.mocked(peopleApi.retryCredential).mockResolvedValueOnce({
+      data: { memberId: 99, credentialStatus: 'PENDING', recoverableViaReset: false },
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    )
+    const { result } = renderHook(() => useRetryMemberCredential(), { wrapper })
+
+    await result.current.mutateAsync(99)
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['people'] })
   })
 })
 

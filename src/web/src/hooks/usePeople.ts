@@ -4,7 +4,10 @@
 // Members use the people-service endpoint.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { peopleApi, pastorsApi, eldersApi, deaconsApi, pastorRolesApi, type Person, type PageResponse } from '../services/api'
+import {
+  peopleApi, pastorsApi, eldersApi, deaconsApi, pastorRolesApi,
+  type Person, type PageResponse, type MemberCreateResponse, type CredentialStatusResponse,
+} from '../services/api'
 import { unwrap } from './useApi'
 import { invalidateDashboardCounters, invalidateSearchQueries } from './queryInvalidation'
 
@@ -44,9 +47,26 @@ export function usePerson(id: string | number | undefined) {
 
 export function useCreatePerson() {
   const qc = useQueryClient()
-  return useMutation({
+  return useMutation<MemberCreateResponse, Error, Partial<Person>>({
     mutationFn: (data: Partial<Person>) => unwrap(peopleApi.create(data)),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['people'] }); invalidateSearchQueries(qc); invalidateDashboardCounters(qc) },
+  })
+}
+
+/**
+ * Re-invokes provisioning for an already-saved member. The response is authoritative about
+ * credential state and never carries plaintext, so no sign-in claim depends on it.
+ */
+export function useRetryMemberCredential() {
+  const qc = useQueryClient()
+  return useMutation<CredentialStatusResponse, Error, string | number>({
+    mutationFn: (id: string | number) => unwrap(peopleApi.retryCredential(id)),
+    onSuccess: (_result, id) => {
+      qc.invalidateQueries({ queryKey: ['people'] })
+      qc.invalidateQueries({ queryKey: ['person', String(id)] })
+      invalidateSearchQueries(qc)
+      invalidateDashboardCounters(qc)
+    },
   })
 }
 

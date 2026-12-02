@@ -6,6 +6,9 @@ import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.repository.PermissionRepository;
 import com.mikkytrionze.auth.roles.domain.repository.RoleRepository;
 import com.mikkytrionze.auth.roles.domain.service.PermissionService;
+import com.mikkytrionze.auth.user.application.service.PasswordPolicyService.PasswordIdentity;
+import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService;
+import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
@@ -15,14 +18,17 @@ import com.mikkytrionze.auth.user.infrastructure.database.seed.SeedReconciliatio
 import com.mikkytrionze.role.application.dto.ERole;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -40,6 +46,18 @@ public class Seeder {
     private final CanonicalBaselineLoader baselineLoader;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final TemporaryCredentialService temporaryCredentialService;
+
+    /**
+     * Gitignored host directory mounted into the container. The generated credential is written
+     * here exactly once; only this path is logged, never the value.
+     */
+    @Value("${auth.seed.credential-output:/app/seed-output/super-admin-temporary-password.txt}")
+    private String credentialOutputPath = "/app/seed-output/super-admin-temporary-password.txt";
+
+    void setCredentialOutputPath(String credentialOutputPath) {
+        this.credentialOutputPath = credentialOutputPath;
+    }
 
     @Bean
     CommandLineRunner seedDatabase() {
@@ -143,12 +161,35 @@ public class Seeder {
             User user = userRepository.findByUsername(seed.username()).orElseGet(() -> User.builder()
                     .username(seed.username()).build());
             boolean isNew = user.getId() == null;
+            boolean isRoot = Boolean.TRUE.equals(seed.isRootSuperAdmin());
             Set<Role> desiredRoles = userRoleIds.getOrDefault(seed.id(), Set.of()).stream()
                     .map(rolesById::get).filter(Objects::nonNull).collect(Collectors.toSet());
-            if (user.getPassword() == null || user.getPassword().isBlank()) {
-                String hash = seed.passwordHash();
-                if (hash == null || hash.isBlank()) hash = passwordEncoder.encode("ChangeMe!123");
-                user.setPassword(hash);
+            boolean credentialMissing = user.getPassword() == null || user.getPassword().isBlank();
+            if (credentialMissing) {
+                if (isRoot) {
+                    applyGeneratedRootCredential(user, seed);
+                } else {
+                    String hash = seed.passwordHash();
+                    if (hash == null || hash.isBlank()) hash = passwordEncoder.encode("ChangeMe!123");
+                    user.setPassword(hash);
+                }
+            }
+            if (isNew) {
+                if (isRoot) {
+                    user.setFullName(null);
+                    user.setEmail(null);
+                    user.setPhoneNumber(null);
+                    user.setProfileRequired(true);
+                } else {
+                    user.setFullName(seed.fullName());
+                    user.setEmail(seed.email());
+                    user.setPhoneNumber(seed.phoneNumber());
+                    // Only the seeded root super-admin starts behind the profile gate. Every
+                    // other seeded account (including member-linked identities) defaults false.
+                    user.setProfileRequired(false);
+                }
+            } else if (!isRoot) {
+                user.setProfileRequired(false);
             }
             AccountStatus status = seed.accountStatus() != null ? AccountStatus.valueOf(seed.accountStatus()) : AccountStatus.ACTIVE;
             boolean changed = isNew
@@ -166,6 +207,34 @@ public class Seeder {
             else report.addUnchanged("user:" + seed.username());
         }
         enforceInvariants(report);
+    }
+
+    private void applyGeneratedRootCredential(User user, CanonicalBaseline.UserSeed seed) {
+        PasswordIdentity identity = new PasswordIdentity(seed.username(), seed.phoneNumber(),
+                seed.email(), seed.fullName());
+        TemporaryCredential credential = temporaryCredentialService.issue(identity);
+        user.setPassword(credential.hashedPassword());
+        user.setMustChangePassword(true);
+        user.setPasswordIssuedAt(credential.issuedAt());
+        user.setTemporaryPasswordExpiresAt(credential.expiresAt());
+        user.setTemporaryCredentialConsumedAt(null);
+        user.setProfileRequired(true);
+        user.setProfileCompletedAt(null);
+        user.setCredentialStateVersion(user.getCredentialStateVersion() + 1);
+        emitSeedCredential(credential.plaintext());
+    }
+
+    private void emitSeedCredential(String plaintext) {
+        Path out = Path.of(credentialOutputPath);
+        try {
+            if (out.getParent() != null) Files.createDirectories(out.getParent());
+            Files.writeString(out, plaintext, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            log.info("Seeded root super-admin temporary credential written to {}", out.toAbsolutePath());
+        } catch (IOException ex) {
+            // Fail fast: an unwritten credential would leave the fresh install unreachable.
+            throw new IllegalStateException("Unable to write the seeded super-admin credential to "
+                    + out.toAbsolutePath(), ex);
+        }
     }
 
     private void enforceInvariants(SeedReconciliationReport report) {

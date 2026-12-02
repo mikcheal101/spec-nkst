@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -38,10 +39,15 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SecurityStateFilter extends OncePerRequestFilter {
 
-    /** Exact prefixes a gated account may still call. */
-    private static final List<String> ALLOWED_GATED_PREFIXES = List.of(
-            "/api/v1/auth/first-login",
-            "/api/v1/auth/onboarding",
+    /** Exact method/path pairs a gated account may still call. */
+    private static final Set<String> ALLOWED_GATED_GET = Set.of(
+            "/api/v1/auth/onboarding/status"
+    );
+    private static final Set<String> ALLOWED_GATED_PUT = Set.of(
+            "/api/v1/auth/onboarding/profile"
+    );
+    private static final Set<String> ALLOWED_GATED_POST = Set.of(
+            "/api/v1/auth/first-login/change-password",
             "/api/v1/auth/refresh",
             "/api/v1/auth/sign-out",
             "/api/v1/auth/sign-in",
@@ -64,7 +70,7 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         }
 
         String path = request.getRequestURI();
-        if (isAllowedWhileGated(path) || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
+        if (isAllowedWhileGated(request.getMethod(), path) || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -105,8 +111,14 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isAllowedWhileGated(String path) {
-        return ALLOWED_GATED_PREFIXES.stream().anyMatch(path::startsWith);
+    private boolean isAllowedWhileGated(String method, String path) {
+        if (method == null) return false;
+        return switch (method.toUpperCase()) {
+            case "GET" -> ALLOWED_GATED_GET.contains(path);
+            case "PUT" -> ALLOWED_GATED_PUT.contains(path);
+            case "POST" -> ALLOWED_GATED_POST.contains(path);
+            default -> false;
+        };
     }
 
     private void deny(HttpServletRequest request, HttpServletResponse response, HttpStatus status,

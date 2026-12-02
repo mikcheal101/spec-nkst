@@ -164,22 +164,34 @@ class SecurityStateFilterTest {
 
     @Test
     void allowListsExactlyTheFirstLoginRotationRoute() throws Exception {
-        assertAllowed("/api/v1/auth/first-login/change-password");
+        assertAllowed("POST", "/api/v1/auth/first-login/change-password");
     }
 
     @Test
-    void allowListsTheOnboardingRoute() throws Exception {
-        assertAllowed("/api/v1/auth/onboarding/profile");
+    void allowListsOnlyTheTwoOnboardingRoutes() throws Exception {
+        assertAllowed("GET", "/api/v1/auth/onboarding/status");
+        assertAllowed("PUT", "/api/v1/auth/onboarding/profile");
     }
 
     @Test
     void allowListsRefresh() throws Exception {
-        assertAllowed("/api/v1/auth/refresh");
+        assertAllowed("POST", "/api/v1/auth/refresh");
     }
 
     @Test
     void allowListsSignOut() throws Exception {
-        assertAllowed("/api/v1/auth/sign-out");
+        assertAllowed("POST", "/api/v1/auth/sign-out");
+    }
+
+    @Test
+    void deniesOnboardingRoutesCalledWithTheWrongMethod() throws Exception {
+        when(userRepository.findByUsername("gated-user")).thenReturn(Optional.of(activeUser()));
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(gatedEvaluation("PASSWORD"));
+
+        assertEquals(403, runWithMethod("POST", "/api/v1/auth/onboarding/status").getStatus());
+        assertEquals(403, runWithMethod("GET", "/api/v1/auth/onboarding/profile").getStatus());
+        assertEquals(403, runWithMethod("DELETE", "/api/v1/auth/onboarding/profile").getStatus());
     }
 
     @Test
@@ -194,8 +206,8 @@ class SecurityStateFilterTest {
         assertTrue(response.getContentAsString().contains("AUTH_SECURITY_STATE_REQUIRED"));
     }
 
-    private void assertAllowed(String path) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+    private void assertAllowed(String method, String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -205,6 +217,13 @@ class SecurityStateFilterTest {
         assertNotNull(chain.getRequest());
         verify(userRepository, never()).findByUsername(any());
         verify(credentialLifecycleService, never()).evaluate(any(), any());
+    }
+
+    private MockHttpServletResponse runWithMethod(String method, String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
     }
 
     @Test

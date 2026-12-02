@@ -257,4 +257,26 @@ class UserGovernanceServiceTest {
         verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
         verify(userRepository, never()).save(any(User.class));
     }
+
+    @Test
+    void activeRootInvariantRejectsRemovingTheLastActiveRoot() {
+        User root = target(true, AccountStatus.ACTIVE, Set.of());
+        when(userRepository.findAll()).thenReturn(java.util.List.of(root));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.assertActiveRootInvariant(root, true));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("LAST_ROOT_SUPER_ADMIN_PROTECTED", ex.getCode());
+    }
+
+    @Test
+    void activeRootInvariantAllowsRemovalWhenAnotherActiveRootRemains() {
+        User root = target(true, AccountStatus.ACTIVE, Set.of());
+        User otherRoot = User.builder().id(3L).username("other-root").rootSuperAdmin(true)
+                .accountStatus(AccountStatus.ACTIVE).build();
+        when(userRepository.findAll()).thenReturn(java.util.List.of(root, otherRoot));
+
+        assertDoesNotThrow(() -> service.assertActiveRootInvariant(root, true));
+    }
 }

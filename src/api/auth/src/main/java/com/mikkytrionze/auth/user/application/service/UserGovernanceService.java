@@ -112,6 +112,26 @@ public class UserGovernanceService {
                 credential.plaintext(), credential.expiresAt(), "ISSUED");
     }
 
+    /**
+     * Reject any role/status change that would leave zero active root super-admins. This is a
+     * defense-in-depth invariant in addition to root immutability and last-super-admin guards.
+     */
+    public void assertActiveRootInvariant(User target, boolean removesActiveRoot) {
+        if (!removesActiveRoot || target == null || !target.isRootSuperAdmin()
+                || target.getAccountStatus() != AccountStatus.ACTIVE) {
+            return;
+        }
+        long remainingActiveRoots = userRepository.findAll().stream()
+                .filter(User::isRootSuperAdmin)
+                .filter(u -> u.getAccountStatus() == AccountStatus.ACTIVE)
+                .filter(u -> !java.util.Objects.equals(u.getId(), target.getId()))
+                .count();
+        if (remainingActiveRoots < 1) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "LAST_ROOT_SUPER_ADMIN_PROTECTED",
+                    "At least one active Root Super Admin must remain");
+        }
+    }
+
     private String canonicalUsername(String raw) {
         if (raw == null) return "";
         String trimmed = raw.trim();
@@ -147,6 +167,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             governanceService.assertNotRootSuperAdminMutation(target, "demoted");
+            assertActiveRootInvariant(target, target.isRootSuperAdmin());
             if (roleName == ERole.SUPER_ADMIN) {
                 governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
                 governanceService.assertLastSuperAdminProtected(target, true, null);
@@ -164,6 +185,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             if (status != AccountStatus.ACTIVE) governanceService.assertNotRootSuperAdminMutation(target, "disabled/suspended");
+            assertActiveRootInvariant(target, status != AccountStatus.ACTIVE);
             governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
             governanceService.assertLastSuperAdminProtected(target, false, status);
             target.setAccountStatus(status);

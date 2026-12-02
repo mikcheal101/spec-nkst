@@ -17,6 +17,9 @@ coverage/
 src/web/coverage/*
 .specify/extensions/.cache/
 
+# Runtime-generated one-time seed credentials (never track)
+seed-output/
+
 # Java / Maven / Gradle
 target/
 build/

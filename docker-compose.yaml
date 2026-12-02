@@ -113,6 +113,9 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Shared service-to-service credential. Fail closed: never fall back to a default.
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?set INTERNAL_AUTH_TOKEN in .env or your secret store}
+      AUTH_BACKFILL_CREDENTIALS_ENABLED: ${AUTH_BACKFILL_CREDENTIALS_ENABLED:-false}
       AUTH_RATELIMIT_SIGNIN_MAX_ATTEMPTS: 1000
       AUTH_RATELIMIT_SIGNIN_WINDOW_MINUTES: 1
       AUTH_RATELIMIT_REFRESH_MAX_REQUESTS: 1000
@@ -163,6 +166,10 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Same secret source as the auth service. Fail closed: never fall back to a default.
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?set INTERNAL_AUTH_TOKEN in .env or your secret store}
+      AUTH_SERVICE_URL: http://auth:81
+      AUTH_BACKFILL_CREDENTIALS_ENABLED: ${AUTH_BACKFILL_CREDENTIALS_ENABLED:-false}
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/82' || exit 1"]
       interval: 15s

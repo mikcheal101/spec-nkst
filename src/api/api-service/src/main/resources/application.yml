@@ -4,3 +4,14 @@ cors:
     - http://127.0.0.1:3000
     - http://localhost:5173
     - http://127.0.0.1:5173
+
+# Member onboarding & first-login credential hardening.
+# `api-service` calls the auth-owned internal credential endpoints only after the
+# member transaction commits. A blank token fails closed.
+services:
+  auth:
+    url: ${AUTH_SERVICE_URL:http://localhost:81}
+    internal-token: ${INTERNAL_AUTH_TOKEN:}
+    connect-timeout-ms: ${AUTH_SERVICE_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${AUTH_SERVICE_READ_TIMEOUT_MS:5000}
+    provision-timeout-ms: ${AUTH_SERVICE_PROVISION_TIMEOUT_MS:5000}

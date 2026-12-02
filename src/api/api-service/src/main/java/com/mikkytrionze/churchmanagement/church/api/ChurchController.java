@@ -32,12 +32,21 @@ public class ChurchController {
     private final SubChurchAdminAssignmentService subChurchAdminAssignmentService;
     private final SecurityUtils securityUtils;
 
+    /** Maximum accepted search term length after trimming, matching the selector contract. */
+    private static final int MAX_SEARCH_CODE_POINTS = 100;
+
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'CHURCH', 'VIEW')")
     public ResponseEntity<Page<ChurchResponse>> getChurches(
             @RequestParam(value = "search", required = false) String search,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
-        Page<ChurchResponse> churches = this.churchService.getChurches(pageable, search);
+        String effectiveSearch = search == null ? null : search.trim();
+        if (effectiveSearch != null && !effectiveSearch.isEmpty()
+                && effectiveSearch.codePointCount(0, effectiveSearch.length()) > MAX_SEARCH_CODE_POINTS) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "Search term must be 100 characters or fewer");
+        }
+        Page<ChurchResponse> churches = this.churchService.getChurches(pageable, effectiveSearch);
         return ResponseEntity.ok().body(churches);
     }
 

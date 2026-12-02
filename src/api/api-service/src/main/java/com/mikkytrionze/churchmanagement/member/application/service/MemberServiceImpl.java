@@ -81,10 +81,17 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional
     public MemberResponse saveMember(MemberRequest memberRequest) {
+        if (memberRequest == null || memberRequest.getChurchId() == null) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "MEMBER_CHURCH_REQUIRED");
+        }
         securityUtils.assertChurchScope(memberRequest.getChurchId());
         Church church = churchRepository.findById(memberRequest.getChurchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Church", memberRequest.getChurchId()));
-        if (!"ACTIVE".equalsIgnoreCase(church.getStatus())) throw new IllegalArgumentException("Church is not active");
+        if (!"ACTIVE".equalsIgnoreCase(church.getStatus())) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "MEMBER_CHURCH_INACTIVE");
+        }
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
 
         Member member = Member.builder()

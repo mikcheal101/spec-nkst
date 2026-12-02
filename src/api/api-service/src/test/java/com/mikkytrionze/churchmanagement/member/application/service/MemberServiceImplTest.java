@@ -15,6 +15,7 @@ import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
+import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
@@ -128,6 +129,54 @@ class MemberServiceImplTest {
         assertNotNull(result);
         assertEquals(1L, result.getId());
         verify(baptismRecordService, never()).save(any());
+    }
+
+    @Test
+    void rejectsNullChurchWithoutSavingPublishingOrProvisioning() {
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel("1234567890")
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(null)
+                .build();
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> memberService.saveMember(memberRequest));
+
+        assertEquals("MEMBER_CHURCH_REQUIRED", error.getMessage());
+        verifyNoInteractions(churchRepository);
+        verify(memberRepository, never()).save(any(Member.class));
+        verifyNoInteractions(memberEventPublisher);
+    }
+
+    @Test
+    void rejectsInactiveChurchWithoutSavingPublishingOrProvisioning() {
+        Church church = Church.builder()
+                .id(1L)
+                .name("Test Church")
+                .address("123 Main St")
+                .status("INACTIVE")
+                .build();
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel("1234567890")
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(1L)
+                .build();
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> memberService.saveMember(memberRequest));
+
+        assertEquals("MEMBER_CHURCH_INACTIVE", error.getMessage());
+        verify(memberRepository, never()).save(any(Member.class));
+        verifyNoInteractions(memberEventPublisher);
     }
 
     @Test

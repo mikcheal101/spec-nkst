@@ -205,9 +205,9 @@ public class ChurchServiceImpl implements ChurchService {
     @Override
     public Page<ChurchResponse> getChurches(Pageable pageable, String search) {
         String term = search == null ? null : search.trim();
-        if (term != null && !term.isEmpty() && term.codePointCount(0, term.length()) > 200) {
+        if (term != null && !term.isEmpty() && term.codePointCount(0, term.length()) > 100) {
             throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
-                    "Search term must be 200 characters or fewer");
+                    "Search term must be 100 characters or fewer");
         }
         Pageable effective = pageable.getSort().isSorted()
                 ? pageable

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,7 +15,6 @@ import com.mikkytrionze.churchmanagement.TestCacheConfig;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService;
-import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,12 +83,12 @@ class ChurchListSearchContractTest {
 
     @Test
     void overlongSearchIsRejectedAsBadRequest() throws Exception {
-        when(churchService.getChurches(any(Pageable.class), any()))
-                .thenThrow(new BadRequestException("Search term must be 200 characters or fewer"));
-
-        mockMvc.perform(get("/api/v1/churches").param("search", "x".repeat(201)))
+        mockMvc.perform(get("/api/v1/churches").param("search", "x".repeat(101)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Search term must be 100 characters or fewer"));
+
+        verify(churchService, never()).getChurches(any(Pageable.class), any());
     }
 
     @Test

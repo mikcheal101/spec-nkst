@@ -1,9 +1,11 @@
 package com.mikkytrionze.churchmanagement.member.api;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -150,6 +152,26 @@ class MemberControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1));
+    }
+
+    @Test
+    void rejectsMemberCreationWithoutChurchBeforeCallingTheService() throws Exception {
+        MemberRequest request = MemberRequest.builder()
+                .firstName("John").lastName("Doe")
+                .tel("1234567890").gender("MALE")
+                .isBaptised(false).emailAddress("john@example.com")
+                .churchId(null)
+                .build();
+
+        mockMvc.perform(post("/api/v1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details.fieldErrors[*].field").value(hasItem("churchId")))
+                .andExpect(jsonPath("$.details.fieldErrors[*].message").value(hasItem("MEMBER_CHURCH_REQUIRED")));
+
+        verify(memberService, never()).saveMember(any(MemberRequest.class));
     }
 
     @Test

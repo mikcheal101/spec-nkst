@@ -321,17 +321,17 @@ cd src/mobile && npm run lint
 
 All three modules pass `./mvnw verify` with the `search`/`dashboard` (api-service) and
 `AnnouncementController`/`AnnouncementServiceImpl`/`AnnouncementRepository` (announcement) JaCoCo
-include sets at 95% instruction and 95% branch. Final counts: **681 + 27 + 209 tests**, 0
-Checkstyle violations, 0 SpotBugs/FindSecBugs findings. Measured 2026-12-01:
+include sets at 95% instruction and 95% branch. Final counts: **723 + 27 + 209 tests**, 0
+Checkstyle violations, 0 SpotBugs/FindSecBugs findings. Measured 2026-12-02:
 
 | Layer | Result | Report |
 | --- | --- | --- |
-| `api-service` in-scope JaCoCo | 99.32% instruction / 95.14% branch | `src/api/api-service/target/site/jacoco/` |
+| `api-service` in-scope JaCoCo | 99.43% instruction / 97.07% branch (723 tests) | `src/api/api-service/target/site/jacoco/` |
 | `announcement` in-scope JaCoCo | 100.00% instruction / 100.00% branch (27 tests) | `src/api/announcement/target/site/jacoco/` |
 | `auth` | 209 tests pass; static analysis clean; no feature JaCoCo include set (see `coverage-baseline.md`) | `src/api/auth/target/site/jacoco/` |
-| Checkstyle | 0 violations, all modules (681 + 27 + 209 tests) | `src/api/*/target/checkstyle-result.xml` |
+| Checkstyle | 0 violations, all modules (723 + 27 + 209 tests) | `src/api/*/target/checkstyle-result.xml` |
 | SpotBugs + FindSecBugs | 0 high-priority findings, all modules | `src/api/*/target/spotbugsXml.xml` |
-| Web Vitest coverage | 99.38% statements / 97.50% branches / 99.76% functions / 99.75% lines | `src/web/coverage/` |
+| Web Vitest coverage | 1,266 tests; 99.39% statements / 97.60% branches / 99.76% functions / 99.75% lines | `src/web/coverage/` |
 | Web TypeScript | 0 errors (`npx tsc -b`) | — |
 | Web ESLint | 0 errors/warnings (`eslint src --max-warnings=0`) | — |
 | Mobile ESLint | 0 errors/warnings (`eslint . --max-warnings=0`) | — |
@@ -348,17 +348,21 @@ synthetic corpus, not an Elasticsearch round-trip. SC-003 is evidenced by
 
 ### Browser, accessibility, and SC-003 evidence (T105/T116/T118)
 
-Executed 2026-12-01 against the compose stack (`http://127.0.0.1:3000`):
+Executed 2026-12-02 against the compose stack (`http://127.0.0.1:3000`), and the same gate
+passed in CI on head `a616574` (run
+[46799236676](https://github.com/mikcheal101/spec-nkst/actions/runs/46799236676), 9/9 checks):
 
 | Browser | Functional spec | Accessibility spec | Latency spec (p95 suggestions / results) |
 | --- | --- | --- | --- |
-| Chromium | 10 passed, 3 skipped | 3 passed | 439 ms / 182 ms |
-| Firefox | 10 passed, 3 skipped | 3 passed | 558 ms / 212 ms |
-| WebKit | 10 passed, 3 skipped | 3 passed | 571 ms / 237 ms |
-| Edge | 10 passed, 3 skipped | 3 passed | 444 ms / 185 ms |
+| Chromium | 10 passed, 3 skipped | 3 passed | 420 ms / 167 ms |
+| Firefox | 10 passed, 3 skipped | 3 passed | 546 ms / 243 ms |
+| WebKit | 10 passed, 3 skipped | 3 passed | 519 ms / 235 ms |
+| Edge | 10 passed, 3 skipped | 3 passed | 430 ms / 170 ms |
 
-- Aggregate: **56 passed, 12 skipped**, exit 0 (re-run 2026-12-01 after the
-  created-church search-visibility fix). The 12 skipped tests are the three
+- Aggregate: **56 passed, 12 skipped**, exit 0 (re-run 2026-12-02, 5.6 min, after the
+  self-seeding journey fix). The functional and accessibility journeys create their own
+  searchable church and poll `GET /api/v1/search` for indexing before asserting a suggestion
+  listbox, so they no longer depend on demo fixtures. The 12 skipped tests are the three
   cross-principal legs per browser, which need `SCOPED_ADMIN_USERNAME`/`SCOPED_ADMIN_PASSWORD`;
   `CrossPrincipalScopeTest` covers the same rule at the service layer, and the skip carries a
   time-bound exception in `security/evidence/security-gates.md` (QA Maintainer, 2027-01-31).
@@ -366,7 +370,7 @@ Executed 2026-12-01 against the compose stack (`http://127.0.0.1:3000`):
   768×1024, and 375×812; zero blocking violations in every browser.
 - SC-003: 35 measured queries per browser (37-query corpus, 2 documented warm-ups excluded),
   **140/140 within 2 s** for both suggestions and results/no-results, zero silent no-ops.
-  Pooled p50/p95: **440/546 ms** for suggestions and **166/222 ms** for results. Evidence:
+  Pooled p50/p95: **418/506 ms** for suggestions and **158/218 ms** for results. Evidence:
   `src/web/e2e/evidence/search-latency-<browser>.json`.
 - User-visible church creation timing is validated in the Chromium functional spec: create,
   confirmation/highlight, and a name/address search complete within the 2 s acceptance window.

@@ -1,6 +1,6 @@
 # UX / QA Coverage — Principle VII PR Evidence
 
-**Feature**: `010-church-search-live-sync` | **Task**: T117 | **Updated**: 2026-12-01
+**Feature**: `010-church-search-live-sync` | **Task**: T117 | **Updated**: 2026-12-02
 
 Every row links a critical journey or key UI state to an executed, traceable test. Backend
 tests live under `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/`,
@@ -70,13 +70,14 @@ each browser run.
 
 | Browser | `church-search-live-sync.spec.ts` | `church-search-live-sync.accessibility.spec.ts` | `search-latency.spec.ts` | Evidence |
 | --- | --- | --- | --- | --- |
-| Chromium | 10 passed, 3 skipped | 3 passed | 1 passed — p95 439 ms suggestions / 182 ms results | `src/web/e2e/evidence/search-latency-chromium.json` |
-| Firefox | 10 passed, 3 skipped | 3 passed | 1 passed — p95 558 ms / 212 ms | `src/web/e2e/evidence/search-latency-firefox.json` |
-| WebKit | 10 passed, 3 skipped | 3 passed | 1 passed — p95 571 ms / 237 ms | `src/web/e2e/evidence/search-latency-webkit.json` |
-| Edge | 10 passed, 3 skipped | 3 passed | 1 passed — p95 444 ms / 185 ms | `src/web/e2e/evidence/search-latency-edge.json` |
+| Chromium | 10 passed, 3 skipped | 3 passed | 1 passed — p95 420 ms suggestions / 167 ms results | `src/web/e2e/evidence/search-latency-chromium.json` |
+| Firefox | 10 passed, 3 skipped | 3 passed | 1 passed — p95 546 ms / 243 ms | `src/web/e2e/evidence/search-latency-firefox.json` |
+| WebKit | 10 passed, 3 skipped | 3 passed | 1 passed — p95 519 ms / 235 ms | `src/web/e2e/evidence/search-latency-webkit.json` |
+| Edge | 10 passed, 3 skipped | 3 passed | 1 passed — p95 430 ms / 170 ms | `src/web/e2e/evidence/search-latency-edge.json` |
 
-Aggregate: **56 passed, 12 skipped**, exit 0, across four browsers on 2026-12-01 (re-run after the
-created-church search-visibility fix). The 12 skipped
+Aggregate: **56 passed, 12 skipped**, exit 0, across four browsers on 2026-12-02 (5.6 min,
+re-run after the self-seeding journey fix; the same gate passed in CI on head `a616574`, run
+[46799236676](https://github.com/mikcheal101/spec-nkst/actions/runs/46799236676)). The 12 skipped
 tests are the three cross-principal legs on each of the four browsers; they require
 `SCOPED_ADMIN_USERNAME`/`SCOPED_ADMIN_PASSWORD`. They are covered by
 `CrossPrincipalScopeTest` at the service layer and stay skipped locally until a scoped
@@ -85,7 +86,7 @@ The skip is covered by the time-bound exception in `security/evidence/security-g
 (owner QA Maintainer, expiry 2027-01-31) until the fixture is provisioned in CI/staging.
 Pooled SC-003 evidence over all four browsers: 140/140 measured queries (35 per browser,
 warm-ups excluded) completed with suggestions and results/no-results within 2 s, pooled
-p50/p95 440/546 ms for suggestions and 166/222 ms for results, with zero silent no-ops.
+p50/p95 418/506 ms for suggestions and 158/218 ms for results, with zero silent no-ops.
 
 ## 5. Links
 

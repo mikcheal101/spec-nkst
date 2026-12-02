@@ -3,6 +3,7 @@
 **Feature**: `010-church-search-live-sync` | **Tasks**: T109–T117
 **Last updated**: 2026-12-02
 **CI source of truth**: `.github/workflows/security.yml`
+**Verified CI run**: https://github.com/mikcheal101/spec-nkst/actions/runs/46799236676 — 9/9 checks passed on head `a616574` (Playwright 33m11s; all other gates under 6m)
 
 One row per release gate. A gate is **PASS** only when it ran in this environment and its
 artifact is present. Anything not runnable here is recorded as a time-bound exception with
@@ -26,7 +27,7 @@ the same gates on every pull request and protected-branch push.
 | Mobile ESLint | **PASS** | `cd src/mobile && npm run lint` | — | — |
 | Web TypeScript | **PASS** | `cd src/web && npx tsc -b` | — | — |
 | Frontend coverage (Vitest) | **PASS** | `cd src/web && npx vitest run --coverage` | `src/web/coverage/` | Legacy files excluded with measured baseline in `coverage-baseline.md` |
-| E2E + responsive/a11y + latency | **PASS locally; CI gate executable** | `npx playwright test e2e/church-search-live-sync.spec.ts e2e/church-search-live-sync.accessibility.spec.ts e2e/search-latency.spec.ts --project=chromium --project=firefox --project=webkit --project=edge`; CI installs `msedge`, writes CI-only DB/JWT values, uses the canonical super-admin fixture (or `PROFILE_E2E_*` secrets), and runs all four projects | `src/web/e2e/evidence/`, Playwright report, CI JUnit artifact | Skipped scoped-principal legs — QA Maintainer, 2027-01-31 |
+| E2E + responsive/a11y + latency | **PASS (local + CI run 46799236676)** | `npx playwright test e2e/church-search-live-sync.spec.ts e2e/church-search-live-sync.accessibility.spec.ts e2e/search-latency.spec.ts --project=chromium --project=firefox --project=webkit --project=edge`; CI installs `msedge`, writes CI-only DB/JWT values, uses the canonical super-admin fixture (or `PROFILE_E2E_*` secrets), and runs all four projects | `src/web/e2e/evidence/`, Playwright report, CI JUnit artifact | Skipped scoped-principal legs — QA Maintainer, 2027-01-31 |
 | Traceability (SC-008) | **PASS** | `traceability.md` matrix | `traceability.md` (37/37 = 100%) | — |
 | Usability (SC-007) | **NOT EXECUTED — time-bound acceptance** | Moderated protocol v1.0 with ≥10 representative users | `usability/protocol.md`, `usability/results.md` | Product Design Lead — 2027-01-31 |
 
@@ -103,9 +104,14 @@ that predate the feature are listed with their measured baseline in `coverage-ba
 ### E2E, accessibility, and latency (T105/T116/T118)
 
 Executed 2026-12-02 across all four release-gate browsers, exit 0, **56 passed / 12 skipped**.
-This is a re-run after the page-envelope/lookup fix: Spring Data's `VIA_DTO` page shape is now
-flattened at the web request boundary, and a newly created church is inserted into the paginated
-hierarchy lookup so the parent selector no longer depends on an in-flight page read.
+The same gate passed in CI on head `a616574` (run
+[46799236676](https://github.com/mikcheal101/spec-nkst/actions/runs/46799236676), Playwright
+job 33m11s, 9/9 checks green). This is a re-run after the page-envelope/lookup fix: Spring
+Data's `VIA_DTO` page shape is now flattened at the web request boundary, and a newly created
+church is inserted into the paginated hierarchy lookup so the parent selector no longer
+depends on an in-flight page read. The functional and accessibility journeys now seed their
+own searchable church and poll the search API for indexing before asserting a suggestion
+listbox, so they no longer depend on demo fixtures being present in the CI database.
 
 - `church-search-live-sync.spec.ts`: 10 passed / 3 skipped per browser on Chromium, Firefox,
   WebKit, and Edge. The three cross-principal tests stay skipped locally because no

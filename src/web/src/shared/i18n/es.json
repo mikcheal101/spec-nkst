@@ -122,5 +122,35 @@
       "selected": "Iglesia seleccionada",
       "clear": "Borrar selección de iglesia"
     }
+  },
+  "firstLogin": {
+    "title": "Establece una nueva contraseña",
+    "description": "Tu cuenta recibió una credencial temporal. Cámbiala antes de usar la plataforma.",
+    "currentPassword": "Contraseña temporal",
+    "newPassword": "Nueva contraseña",
+    "confirmPassword": "Confirmar nueva contraseña",
+    "policy": "Usa al menos 12 caracteres con mayúscula, minúscula, número y símbolo. No reutilices tu nombre, teléfono, correo ni una contraseña común.",
+    "requiredFields": "Introduce tu contraseña temporal y la nueva contraseña dos veces.",
+    "expired": "Esta credencial temporal ha caducado.",
+    "expiredTitle": "Credencial temporal caducada",
+    "expiredGuidance": "Pide a un administrador una nueva credencial de un solo uso y vuelve a iniciar sesión.",
+    "notEligible": "Esta cuenta no puede iniciar sesión. Contacta con un administrador.",
+    "signInAgain": "Tu contraseña cambió, pero la sesión no se pudo refrescar. Inicia sesión con la nueva contraseña.",
+    "genericError": "No se pudo actualizar la contraseña. Inténtalo de nuevo.",
+    "submit": "Actualizar contraseña",
+    "submitting": "Actualizando…",
+    "signOut": "Cerrar sesión",
+    "violations": {
+      "TOO_SHORT": "Usa al menos 12 caracteres",
+      "MISSING_UPPER": "Añade una letra mayúscula",
+      "MISSING_LOWER": "Añade una letra minúscula",
+      "MISSING_NUMBER": "Añade un número",
+      "MISSING_SYMBOL": "Añade un símbolo",
+      "COMMON_PASSWORD": "Elige una contraseña menos común",
+      "SAME_AS_CURRENT": "La nueva contraseña debe ser diferente de la actual",
+      "CONTAINS_IDENTITY": "La contraseña no debe contener tus datos de identidad",
+      "MISMATCH": "La confirmación no coincide",
+      "UNKNOWN": "La contraseña no cumple la política"
+    }
   }
 }

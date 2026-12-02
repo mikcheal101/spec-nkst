@@ -187,5 +187,35 @@
     },
     "retry": "Réessayer le provisionnement",
     "copyFailed": "La copie a échoué. Sélectionnez le mot de passe et copiez-le manuellement."
+  },
+  "firstLogin": {
+    "title": "Définir un nouveau mot de passe",
+    "description": "Un identifiant temporaire a été émis pour votre compte. Remplacez-le avant d’utiliser la plateforme.",
+    "currentPassword": "Mot de passe temporaire",
+    "newPassword": "Nouveau mot de passe",
+    "confirmPassword": "Confirmer le nouveau mot de passe",
+    "policy": "Utilisez au moins 12 caractères avec une majuscule, une minuscule, un chiffre et un symbole. Ne réutilisez pas votre nom, téléphone, e-mail ou un mot de passe courant.",
+    "requiredFields": "Saisissez votre mot de passe temporaire et le nouveau mot de passe deux fois.",
+    "expired": "Cet identifiant temporaire a expiré.",
+    "expiredTitle": "Identifiant temporaire expiré",
+    "expiredGuidance": "Demandez à un administrateur un nouvel identifiant à usage unique, puis reconnectez-vous.",
+    "notEligible": "Ce compte ne peut pas se connecter. Contactez un administrateur.",
+    "signInAgain": "Votre mot de passe a changé, mais la session n’a pas pu être actualisée. Reconnectez-vous avec le nouveau mot de passe.",
+    "genericError": "Le mot de passe n’a pas pu être mis à jour. Réessayez.",
+    "submit": "Mettre à jour le mot de passe",
+    "submitting": "Mise à jour…",
+    "signOut": "Se déconnecter",
+    "violations": {
+      "TOO_SHORT": "Utilisez au moins 12 caractères",
+      "MISSING_UPPER": "Ajoutez une majuscule",
+      "MISSING_LOWER": "Ajoutez une minuscule",
+      "MISSING_NUMBER": "Ajoutez un chiffre",
+      "MISSING_SYMBOL": "Ajoutez un symbole",
+      "COMMON_PASSWORD": "Choisissez un mot de passe moins courant",
+      "SAME_AS_CURRENT": "Le nouveau mot de passe doit différer de l’actuel",
+      "CONTAINS_IDENTITY": "Le mot de passe ne doit pas contenir vos informations d’identité",
+      "MISMATCH": "La confirmation ne correspond pas",
+      "UNKNOWN": "Le mot de passe ne respecte pas la politique"
+    }
   }
 }

@@ -106,7 +106,6 @@ describe('Admins', () => {
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'newuser')
-    await user.type(inputs[1], 'pass1234')
     const submitBtn = document.querySelector('.mf-footer .mf-btn-save')!
     await user.click(submitBtn)
     expect(mockMutateAsync).toHaveBeenCalled()
@@ -119,7 +118,6 @@ describe('Admins', () => {
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'newuser')
-    await user.type(inputs[1], 'pass1234')
     await user.click(document.querySelector('.mf-footer .mf-btn-save')!)
     expect(toastError).toHaveBeenCalledWith('Create failed')
   })
@@ -131,7 +129,6 @@ describe('Admins', () => {
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'newuser')
-    await user.type(inputs[1], 'pass1234')
     await user.click(document.querySelector('.mf-footer .mf-btn-save')!)
     expect(toastError).toHaveBeenCalledWith('Failed to create account')
   })
@@ -227,19 +224,30 @@ describe('Admins', () => {
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
-    await user.type(inputs[1], 'pass1234')
     await user.click(document.querySelector('.mf-footer .mf-btn-save')!)
     expect(mockMutateAsync).not.toHaveBeenCalled()
   })
 
-  it('does not submit create account when password is empty', async () => {
+  it('reveals the generated one-time credential exactly once', async () => {
+    mockMutateAsync.mockResolvedValueOnce({
+      id: 'u9',
+      username: 'newuser',
+      roles: [],
+      status: 'ACTIVE',
+      permissions: [],
+      oneTimePassword: 'Temp!Passw0rd9',
+      credentialExpiresAt: '2027-01-01T00:00:00Z',
+    })
     const user = userEvent.setup()
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'newuser')
     await user.click(document.querySelector('.mf-footer .mf-btn-save')!)
-    expect(mockMutateAsync).not.toHaveBeenCalled()
+
+    expect(await screen.findByText('Temp!Passw0rd9')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('credentials.dismiss'))
+    expect(screen.queryByText('Temp!Passw0rd9')).not.toBeInTheDocument()
   })
 
   it('creates account with no churchId', async () => {
@@ -254,7 +262,6 @@ describe('Admins', () => {
     await user.click(screen.getByText('Create Account'))
     const inputs = document.querySelectorAll('.mf-input')
     await user.type(inputs[0], 'newuser')
-    await user.type(inputs[1], 'pass1234')
     const submitBtn = document.querySelector('.mf-footer .mf-btn-save')!
     await user.click(submitBtn)
     expect(mockMutateAsync).toHaveBeenCalled()

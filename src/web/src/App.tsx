@@ -20,6 +20,7 @@ import ChurchDetail from './pages/ChurchDetail'
 import Notifications from './pages/Notifications'
 import Settings from './pages/Settings'
 import Profile from './pages/Profile'
+import FirstLogin, { FirstLoginRoute } from './pages/FirstLogin'
 import Admins from './pages/Admins'
 import SearchResults from './pages/SearchResults'
 import Layout from './components/Layout'
@@ -31,6 +32,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const { user, loading } = useAuth()
   if (loading) return <div className="loading-screen">{t('common.loading')}</div>
+  if (user?.mustChangePassword) return <Navigate to="/first-login" replace />
   if (user) return <Navigate to="/dashboard" replace />
   return <>{children}</>
 }
@@ -45,6 +47,7 @@ export default function App() {
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
         <Route path="/reset-password" element={<PublicRoute><ResetPassword /></PublicRoute>} />
+        <Route path="/first-login" element={<FirstLoginRoute><FirstLogin /></FirstLoginRoute>} />
         <Route path="/dashboard" element={<ProtectedRoute><Layout><Dashboard /></Layout></ProtectedRoute>} />
         <Route path="/search" element={<ProtectedRoute><Layout><SearchResults /></Layout></ProtectedRoute>} />
         <Route path="/members" element={<PermissionRoute permission="can_read_members"><ProtectedRoute><Layout><Members /></Layout></ProtectedRoute></PermissionRoute>} />

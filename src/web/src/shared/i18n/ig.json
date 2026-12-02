@@ -122,5 +122,35 @@
       "selected": "Chọọchị ahọpụtara",
       "clear": "Hichapụ nhọrọ chọọchị"
     }
+  },
+  "firstLogin": {
+    "title": "Tọọ paswọọdụ ọhụrụ",
+    "description": "E nyere akaụntụ gị paswọọdụ nwa oge. Dochie ya tupu i jiri ikpo okwu.",
+    "currentPassword": "Paswọọdụ nwa oge",
+    "newPassword": "Paswọọdụ ọhụrụ",
+    "confirmPassword": "Kwenye paswọọdụ ọhụrụ",
+    "policy": "Jiri opekata mpe mkpụrụedemede 12 nwere mkpụrụ ukwu, obere, ọnụọgụ, na akara. Ejila aha, ekwentị, email, ma ọ bụ paswọọdụ a na-ahụkarị.",
+    "requiredFields": "Tinye paswọọdụ nwa oge na paswọọdụ ọhụrụ ugboro abụọ.",
+    "expired": "Paswọọdụ nwa oge a agafeela.",
+    "expiredTitle": "Paswọọdụ nwa oge agafeela",
+    "expiredGuidance": "Kpọtụrụ onye nchịkwa maka paswọọdụ ọhụrụ otu oge, wee banye ọzọ.",
+    "notEligible": "Akaụntụ a enweghị ike ịbanye. Kpọtụrụ onye nchịkwa.",
+    "signInAgain": "Paswọọdụ gị gbanwere, mana enweghị ike imelite nnọkọ. Banye na paswọọdụ ọhụrụ.",
+    "genericError": "Enweghị ike imelite paswọọdụ. Nwaa ọzọ.",
+    "submit": "Melite paswọọdụ",
+    "submitting": "Na-emelite…",
+    "signOut": "Pụọ",
+    "violations": {
+      "TOO_SHORT": "Jiri opekata mpe mkpụrụedemede 12",
+      "MISSING_UPPER": "Tinye mkpụrụ ukwu",
+      "MISSING_LOWER": "Tinye obere mkpụrụ",
+      "MISSING_NUMBER": "Tinye ọnụọgụ",
+      "MISSING_SYMBOL": "Tinye akara",
+      "COMMON_PASSWORD": "Họrọ paswọọdụ na-adịghị ahụkarị",
+      "SAME_AS_CURRENT": "Paswọọdụ ọhụrụ aghaghị ịdị iche na nke ugbu a",
+      "CONTAINS_IDENTITY": "Paswọọdụ agaghị enwe ozi njirimara gị",
+      "MISMATCH": "Nkwenye adabaghị",
+      "UNKNOWN": "Paswọọdụ ezughị iwu"
+    }
   }
 }

@@ -222,5 +222,35 @@
     },
     "retry": "Retry provisioning",
     "copyFailed": "Copy failed. Select the password and copy it manually."
+  },
+  "firstLogin": {
+    "title": "Set a new password",
+    "description": "Your account was issued a temporary credential. Replace it before using the platform.",
+    "currentPassword": "Temporary password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "policy": "Use at least 12 characters with an upper-case letter, a lower-case letter, a number, and a symbol. Do not reuse your name, phone number, email, or a common password.",
+    "requiredFields": "Enter your temporary password and the new password twice.",
+    "expired": "This temporary credential has expired.",
+    "expiredTitle": "Temporary credential expired",
+    "expiredGuidance": "Contact an administrator to issue a fresh one-time credential, then sign in again.",
+    "notEligible": "This account is not eligible to sign in. Contact an administrator.",
+    "signInAgain": "Your password changed, but the session could not be refreshed. Sign in with the new password.",
+    "genericError": "The password could not be updated. Please try again.",
+    "submit": "Update password",
+    "submitting": "Updating…",
+    "signOut": "Sign out",
+    "violations": {
+      "TOO_SHORT": "Use at least 12 characters",
+      "MISSING_UPPER": "Add an upper-case letter",
+      "MISSING_LOWER": "Add a lower-case letter",
+      "MISSING_NUMBER": "Add a number",
+      "MISSING_SYMBOL": "Add a symbol",
+      "COMMON_PASSWORD": "Choose a less common password",
+      "SAME_AS_CURRENT": "The new password must differ from the current one",
+      "CONTAINS_IDENTITY": "The password must not contain your identity details",
+      "MISMATCH": "The confirmation does not match",
+      "UNKNOWN": "The password does not satisfy the policy"
+    }
   }
 }

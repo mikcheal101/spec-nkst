@@ -4,10 +4,18 @@ import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
 import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
 import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus, useSetDirectPermissions } from '../hooks/useAuth'
+import { useResetUserCredential } from '../hooks/useSecurityState'
 import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
 import type { SystemConfig } from '../services/api'
-import { authApi, auditApi, type AuditLogEntry, type SystemConfigurationEntry } from '../services/api'
+import { authApi, auditApi, type AuditLogEntry, type ManagedUser, type SystemConfigurationEntry } from '../services/api'
 import Skeleton from '../shared/components/Skeleton'
+import CredentialReveal from '../components/CredentialReveal'
+
+interface OneTimeCredentialView {
+  username: string
+  temporaryPassword: string
+  expiresAt: string
+}
 
 type PermObj = { id?: number; name?: string; key?: string; legacyAlias?: string; resource?: string; action?: string }
 type RoleLike = { id?: string | number; name: string; description?: string; permissions?: Array<string | PermObj>; displayName?: string; isSystem?: boolean; isProtected?: boolean; active?: boolean }
@@ -337,7 +345,7 @@ function RolesPanel() {
 
 function UsersPanel() {
   const { t } = useTranslation()
-  const { user: currentUser, hasPermission, refreshPermissions } = useAuth()
+  const { hasPermission, refreshPermissions } = useAuth()
   const { data: users = [], isLoading, error: queryError } = useUsers()
   const { data: rawRoles = [] } = useRolesList()
   const { data: sysConfigs = [] } = useSystemConfigurations()
@@ -346,6 +354,7 @@ function UsersPanel() {
   const revokeRoleMut = useRevokeRole()
   const setStatusMut = useSetUserStatus()
   const setDirectPermsMut = useSetDirectPermissions()
+  const resetCredentialMut = useResetUserCredential()
   const roles = useMemo(() => rawRoles as RoleLike[], [rawRoles])
   const directPermissionsPolicyEnabled = useMemo(() => {
     const entry = (sysConfigs as SystemConfigurationEntry[]).find((c) => String(c.configKey).toUpperCase() === 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED')
@@ -358,9 +367,9 @@ function UsersPanel() {
   const [pendingAction, setPendingAction] = useState<null | ((stepUpToken: string) => Promise<void>)>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [newUsername, setNewUsername] = useState('')
-  const [newPassword, setNewPassword] = useState('')
   const [newPhone, setNewPhone] = useState('')
   const [newRole, setNewRole] = useState('MEMBER')
+  const [revealedCredential, setRevealedCredential] = useState<OneTimeCredentialView | null>(null)
 
   async function runStepUpConfirm(password: string) {
     if (!pendingAction) return
@@ -387,16 +396,44 @@ function UsersPanel() {
     e.preventDefault()
     if (!newUsername.trim()) return
     try {
-      const res = await registerMut.mutateAsync({ username: newUsername.trim(), password: newPassword, phoneNumber: newPhone || undefined, churchId: currentUser?.churchId || undefined } as any)
-      const createdId = (res as any)?.id || (res as any)?.data?.id
+      const res = await registerMut.mutateAsync({ username: newUsername.trim() }) as ManagedUser
+      const createdId = res?.id || (res as any)?.data?.id
       if (createdId && newRole) {
         try { await assignRoleMut.mutateAsync({ userId: String(createdId), roleId: newRole }) } catch { /* role can be assigned manually */ }
       }
+      // The plaintext exists only in this response and is handed straight to the reveal panel;
+      // it is never fetched again, cached, or written to storage.
+      if (res?.oneTimePassword) {
+        setRevealedCredential({
+          username: res.username || newUsername.trim(),
+          temporaryPassword: res.oneTimePassword,
+          expiresAt: res.credentialExpiresAt || '',
+        })
+      }
       showSuccessToast('User created')
       setShowAdd(false)
-      setNewUsername(''); setNewPassword(''); setNewPhone(''); setNewRole('MEMBER')
+      setNewUsername(''); setNewPhone(''); setNewRole('MEMBER')
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Create failed')
+    }
+  }
+
+  async function handleResetCredential(u: any) {
+    const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
+    const doReset = async (stepUpToken?: string) => {
+      const res = await resetCredentialMut.mutateAsync({ userId: u.id, stepUpToken })
+      setRevealedCredential({
+        username: res.username || u.username,
+        temporaryPassword: res.temporaryPassword,
+        expiresAt: res.expiresAt,
+      })
+      showSuccessToast('Credential reset')
+    }
+    try {
+      if (isProtectedTarget) queueStepUp(async (token) => { await doReset(token) })
+      else await doReset()
+    } catch (err) {
+      showErrorToast(err instanceof Error ? err.message : 'Credential reset failed')
     }
   }
 
@@ -534,6 +571,14 @@ function UsersPanel() {
                       )}
                       <button
                         className="btn btn-sm btn-outline"
+                        disabled={!canManageUsers || isRoot || resetCredentialMut.isPending}
+                        title="Issue a fresh one-time temporary credential"
+                        onClick={() => handleResetCredential(u)}
+                      >
+                        Reset Credential
+                      </button>
+                      <button
+                        className="btn btn-sm btn-outline"
                         disabled={!canManageUsers || isRoot || setDirectPermsMut.isPending}
                         title={!directPermissionsPolicyEnabled ? 'Direct permissions disabled by policy; attempts are denied and audited.' : 'Set direct permissions (audited)'}
                         onClick={() => handleDirectPermissions(u)}
@@ -555,8 +600,8 @@ function UsersPanel() {
             <h3>{t('settings.addUser')}</h3>
             <form onSubmit={handleAddUser} className="dialog-form">
               <div className="form-group"><label>{t('auth.username')} <span className="required">*</span></label><input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required /></div>
-              <div className="form-group"><label>{t('auth.password')} <span className="required">*</span></label><input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} /></div>
               <div className="form-group"><label>{t('auth.phoneNumber')}</label><input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></div>
+              <p className="form-hint">A one-time temporary password is generated automatically and shown once after the account is created.</p>
               <div className="form-group"><label>Role</label><select value={newRole} onChange={(e) => setNewRole(e.target.value)}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
               <div className="dialog-actions">
                 <button type="button" className="btn btn-outline" onClick={() => setShowAdd(false)}>Cancel</button>
@@ -565,6 +610,16 @@ function UsersPanel() {
             </form>
           </div>
         </div>
+      )}
+
+      {revealedCredential && (
+        <CredentialReveal
+          open
+          username={revealedCredential.username}
+          temporaryPassword={revealedCredential.temporaryPassword}
+          expiresAt={revealedCredential.expiresAt}
+          onDismiss={() => setRevealedCredential(null)}
+        />
       )}
 
       <StepUpModal open={stepUpOpen} loading={stepUpLoading} onClose={() => { setStepUpOpen(false); setPendingAction(null) }} onConfirm={runStepUpConfirm} />

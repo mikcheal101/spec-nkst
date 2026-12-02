@@ -5,7 +5,7 @@ import React from 'react'
 
 vi.mock('../services/api', () => ({
   authApi: {
-    login: vi.fn(), logout: vi.fn(), register: vi.fn(), requestPasswordReset: vi.fn(),
+    login: vi.fn(), logout: vi.fn(), register: vi.fn(), provisionUser: vi.fn(), requestPasswordReset: vi.fn(),
     confirmPasswordReset: vi.fn(), listUsers: vi.fn(), assignRole: vi.fn(), revokeRole: vi.fn(),
     setUserStatus: vi.fn(), setDirectPermissions: vi.fn(), changePassword: vi.fn(),
   },
@@ -40,7 +40,7 @@ describe('useAuth hooks', () => {
     const spy = vi.spyOn(qc, 'invalidateQueries')
     const { result } = renderHook(() => hooks.useRegister(), { wrapper: wrapper(qc) })
     await act(async () => { await result.current.mutateAsync({} as any) })
-    expect(mock.register).toHaveBeenCalled()
+    expect(mock.provisionUser).toHaveBeenCalled()
     expect(spy).toHaveBeenCalledWith({ queryKey: ['users'] })
   })
   it('useRequestPasswordReset', async () => {

@@ -187,5 +187,35 @@
     },
     "retry": "Kae er u",
     "copyFailed": "Kopu kera ga. Sor pasiidi ne u kopu u a uwegh."
+  },
+  "firstLogin": {
+    "title": "Kera paswodi ipu",
+    "description": "A ne akaunt u paswodi u hii iyol. K exchanged ya ken a za hemen tom u a zenden.",
+    "currentPassword": "Paswodi u iyol",
+    "newPassword": "Paswodi ipu",
+    "confirmPassword": "Kohol paswodi ipu",
+    "policy": "Zan aluor a hember 12 ikyav i kera ikyav i kpishi, i piin, nombor, man ato. Kera zenden iyol, telefoni, imel, shin paswodi u gbenda.",
+    "requiredFields": "Zan paswodi u iyol man paswodi ipu uhar uhar.",
+    "expired": "Paswodi u iyol ne kela.",
+    "expiredTitle": "Paswodi u iyol kela",
+    "expiredGuidance": "Zan civir uor u nengen akaa hemen paswodi ipu u iyol uhar, man zenden a uhar.",
+    "notEligible": "Akaunt ne ka zenden ga. Civi uor u nengen akaa.",
+    "signInAgain": "Paswodi u ne gema, kpa uka zenden uhar ga. Zenden ken paswodi ipu.",
+    "genericError": "Uka gema paswodi ga. Nenge a uhar.",
+    "submit": "Gema paswodi",
+    "submitting": "A gema…",
+    "signOut": "Puu",
+    "violations": {
+      "TOO_SHORT": "Zan a hember 12 ikyav",
+      "MISSING_UPPER": "Zan ikyav i kpishi",
+      "MISSING_LOWER": "Zan ikyav i piin",
+      "MISSING_NUMBER": "Zan nombor",
+      "MISSING_SYMBOL": "Zan ato",
+      "COMMON_PASSWORD": "Zan paswodi u gbenda",
+      "SAME_AS_CURRENT": "Paswodi ipu i za kera hen u iyol",
+      "CONTAINS_IDENTITY": "Paswodi i za zan iyol u we ga",
+      "MISMATCH": "Kohol u dondon ga",
+      "UNKNOWN": "Paswodi u za hemen iyol ga"
+    }
   }
 }

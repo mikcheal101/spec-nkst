@@ -5,6 +5,7 @@
 // and returns { data, error } for every call.
 
 import toast from 'react-hot-toast'
+import type { SecurityState } from '../shared/utils/securityState'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 const AUTH_API_BASE = import.meta.env.VITE_AUTH_API_URL || API_BASE
@@ -327,10 +328,13 @@ export const searchApi = {
 
 export interface RegisterRequest {
   username: string
-  password: string
+  /** Legacy field kept for the remaining admin flow; the provisioning path ignores it. */
+  password?: string
   phoneNumber?: string
   baptismCardNumber?: string
   churchId?: string
+  roles?: string[]
+  status?: string
 }
 
 export interface LoginRequest {
@@ -343,6 +347,7 @@ export interface AuthResponse {
   refreshToken: string
   tokenType: string
   expiresIn: number
+  securityState?: SecurityState
 }
 
 export interface RefreshTokenRequest {
@@ -408,6 +413,24 @@ export interface ManagedUser {
   status: string
   churchId: string
   permissions: string[]
+  /** Present only on the provisioning/reset response; never re-fetched later. */
+  oneTimePassword?: string | null
+  credentialStatus?: string | null
+  credentialExpiresAt?: string | null
+}
+
+export interface CredentialResetResponse {
+  userId: number | string
+  username: string
+  temporaryPassword: string
+  expiresAt: string
+  credentialStatus: string
+}
+
+export interface FirstLoginChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
 }
 
 /** Auth & user management endpoints (identity-service, `AUTH_API_BASE`). */
@@ -478,8 +501,24 @@ export const authApi = {
   getUser(userId: string) {
     return request<ManagedUser>(`/api/v1/users/${encodeURIComponent(userId)}`, {}, AUTH_API_BASE)
   },
-  provisionUser(data: { username: string; password: string; roles?: string[]; status?: string }) {
+  provisionUser(data: { username: string; roles?: string[]; status?: string; password?: string }) {
     return request<ManagedUser>('/api/v1/users', { method: 'POST', body: JSON.stringify(data) }, AUTH_API_BASE)
+  },
+
+  resetUserCredential(userId: string | number, stepUpToken?: string) {
+    return request<CredentialResetResponse>(
+      `/api/v1/users/${encodeURIComponent(String(userId))}/credential/reset`,
+      { method: 'POST', body: JSON.stringify(stepUpToken ? { stepUpToken } : {}) },
+      AUTH_API_BASE,
+    )
+  },
+
+  firstLoginChangePassword(data: FirstLoginChangePasswordRequest) {
+    return request<{ securityState: SecurityState }>(
+      '/api/v1/auth/first-login/change-password',
+      { method: 'POST', body: JSON.stringify(data) },
+      AUTH_API_BASE,
+    )
   },
 
   changePassword(data: ChangePasswordRequest) {

@@ -2,8 +2,9 @@ import { useState, useMemo, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { usePeopleList } from '../hooks/usePeople'
 import { useUsers, useAssignRole, useRevokeRole, useRegister } from '../hooks/useAuth'
-import { useAuth } from '../context/AuthContext'
 import Skeleton from '../shared/components/Skeleton'
+import CredentialReveal from '../components/CredentialReveal'
+import type { ManagedUser } from '../services/api'
 
 const ADMIN_ROLE = 'CHURCH_ADMIN'
 
@@ -24,13 +25,14 @@ const IconClose = () => (
 )
 
 export default function Admins() {
-  const { user: currentUser } = useAuth()
-  const churchId = currentUser?.churchId
-
   const [query, setQuery] = useState('')
   const [showCreate, setShowCreate] = useState<number | null>(null)
   const [newUsername, setNewUsername] = useState('')
-  const [newPassword, setNewPassword] = useState('')
+  const [revealedCredential, setRevealedCredential] = useState<{
+    username: string
+    temporaryPassword: string
+    expiresAt: string
+  } | null>(null)
 
   const { data: pageResponse, isLoading } = usePeopleList({
     search: query || undefined,
@@ -78,17 +80,19 @@ export default function Admins() {
 
   async function handleCreateAccount(e: FormEvent) {
     e.preventDefault()
-    if (!showCreate || !newUsername.trim() || !newPassword.trim()) return
+    if (!showCreate || !newUsername.trim()) return
     try {
-      await registerMut.mutateAsync({
-        username: newUsername.trim(),
-        password: newPassword,
-        churchId: churchId || undefined,
-      })
+      const created = await registerMut.mutateAsync({ username: newUsername.trim() }) as ManagedUser
+      if (created?.oneTimePassword) {
+        setRevealedCredential({
+          username: created.username || newUsername.trim(),
+          temporaryPassword: created.oneTimePassword,
+          expiresAt: created.credentialExpiresAt || '',
+        })
+      }
       toast.success('Account created. Now assign the admin role.')
       setShowCreate(null)
       setNewUsername('')
-      setNewPassword('')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create account')
     }
@@ -245,8 +249,7 @@ export default function Admins() {
                     <input className="mf-input" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required autoFocus />
                   </div>
                   <div className="mf-field full">
-                    <label className="mf-label">Password <span className="required">*</span></label>
-                    <input className="mf-input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+                    <p className="mf-hint">A one-time temporary password is generated automatically and shown once after creation.</p>
                   </div>
                 </div>
               </div>
@@ -259,6 +262,16 @@ export default function Admins() {
             </form>
           </div>
         </div>
+      )}
+
+      {revealedCredential && (
+        <CredentialReveal
+          open
+          username={revealedCredential.username}
+          temporaryPassword={revealedCredential.temporaryPassword}
+          expiresAt={revealedCredential.expiresAt}
+          onDismiss={() => setRevealedCredential(null)}
+        />
       )}
     </div>
   )

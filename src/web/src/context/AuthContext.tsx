@@ -2,6 +2,11 @@ import { createContext, useContext, useCallback, useEffect, useState, type React
 import { useLogin, useLogout } from '../hooks/useAuth'
 import { authApi } from '../services/api'
 import { hasPermission as hasPerm, normalizePermissions } from '../shared/utils/permissions'
+import {
+  parseAccessTokenSecurityState,
+  type ParsedSecurityState,
+  type SecurityState,
+} from '../shared/utils/securityState'
 
 interface User {
   username: string
@@ -13,16 +18,23 @@ interface User {
   middleName?: string
   permissions?: string[]
   roles?: string[]
+  securityState?: SecurityState
+  mustChangePassword?: boolean
+  onboardingRequired?: boolean
+  securityStateGated?: boolean
+  securityStateIssue?: ParsedSecurityState['issue']
 }
 
 interface AuthContextType {
   user: User | null
   loading: boolean
-  login: (username: string, password: string) => Promise<string | null>
+  login: (username: string, password: string, options?: { reload?: boolean }) => Promise<string | null>
   logout: () => Promise<void>
   hasPermission: (required: string | string[]) => boolean
   refreshPermissions: () => Promise<void>
   updateProfileContext: (profile: Partial<User>) => void
+  /** Re-mint the session after first-login rotation so the new claims take effect. */
+  refreshSession: () => Promise<boolean>
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -30,12 +42,18 @@ const AuthContext = createContext<AuthContextType | null>(null)
 function parseToken(token: string): User | null {
   try {
     const payload = JSON.parse(atob(token.split('.')[1]))
+    const security = parseAccessTokenSecurityState(token)
     return {
       username: payload.sub || payload.username || '',
       churchId: payload.churchId,
       phoneNumber: payload.phoneNumber,
       permissions: payload.permissions ?? payload.authorities ?? [],
       roles: payload.roles ?? (payload.role ? [payload.role] : []),
+      securityState: security.state ?? undefined,
+      mustChangePassword: security.state?.mustChangePassword === true,
+      onboardingRequired: security.state?.onboardingRequired === true,
+      securityStateGated: security.gated,
+      securityStateIssue: security.issue,
     }
   } catch {
     return null
@@ -93,20 +111,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) void refreshPermissions()
   }, [])
 
-  const login = useCallback(async (username: string, password: string): Promise<string | null> => {
+  const login = useCallback(async (
+    username: string,
+    password: string,
+    options?: { reload?: boolean },
+  ): Promise<string | null> => {
     try {
       const data = await loginMut.mutateAsync({ username, password })
       persistTokens(data)
       const parsed = parseToken(localStorage.getItem('accessToken') || '')
       if (parsed) {
         setUser(parsed)
-        window.location.reload()
+        if (options?.reload !== false) window.location.reload()
       }
       return null
     } catch (err) {
       return err instanceof Error ? err.message : 'Login failed'
     }
   }, [loginMut])
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const refreshToken = localStorage.getItem('refreshToken')
+    if (!refreshToken) return false
+    try {
+      const res = await authApi.refreshToken({ refreshToken })
+      if (res.error || !res.data) return false
+      persistTokens(res.data)
+      const parsed = parseToken(localStorage.getItem('accessToken') || '')
+      if (!parsed) return false
+      setUser(parsed)
+      return parsed.mustChangePassword !== true
+    } catch {
+      return false
+    }
+  }, [])
 
   const logout = useCallback(async () => {
     const accessToken = localStorage.getItem('accessToken') || ''
@@ -127,7 +165,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission, refreshPermissions, updateProfileContext }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission, refreshPermissions, updateProfileContext, refreshSession }}>
       {children}
     </AuthContext.Provider>
   )

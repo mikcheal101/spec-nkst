@@ -24,6 +24,7 @@ vi.mock('../context/AuthContext', () => ({
 
 vi.mock('../hooks/useRoles', () => ({ useRolesList: () => ({ data: [], isLoading: false, error: null }), useUpdateRole: () => ({ mutateAsync: vi.fn(), isPending: false }), useDeleteRole: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('../hooks/useAuth', () => ({ useUsers: () => ({ data: [], isLoading: false, error: null }), useRegister: () => ({ mutateAsync: vi.fn(), isPending: false }), useAssignRole: () => ({ mutateAsync: vi.fn(), isPending: false }), useRevokeRole: () => ({ mutateAsync: vi.fn(), isPending: false }), useSetUserStatus: () => ({ mutateAsync: vi.fn(), isPending: false }), useSetDirectPermissions: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('../hooks/useSecurityState', () => ({ useResetUserCredential: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('../hooks/useConfig', () => ({ useConfig: () => ({ data: {}, isLoading: false }), useUpdateConfig: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }), useSystemConfigurations: () => ({ data: [], isLoading: false, error: null }), useUpsertSystemConfiguration: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 
 import Settings from './Settings'

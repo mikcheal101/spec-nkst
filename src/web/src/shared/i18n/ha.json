@@ -187,5 +187,35 @@
     },
     "retry": "Sake gwada samarwa",
     "copyFailed": "Kwafi ya kasa. Zaɓi kalmar sirri ka kwafa da hannu."
+  },
+  "firstLogin": {
+    "title": "Saita sabon kalmar sirri",
+    "description": "An ba asusunka takardar shaidar wucin gadi. Musanya ta kafin amfani da dandalin.",
+    "currentPassword": "Kalmar sirri ta wucin gadi",
+    "newPassword": "Sabuwar kalmar sirri",
+    "confirmPassword": "Tabbatar da sabuwar kalmar sirri",
+    "policy": "Yi amfani da aƙalla haruffa 12 tare da babba, ƙarami, lamba, da alama. Kada ka sake amfani da sunanka, waya, imel, ko kalmar sirri da aka saba.",
+    "requiredFields": "Shigar da kalmar sirri ta wucin gadi da sabuwar sau biyu.",
+    "expired": "Wannan takardar shaidar wucin gadi ta ƙare.",
+    "expiredTitle": "Takardar shaidar wucin gadi ta ƙare",
+    "expiredGuidance": "Tuntuɓi mai gudanarwa don sabuwar takardar shaidar amfani ɗaya, sannan sake shiga.",
+    "notEligible": "Wannan asusu ba ya iya shiga. Tuntuɓi mai gudanarwa.",
+    "signInAgain": "Kalmar sirrinka ta canza, amma ba a iya sabunta zaman ba. Sake shiga da sabuwar kalmar.",
+    "genericError": "Ba a iya sabunta kalmar sirri ba. Sake gwadawa.",
+    "submit": "Sabunta kalmar sirri",
+    "submitting": "Ana sabuntawa…",
+    "signOut": "Fita",
+    "violations": {
+      "TOO_SHORT": "Yi amfani da aƙalla haruffa 12",
+      "MISSING_UPPER": "Ƙara babbar harafi",
+      "MISSING_LOWER": "Ƙara ƙaramin harafi",
+      "MISSING_NUMBER": "Ƙara lamba",
+      "MISSING_SYMBOL": "Ƙara alama",
+      "COMMON_PASSWORD": "Zaɓi kalmar sirri da ba a saba ba",
+      "SAME_AS_CURRENT": "Sabuwar kalmar dole ta bambanta da ta yanzu",
+      "CONTAINS_IDENTITY": "Kada kalmar ta ƙunshi bayanan asalinka",
+      "MISMATCH": "Tabbatarwa ba ta dace ba",
+      "UNKNOWN": "Kalmar ba ta cika ka’ida ba"
+    }
   }
 }

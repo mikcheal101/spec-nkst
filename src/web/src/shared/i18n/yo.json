@@ -122,5 +122,35 @@
       "selected": "Ìjọ tí a yan",
       "clear": "Pa yíyàn ìjọ rẹ́"
     }
+  },
+  "firstLogin": {
+    "title": "Ṣeto ọrọ igbaniwọle tuntun",
+    "description": "A ti fun akaunti rẹ ni ọrọ igbaniwọle igba diẹ. Rọpo rẹ ṣaaju lilo pẹpẹ naa.",
+    "currentPassword": "Ọrọ igbaniwọle igba diẹ",
+    "newPassword": "Ọrọ igbaniwọle tuntun",
+    "confirmPassword": "Jẹrisi ọrọ igbaniwọle tuntun",
+    "policy": "Lo o kere ju lẹta 12 pẹlu lẹta nla, lẹta kekere, nọmba, ati ami. Ma ṣe lo orukọ rẹ, foonu, imeeli, tabi ọrọ igbaniwọle ti o wọpọ.",
+    "requiredFields": "Tẹ ọrọ igbaniwọle igba diẹ ati tuntun ni ẹlẹmeji.",
+    "expired": "Ọrọ igbaniwọle igba diẹ yii ti pari.",
+    "expiredTitle": "Ọrọ igbaniwọle igba diẹ ti pari",
+    "expiredGuidance": "Kan si alabojuto fun ọrọ igbaniwọle tuntun fun ẹẹkan, ki o tun wọle.",
+    "notEligible": "Akaunti yii ko le wọle. Kan si alabojuto.",
+    "signInAgain": "Ọrọ igbaniwọle rẹ yipada, ṣugbọn a ko le sọ di tuntun. Wọle pẹlu ọrọ tuntun naa.",
+    "genericError": "A ko le ṣe imudojuiwọn ọrọ igbaniwọle. Gbiyanju lẹẹkansi.",
+    "submit": "Ṣe imudojuiwọn ọrọ igbaniwọle",
+    "submitting": "N ṣe imudojuiwọn…",
+    "signOut": "Jade",
+    "violations": {
+      "TOO_SHORT": "Lo o kere ju lẹta 12",
+      "MISSING_UPPER": "Fi lẹta nla kun",
+      "MISSING_LOWER": "Fi lẹta kekere kun",
+      "MISSING_NUMBER": "Fi nọmba kun",
+      "MISSING_SYMBOL": "Fi ami kun",
+      "COMMON_PASSWORD": "Yan ọrọ igbaniwọle ti ko wọpọ",
+      "SAME_AS_CURRENT": "Ọrọ tuntun gbọdọ yatọ si ti lọwọlọwọ",
+      "CONTAINS_IDENTITY": "Ọrọ igbaniwọle ko gbọdọ ni alaye idanimọ rẹ",
+      "MISMATCH": "Ijẹrisi ko baamu",
+      "UNKNOWN": "Ọrọ igbaniwọle ko ni ibamu pẹlu ilana"
+    }
   }
 }

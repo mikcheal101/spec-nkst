@@ -7,6 +7,7 @@ vi.mock('react-i18next', () => ({
 
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', () => ({
+  useLocation: () => ({ pathname: '/members', search: '?page=2' }),
   Navigate: (props: any) => {
     mockNavigate(props)
     return <div data-testid="navigate" data-to={props.to} data-replace={String(props.replace)} />
@@ -45,5 +46,15 @@ describe('ProtectedRoute', () => {
     render(<ProtectedRoute><div>protected content</div></ProtectedRoute>)
     expect(screen.getByText('protected content')).toBeInTheDocument()
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument()
+  })
+
+  it('redirects a rotation-required session to first-login and carries the requested route', () => {
+    mockUseAuth.mockReturnValue({ user: { id: '1', username: 'admin', mustChangePassword: true }, loading: false })
+    render(<ProtectedRoute><div>protected content</div></ProtectedRoute>)
+    expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/first-login')
+    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({
+      state: { from: '/members?page=2' },
+    }))
+    expect(screen.queryByText('protected content')).not.toBeInTheDocument()
   })
 })

@@ -69,6 +69,9 @@ vi.mock('../hooks/useAuth', () => ({
   useSetUserStatus: vi.fn(),
   useSetDirectPermissions: vi.fn(),
 }))
+vi.mock('../hooks/useSecurityState', () => ({
+  useResetUserCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
 vi.mock('../hooks/useConfig', () => ({
   useConfig: vi.fn(),
   useUpdateConfig: vi.fn(),
@@ -284,8 +287,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(mockMutateAsync).toHaveBeenCalled()
   })
@@ -499,8 +500,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(showErrorToast).toHaveBeenCalledWith('Create failed')
   })
@@ -614,8 +613,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(showSuccessToast).toHaveBeenCalledWith('User created')
   })
@@ -637,8 +634,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(showSuccessToast).toHaveBeenCalledWith('User created')
   })
@@ -652,8 +647,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'testuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(mockMutateAsync).toHaveBeenCalled()
   })
@@ -666,8 +659,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     const phoneInput = document.querySelectorAll('.dialog-form input:not([type])')[0] as HTMLInputElement
     await user.type(phoneInput, '+1234567890')
     await user.click(screen.getByText('Save'))
@@ -690,8 +681,6 @@ describe('Settings', () => {
     await user.click(screen.getByText('settings.addUser'))
     const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
     await user.type(usernameInput, 'newuser')
-    const passwordInput = document.querySelector('.dialog-form input[type="password"]') as HTMLInputElement
-    await user.type(passwordInput, 'password123')
     await user.click(screen.getByText('Save'))
     expect(showErrorToast).toHaveBeenCalledWith('Register failed')
   })

@@ -284,7 +284,8 @@ jobs:
           cat > .env <<'EOF'
           DB_PASSWORD=ci-not-a-production-secret
           DB_ROOT_PASSWORD=ci-not-a-production-secret
-          JWT_SECRET=ci-not-a-production-signing-key
+          # 64 hex characters: HS256 requires at least a 256-bit key.
+          JWT_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           EOF
           if ! docker compose up -d --build; then
             docker compose ps

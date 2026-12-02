@@ -26,6 +26,8 @@ public class AuthEntryPoint implements AuthenticationEntryPoint {
         response.setContentType("application/json");
         response.setHeader("X-Correlation-ID", correlationId);
         ApiErrorResponse body = ApiErrorResponse.of(401, "Unauthorized", "AUTH_UNAUTHORIZED", "Authentication required", request.getRequestURI(), correlationId, null);
+        // JSON error envelope with a fixed message; no HTML is written.
+        // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 }

@@ -49,6 +49,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     String corr = request.getHeader("X-Correlation-ID");
                     if (corr == null || corr.isBlank()) corr = UUID.randomUUID().toString();
                     response.setStatus(429); response.setHeader("Retry-After","60"); response.setHeader("X-Correlation-ID",corr); response.setContentType("application/json");
+                    // JSON error envelope with a fixed message; no HTML is written.
+                    // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
                     response.getWriter().write(mapper.writeValueAsString(ErrorResponse.builder().timestamp(Instant.now()).status(429).error("Too Many Requests").code("RATE_LIMITED").message("Rate limit exceeded").path(request.getRequestURI()).correlationId(corr).details(java.util.Map.of("retryAfterSeconds",60)).build()));
                     return;
                 }

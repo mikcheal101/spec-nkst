@@ -53,7 +53,8 @@ class LocalInfrastructurePortBindingTest {
     assertTrue(compose.contains("\"81:81\""), "auth HTTP port must stay public");
     assertTrue(compose.contains("\"82:82\""), "api HTTP port must stay public");
     assertTrue(compose.contains("\"83:83\""), "announcement HTTP port must stay public");
-    assertTrue(compose.contains("\"3000:80\""), "web HTTP port must stay public");
+    // Nginx runs unprivileged on 8080 inside the container; 3000 remains the public port.
+    assertTrue(compose.contains("\"3000:8080\""), "web HTTP port must stay public");
     assertTrue(compose.contains("127.0.0.1:7075:7075"), "gRPC port must be loopback only");
   }
 

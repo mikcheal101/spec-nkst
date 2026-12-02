@@ -15,9 +15,11 @@ export default function GlobalSearch() {
   const rootRef = useRef<HTMLDivElement>(null)
   const { data, isLoading, isError, refetch, debouncedQuery, enabled, tooShort, tooLong } = useGlobalSearch({ q: query, limit: 5 })
 
+  const groups = useMemo(() => data?.groups ?? [], [data])
+
   const results = useMemo<SearchResult[]>(
-    () => (data?.groups ?? []).flatMap((group) => group.results),
-    [data],
+    () => groups.flatMap((group) => group.results),
+    [groups],
   )
 
   const hasResults = results.length > 0
@@ -125,12 +127,18 @@ export default function GlobalSearch() {
             </div>
           )}
 
+          {data?.degraded && !tooShort && !tooLong && !isLoading && !isError && (
+            <div role="status" style={{ padding: '0.5rem 0.75rem', fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>
+              {t('search.degraded')}
+            </div>
+          )}
+
           {/* Only option/group children live inside the listbox; status and
               empty-state text must stay outside or axe flags
               aria-required-children. */}
           {!tooShort && !tooLong && !isError && hasResults && (
             <div id={LISTBOX_ID} role="listbox" aria-label={t('search.placeholder')}>
-              {(data?.groups ?? [])
+              {groups
                 .filter((group) => group.results.length > 0)
                 .map((group) => {
                   const groupLabel = group.type === 'CHURCH'

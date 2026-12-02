@@ -49,6 +49,7 @@
   "common": { "loading": "Na-ebunye...", "error": "Ihe gara njọ", "save": "Chekwaa", "cancel": "Kagbuo", "delete": "Hichapụ", "edit": "Dezie", "create": "Mepụta", "search": "Chọọ", "noData": "Enweghị data", "confirm": "Kwenye", "success": "Emela nke ọma", "thisWeek": "izu a" , "back": "Laghachi"},
   "validation": { "required": "A chọrọ mpaghara a", "requiredFields": "Biko dejupụta mpaghara niile achọrọ", "email": "Adreesị ozi-e na-ezighi ezi", "minLength": "Ga-abụ ma ọ dịkarịa ala mkpụrụedemede {{min}}", "passwordMismatch": "Okwuntughe ekwekọrọghị", "passwordMinLength": "Okwuntughe ga-abụ ma ọ dịkarịa ala mkpụrụedemede 8", "phoneRequired": "Biko tinye nọmba ekwentị gị" },
   "churches": {
+  "sort": "Hazie ụka",
     "createdToast": "Emepụtara \"{{name}}\" nke ọma",
     "highlighted": "Emepụtara \"{{name}}\" ma kpọọ ya ìhè",
     "notFound": "Ahụghị chọọchị"  },
@@ -65,6 +66,7 @@
       "people": "Ndị mmadụ"
     },
     "more": "Lee nsonaazụ niile",
+"degraded": "Ụfọdụ nsonaazụ na-abịa site na ndabere nwa oge.",
     "openResult": "Mepee {{title}}"
   }
 }

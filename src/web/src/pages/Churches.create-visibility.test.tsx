@@ -35,6 +35,7 @@ vi.mock('../hooks/useChurches', () => ({
   useChurchesAdminStatus: vi.fn(() => new Map()),
 }))
 vi.mock('../hooks/queryInvalidation', () => ({
+  insertCreatedChurchIntoLookup: vi.fn(),
   prependCreatedChurch: vi.fn((_qc: unknown, church: any) => {
     store.listData = {
       ...store.listData,

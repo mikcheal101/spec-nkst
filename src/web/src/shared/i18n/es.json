@@ -49,6 +49,7 @@
   "common": { "loading": "Cargando...", "error": "Ocurrió un error", "save": "Guardar", "cancel": "Cancelar", "delete": "Eliminar", "edit": "Editar", "create": "Crear", "search": "Buscar", "noData": "No hay datos disponibles", "confirm": "Confirmar", "success": "Operación completada exitosamente", "thisWeek": "esta semana" , "back": "Volver"},
   "validation": { "required": "Este campo es obligatorio", "requiredFields": "Por favor complete todos los campos requeridos", "email": "Dirección de correo inválida", "minLength": "Debe tener al menos {{min}} caracteres", "passwordMismatch": "Las contraseñas no coinciden", "passwordMinLength": "La contraseña debe tener al menos 8 caracteres", "phoneRequired": "Por favor ingrese su número de teléfono" },
   "churches": {
+  "sort": "Ordenar iglesias",
     "createdToast": "\"{{name}}\" se creó correctamente",
     "highlighted": "\"{{name}}\" fue creada y está resaltada",
     "notFound": "Iglesia no encontrada"  },
@@ -65,6 +66,7 @@
       "people": "Personas"
     },
     "more": "Ver todos los resultados",
+"degraded": "Algunos resultados se sirven temporalmente desde el índice de respaldo.",
     "openResult": "Abrir {{title}}"
   }
 }

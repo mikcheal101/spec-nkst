@@ -94,10 +94,8 @@ test.describe('US1 - church creation confirmation and immediate visibility', () 
     await page.getByRole('button', { name: /save/i }).click()
     await expect(page.getByText(new RegExp(`"${parentName}" created successfully`, 'i'))).toBeVisible()
 
-    // Parent options come from the separately paginated full-church lookup. A
-    // reload guarantees that lookup observes the newly persisted parent before
-    // the child form filters its options.
-    await page.reload()
+    // Parent options come from the shared all-church lookup. Creation invalidates
+    // the `['churches']` prefix, so the new parent must appear without a reload.
     await expect(page.getByRole('button', { name: /create church/i })).toBeVisible()
     const childName = unique('E2E SUBCHURCH')
     await openCreateForm(page)
@@ -276,6 +274,9 @@ test.describe('US3 - live dashboard counters', () => {
 
     const search = page.getByPlaceholder(SEARCH_PLACEHOLDER)
     await search.fill('E2E FOCUS REFRESH')
+    // Names embed a monotonic timestamp suffix, so newest-first keeps the church
+    // created below on the first page even after many accumulated E2E runs.
+    await page.getByRole('combobox', { name: /sort churches/i }).selectOption('name,desc')
 
     const other = await page.context().newPage()
     await other.goto('/churches')
@@ -371,12 +372,13 @@ test.describe('Security - cross-principal scope and stale authorization', () => 
       await loginAs(scopedPage, process.env.SCOPED_ADMIN_USERNAME!, process.env.SCOPED_ADMIN_PASSWORD!)
       await scopedPage.goto(`/search?q=${encodeURIComponent(name)}`)
       await expect(scopedPage.getByText(/no results/i).first()).toBeVisible({ timeout: 15000 })
-      await expect(scopedPage.locator('a', { hasText: name })).toHaveCount(0)
+      await expect(scopedPage.getByRole('button', { name: new RegExp(name, 'i') })).toHaveCount(0)
 
       // Multi-page scoped result sets keep the same scope before pagination.
       for (const pageNumber of [0, 1, 2]) {
         await scopedPage.goto(`/search?q=${encodeURIComponent(name)}&page=${pageNumber}`)
-        await expect(scopedPage.locator('a', { hasText: name })).toHaveCount(0)
+        await expect(scopedPage.getByText(/no results/i).first()).toBeVisible({ timeout: 15000 })
+        await expect(scopedPage.getByRole('button', { name: new RegExp(name, 'i') })).toHaveCount(0)
       }
     } finally {
       await scopedContext.close()

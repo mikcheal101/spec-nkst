@@ -34,6 +34,33 @@ export function invalidateDashboardCounters(qc: QueryClient) {
 }
 
 /**
+ * Make a just-created church selectable in the paginated hierarchy lookup.
+ *
+ * The lookup pages through results sequentially. If it is still loading when the
+ * create commits, a refetch joins the in-flight fetch (React Query keeps the
+ * original promise while a query has no data yet) and the merged result can miss
+ * the new row. Cancel the stale read, insert the created church, then refresh so
+ * the next read reconciles with the server.
+ */
+export async function insertCreatedChurchIntoLookup(qc: QueryClient, church: Church) {
+  await qc.cancelQueries({ queryKey: ['churches', 'all'] })
+  qc.setQueriesData<PageResponse<Church>>({ queryKey: ['churches', 'all'] }, (existing) => {
+    if (!existing || existing.content.some((item) => item.id === church.id)) return existing
+    const totalElements = existing.totalElements + 1
+    return {
+      ...existing,
+      content: [church, ...existing.content],
+      totalElements,
+      totalPages: existing.size > 0
+        ? Math.max(1, Math.ceil(totalElements / existing.size))
+        : existing.totalPages,
+      empty: false,
+    }
+  })
+  void qc.invalidateQueries({ queryKey: ['churches', 'all'] })
+}
+
+/**
  * Insert or refresh a created church in the cached page-1 list.
  *
  * @returns `false` when the page-1 cache entry is absent, so the caller can await a refetch.

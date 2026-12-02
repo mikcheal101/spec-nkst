@@ -2,12 +2,17 @@ import { render, screen, fireEvent } from '@testing-library/react'
 
 const navigate = vi.hoisted(() => vi.fn())
 const searchParams = vi.hoisted(() => ({ value: new URLSearchParams('q=grace') }))
+const setSearchParams = vi.hoisted(() =>
+  vi.fn((next: URLSearchParams) => {
+    searchParams.value = new URLSearchParams(next)
+  }),
+)
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
     ...actual,
     useNavigate: () => navigate,
-    useSearchParams: () => [searchParams.value, vi.fn()],
+    useSearchParams: () => [searchParams.value, setSearchParams],
   }
 })
 vi.mock('react-i18next', () => ({
@@ -88,15 +93,17 @@ describe('SearchResults', () => {
   })
 
   it('moves forward and back through result pages', () => {
-    render(<SearchResults />)
-    const previous = screen.getByText('‹')
-    expect(previous).toBeDisabled()
+    const { rerender } = render(<SearchResults />)
+    expect(screen.getByText('‹')).toBeDisabled()
 
     fireEvent.click(screen.getByText('›'))
-    expect(previous).not.toBeDisabled()
+    // The mocked router does not re-render on its own; a real navigation does.
+    rerender(<SearchResults />)
+    expect(screen.getByText('‹')).not.toBeDisabled()
 
-    fireEvent.click(previous)
-    expect(previous).toBeDisabled()
+    fireEvent.click(screen.getByText('‹'))
+    rerender(<SearchResults />)
+    expect(screen.getByText('‹')).toBeDisabled()
   })
 
   it('treats a missing q parameter as an empty query and shows guidance', () => {
@@ -111,6 +118,7 @@ describe('SearchResults', () => {
   it('resets pagination when the query changes', () => {
     const { rerender } = render(<SearchResults />)
     fireEvent.click(screen.getByText('›'))
+    rerender(<SearchResults />)
     expect(screen.getByText('‹')).not.toBeDisabled()
 
     searchParams.value = new URLSearchParams('q=another')

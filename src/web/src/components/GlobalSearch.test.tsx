@@ -275,4 +275,29 @@ describe('GlobalSearch', () => {
 
     expect(navigate).not.toHaveBeenCalled()
   })
+
+  it('ignores ordinary typing keys while the panel is open', () => {
+    render(<GlobalSearch />)
+    const combobox = screen.getByRole('combobox')
+    fireEvent.focus(combobox)
+    fireEvent.change(combobox, { target: { value: 'grace' } })
+    fireEvent.keyDown(combobox, { key: 'g' })
+
+    expect(navigate).not.toHaveBeenCalled()
+    expect(combobox).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('marks results as degraded when the fallback index served them', () => {
+    searchState.value = {
+      ...baseState,
+      data: { ...baseState.data, backend: 'MYSQL', degraded: true },
+    }
+    render(<GlobalSearch />)
+    const combobox = screen.getByRole('combobox')
+    fireEvent.focus(combobox)
+    fireEvent.change(combobox, { target: { value: 'grace' } })
+
+    expect(screen.getByText('search.degraded')).toBeInTheDocument()
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+  })
 })

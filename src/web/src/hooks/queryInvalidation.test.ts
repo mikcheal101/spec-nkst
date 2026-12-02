@@ -5,6 +5,7 @@ import {
   invalidateChurchQueries,
   invalidateDashboardCounters,
   invalidateSearchQueries,
+  insertCreatedChurchIntoLookup,
   prependCreatedChurch,
 } from './queryInvalidation'
 
@@ -149,5 +150,65 @@ describe('prependCreatedChurch', () => {
     expect(updated.content.map((item) => item.id)).toEqual([2, 1])
     expect(updated.totalPages).toBe(1)
     expect(updated.number).toBe(1)
+  })
+})
+
+describe('insertCreatedChurchIntoLookup', () => {
+  const lookupKey = ['churches', 'all', 200]
+
+  it('cancels the stale read, inserts the church, and refreshes the lookup', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(lookupKey, page({
+      content: [church(1)],
+      totalElements: 200,
+      totalPages: 2,
+      size: 200,
+      last: false,
+      empty: false,
+    }))
+    const cancel = vi.spyOn(qc, 'cancelQueries')
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    await insertCreatedChurchIntoLookup(qc, church(2))
+
+    expect(cancel).toHaveBeenCalledWith({ queryKey: ['churches', 'all'] })
+    const updated = qc.getQueryData<PageResponse<Church>>(lookupKey)!
+    expect(updated.content.map((item) => item.id)).toEqual([2, 1])
+    expect(updated.totalElements).toBe(201)
+    expect(updated.totalPages).toBe(2)
+    expect(updated.empty).toBe(false)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['churches', 'all'] })
+  })
+
+  it('does not duplicate a church that is already in the lookup', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(lookupKey, page({ content: [church(2)], totalElements: 1, totalPages: 1, size: 200, empty: false }))
+
+    await insertCreatedChurchIntoLookup(qc, church(2))
+
+    const updated = qc.getQueryData<PageResponse<Church>>(lookupKey)!
+    expect(updated.content.map((item) => item.id)).toEqual([2])
+    expect(updated.totalElements).toBe(1)
+  })
+
+  it('leaves page counts untouched when the lookup has no size', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(lookupKey, page({ content: [], totalElements: 0, totalPages: 0, size: 0 }))
+
+    await insertCreatedChurchIntoLookup(qc, church(2))
+
+    const updated = qc.getQueryData<PageResponse<Church>>(lookupKey)!
+    expect(updated.content.map((item) => item.id)).toEqual([2])
+    expect(updated.totalPages).toBe(0)
+  })
+
+  it('invalidates even when the lookup has not been cached yet', async () => {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    await insertCreatedChurchIntoLookup(qc, church(2))
+
+    expect(qc.getQueryData(lookupKey)).toBeUndefined()
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['churches', 'all'] })
   })
 })

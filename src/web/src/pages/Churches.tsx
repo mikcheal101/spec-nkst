@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { useChurches, useCreateChurch, useUpdateChurch, useDeleteChurch, useAllChurches, useChurchesAdminStatus } from '../hooks/useChurches'
-import { prependCreatedChurch } from '../hooks/queryInvalidation'
+import { insertCreatedChurchIntoLookup, prependCreatedChurch } from '../hooks/queryInvalidation'
 import { unwrap } from '../hooks/useApi'
 import { useAuth } from '../context/AuthContext'
 import { SearchableSelect } from '../shared/components'
@@ -155,15 +155,16 @@ interface FormErrors {
 }
 const emptyForm: FormData = { name: '', address: '', parentChurchId: null }
 
-function SelectFilter({ value, onChange, options }: {
+function SelectFilter({ value, onChange, options, ariaLabel }: {
   value: string; onChange: (v: string) => void
   options: { value: string; label: string }[]
+  ariaLabel: string
 }) {
   return (
     <div style={{ position: 'relative' }}>
       <select
         value={value}
-        aria-label="Sort churches"
+        aria-label={ariaLabel}
         onChange={(e) => onChange(e.target.value)}
         style={{
           padding: '0.375rem 1.75rem 0.375rem 0.625rem',
@@ -280,6 +281,7 @@ export default function Churches() {
     if (!inserted) {
       await queryClient.refetchQueries({ queryKey: ['churches', 0, PAGE_SIZE, undefined, undefined] })
     }
+    await insertCreatedChurchIntoLookup(queryClient, created)
     setPinnedChurch(created)
     setHighlightedChurchId(created.id)
     setConfirmation(t('churches.highlighted', { name: created.name }))
@@ -493,7 +495,7 @@ export default function Churches() {
               <IconX /> Clear
             </button>
           )}
-          <SelectFilter value={sort} onChange={(v) => { setHighlightedChurchId(null); setPinnedChurch(null); setSort(v); setPage(0) }} options={SORTS} />
+          <SelectFilter value={sort} onChange={(v) => { setHighlightedChurchId(null); setPinnedChurch(null); setSort(v); setPage(0) }} options={SORTS} ariaLabel={t('churches.sort')} />
           {totalElements > 0 && (
             <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: '0.25rem' }}>
               {totalElements} church{totalElements !== 1 ? 'es' : ''}

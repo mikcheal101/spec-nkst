@@ -227,7 +227,7 @@ async function request<T>(
       }
       return { error: statusMessages[res.status] || `Request failed (${res.status})`, errorMeta }
     }
-    return { data: (body as Record<string, unknown>)?.data as T ?? body as T }
+    return { data: normalizePagedResponse((body as Record<string, unknown>)?.data as T ?? body as T) }
   } catch {
     return { error: 'Network error. Please check your connection.' }
   }
@@ -628,6 +628,38 @@ export interface PageResponse<T> {
   last: boolean
   first: boolean
   empty: boolean
+}
+
+/**
+ * Spring Data can serialize pages as `{ content, page: { size, number, totalElements, totalPages } }`
+ * (`PageSerializationMode.VIA_DTO`). The UI consumes a flat page shape, so flatten the
+ * metadata envelope once here instead of teaching every caller both shapes.
+ */
+function normalizePagedResponse<T>(payload: T): T {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload
+  const record = payload as Record<string, unknown>
+  const content = record.content
+  const meta = record.page
+  if (!Array.isArray(content) || !meta || typeof meta !== 'object') return payload
+  const page = meta as Record<string, unknown>
+  if (
+    typeof page.number !== 'number' ||
+    typeof page.size !== 'number' ||
+    typeof page.totalElements !== 'number' ||
+    typeof page.totalPages !== 'number'
+  ) {
+    return payload
+  }
+  return {
+    ...record,
+    number: page.number,
+    size: page.size,
+    totalElements: page.totalElements,
+    totalPages: page.totalPages,
+    first: page.number <= 0,
+    last: page.number >= page.totalPages - 1,
+    empty: content.length === 0,
+  } as unknown as T
 }
 
 /** Church & sub-church endpoints (church-service, `CHURCH_API_BASE`). */

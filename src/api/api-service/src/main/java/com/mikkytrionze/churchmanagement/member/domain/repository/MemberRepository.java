@@ -95,7 +95,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("SELECT m FROM Member m WHERE m.tel = :tel")
     Optional<Member> findByTel(@Param("tel") String tel);
 
-    @Query("SELECT m FROM Member m WHERE m.tel = :tel")
+    @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM Member m WHERE m.tel = :tel")
     boolean existsByTel(@Param("tel") String tel);
 
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM Member m WHERE m.tel = :tel AND m.id <> :id")

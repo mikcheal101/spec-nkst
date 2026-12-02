@@ -140,9 +140,12 @@ class MemberControllerTest {
                 .churchId(1L)
                 .build();
 
-        MemberResponse response = MemberResponse.builder()
-                .id(1L).firstName("John").lastName("Doe")
-                .tel("1234567890")
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse response =
+                com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse.builder()
+                .id(1L).userId(9L).firstName("John").lastName("Doe")
+                .tel("1234567890").credentialStatus("ISSUED")
+                .credential(new com.mikkytrionze.churchmanagement.member.api.response.OneTimeCredential(
+                        "1234567890", "Temp!Passw0rd1", java.time.Instant.parse("2027-01-01T00:00:00Z")))
                 .build();
 
         when(memberService.saveMember(any(MemberRequest.class))).thenReturn(response);
@@ -151,7 +154,73 @@ class MemberControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(1));
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.userId").value(9))
+                .andExpect(jsonPath("$.credentialStatus").value("ISSUED"))
+                .andExpect(jsonPath("$.credential.username").value("1234567890"))
+                .andExpect(jsonPath("$.credential.temporaryPassword").value("Temp!Passw0rd1"))
+                .andExpect(jsonPath("$.credential.expiresAt").value("2027-01-01T00:00:00Z"));
+    }
+
+    @Test
+    void createWithoutIssuedCredentialNeverReturnsPlaintext() throws Exception {
+        MemberRequest request = MemberRequest.builder()
+                .firstName("John").lastName("Doe")
+                .tel("1234567890").gender("MALE")
+                .isBaptised(false).emailAddress("john@example.com")
+                .churchId(1L)
+                .build();
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse response =
+                com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse.builder()
+                        .id(2L).userId(null).firstName("John").lastName("Doe")
+                        .tel("1234567890").credentialStatus("FAILED")
+                        .credentialError(new com.mikkytrionze.churchmanagement.member.api.response
+                                .MemberCreateResponse.CredentialError("CREDENTIAL_PROVISIONING_TIMEOUT",
+                                        "Credential issuance failed; retry is available"))
+                        .build();
+        when(memberService.saveMember(any(MemberRequest.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/members")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.credentialStatus").value("FAILED"))
+                .andExpect(jsonPath("$.credential").doesNotExist())
+                .andExpect(jsonPath("$.credentialError.code")
+                        .value("CREDENTIAL_PROVISIONING_TIMEOUT"));
+    }
+
+    @Test
+    void retryCredentialReturnsStatusOnly() throws Exception {
+        when(memberService.retryCredential(5L)).thenReturn(
+                new com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse(
+                        5L, 9L, "ISSUED"));
+
+        mockMvc.perform(post("/api/v1/members/5/credentials/retry")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberId").value(5))
+                .andExpect(jsonPath("$.userId").value(9))
+                .andExpect(jsonPath("$.credentialStatus").value("ISSUED"))
+                .andExpect(jsonPath("$.credential").doesNotExist())
+                .andExpect(jsonPath("$.credentialStatus").isString());
+
+        verify(memberService).retryCredential(5L);
+    }
+
+    @Test
+    void retryForAnAlreadyProvisionedMemberNeverReturnsPlaintext() throws Exception {
+        when(memberService.retryCredential(5L)).thenReturn(
+                new com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse(
+                        5L, 9L, "ISSUED"));
+
+        mockMvc.perform(post("/api/v1/members/5/credentials/retry")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.temporaryPassword").doesNotExist())
+                .andExpect(jsonPath("$.oneTimePassword").doesNotExist());
+
+        verify(memberService, never()).saveMember(any(MemberRequest.class));
     }
 
     @Test

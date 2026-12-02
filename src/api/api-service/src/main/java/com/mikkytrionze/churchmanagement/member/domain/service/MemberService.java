@@ -46,7 +46,9 @@ public interface MemberService {
      * @param memberRequest The MemberRequest entity to be saved.
      * @return The saved {@link MemberResponse} including the generated ID.
      */
-    MemberResponse saveMember(MemberRequest memberRequest);
+    com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse saveMember(MemberRequest memberRequest);
+
+    com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse retryCredential(Long memberId);
     /**
      * Registers a new member with the provided registration data.
      * Validates baptismal number uniqueness against Member.tel.

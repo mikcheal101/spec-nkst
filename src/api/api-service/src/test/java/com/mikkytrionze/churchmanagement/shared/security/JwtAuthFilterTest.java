@@ -29,9 +29,24 @@ class JwtAuthFilterTest {
     @Mock
     private com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService revocationService;
 
+    private final SecurityStateReader securityStateReader = new SecurityStateReader();
+
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthFilter(jwtUtil, revocationService);
+        filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+    }
+
+    private io.jsonwebtoken.Claims claims(Object credState) {
+        return io.jsonwebtoken.Jwts.claims()
+                .add("uid", 1)
+                .add("perm_epoch", 2)
+                .add("must_change_password", Boolean.FALSE)
+                .add("onboarding_required", Boolean.FALSE)
+                .add("onboarding_missing", List.of())
+                .add("cred_state", credState)
+                .add("cred_epoch", 0)
+                .add("sec_state_v", 1)
+                .build();
     }
 
     @AfterEach
@@ -79,7 +94,7 @@ class JwtAuthFilterTest {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        io.jsonwebtoken.Claims claims = io.jsonwebtoken.Jwts.claims().add("uid", 1).add("perm_epoch", 2).build();
+        io.jsonwebtoken.Claims claims = claims("ACTIVE");
         when(jwtUtil.getAllClaims("tok")).thenReturn(claims);
         when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
@@ -143,9 +158,9 @@ class JwtAuthFilterTest {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        io.jsonwebtoken.Claims claims = io.jsonwebtoken.Jwts.claims().add("uid", 9).add("perm_epoch", 1).build();
+        io.jsonwebtoken.Claims claims = claims("ACTIVE");
         when(jwtUtil.getAllClaims("tok")).thenReturn(claims);
-        when(revocationService.isEpochStale(9L, 1L)).thenReturn(true);
+        when(revocationService.isEpochStale(1L, 2L)).thenReturn(true);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
@@ -158,5 +173,75 @@ class JwtAuthFilterTest {
         assertEquals(401, response.getStatus());
         assertNull(chain.getRequest());
         assertTrue(response.getContentAsString().contains("AUTH_TOKEN_STALE"));
+    }
+
+    @Test
+    void shouldReturn403_whenTokenCarriesRotationGate() throws Exception {
+        when(jwtUtil.validateJwt("tok")).thenReturn(true);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
+        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
+        io.jsonwebtoken.Claims claims = io.jsonwebtoken.Jwts.claims()
+                .add("uid", 1).add("perm_epoch", 2)
+                .add("must_change_password", Boolean.TRUE)
+                .add("onboarding_required", Boolean.TRUE)
+                .add("onboarding_missing", List.of("PASSWORD"))
+                .add("cred_state", "TEMPORARY")
+                .add("cred_epoch", 1)
+                .add("sec_state_v", 1)
+                .build();
+        when(jwtUtil.getAllClaims("tok")).thenReturn(claims);
+        when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer tok");
+        request.setRequestURI("/api/v1/members");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(403, response.getStatus());
+        assertNull(chain.getRequest());
+        assertTrue(response.getContentAsString().contains("AUTH_SECURITY_STATE_REQUIRED"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void shouldReturn401Stale_whenSecurityClaimsAreAbsentOrMalformed() throws Exception {
+        when(jwtUtil.validateJwt("tok")).thenReturn(true);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
+        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
+        when(jwtUtil.getAllClaims("tok")).thenReturn(
+                io.jsonwebtoken.Jwts.claims().add("uid", 1).add("perm_epoch", 2).build());
+        when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer tok");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentAsString().contains("AUTH_TOKEN_STALE"));
+    }
+
+    @Test
+    void shouldReturn401NotEligible_whenCredentialStateIsExpired() throws Exception {
+        when(jwtUtil.validateJwt("tok")).thenReturn(true);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
+        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
+        when(jwtUtil.getAllClaims("tok")).thenReturn(claims("EXPIRED"));
+        when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer tok");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentAsString().contains("AUTH_ACCOUNT_NOT_ELIGIBLE"));
     }
 }

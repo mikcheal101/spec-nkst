@@ -53,8 +53,35 @@ class MemberServiceImplTest {
     @Mock
     private SecurityUtils securityUtils;
 
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox memberEventOutbox;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient credentialProvisioningClient;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer phoneNumberNormalizer;
+
+    @Mock
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     @InjectMocks
     private MemberServiceImpl memberService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        lenient().when(phoneNumberNormalizer.normalize(anyString())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(memberEventOutbox.enqueueMemberCreated(anyLong(), anyString(), anyList()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(1L, "event-1"));
+        lenient().when(credentialProvisioningClient.provision(anyLong(), anyString(), anyList()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient.ProvisionResult(
+                        "ISSUED", "1234567890", "Temp!Passw0rd1", java.time.Instant.now().plusSeconds(3600), false, null));
+        lenient().when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(inv -> {
+            Member member = inv.getArgument(0);
+            if (member.getId() == null) member.setId(1L);
+            return member;
+        });
+    }
 
     @Test
     void shouldGetMemberById() {
@@ -122,12 +149,12 @@ class MemberServiceImplTest {
                 .build();
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
 
-        com.mikkytrionze.churchmanagement.member.api.response.MemberResponse result = memberService.saveMember(memberRequest);
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse result = memberService.saveMember(memberRequest);
 
         assertNotNull(result);
         assertEquals(1L, result.getId());
+        assertEquals("ISSUED", result.getCredentialStatus());
         verify(baptismRecordService, never()).save(any());
     }
 
@@ -261,9 +288,9 @@ class MemberServiceImplTest {
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
         when(baptismRecordService.save(any(BaptismRecord.class))).thenReturn(baptismRecord);
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
+        when(memberRepository.saveAndFlush(any(Member.class))).thenReturn(savedMember);
 
-        MemberResponse result = memberService.saveMember(memberRequest);
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse result = memberService.saveMember(memberRequest);
 
         assertNotNull(result);
         assertEquals(2L, result.getId());
@@ -489,14 +516,11 @@ class MemberServiceImplTest {
                 .emailAddress("John@Example.com").church(church).build();
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
 
         memberService.saveMember(memberRequest);
 
-        ArgumentCaptor<MemberCreatedEvent> captor = ArgumentCaptor.forClass(MemberCreatedEvent.class);
-        verify(memberEventPublisher).publishMemberCreated(captor.capture());
-        assertEquals("john@example.com", captor.getValue().getUsername());
-        assertEquals(List.of("MEMBER_UNBAPTISED"), captor.getValue().getRoles());
+        verify(memberEventOutbox).enqueueMemberCreated(1L, "john@example.com",
+                List.of("MEMBER_UNBAPTISED"));
     }
 
     @Test

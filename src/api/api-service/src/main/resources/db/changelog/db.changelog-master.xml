@@ -16,4 +16,5 @@
 
     <include file="v2/014-church-admin-outbox-claim-state.xml" relativeToChangelogFile="true"/>
     <include file="v2/015-search-index-outbox.xml" relativeToChangelogFile="true"/>
+    <include file="v2/016-member-event-outbox.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

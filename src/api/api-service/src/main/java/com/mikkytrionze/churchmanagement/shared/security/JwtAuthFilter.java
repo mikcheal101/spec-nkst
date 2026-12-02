@@ -22,6 +22,11 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
 
+/**
+ * Applies the shared B1 matrix to signed auth tokens. Unknown or malformed security claims
+ * are never permissive: they deny with {@code 401 AUTH_TOKEN_STALE}; a known gate denies with
+ * {@code 403 AUTH_SECURITY_STATE_REQUIRED}. No denial mutates state.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -29,6 +34,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final TokenRevocationService revocationService;
+    private final SecurityStateReader securityStateReader;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -40,14 +46,44 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             String token = extracStringToken(request);
             if (StringUtils.hasText(token)) {
-                if (!jwtUtil.validateJwt(token)) { write401(request, response, correlationId, "AUTH_UNAUTHORIZED"); return; }
+                if (!jwtUtil.validateJwt(token)) { writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED"); return; }
                 String jti = jwtUtil.getTokenIdFromToken(token);
-                if (revocationService.isBlacklisted(jti)) { write401(request, response, correlationId, "AUTH_TOKEN_REVOKED"); return; }
-                Object uidObj = jwtUtil.getAllClaims(token).get("uid");
-                Object epochObj = jwtUtil.getAllClaims(token).get("perm_epoch");
+                if (revocationService.isBlacklisted(jti)) { writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED"); return; }
+
+                Map<String, Object> claims;
+                try {
+                    claims = jwtUtil.getAllClaims(token);
+                } catch (Exception malformed) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+                    return;
+                }
+
+                Object uidObj = claims.get("uid");
+                Object epochObj = claims.get("perm_epoch");
                 Long uid = uidObj instanceof Number n ? n.longValue() : null;
                 Long epoch = epochObj instanceof Number n ? n.longValue() : null;
-                if (revocationService.isEpochStale(uid, epoch)) { write401(request, response, correlationId, "AUTH_TOKEN_STALE"); return; }
+                if (revocationService.isEpochStale(uid, epoch)) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+                    return;
+                }
+
+                SecurityStateReader.ReadResult read = securityStateReader.read(claims);
+                if (!read.isValid()) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+                    return;
+                }
+                SecurityStateReader.SecurityState state = read.state();
+                if ("EXPIRED".equals(state.credentialState())) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE");
+                    return;
+                }
+                if (state.mustChangePassword() || state.onboardingRequired()
+                        || !state.onboardingMissing().isEmpty()
+                        || !"ACTIVE".equals(state.credentialState())) {
+                    writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED");
+                    return;
+                }
+
                 String subject = jwtUtil.getSubject(token);
                 List<?> raw = jwtUtil.getClaim(token, "authorities", List.class);
                 List<SimpleGrantedAuthority> authorities = raw == null ? List.of() : raw.stream().map(a -> new SimpleGrantedAuthority(a.toString())).toList();
@@ -63,11 +99,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
     }
 
-    private void write401(HttpServletRequest request, HttpServletResponse response, String correlationId, String code) throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+    private void writeError(HttpServletRequest request, HttpServletResponse response, String correlationId,
+                            HttpStatus status, String code) throws IOException {
+        response.setStatus(status.value());
         response.setContentType("application/json");
         response.setHeader("X-Correlation-ID", correlationId);
-        ErrorResponse body = ErrorResponse.builder().timestamp(Instant.now()).status(401).error("Unauthorized").code(code)
+        ErrorResponse body = ErrorResponse.builder().timestamp(Instant.now()).status(status.value())
+                .error(status.getReasonPhrase()).code(code)
                 .message("Authentication required").path(request.getRequestURI()).correlationId(correlationId).build();
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import toast from 'react-hot-toast'
 
@@ -48,6 +48,18 @@ vi.mock('../hooks/usePeople', () => ({
   useMakeChurchAdmin: () => ({ mutateAsync: mockAdminAsync, isPending: false }),
 }))
 vi.mock('../hooks/useChurches', () => ({
+  useChurchSearch: vi.fn(() => ({
+    churches: [{ id: 1, name: 'Test Church', address: '1 Test Way' }, { id: 2, name: 'Other Church', address: '2 Other Way' }],
+    totalElements: 2,
+    isLoading: false,
+    isError: false,
+    error: null,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
+  })),
+  useChurch: vi.fn(() => ({ data: null, isLoading: false })),
   useAllChurches: vi.fn(() => ({
     data: { content: [{ id: 1, name: 'Test Church' }, { id: 2, name: 'Other Church' }] },
   })),
@@ -66,7 +78,7 @@ vi.mock('../shared/components/ConfirmDialog', () => ({
 
 import Members from './Members'
 import { usePeopleList } from '../hooks/usePeople'
-import { useAllChurches } from '../hooks/useChurches'
+import { useChurchSearch } from '../hooks/useChurches'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -80,6 +92,12 @@ beforeEach(() => {
     isLoading: false,
   } as any)
 })
+
+async function selectChurch(user: ReturnType<typeof userEvent.setup>) {
+  const combobox = screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })
+  await user.click(combobox)
+  await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: /Test Church/ }))
+}
 
 describe('Members', () => {
   it('renders members table with data', async () => {
@@ -170,6 +188,7 @@ describe('Members', () => {
       return label?.textContent?.includes('members.phone')
     })
     if (phoneInput) await user.type(phoneInput, '5551234')
+    await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })
   })
@@ -547,6 +566,7 @@ describe('Members', () => {
       return label?.textContent?.includes('members.phone')
     })
     if (phoneInput) await user.type(phoneInput, '5551234')
+    await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Create failed') })
   })
@@ -620,6 +640,7 @@ describe('Members', () => {
     await user.click(toggle)
     const serialInput = document.querySelector('input[type="number"]')!
     fireEvent.change(serialInput, { target: { value: '999' } })
+    await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })
   })
@@ -799,6 +820,7 @@ describe('Members', () => {
       return label?.textContent?.includes('members.phone')
     })!
     await user.type(phoneInput, '5551234')
+    await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Operation failed') })
   })
@@ -903,16 +925,14 @@ describe('Members', () => {
     if (genderSelect) await user.selectOptions(genderSelect, 'Male')
   })
 
-  it('changes church select', async () => {
+  it('changes church selection through the combobox', async () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
-    const allInputs = document.querySelectorAll('.mf-input')
-    const churchSelect = Array.from(allInputs).find(el => {
-      const label = el.closest('.mf-field')?.querySelector('.mf-label')
-      return label?.textContent === 'Church'
-    }) as HTMLSelectElement
-    if (churchSelect) await user.selectOptions(churchSelect, '1')
+    const combobox = screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })
+    await user.click(combobox)
+    await user.click(screen.getByRole('option', { name: /Test Church/ }))
+    expect(combobox).toHaveValue('Test Church')
   })
 
   it('clicks specific page number buttons', async () => {
@@ -939,17 +959,14 @@ describe('Members', () => {
     expect(badges.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('shows church select with options in form', async () => {
+  it('shows church combobox with options in form', async () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
-    const allInputs = document.querySelectorAll('.mf-input')
-    const churchSelect = Array.from(allInputs).find(el => {
-      const label = el.closest('.mf-field')?.querySelector('.mf-label')
-      return label?.textContent === 'Church'
-    }) as HTMLSelectElement
-    expect(churchSelect).toBeInTheDocument()
-    expect(churchSelect.options.length).toBeGreaterThan(1)
+    const combobox = screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })
+    expect(combobox).toBeInTheDocument()
+    await user.click(combobox)
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2)
   })
 
   it('shows middleName field with default empty value', async () => {
@@ -1114,6 +1131,7 @@ describe('Members', () => {
     await user.type(phoneInput, '5551234')
     const toggle = screen.getByRole('checkbox')
     await user.click(toggle)
+    await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })
   })
@@ -1279,9 +1297,22 @@ describe('Members', () => {
     await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })
   })
 
-  it('churchesData with undefined content renders default', async () => {
-    vi.mocked(useAllChurches).mockReturnValue({ data: undefined } as any)
+  it('renders the church combobox when the search result is empty', async () => {
+    vi.mocked(useChurchSearch).mockReturnValue({
+      churches: [],
+      totalElements: 0,
+      isLoading: false,
+      isError: false,
+      error: null,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+      refetch: vi.fn(),
+    } as any)
+    const user = userEvent.setup()
     render(<Members />)
     await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })
+    await user.click(screen.getByText('members.addMember'))
+    expect(screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })).toBeInTheDocument()
   })
 })

@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, useQueries } from '@tanstack/react-query'
 import { churchApi, peopleApi, type Church, type ChurchRequest, type PageResponse, type SubChurchAdminAssignmentRequest, type SubChurchAdminAssignmentResponse } from '../services/api'
 import { unwrap } from './useApi'
 import {
@@ -66,6 +67,85 @@ export function useAllChurches(size = 200, enabled = true) {
     },
     enabled,
   })
+}
+
+/** Fixed page size for the member church selector. */
+export const CHURCH_SEARCH_PAGE_SIZE = 20
+/** Maximum accepted query length after trimming, matching the API contract. */
+export const CHURCH_SEARCH_MAX_QUERY_LENGTH = 100
+/** Debounce applied to typed queries before they hit the scoped search endpoint. */
+export const CHURCH_SEARCH_DEBOUNCE_MS = 300
+
+/**
+ * Trims and length-caps a raw query so the selector never sends more than the
+ * API accepts. The cap counts code points rather than UTF-16 units so a query of
+ * emoji is not silently cut in half.
+ */
+export function normalizeChurchSearchQuery(query: string | undefined | null): string {
+  const trimmed = (query ?? '').trim()
+  return Array.from(trimmed).slice(0, CHURCH_SEARCH_MAX_QUERY_LENGTH).join('')
+}
+
+/** Debounces the normalized query; the first render fetches immediately. */
+export function useDebouncedChurchSearchQuery(query: string | undefined | null): string {
+  const normalized = normalizeChurchSearchQuery(query)
+  const [debounced, setDebounced] = useState(normalized)
+
+  useEffect(() => {
+    if (normalized === debounced) return
+    const timer = setTimeout(() => setDebounced(normalized), CHURCH_SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [normalized, debounced])
+
+  return debounced
+}
+
+export interface ChurchSearchOptions {
+  query?: string
+  enabled?: boolean
+  size?: number
+}
+
+/**
+ * Authorization-scoped church search used by the member church selector.
+ *
+ * Pages are fetched incrementally with `fetchNextPage` and there is no fixed
+ * item cap: `hasNextPage` stays true until the API reports the last page. The
+ * debounced query is part of the cache key, so paging never loses the query and
+ * the previous page set is kept while a new query is in flight.
+ */
+export function useChurchSearch({
+  query = '',
+  enabled = true,
+  size = CHURCH_SEARCH_PAGE_SIZE,
+}: ChurchSearchOptions = {}) {
+  const search = useDebouncedChurchSearchQuery(query)
+
+  const result = useInfiniteQuery<PageResponse<Church>>({
+    queryKey: ['churches', 'search', search, size],
+    queryFn: ({ pageParam }) => unwrap(churchApi.list(Number(pageParam ?? 0), size, search, undefined)),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _pages, lastPageParam) => {
+      const hasMore = lastPage.last === false
+        || (lastPage.last !== true && (lastPage.content?.length ?? 0) >= size)
+      return hasMore ? Number(lastPageParam ?? 0) + 1 : undefined
+    },
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+
+  const churches = useMemo(
+    () => result.data?.pages.flatMap((page) => page.content ?? []) ?? [],
+    [result.data],
+  )
+
+  return {
+    ...result,
+    search,
+    churches,
+    allPages: result.data?.pages ?? [],
+    totalElements: result.data?.pages[0]?.totalElements ?? 0,
+  }
 }
 
 export function useChurch(id: number | null) {

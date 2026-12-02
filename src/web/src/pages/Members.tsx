@@ -1,13 +1,14 @@
-import { useState, useMemo, type FormEvent } from 'react'
+import { useEffect, useState, useMemo, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { usePeopleList, useCreatePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin } from '../hooks/usePeople'
-import { useAllChurches } from '../hooks/useChurches'
+import { useChurch } from '../hooks/useChurches'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
-import type { Person } from '../services/api'
+import ChurchCombobox from '../components/ChurchCombobox'
+import { getMemberChurchError, type Church, type Person } from '../services/api'
 
 const IconPlus = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -194,16 +195,40 @@ export default function Members() {
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Person | null>(null)
   const [form, setForm] = useState<FormData>(emptyForm)
+  const [selectedChurch, setSelectedChurch] = useState<Church | null>(null)
+  const [churchError, setChurchError] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Person | null>(null)
   const [adminTarget, setAdminTarget] = useState<Person | null>(null)
 
-  const { data: churchesData } = useAllChurches(200, showForm)
-  const churches = churchesData?.content ?? []
+  const CHURCH_INPUT_ID = 'member-church-combobox'
+  // Load the saved church by id when editing so a church outside the first
+  // search page still renders as the named selected value before searching.
+  const { data: fetchedChurch } = useChurch(editing?.church?.id ?? null)
 
-  function openCreate() { setEditing(null); setForm(emptyForm); setShowForm(true) }
+  useEffect(() => {
+    if (fetchedChurch && form.churchId && String(fetchedChurch.id) === form.churchId) {
+      setSelectedChurch(fetchedChurch)
+    }
+  }, [fetchedChurch, form.churchId])
+
+  useEffect(() => {
+    if (churchError && showForm) {
+      document.getElementById(CHURCH_INPUT_ID)?.focus()
+    }
+  }, [churchError, showForm])
+
+  function openCreate() {
+    setEditing(null)
+    setForm(emptyForm)
+    setSelectedChurch(null)
+    setChurchError(null)
+    setShowForm(true)
+  }
   function openEdit(p: Person) {
     const rec = p.baptismRecord
     setEditing(p)
+    setSelectedChurch(p.church ?? null)
+    setChurchError(null)
     setForm({
       firstName: p.firstName, lastName: p.lastName, middleName: p.middleName || '',
       emailAddress: p.emailAddress || '', tel: p.tel || '',
@@ -223,6 +248,10 @@ export default function Members() {
     e.preventDefault()
     if (!form.firstName.trim() || !form.lastName.trim()) { toast.error('Name is required'); return }
     if (!form.tel.trim()) { toast.error('Phone number is required'); return }
+    if (!form.churchId) {
+      setChurchError(t('members.churchRequired'))
+      return
+    }
     try {
       const payload: Record<string, unknown> = {
         firstName: form.firstName, lastName: form.lastName, middleName: form.middleName || null,
@@ -246,7 +275,14 @@ export default function Members() {
         toast.success(t('members.createSuccess'))
       }
       setShowForm(false)
-    } catch (err) { toast.error(err instanceof Error ? err.message : 'Operation failed') }
+    } catch (err) {
+      const churchFailure = getMemberChurchError(err)
+      if (churchFailure) {
+        setChurchError(t(churchFailure === 'INACTIVE' ? 'members.churchInactive' : 'members.churchRequired'))
+        return
+      }
+      toast.error(err instanceof Error ? err.message : 'Operation failed')
+    }
   }
 
   async function handleDelete() {
@@ -619,16 +655,19 @@ export default function Members() {
                   <h4 className="mf-section-title"><IconChurch /> Church</h4>
                   <div className="mf-grid">
                     <div className="mf-field full">
-                      <label className="mf-label">Church</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconChurch /></span>
-                        <select className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.churchId} onChange={(e) => setForm({ ...form, churchId: e.target.value })}>
-                          <option value="">Select a church</option>
-                          {churches.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                          ))}
-                        </select>
-                      </div>
+                      <ChurchCombobox
+                        id={CHURCH_INPUT_ID}
+                        value={form.churchId ? Number(form.churchId) : null}
+                        selectedChurch={selectedChurch}
+                        required
+                        error={churchError}
+                        onChange={(church) => {
+                          setForm((current) => ({ ...current, churchId: church ? String(church.id) : '' }))
+                          setSelectedChurch(church)
+                          setChurchError(null)
+                          if (!church) setAdminTarget(null)
+                        }}
+                      />
                     </div>
                     {editing && canMakeAdmin && form.churchId && (
                       <div className="mf-field full">

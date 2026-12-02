@@ -662,14 +662,70 @@ function normalizePagedResponse<T>(payload: T): T {
   } as unknown as T
 }
 
+export type MemberChurchError = 'REQUIRED' | 'INACTIVE'
+
+/**
+ * Classifies the member-creation church rejections so the member form can attach
+ * localized copy to the church selector instead of surfacing the raw cause.
+ */
+export function getMemberChurchError(err: unknown): MemberChurchError | null {
+  if (!err || typeof err !== 'object') return null
+  const candidate = err as {
+    code?: unknown
+    message?: unknown
+    details?: { fieldErrors?: Array<{ field?: unknown; message?: unknown }> }
+  }
+  const fieldMessages = (candidate.details?.fieldErrors ?? [])
+    .filter((entry) => entry?.field === 'churchId')
+    .map((entry) => entry?.message)
+  const haystack = [candidate.code, candidate.message, ...fieldMessages]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ')
+    .toUpperCase()
+
+  if (haystack.includes('MEMBER_CHURCH_INACTIVE') || haystack.includes('CHURCH IS NOT ACTIVE')) {
+    return 'INACTIVE'
+  }
+  if (haystack.includes('MEMBER_CHURCH_REQUIRED') || haystack.includes('CHURCH ID IS REQUIRED')) {
+    return 'REQUIRED'
+  }
+  return null
+}
+
+/** Search/paging parameters for the authorization-scoped church directory. */
+export interface ChurchSearchParams {
+  search?: string
+  page?: number
+  size?: number
+  sort?: string
+}
+
+type ChurchListFn = {
+  (params?: ChurchSearchParams): Promise<ApiResponse<PageResponse<Church>>>
+  (page?: number, size?: number, search?: string, sort?: string): Promise<ApiResponse<PageResponse<Church>>>
+}
+
+const listChurches: ChurchListFn = (
+  pageOrParams: number | ChurchSearchParams = 0,
+  size: number = 10,
+  search?: string,
+  sort?: string,
+) => {
+  const params: ChurchSearchParams = typeof pageOrParams === 'object'
+    ? pageOrParams
+    : { page: pageOrParams, size, search, sort }
+  const qs = new URLSearchParams({
+    page: String(params.page ?? 0),
+    size: String(params.size ?? 10),
+  })
+  if (params.search) qs.set('search', params.search)
+  if (params.sort) qs.set('sort', params.sort)
+  return request<PageResponse<Church>>(`/api/v1/churches?${qs.toString()}`, {}, CHURCH_API_BASE)
+}
+
 /** Church & sub-church endpoints (church-service, `CHURCH_API_BASE`). */
 export const churchApi = {
-  list(page = 0, size = 10, search?: string, sort?: string) {
-    const qs = new URLSearchParams({ page: String(page), size: String(size) })
-    if (search) qs.set('search', search)
-    if (sort) qs.set('sort', sort)
-    return request<PageResponse<Church>>(`/api/v1/churches?${qs.toString()}`, {}, CHURCH_API_BASE)
-  },
+  list: listChurches,
   get(id: number) {
     return request<Church>(`/api/v1/churches/${id}`, {}, CHURCH_API_BASE)
   },

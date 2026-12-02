@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useChurches, useAllChurches, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
+import { useChurches, useAllChurches, useChurchSearch, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
 
 vi.mock('../services/api', () => ({
   churchApi: {
@@ -174,6 +174,129 @@ describe('useAllChurches', () => {
     expect(result.current.data?.last).toBe(true)
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
+  })
+})
+
+describe('useChurchSearch', () => {
+  function page(
+    number: number,
+    content: { id: number; name: string; address: string }[],
+    last: boolean,
+    totalElements = content.length,
+    size = 20,
+  ) {
+    return {
+      data: {
+        content,
+        totalElements,
+        totalPages: Math.max(Math.ceil(totalElements / size), 1),
+        number,
+        size,
+        last,
+        first: number === 0,
+        empty: content.length === 0,
+      },
+    } as any
+  }
+
+  it('loads the first page immediately with the fixed 20-item page size', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce(page(0, [{ id: 1, name: 'Main', address: '' }], true, 1))
+
+    const { result } = renderHook(() => useChurchSearch({ query: '', enabled: true }), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(churchApi.list).toHaveBeenCalledWith(0, 20, '', undefined)
+    expect(result.current.churches.map((c) => c.id)).toEqual([1])
+    expect(result.current.totalElements).toBe(1)
+  })
+
+  it('trims the query and debounces it before searching', async () => {
+    vi.mocked(churchApi.list).mockResolvedValue(page(0, [{ id: 1, name: 'Grace', address: '' }], true, 1))
+
+    const { rerender } = renderHook(
+      ({ query }: { query: string }) => useChurchSearch({ query, enabled: true }),
+      { wrapper: createWrapper(), initialProps: { query: '' } },
+    )
+
+    await waitFor(() => expect(churchApi.list).toHaveBeenCalledWith(0, 20, '', undefined))
+    vi.mocked(churchApi.list).mockClear()
+
+    rerender({ query: '  grace  ' })
+    expect(churchApi.list).not.toHaveBeenCalledWith(0, 20, 'grace', undefined)
+
+    await waitFor(
+      () => expect(churchApi.list).toHaveBeenCalledWith(0, 20, 'grace', undefined),
+      { timeout: 1500 },
+    )
+  })
+
+  it('caps an overlong query at 100 characters after trimming', async () => {
+    vi.mocked(churchApi.list).mockResolvedValue(page(0, [], true, 0))
+
+    renderHook(
+      () => useChurchSearch({ query: `  ${'x'.repeat(150)}  `, enabled: true }),
+      { wrapper: createWrapper() },
+    )
+
+    await waitFor(() => expect(churchApi.list).toHaveBeenCalled())
+    expect(churchApi.list).toHaveBeenCalledWith(0, 20, 'x'.repeat(100), undefined)
+  })
+
+  it('keeps the query while paging and never treats the first page as a cap', async () => {
+    vi.mocked(churchApi.list)
+      .mockResolvedValueOnce(page(0, [{ id: 1, name: 'First', address: '' }], false, 250))
+      .mockResolvedValueOnce(page(1, [{ id: 2, name: 'Second', address: '' }], false, 250))
+      .mockResolvedValueOnce(page(2, [{ id: 3, name: 'Third', address: '' }], true, 250))
+
+    const { result } = renderHook(() => useChurchSearch({ query: 'church', enabled: true }), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.churches).toHaveLength(1))
+    expect(result.current.hasNextPage).toBe(true)
+
+    await result.current.fetchNextPage()
+    await waitFor(() => expect(result.current.churches).toHaveLength(2))
+    expect(result.current.hasNextPage).toBe(true)
+    expect(churchApi.list).toHaveBeenLastCalledWith(1, 20, 'church', undefined)
+
+    await result.current.fetchNextPage()
+    await waitFor(() => expect(result.current.churches).toHaveLength(3))
+    expect(result.current.hasNextPage).toBe(false)
+    expect(churchApi.list).toHaveBeenLastCalledWith(2, 20, 'church', undefined)
+    expect(result.current.totalElements).toBe(250)
+  })
+
+  it('exposes an empty result set without inventing total counts', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce(page(0, [], true, 0))
+
+    const { result } = renderHook(() => useChurchSearch({ query: 'missing', enabled: true }), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.churches).toEqual([])
+    expect(result.current.totalElements).toBe(0)
+    expect(result.current.hasNextPage).toBe(false)
+  })
+
+  it('surfaces a retryable error and clears it after refetch', async () => {
+    vi.mocked(churchApi.list)
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(page(0, [{ id: 9, name: 'Recovered', address: '' }], true, 1))
+
+    const { result } = renderHook(() => useChurchSearch({ query: '', enabled: true }), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toBeInstanceOf(Error)
+
+    await result.current.refetch()
+    await waitFor(() => expect(result.current.churches).toHaveLength(1))
+    expect(result.current.isError).toBe(false)
+    expect(result.current.churches[0].name).toBe('Recovered')
+  })
+
+  it('does not fetch while disabled', () => {
+    const { result } = renderHook(() => useChurchSearch({ query: 'grace', enabled: false }), { wrapper: createWrapper() })
+
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(churchApi.list).not.toHaveBeenCalled()
   })
 })
 

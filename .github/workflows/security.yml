@@ -270,7 +270,9 @@ jobs:
 
   e2e:
     name: Playwright release-gate browsers (T105/T116/T118)
-    runs-on: ubuntu-latest
+    # Playwright 1.5x has no chromium build for ubuntu26.04 (the current
+    # ubuntu-latest); pin the browser gate to the LTS image it supports.
+    runs-on: ubuntu-24.04
     needs: [backend-verify, frontend-quality]
     env:
       # CI-only canonical seed fixture; production secrets override these values.

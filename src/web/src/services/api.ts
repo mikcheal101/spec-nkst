@@ -5,7 +5,7 @@
 // and returns { data, error } for every call.
 
 import toast from 'react-hot-toast'
-import type { SecurityState } from '../shared/utils/securityState'
+import type { OnboardingRequirement, SecurityState } from '../shared/utils/securityState'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 const AUTH_API_BASE = import.meta.env.VITE_AUTH_API_URL || API_BASE
@@ -419,18 +419,34 @@ export interface ManagedUser {
   credentialExpiresAt?: string | null
 }
 
+export interface FirstLoginChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
+export interface OnboardingProfileRequest {
+  fullName: string
+  email: string
+  phoneNumber: string
+}
+
+export interface OnboardingStatus {
+  onboardingRequired: boolean
+  passwordChangeRequired: boolean
+  profileRequired: boolean
+  missing: OnboardingRequirement[]
+  fullName?: string | null
+  email?: string | null
+  phoneNumber?: string | null
+}
+
 export interface CredentialResetResponse {
   userId: number | string
   username: string
   temporaryPassword: string
   expiresAt: string
   credentialStatus: string
-}
-
-export interface FirstLoginChangePasswordRequest {
-  currentPassword: string
-  newPassword: string
-  confirmPassword: string
 }
 
 /** Auth & user management endpoints (identity-service, `AUTH_API_BASE`). */
@@ -517,6 +533,18 @@ export const authApi = {
     return request<{ securityState: SecurityState }>(
       '/api/v1/auth/first-login/change-password',
       { method: 'POST', body: JSON.stringify(data) },
+      AUTH_API_BASE,
+    )
+  },
+
+  getOnboardingStatus() {
+    return request<OnboardingStatus>('/api/v1/auth/onboarding/status', {}, AUTH_API_BASE)
+  },
+
+  updateOnboardingProfile(data: OnboardingProfileRequest) {
+    return request<OnboardingStatus>(
+      '/api/v1/auth/onboarding/profile',
+      { method: 'PUT', body: JSON.stringify(data) },
       AUTH_API_BASE,
     )
   },
@@ -831,6 +859,66 @@ export interface Person {
   admin?: boolean
 }
 
+/** Credential state reported by member creation and provisioning retry. */
+export type CredentialStatus = 'ISSUED' | 'PENDING' | 'FAILED'
+
+/** The plaintext lives only in the create response and is never re-fetched. */
+export interface OneTimeCredential {
+  username: string
+  temporaryPassword: string
+  expiresAt: string
+}
+
+export interface MemberCredentialError {
+  code: string
+  message: string
+}
+
+/**
+ * Additive member-creation response: every legacy `Person` field plus the authoritative
+ * credential state. Callers must not treat `PENDING`/`FAILED` as sign-in ready.
+ */
+export interface MemberCreateResponse extends Omit<Person, 'userId'> {
+  userId?: number | string | null
+  credentialStatus?: CredentialStatus | string | null
+  credential?: OneTimeCredential | null
+  credentialError?: MemberCredentialError | null
+}
+
+/** Response for `POST /api/v1/members/{id}/credentials/retry`; never contains plaintext. */
+export interface CredentialStatusResponse {
+  memberId: number
+  userId?: number | null
+  credentialStatus: CredentialStatus | string
+  credentialExpiresAt?: string | null
+  recoverableViaReset?: boolean
+}
+
+/** Stable member-onboarding error codes from the additive contract. */
+export type MemberApiErrorCode =
+  | 'MEMBER_CHURCH_REQUIRED'
+  | 'MEMBER_PHONE_CONFLICT'
+  | 'USERNAME_ALREADY_EXISTS'
+  | 'AUTH_SECURITY_STATE_REQUIRED'
+  | 'CREDENTIAL_PROVISIONING_FAILED'
+
+const MEMBER_API_ERROR_CODES: ReadonlySet<string> = new Set<MemberApiErrorCode>([
+  'MEMBER_CHURCH_REQUIRED',
+  'MEMBER_PHONE_CONFLICT',
+  'USERNAME_ALREADY_EXISTS',
+  'AUTH_SECURITY_STATE_REQUIRED',
+  'CREDENTIAL_PROVISIONING_FAILED',
+])
+
+/** Narrow an unknown error/code to the documented member-onboarding union. */
+export function getMemberApiErrorCode(err: unknown): MemberApiErrorCode | null {
+  if (!err || typeof err !== 'object') return null
+  const code = (err as { code?: unknown }).code
+  return typeof code === 'string' && MEMBER_API_ERROR_CODES.has(code)
+    ? (code as MemberApiErrorCode)
+    : null
+}
+
 /** Member/person endpoints (people-service, `PEOPLE_API_BASE`). */
 export const peopleApi = {
   list(params?: { churchId?: string; search?: string; position?: string; page?: number; size?: number; sort?: string; baptised?: string }) {
@@ -873,7 +961,14 @@ export const peopleApi = {
     return request<Person>(`/api/v1/members/${id}`, {}, PEOPLE_API_BASE)
   },
   create(data: Partial<Person>) {
-    return request<Person>('/api/v1/members', { method: 'POST', body: JSON.stringify(data) }, PEOPLE_API_BASE)
+    return request<MemberCreateResponse>('/api/v1/members', { method: 'POST', body: JSON.stringify(data) }, PEOPLE_API_BASE)
+  },
+  retryCredential(id: string | number) {
+    return request<CredentialStatusResponse>(
+      `/api/v1/members/${id}/credentials/retry`,
+      { method: 'POST' },
+      PEOPLE_API_BASE,
+    )
   },
   update(id: string, data: Partial<Person>) {
     return request<Person>(`/api/v1/members/${id}`, { method: 'PUT', body: JSON.stringify(data) }, PEOPLE_API_BASE)

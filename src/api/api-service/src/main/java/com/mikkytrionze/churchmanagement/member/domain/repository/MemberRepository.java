@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +63,20 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Optional<Member> findByIdentifier(@Param("identifier") String identifier);
 
     Optional<Member> findByUserId(Long userId);
+
+    /**
+     * T147: committed, non-deleted members whose credential link is still missing after the
+     * allowed event-delivery window. Bounded by the caller's pageable; never includes linked rows.
+     */
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.deleted = false
+              AND m.userId IS NULL
+              AND m.createdAt IS NOT NULL
+              AND m.createdAt < :cutoff
+            ORDER BY m.id ASC
+            """)
+    List<Member> findUnlinkedCreatedBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 
     @Query("""
             SELECT m FROM Member m

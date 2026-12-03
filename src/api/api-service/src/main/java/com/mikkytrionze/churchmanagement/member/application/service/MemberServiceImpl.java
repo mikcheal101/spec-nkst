@@ -152,10 +152,13 @@ public class MemberServiceImpl implements MemberService {
                     member.setBaptismRecord(baptismRecordService.save(baptismRecord));
                 }
                 Member persisted = memberRepository.saveAndFlush(member);
+                // Build the response DTO inside the transaction: the church (and its parent) are
+                // lazy associations that cannot be initialized once the session closes.
+                MemberResponse mapped = MemberMapper.toResponse(persisted);
                 enqueueMemberUpsert(persisted);
                 MemberEventOutbox.Enqueued outbox = memberEventOutbox.enqueueMemberCreated(
                         persisted.getId(), username, roles);
-                return new CommittedMember(persisted, outbox);
+                return new CommittedMember(persisted, mapped, outbox);
             });
         } catch (DataIntegrityViolationException duplicate) {
             // Two concurrent creates can both pass the existsByTel pre-check; the database
@@ -179,8 +182,7 @@ public class MemberServiceImpl implements MemberService {
         CredentialProvisioningClient.ProvisionResult result = credentialProvisioningClient
                 .provision(committed.member().getId(), username, roles);
 
-        MemberCreateResponse response = MemberCreateResponse.from(
-                MemberMapper.toResponse(committed.member()));
+        MemberCreateResponse response = MemberCreateResponse.from(committed.response());
         response.setCredentialStatus(result.credentialStatus());
         if ("ISSUED".equals(result.credentialStatus()) && result.temporaryPassword() != null) {
             response.setCredential(new OneTimeCredential(result.username(), result.temporaryPassword(),
@@ -225,7 +227,8 @@ public class MemberServiceImpl implements MemberService {
         }
     }
 
-    private record CommittedMember(Member member, MemberEventOutbox.Enqueued outbox) {
+    private record CommittedMember(Member member, MemberResponse response,
+                                   MemberEventOutbox.Enqueued outbox) {
     }
 
     @Override

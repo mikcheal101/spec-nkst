@@ -15,3 +15,15 @@ services:
     connect-timeout-ms: ${AUTH_SERVICE_CONNECT_TIMEOUT_MS:2000}
     read-timeout-ms: ${AUTH_SERVICE_READ_TIMEOUT_MS:5000}
     provision-timeout-ms: ${AUTH_SERVICE_PROVISION_TIMEOUT_MS:5000}
+
+# Bounded reconciliation for committed members whose credential link event was missed or
+# dead-lettered. Disabled by default; a single Redis lease prevents concurrent runs.
+members:
+  provisioning-reconciliation:
+    enabled: ${MEMBERS_PROVISIONING_RECONCILIATION_ENABLED:false}
+    delay-ms: ${MEMBERS_PROVISIONING_RECONCILIATION_DELAY_MS:60000}
+    older-than-minutes: ${MEMBERS_PROVISIONING_RECONCILIATION_OLDER_THAN_MINUTES:10}
+    batch-size: ${MEMBERS_PROVISIONING_RECONCILIATION_BATCH_SIZE:50}
+    max-attempts: ${MEMBERS_PROVISIONING_RECONCILIATION_MAX_ATTEMPTS:3}
+    backoff-ms: ${MEMBERS_PROVISIONING_RECONCILIATION_BACKOFF_MS:200}
+    lease-seconds: ${MEMBERS_PROVISIONING_RECONCILIATION_LEASE_SECONDS:120}

@@ -348,7 +348,7 @@ jobs:
           # rewrite it (that bind mount is the only copy). Read it through the container.
           seed_file="/app/seed-output/super-admin-temporary-password.txt"
           seed_password="$(docker compose exec -T auth cat "$seed_file" || true)"
-          if [ -z "$seed_password" ]; then
+          if ! printf '%s' "$seed_password" | grep -q '[^[:space:]]'; then
             echo "::error::Unable to read the generated super-admin credential from auth:${seed_file}"
             docker compose logs --no-color --tail=200 auth
             exit 1
@@ -356,8 +356,9 @@ jobs:
           # prepare:e2e completes the mandatory first-login onboarding, provisions the fixture
           # churches/members, and writes rotated fixture credentials to the gitignored .env.e2e
           # that Playwright loads. The seed credential is passed out-of-band and never logged.
-          printf 'SEED_ADMIN_PASSWORD=%s\n' "$seed_password" >> "$GITHUB_ENV"
-          (cd src/web && npm run prepare:e2e)
+          # It must be supplied inline: $GITHUB_ENV is only applied to later steps, so relying on
+          # it here leaves this step without SEED_ADMIN_PASSWORD.
+          (cd src/web && SEED_ADMIN_PASSWORD="$seed_password" npm run prepare:e2e)
 
       - name: Verify E2E sign-in
         run: |

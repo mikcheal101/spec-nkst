@@ -346,6 +346,10 @@ async function completeSeedAdminOnboarding(candidates) {
         body: JSON.stringify(SEED_PROFILE),
       })
       assertOk(updated, 'Complete seeded super-admin onboarding profile')
+      // Completing the required profile bumps credential_state_version, and AuthTokenFilter
+      // rejects a token whose credential epoch no longer matches (AUTH_TOKEN_STALE). Re-issue
+      // the session before any later provisioning call.
+      session = await signInSession(SEED_ADMIN_USERNAME, password)
     }
 
     return { token: session.token, password }

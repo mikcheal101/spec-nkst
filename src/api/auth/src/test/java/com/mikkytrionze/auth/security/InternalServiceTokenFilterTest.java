@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.security;
 
 import com.mikkytrionze.auth.user.infrastructure.security.InternalServiceTokenFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
@@ -11,6 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * T5/T134. The internal credential endpoints are reachable only with the shared service token;
@@ -92,6 +95,39 @@ class InternalServiceTokenFilterTest {
             assertFalse(chainInvoked(filter, request, response), "path must be gated: " + path);
             assertEquals(401, response.getStatus(), "path must be gated: " + path);
         }
+    }
+
+    @Test
+    void gatesWhenTheContainerServletPathIsInternalButTheRawUriLooksPublic() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter(TOKEN);
+        MockHttpServletRequest request = request("/api/v1/public");
+        request.setServletPath("/internal/v1/credentials/provision");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(chainInvoked(filter, request, response));
+        assertEquals(401, response.getStatus());
+    }
+
+    @Test
+    void gatesTheBareInternalPrefixWithoutATrailingSeparator() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter(TOKEN);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(chainInvoked(filter, request("/internal"), response));
+        assertEquals(401, response.getStatus());
+    }
+
+    @Test
+    void aRequestWithoutAUriIsNotTreatedAsInternal() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter(TOKEN);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getServletPath()).thenReturn("");
+        when(request.getRequestURI()).thenReturn(null);
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, new MockHttpServletResponse(), chain);
+
+        assertTrue(chain.getRequest() != null);
     }
 
     @Test

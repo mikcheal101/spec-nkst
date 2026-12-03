@@ -75,6 +75,10 @@ class ExistingCredentialBackfillTest {
                 userRepository, stateRepository, passwordEncoder, canonicalUsernameResolver,
                 credentialAuditService, credentialMetrics, transactionTemplate,
                 PAGE_SIZE, 30, "  "));
+        assertThrows(IllegalStateException.class, () -> new ExistingCredentialBackfill(
+                userRepository, stateRepository, passwordEncoder, canonicalUsernameResolver,
+                credentialAuditService, credentialMetrics, transactionTemplate,
+                PAGE_SIZE, 30, null));
     }
 
     @BeforeEach

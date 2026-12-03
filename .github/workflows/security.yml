@@ -284,11 +284,22 @@ jobs:
       - name: Start the stack
         run: |
           JWT_SECRET="$(openssl rand -hex 32)"
+          # Compose declares INTERNAL_AUTH_TOKEN and AUTH_BACKFILL_LEGACY_ROOT_PASSWORD with
+          # `:?`, so every compose invocation (including `down -v`) must see them. Generate a
+          # throwaway CI-only service token; the backfill value is a non-matching placeholder
+          # because the backfill stays disabled in this job.
           cat > .env <<EOF
           DB_PASSWORD=ci-not-a-production-secret
           DB_ROOT_PASSWORD=ci-not-a-production-secret
           JWT_SECRET=${JWT_SECRET}
+          INTERNAL_AUTH_TOKEN=$(openssl rand -hex 32)
+          AUTH_BACKFILL_LEGACY_ROOT_PASSWORD=ci-not-a-production-secret
           EOF
+          # The auth container runs as the non-root `app` user and writes the generated
+          # one-time root credential into this bind mount. Make the CI-owned directory
+          # writable by the container; the file itself stays owner-only inside the container.
+          mkdir -p seed-output
+          chmod 0777 seed-output
           if ! docker compose up -d --build; then
             docker compose ps
             docker compose logs --no-color --tail=400
@@ -321,6 +332,22 @@ jobs:
 
       - name: Verify seeded super-admin login
         run: |
+          # The root credential is generated per fresh database and written only to the
+          # gitignored mount. Prefer an explicitly configured secret; otherwise read the
+          # generated one-time password instead of assuming a fixed default.
+          seed_file="seed-output/super-admin-temporary-password.txt"
+          # The file is mode 600 inside the container, so copy it out through the Docker API
+          # rather than relying on the runner's host UID being able to read the bind mount.
+          if ! [ -r "$seed_file" ]; then
+            rm -f "$seed_file"
+            docker compose cp "auth:/app/seed-output/super-admin-temporary-password.txt" "$seed_file" 2>/dev/null || true
+          fi
+          if [ -r "$seed_file" ] && { [ -z "${PROFILE_E2E_PASSWORD:-}" ] || [ "${PROFILE_E2E_PASSWORD}" = "super-admin" ]; }; then
+            PROFILE_E2E_PASSWORD="$(cat "$seed_file")"
+            export PROFILE_E2E_PASSWORD
+            # Persist for the Playwright steps that run in later shells.
+            echo "PROFILE_E2E_PASSWORD=$PROFILE_E2E_PASSWORD" >> "$GITHUB_ENV"
+          fi
           node - <<'NODE'
           (async () => {
             const response = await fetch('http://127.0.0.1:81/api/v1/auth/sign-in', {

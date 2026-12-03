@@ -209,6 +209,23 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 - **SC-011**: 100% of production deployments have a completed readiness verification record with explicit pass/fail evidence before promotion.
 - **SC-012**: Certificate expiry alerts fire at least 14 days (336 hours) before expiry in 100% of renewal cycles, measured from the certificate `notAfter` timestamp reported by the cert-manager/certificate metrics source of record. Alert rule configuration and fired/test-validated evidence MUST be retained in the deployment verification record.
 
+## Evidence artifacts
+
+| Outcome | Primary evidence producer |
+|---|---|
+| SC-001, SC-002, SC-012 | `deploy/scripts/verify-network-tls.sh`; public TLS/redirect/HSTS and obsolete-protocol/cipher negatives; cert expiry ≥14 days. |
+| SC-003, SC-007 | `deploy/scripts/verify-secrets.sh`; external sync, fail-closed, rotation, scan surfaces, revoked signing key. |
+| SC-004, SC-005, SC-006 | `deploy/scripts/verify-rollout.sh`; atomic bad release, migration gate, rollback timing, 200 users/100 req/s load. |
+| SC-008 | `deploy/scripts/verify-backup-restore.sh`; RPO/RTO, encryption/key management, restore access/audit, drill retention. |
+| SC-009 | `deploy/scripts/verify-redis-recovery.sh`; cache-loss recovery and authoritative-data integrity. |
+| SC-010 | `deploy/scripts/verify-availability-sli.sh`; 30-day synthetic-probe SLI and alert rule. |
+| SC-011 | `deploy/scripts/verify-deployment.sh` + `evidence/deployment-verification-record.template.md`; full 16-check record and non-bypassable gate. |
+| FR-036 / Principle XI | `deploy/scripts/verify-authz-boundaries.sh`; `evidence/threat-model.md`. |
+
+The canonical promotion and `TBD-K8S-DEPLOY` / FR-055/T134/T136 closure owner is
+`contracts/deployment-verification-contract.md`; these scripts produce evidence for it and do
+not replace it.
+
 ## Assumptions
 
 - The production target is a Kubernetes cluster with Helm-based packaging and an ingress or gateway that terminates public TLS; the specification is written at capability level but assumes that platform.

@@ -128,6 +128,20 @@ docker-compose.yaml      # retained for dev/test synthetic-credential environmen
 
 **Post-Design Gate Result**: PASS.
 
+## Implemented Evidence Alignment (III, V, VI, X, XI)
+
+| Principle | Implemented evidence |
+|---|---|
+| III. Zero-Trust Security, Credential Lifecycle & RBAC | `templates/ingress-*.yaml`, `templates/certificate-public.yaml`, `templates/peerauthentication-api-auth.yaml`, `templates/authorizationpolicy-api-auth.yaml`, `templates/networkpolicy-*.yaml`; `deploy/scripts/verify-network-tls.sh`; `deploy/scripts/verify-secrets.sh`; `values-production.yaml` (DB TLS, encrypted storage). |
+| V. Observability, Operability, Data Platform & Attack Surface | `templates/servicemonitor.yaml`, `templates/prometheusrule-alerts.yaml`, `templates/mysql-backup-cronjob.yaml`, `templates/mysql-restore-job.yaml`; `deploy/scripts/verify-availability-sli.sh`; `deploy/scripts/verify-backup-restore.sh`; `deploy/scripts/verify-redis-recovery.sh`; `docs/deployment/kubernetes-runbook.md`. |
+| VI. Supply Chain Security, Enforceable Vulnerability Gates & Linting | `deploy/scripts/validate-helm-render.sh`; `deploy/scripts/validate-security.sh`; digest/immutable-image rules; `deploy/scripts/verify-deployment.sh` production gate. |
+| X. Fail-Safe Configuration, Tooling & Test Integrity | `templates/_helpers.tpl` (`validateProduction`, `validateNoInlineSecrets`), `values.schema.json`, fail-closed secret refs, `deploy/scripts/verify-rollout.sh`, atomic rollback and migration gate. |
+| XI. Adversarial Threat Modeling & Zero-Vulnerability Engineering | `specs/012-k8s-deployment/evidence/threat-model.md`; `deploy/scripts/verify-authz-boundaries.sh`; negative exact-status/zero-side-effect assertions in the network, secret, rollout, backup, and Redis scripts. |
+
+The canonical closure owner for `TBD-K8S-DEPLOY` / FR-055/T134/T136 remains
+`contracts/deployment-verification-contract.md`; the paths above are evidence producers, not
+parallel closure records.
+
 ## Complexity Tracking
 
 No constitution violations requiring justification.

@@ -2,124 +2,186 @@
 
 **Feature**: `012-k8s-deployment` | **Date**: 2026-12-03
 
-This guide validates the planned deployment design. It is not a full implementation. Commands are illustrative; exact chart paths/values are finalized in `/speckit.tasks`.
+This guide validates the implemented Helm release and verification gates. All commands use the
+real chart paths, workload names, scripts, and evidence locations.
+
+- Chart: `deploy/helm/church-platform/`
+- Values: `values-dev.yaml`, `values-staging.yaml`, `values-production.yaml`
+- Verification contract: `specs/012-k8s-deployment/contracts/deployment-verification-contract.md`
+- Evidence: `specs/012-k8s-deployment/evidence/`
+- Release record: `specs/012-k8s-deployment/evidence/records/<env>-deployment-verification-record.md`
+
+Release names below assume `church-platform`. Namespace defaults are
+`church-platform-dev`, `church-platform-staging`, and `church-platform` (production).
 
 ## Prerequisites
 
-- Kubernetes cluster (staging or production-like) with kubectl/helm access.
-- Ingress/gateway controller and cert-manager installed.
-- Service mesh or equivalent mTLS identity capability installed.
-- External Secrets Operator (or equivalent) connected to an external secret manager.
-- External object storage bucket outside the cluster failure domain for MySQL backups.
-- Versioned, immutable images for `web`, `api-service`, and `auth` pushed to registry.
-- Environment values file prepared (no secrets in git).
+- Kubernetes 1.29+ with `kubectl` and Helm 3/4.
+- Ingress/gateway controller, cert-manager, External Secrets Operator, and Prometheus Operator.
+- Istio (or equivalent) for STRICT mTLS identity policy.
+- External object-storage bucket outside the cluster failure domain.
+- Immutable images for `web`, `api-service`, and `auth`; production digests pinned.
+- External secret-manager entries for every key under `secrets.refs`.
+- No secrets in values files or git.
 
-## 1. Preflight (FR-007, FR-015, FR-034)
+## 1. Preflight (FR-002, FR-003, FR-007, FR-015, FR-034)
 
 ```bash
-# Example checks - adapt to chart location/names during implementation
-helm lint deploy/helm/church-platform
-helm template church-platform deploy/helm/church-platform -f deploy/helm/church-platform/values-staging.yaml >/tmp/rendered.yaml
-# Secret scan rendered manifests/images per CI policy (0 real secrets)
-# Confirm required quality/security gates passed for the image digests
+deploy/scripts/validate-helm-render.sh
+deploy/scripts/validate-security.sh --environment staging
 ```
 
-**Expected**: Lint/template succeeds; scans find 0 real secrets; required gates are green.
+`validate-helm-render.sh` runs `helm lint --strict` and `helm template` for dev/staging/
+production, checks the canonical 16-check set, production digests/DB TLS/cert-expiry config,
+and the required workload/network/policy/observability kinds. `validate-security.sh` scans
+rendered manifests and images for secret material, privileged containers, and weak defaults.
 
-## 2. Deploy / Upgrade (FR-001-FR-006)
+**Expected**: Both gates exit 0. Any failure blocks promotion.
+
+## 2. Deploy or upgrade (FR-001-FR-006)
 
 ```bash
 helm upgrade --install church-platform deploy/helm/church-platform \
-  -n church-platform --create-namespace \
-  -f deploy/helm/church-platform/values-staging.yaml \
+  --namespace church-platform --create-namespace \
+  --values deploy/helm/church-platform/values-production.yaml \
   --atomic --timeout 15m
-kubectl get pods -n church-platform
-kubectl rollout status deploy/web -n church-platform
-kubectl rollout status deploy/api-service -n church-platform
-kubectl rollout status deploy/auth -n church-platform
-kubectl rollout status statefulset/mysql -n church-platform
-kubectl rollout status statefulset/redis -n church-platform
+
+kubectl rollout status deployment/church-platform-web -n church-platform
+kubectl rollout status deployment/church-platform-api-service -n church-platform
+kubectl rollout status deployment/church-platform-auth -n church-platform
+kubectl rollout status statefulset/church-platform-mysql -n church-platform
+kubectl rollout status statefulset/church-platform-redis -n church-platform
+deploy/scripts/smoke-deploy.sh --environment production
 ```
 
-**Expected**: All workloads become Ready; rollout completes within 15 minutes; no manual per-service edits.
+**Expected**: All workloads Ready; no manual per-service manifests; release healthy within
+15 minutes; `smoke-deploy.sh` records elapsed time and ClusterIP-only data services.
 
-## 3. Public TLS and redirect (FR-008-FR-011, FR-010, SC-001, SC-012)
+## 3. Public TLS, redirect, HSTS, and baseline (FR-008-FR-011, SC-001, SC-012)
 
 ```bash
-curl -I http://$WEB_HOST
-curl -I http://$API_HOST
-curl -vk https://$WEB_HOST
-curl -vk https://$API_HOST
-# Verify TLS policy: TLS 1.2+ allowed, TLS 1.0/1.1/SSL and weak ciphers rejected.
-# Verify cert-expiry alert rule fires >=14 days (336h) before notAfter (SC-012).
+deploy/scripts/verify-network-tls.sh --environment production --promotion
 ```
 
-**Expected**: HTTP redirects to HTTPS; HTTPS presents trusted cert; HSTS present; TLS 1.2+ only (TLS 1.3 preferred), obsolete protocols/weak ciphers rejected with exact failure evidence and zero plaintext app content; cert-expiry alert sourced from cert `notAfter`/cert-manager metrics fires >=14 days (336h) before expiry with retained evidence.
-
-## 4. Internal mTLS and network isolation (FR-012-FR-014, SC-002)
+The script checks the trusted certificate, HTTP→HTTPS redirect, HSTS, exact TLS 1.0/1.1/SSL
+and NULL/EXPORT/RC4/3DES rejection, certificate `renewBefore`/validity ≥14 days, and the
+certificate-expiry alert. For a manual spot check:
 
 ```bash
-# Positive: API->Auth credential-bearing path works through normal app flow.
-# Negative: run an unauthenticated/non-mesh identity call from a test pod; it MUST be rejected.
-# Negative: attempt plaintext DB connection in production-like env; it MUST be rejected.
-# Confirm mysql/redis are ClusterIP only and not reachable from outside cluster.
-# Confirm internal-only api-service surfaces are not exposed via ingress/public routes.
-kubectl get svc -n church-platform
+curl -sSI http://$WEB_HOST
+openssl s_client -connect $WEB_HOST:443 -servername $WEB_HOST -tls1_1 </dev/null
 ```
 
-**Expected**: Internal credential hop succeeds only with TLS + expected service identity; plaintext DB attempts are rejected with exact failure evidence and zero unauthorized data access; direct external access to MySQL/Redis/internal auth surfaces and internal-only api-service surfaces is refused with exact denial/failure evidence and zero unauthorized side effects.
+**Expected**: HTTP returns `301`/`308` to HTTPS; HTTPS presents a trusted cert with HSTS;
+obsolete protocol/weak-cipher handshakes fail with the exact client error and no plaintext
+content; `ChurchPlatformCertificateExpiring` uses
+`certmanager_certificate_expiration_timestamp_seconds` and fires at ≥336h/14 days.
 
-## 5. Secret sourcing and fail-closed behavior (FR-015-FR-020, FR-037, SC-003, SC-007)
+## 4. Internal mTLS, network isolation, and authz boundaries (FR-012-FR-014, FR-036, SC-002)
 
 ```bash
-kubectl get externalsecret -n church-platform
-kubectl describe externalsecret <name> -n church-platform
-# Rotate one secret in external manager, wait for sync, confirm workload recovers without image rebuild.
-# Remove/blank a required secret in a test environment: affected workload must fail startup and remain unready.
-# Rotate the previously revoked signing key and any compromised credential; verify rotated values are in use before promotion.
-# Scan manifests/images/logs/telemetry/deployment output for secret material before, during, and after rotation.
+# Allow temporary in-cluster negative probe pods.
+deploy/scripts/verify-network-tls.sh --environment production --allow-cluster-probes --promotion
+
+# Cross-church IDOR / privilege escalation / internal-surface negative checks.
+CHURCH_A_TOKEN=... CROSS_CHURCH_PATH=/api/v1/members/<church-b-id> \
+NON_ADMIN_TOKEN=... CROSS_CHURCH_STATE_CMD='<row hash>' \
+RBAC_STATE_CMD='<role hash>' \
+  deploy/scripts/verify-authz-boundaries.sh --environment production --allow-cluster-probes --promotion
 ```
 
-**Expected**: ExternalSecrets synced; no secret values in manifests, images, logs, error responses, telemetry, deployment output, or client-visible state (scan evidence retained); rotation recovers without rebuild and with 0 plaintext exposure; missing required secret fails closed with exact failure evidence and zero unauthorized side effects; revoked/compromised credentials are rotated and verified in use before promotion with elapsed-time evidence.
+**Expected**: API→auth succeeds only with STRICT mTLS plus the expected identity and
+`INTERNAL_AUTH_TOKEN`; a non-mesh caller is rejected with exact status and no token issued.
+MySQL/Redis/auth are ClusterIP-only; plaintext MySQL is rejected with `ERROR 3159` (or the
+exact TLS-required error) and zero rows read. Cross-church access returns `403`/`404` with the
+target row unchanged; internal paths return `404` with no scope/credential data.
 
-## 6. Probes and rollout safety (FR-021-FR-023, FR-005, FR-031, SC-005, SC-006)
+## 5. Secret sourcing, rotation, and scan evidence (FR-015-FR-020, FR-037, SC-003, SC-007)
 
 ```bash
-# Break DB/cache dependency in a controlled staging test; readiness must fail and traffic must stop.
-# Deploy a bad image/tag in staging; --atomic/health gate must fail and preserve previous version.
-# Run a normal rolling update at expected production load (200 concurrent users, 100 req/s); observe 0 failed requests.
-# Verify DB migration job/order: additive/idempotent migration runs before dependent rollout; failed migration blocks promotion without corrupting existing data.
-# Capture elapsed time for release and rollback (SC-004) and load-test evidence (SC-005).
-helm history church-platform -n church-platform
+deploy/scripts/verify-secrets.sh --environment production --promotion
+
+# Revoked signing key / compromised credential rotation.
+OLD_TOKEN=... NEW_TOKEN=... AUTH_PROBE_URL=https://$API_HOST/api/v1/me \
+ROTATE_JWT_CMD='<store rotation command>' \
+  deploy/scripts/verify-secrets.sh --environment production --promotion
 ```
 
-**Expected**: Not-ready pods receive 0 traffic; wedged pod restarted by liveness; failed rollout leaves previous version serving; normal rolling update at 200 concurrent users / 100 req/s causes 0 failed requests; migration gate prevents bad schema promotion; release <=15m and rollback <=5m with elapsed-time evidence.
+**Expected**: ExternalSecrets `Ready=True`; missing required keys fail closed; no secret values
+in rendered manifests, `helm get` output, images, logs, events, telemetry, client responses,
+or deployment output; rotation takes 0 image rebuilds and recovery is within 600s; a revoked
+key is rejected with `401`, new values work, and elapsed time is recorded.
 
-## 7. Backup, restore, and storage encryption (FR-028-FR-032, FR-029, FR-030, SC-008, SC-009)
+## 6. Probes, migration gate, rollout, and load (FR-021-FR-023, FR-031, SC-004-SC-006)
 
 ```bash
-# Verify scheduled backup artifact exists in external object storage and is within RPO (<=1h).
-# Run restore drill into clean environment/namespace; verify app health and data integrity; capture elapsed time.
-# Verify backup/restore artifacts are encrypted, key management is recorded, and restore access is authenticated/least-privilege/auditable.
-# Verify production MySQL/Redis persistent volumes/storage class/snapshots are encrypted at rest.
-# Flush Redis / delete cache pods; verify app serves and rebuilds cache from MySQL; capture elapsed time.
+deploy/scripts/verify-rollout.sh --environment production --promotion
+
+# Full negative/load run in staging or an approved production window.
+LOAD_COMMAND='<k6/hey 200 users, 100 req/s>' \
+  deploy/scripts/verify-rollout.sh --environment production \
+  --allow-cluster-mutation --promotion
 ```
 
-**Expected**: Backup encrypted and off-cluster; restore access authenticated/least-privilege/auditable; restore drill run quarterly and before first production promotion with RTO <=2h, RPO <=1h, elapsed-time evidence, and retained artifacts >=12 months. Production persistent storage/snapshots/backups and restore artifacts are encrypted at rest (and in transit for object storage) using platform-approved AES-256 or provider-managed equivalent encryption approved by the platform security/infrastructure owner per environment values, with key-management configuration/evidence recorded. Redis loss causes no authoritative data loss and recovery <=10m with elapsed-time evidence.
+**Expected**: Startup/readiness/liveness configured for every app workload; unready pods
+receive no traffic; the migration Job (`church-platform-mysql-migration`, hook
+`post-install,pre-upgrade`) runs before dependent rollout; a failed migration blocks promotion
+and leaves row counts unchanged; a bad release is rejected by `--atomic` with the previous
+revision serving; a rolling update at 200 concurrent users / 100 req/s has 0 failed requests;
+release ≤15m, rollback ≤5m, with elapsed evidence.
 
-## 8. Deployment Verification Record (FR-024, FR-025, FR-026, FR-027, FR-034, FR-035, SC-010, SC-012)
+## 7. Backup, restore, and storage encryption (FR-028-FR-030, SC-008, SC-009)
 
-Complete the record defined in `contracts/deployment-verification-contract.md` (canonical owner for the full 16-check verification set and for `TBD-K8S-DEPLOY` / deferred FR-055/T134/T136 closure evidence). Capture evidence links for every required contract check.
+```bash
+BACKUP_BUCKET=church-backups-prod BACKUP_PREFIX=mysql \
+RESTORE_RUN_CMD='<clean-namespace restore drill>' \
+RESTORE_ACCESS_CMD='<least-privilege check>' RESTORE_AUDIT_CMD='<audit query>' \
+  deploy/scripts/verify-backup-restore.sh --environment production --promotion
 
-**Expected**: All required checks pass before promotion; failed-gate artifacts cannot be manually promoted. Closure follows the canonical contract.
+deploy/scripts/verify-redis-recovery.sh --environment production \
+  --allow-cluster-mutation --cache-probe-cmd '<cache-dependent read>' --promotion
+```
+
+**Expected**: Hourly encrypted backup exists within RPO ≤1h; restore drill meets RTO ≤2h in a
+clean environment; backup/restore artifacts and MySQL/Redis PVCs/snapshots use AES-256 or
+provider-managed-equivalent encryption with key management recorded; restore access is
+authenticated, least-privilege, and auditable; drills run quarterly and before first
+production promotion with ≥12-month evidence retention. Redis loss causes no authoritative
+data loss and recovers within 10 minutes with elapsed evidence.
+
+## 8. Observability, SLI, alerts, and verification record (FR-024-FR-027, FR-034, FR-035, SC-010-SC-012)
+
+```bash
+PROMETHEUS_URL=https://prometheus.example.org \
+  deploy/scripts/verify-availability-sli.sh --environment production --promotion
+
+PROMETHEUS_URL=https://prometheus.example.org \
+  deploy/scripts/verify-observability.sh --environment production --live --promotion
+
+deploy/scripts/verify-deployment.sh --environment production \
+  --results-dir specs/012-k8s-deployment/evidence/checks \
+  --record specs/012-k8s-deployment/evidence/records/production-deployment-verification-record.md \
+  --approver "<operator>"
+```
+
+Check correlation IDs across ingress → web → api-service → auth in logs/traces. Confirm every
+alert in `deploy/helm/church-platform/templates/prometheusrule-alerts.yaml` has owner,
+severity, routing, runbook URL, threshold/window, and test/dry-run evidence (see
+`docs/deployment/kubernetes-runbook.md`).
+
+**Expected**: 30-day public availability ≥99.9% from the external synthetic probe; the SLI
+alert is loaded; correlation-ID queries join all tiers; all 16 contract checks are `pass`;
+`overallResult=pass` is required before promotion. Closure of `TBD-K8S-DEPLOY` /
+FR-055/T134/T136 follows the canonical contract only.
 
 ## Rollback
 
 ```bash
-helm rollback church-platform <previous-revision> -n church-platform
-kubectl rollout status deploy/web -n church-platform
-kubectl rollout status deploy/api-service -n church-platform
-kubectl rollout status deploy/auth -n church-platform
+helm history church-platform --namespace church-platform
+helm rollback church-platform <previous-revision> --namespace church-platform --wait --timeout 5m
+kubectl rollout status deployment/church-platform-web --namespace church-platform
+deploy/scripts/verify-rollout.sh --environment production --allow-cluster-mutation --promotion
 ```
 
-**Expected**: Previous known-good version restored within 5 minutes; no image rebuild; no already-applied DB migration rerun.
+**Expected**: Previous known-good version serving within 5 minutes; no image rebuild; an
+already-applied additive migration is not rerun destructively.

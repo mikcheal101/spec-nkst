@@ -2,6 +2,7 @@ package com.mikkytrionze.auth.security;
 
 import com.mikkytrionze.auth.user.infrastructure.security.MetricsScrapeAuthFilter;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -73,6 +74,49 @@ class MetricsScrapeAuthFilterTest {
 
         assertFalse(chainInvoked(filter, request, response));
         assertEquals(401, response.getStatus());
+    }
+
+    @Test
+    void aNullConfiguredTokenFailsClosed() throws Exception {
+        MetricsScrapeAuthFilter filter = new MetricsScrapeAuthFilter(null);
+        MockHttpServletRequest request = request(MetricsScrapeAuthFilter.SCRAPE_PATH);
+        request.addHeader("Authorization", "Bearer anything");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(chainInvoked(filter, request, response));
+        assertEquals(401, response.getStatus());
+    }
+
+    @Test
+    void rejectionEchoesTheSuppliedCorrelationId() throws Exception {
+        MetricsScrapeAuthFilter filter = new MetricsScrapeAuthFilter(TOKEN);
+        MockHttpServletRequest request = request(MetricsScrapeAuthFilter.SCRAPE_PATH);
+        request.addHeader("X-Correlation-ID", "corr-from-request");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(chainInvoked(filter, request, response));
+        assertEquals(401, response.getStatus());
+        assertEquals("corr-from-request", response.getHeader("X-Correlation-ID"));
+    }
+
+    @Test
+    void rejectionFallsBackToTheMappedCorrelationIdThenGeneratesOne() throws Exception {
+        MetricsScrapeAuthFilter filter = new MetricsScrapeAuthFilter(TOKEN);
+
+        // Blank header plus a blank MDC value exercises both isBlank() fallbacks.
+        MockHttpServletRequest mappedRequest = request(MetricsScrapeAuthFilter.SCRAPE_PATH);
+        mappedRequest.addHeader("X-Correlation-ID", " ");
+        MockHttpServletResponse mappedResponse = new MockHttpServletResponse();
+        MDC.put("correlationId", " ");
+        try {
+            assertFalse(chainInvoked(filter, mappedRequest, mappedResponse));
+        } finally {
+            MDC.remove("correlationId");
+        }
+        assertEquals(401, mappedResponse.getStatus());
+        String generated = mappedResponse.getHeader("X-Correlation-ID");
+        assertNotNull(generated);
+        assertFalse(generated.isBlank());
     }
 
     @Test

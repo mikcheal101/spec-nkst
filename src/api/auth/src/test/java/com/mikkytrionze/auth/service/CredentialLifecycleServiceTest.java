@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.service;
 
 import com.mikkytrionze.auth.common.application.exception.ApiException;
+import com.mikkytrionze.auth.common.infrastructure.observability.CredentialMetrics;
 import com.mikkytrionze.auth.user.application.service.CredentialAuditService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
@@ -46,6 +47,7 @@ class CredentialLifecycleServiceTest {
     @Mock CredentialAuditService credentialAuditService;
     @Mock UserRepository userRepository;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock CredentialMetrics credentialMetrics;
     @InjectMocks CredentialLifecycleService service;
 
     private TemporaryCredential credential() {
@@ -156,5 +158,96 @@ class CredentialLifecycleServiceTest {
 
         assertEquals("AUTH_TEMPORARY_CREDENTIAL_EXPIRED", error.getCode());
         verifyNoInteractions(passwordEncoder, sessionCutoffService, credentialAuditService);
+    }
+
+    @Test
+    void aFailedIssuanceRecordsAFailureMetricAndRethrows() {
+        User user = User.builder().id(1L).username("u").build();
+        when(temporaryCredentialService.issue(any())).thenThrow(new IllegalStateException("unavailable"));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.issue(user, 9L, "admin", "MEMBER_CREATE"));
+
+        verify(credentialMetrics).provisioningFailure("ISSUE");
+        verify(credentialMetrics).provisioningLatency(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aFailedResetRecordsAFailureMetricAndRethrows() {
+        User user = User.builder().id(1L).username("u").build();
+        when(temporaryCredentialService.issue(any())).thenThrow(new IllegalStateException("unavailable"));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.reset(user, 9L, "admin", "ADMIN_RESET"));
+
+        verify(credentialMetrics).provisioningFailure("RESET");
+        verify(credentialMetrics).provisioningLatency(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void rotationIsRejectedWhenTheAccountIsNotGated() {
+        User user = User.builder().id(1L).username("u").accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(false)
+                .build();
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(user, "Str0ng!Passw0rd", 9L, "admin"));
+
+        assertEquals("AUTH_SECURITY_STATE_REQUIRED", error.getCode());
+        verifyNoInteractions(passwordEncoder, sessionCutoffService);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aRotationRequirementWithoutAnExpiryIsNotExpired() {
+        User user = User.builder().mustChangePassword(true).build();
+
+        CredentialEvaluation evaluation = service.evaluate(user, NOW);
+
+        assertTrue(evaluation.rotationRequired());
+        assertFalse(evaluation.expired());
+        assertEquals(CredentialState.TEMPORARY, evaluation.credentialState());
+    }
+
+    @Test
+    void profileIncompletenessIsIndependentOfPasswordRotation() {
+        User user = User.builder().profileRequired(true)
+                .fullName("Ada").email(null).phoneNumber("08012345678").build();
+
+        CredentialEvaluation evaluation = service.evaluate(user, NOW);
+
+        assertFalse(evaluation.rotationRequired());
+        assertTrue(evaluation.profileIncomplete());
+        assertTrue(evaluation.onboardingRequired());
+        assertEquals(List.of("PROFILE"), evaluation.onboardingMissing());
+    }
+
+    @Test
+    void anyBlankGatedProfileFieldMakesTheProfileIncomplete() {
+        for (User user : List.of(
+                User.builder().profileRequired(true).email("a@b.co").phoneNumber("080").build(),
+                User.builder().profileRequired(true).fullName("Ada").phoneNumber("080").build(),
+                User.builder().profileRequired(true).fullName("Ada").email("a@b.co").build())) {
+            assertTrue(service.evaluate(user, NOW).profileIncomplete());
+        }
+    }
+
+    @Test
+    void whitespaceProfileFieldsAreTreatedAsBlank() {
+        User user = User.builder().profileRequired(true)
+                .fullName("  ").email("a@b.co").phoneNumber("080").build();
+
+        assertTrue(service.evaluate(user, NOW).profileIncomplete());
+    }
+
+    @Test
+    void aNullUserIsNotEligibleToAuthenticate() {
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.assertCanAuthenticate(null, NOW));
+
+        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", error.getCode());
+        verifyNoInteractions(credentialMetrics);
     }
 }

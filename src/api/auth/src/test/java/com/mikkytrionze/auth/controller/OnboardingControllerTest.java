@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,11 +29,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * US3/T083. The onboarding controller is restricted to the caller's own identity. All
@@ -273,5 +284,27 @@ class OnboardingControllerTest {
         verify(userRepository).findByUsername("root-user");
         verify(userRepository, never()).findById(anyLong());
         assertEquals(1L, user.getId());
+    }
+
+    @Test
+    void rejectsAnAuthenticationWithoutAName() {
+        Authentication nameless = mock(Authentication.class);
+        when(nameless.getName()).thenReturn(null);
+
+        ApiException ex = assertThrows(ApiException.class, () -> controller.status(nameless));
+
+        assertEquals("AUTH_UNAUTHORIZED", ex.getCode());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void rejectsAnAccountThatNoLongerExists() {
+        when(userRepository.findByUsername("root-user")).thenReturn(Optional.empty());
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.status(authentication));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
     }
 }

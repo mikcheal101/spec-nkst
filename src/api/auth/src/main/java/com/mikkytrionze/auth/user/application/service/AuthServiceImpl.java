@@ -6,10 +6,8 @@ import com.mikkytrionze.auth.common.application.service.RateLimitService;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
-import com.mikkytrionze.auth.user.api.request.SignupRequest;
 import com.mikkytrionze.auth.user.api.response.SecurityState;
 import com.mikkytrionze.auth.user.api.response.SignInResponse;
-import com.mikkytrionze.auth.user.application.exception.UserAlreadyExistsException;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.RefreshToken;
@@ -155,21 +153,6 @@ public class AuthServiceImpl implements AuthService {
                 evaluation.onboardingMissing(),
                 evaluation.credentialState().name(),
                 user.getCredentialStateVersion());
-    }
-
-    @Override
-    public Boolean registerUser(SignupRequest signupRequest) {
-        if (userRepository.existsByUsername(signupRequest.getUsername())) {
-            throw new UserAlreadyExistsException("Username already taken: " + signupRequest.getUsername());
-        }
-        User user = User.builder()
-                .username(signupRequest.getUsername())
-                .password(passwordEncoder.encode(signupRequest.getPassword()))
-                .accountStatus(AccountStatus.ACTIVE)
-                .permissionEpoch(0L)
-                .build();
-        userRepository.save(user);
-        return true;
     }
 
     @Override

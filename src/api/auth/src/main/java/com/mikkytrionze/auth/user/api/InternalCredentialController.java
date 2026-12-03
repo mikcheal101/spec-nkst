@@ -13,6 +13,7 @@ import com.mikkytrionze.auth.user.application.service.MemberLinkService;
 import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.User;
+import com.mikkytrionze.auth.user.domain.repository.MemberUserLinkRepository;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
 import com.mikkytrionze.role.application.dto.ERole;
 import jakarta.validation.Valid;
@@ -44,6 +45,7 @@ public class InternalCredentialController {
     private final CredentialLifecycleService credentialLifecycleService;
     private final MemberLinkService memberLinkService;
     private final CanonicalUsernameResolver canonicalUsernameResolver;
+    private final MemberUserLinkRepository memberUserLinkRepository;
 
     @PostMapping("/provision")
     public ResponseEntity<InternalProvisionResponse> provision(@Valid @RequestBody InternalProvisionRequest request) {
@@ -71,6 +73,12 @@ public class InternalCredentialController {
         if (existing.getAccountStatus() != AccountStatus.ACTIVE) {
             throw new ApiException(HttpStatus.CONFLICT, "IDENTITY_CONFLICT",
                     "The canonical username is not available for this member");
+        }
+
+        if (memberUserLinkRepository.existsByUserIdAndMemberIdNot(existing.getId(),
+                request.memberId())) {
+            throw new ApiException(HttpStatus.CONFLICT, "IDENTITY_CONFLICT",
+                    "The canonical username is already linked to another member");
         }
 
         boolean hasIssuedCredential = existing.getPassword() != null && !existing.getPassword().isBlank()

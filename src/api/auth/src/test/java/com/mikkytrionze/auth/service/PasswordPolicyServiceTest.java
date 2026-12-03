@@ -96,4 +96,35 @@ class PasswordPolicyServiceTest {
             assertTrue(generated.codePointCount(0, generated.length()) >= 12);
         }
     }
+
+    @Test
+    void aNullCandidateIsTreatedAsEmptyAndReportsEveryCompositionViolation() {
+        List<String> violations = policy.validate(null, null, null, identity);
+
+        assertTrue(violations.contains("TOO_SHORT"));
+        assertTrue(violations.contains("MISSING_UPPER"));
+        assertTrue(violations.contains("MISSING_LOWER"));
+        assertTrue(violations.contains("MISSING_NUMBER"));
+        assertTrue(violations.contains("MISSING_SYMBOL"));
+    }
+
+    @Test
+    void aNullIdentitySkipsTheIdentityRule() {
+        assertEquals(List.of(), policy.validate("Str0ng!Passw0rd", "Str0ng!Passw0rd", "", null));
+    }
+
+    @Test
+    void blankAndShortIdentityValuesAreIgnored() {
+        PasswordIdentity minimal = new PasswordIdentity("ab", "   ", "", "");
+
+        assertEquals(List.of(), policy.validate("Str0ng!Passw0rd", "Str0ng!Passw0rd", null, minimal));
+    }
+
+    @Test
+    void anEmailWithoutAnAtSignContributesOnlyItsWholeValue() {
+        PasswordIdentity noAt = new PasswordIdentity(null, null, "no-at-sign", null);
+
+        assertEquals(List.of(), policy.validate("Str0ng!Passw0rd", "Str0ng!Passw0rd", null, noAt));
+        assertTrue(policy.validate("A1!no-at-sign99", null, null, noAt).contains("CONTAINS_IDENTITY"));
+    }
 }

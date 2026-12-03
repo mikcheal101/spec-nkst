@@ -19,6 +19,6 @@ public class RateLimitConfig {
     @Value("${auth.ratelimit.stepup-governance.window-minutes:15}") private int stepupGovernanceWindowMinutes;
     @Value("${auth.ratelimit.first-login.max-attempts:5}") private int firstLoginMaxAttempts;
     @Value("${auth.ratelimit.first-login.window-minutes:15}") private int firstLoginWindowMinutes;
-    @Value("${auth.ratelimit.credential-reset.max-requests:5}") private int credentialResetMaxRequests;
-    @Value("${auth.ratelimit.credential-reset.window-minutes:15}") private int credentialResetWindowMinutes;
+    @Value("${auth.ratelimit.reset.max-requests:5}") private int credentialResetMaxRequests;
+    @Value("${auth.ratelimit.reset.window-minutes:15}") private int credentialResetWindowMinutes;
 }

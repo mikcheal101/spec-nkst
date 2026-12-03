@@ -1,5 +1,6 @@
 package com.mikkytrionze.auth.security;
 
+import com.mikkytrionze.auth.common.infrastructure.observability.CredentialMetrics;
 import com.mikkytrionze.auth.user.application.service.CredentialAuditService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
@@ -14,20 +15,29 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * US2/T048. The filter is the authoritative DB-state gate: it decides routes from database
@@ -43,12 +53,15 @@ class SecurityStateFilterTest {
     private CredentialLifecycleService credentialLifecycleService;
     @Mock
     private CredentialAuditService credentialAuditService;
+    @Mock
+    private CredentialMetrics credentialMetrics;
 
     private SecurityStateFilter filter;
 
     @BeforeEach
     void setUp() {
-        filter = new SecurityStateFilter(userRepository, credentialLifecycleService, credentialAuditService);
+        filter = new SecurityStateFilter(userRepository, credentialLifecycleService,
+                credentialAuditService, credentialMetrics);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("gated-user", null, List.of()));
     }
@@ -250,5 +263,97 @@ class SecurityStateFilterTest {
 
         assertEquals(200, response.getStatus());
         verifyNoInteractions(userRepository, credentialLifecycleService);
+    }
+
+    @Test
+    void aNonAuthenticatedAuthenticationIsNotThisFiltersConcern() throws Exception {
+        Authentication unauthenticated = mock(Authentication.class);
+        when(unauthenticated.isAuthenticated()).thenReturn(false);
+        SecurityContextHolder.getContext().setAuthentication(unauthenticated);
+
+        MockHttpServletResponse response = run("/api/v1/members");
+
+        assertEquals(200, response.getStatus());
+        verifyNoInteractions(userRepository, credentialLifecycleService);
+    }
+
+    @Test
+    void anAuthenticationWithoutANameIsNotThisFiltersConcern() throws Exception {
+        Authentication nameless = mock(Authentication.class);
+        when(nameless.isAuthenticated()).thenReturn(true);
+        when(nameless.getName()).thenReturn(null);
+        SecurityContextHolder.getContext().setAuthentication(nameless);
+
+        MockHttpServletResponse response = run("/api/v1/members");
+
+        assertEquals(200, response.getStatus());
+        verifyNoInteractions(userRepository, credentialLifecycleService);
+    }
+
+    @Test
+    void preflightOptionsRequestsBypassTheGate() throws Exception {
+        MockHttpServletResponse response = runWithMethod("OPTIONS", "/api/v1/members");
+
+        assertEquals(200, response.getStatus());
+        verifyNoInteractions(userRepository, credentialLifecycleService);
+    }
+
+    @Test
+    void anUnknownMethodIsNotAllowListed() throws Exception {
+        when(userRepository.findByUsername("gated-user")).thenReturn(Optional.of(activeUser()));
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(activeEvaluation());
+        MockHttpServletRequest request = new MockHttpServletRequest((String) null, "/api/v1/members");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, new MockFilterChain());
+
+        assertEquals(200, response.getStatus());
+    }
+
+    @Test
+    void denialUsesTheCorrelationIdFromTheRequestOrMdcOrAGeneratedValue() throws Exception {
+        when(userRepository.findByUsername("gated-user")).thenReturn(Optional.of(activeUser()));
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(gatedEvaluation("PASSWORD"));
+
+        MockHttpServletResponse fromHeader = runWithHeader("corr-header", "/api/v1/members");
+        assertEquals("corr-header", fromHeader.getHeader("X-Correlation-ID"));
+
+        MDC.put("correlationId", "corr-mdc");
+        try {
+            MockHttpServletResponse fromMdc = run("/api/v1/members");
+            assertEquals("corr-mdc", fromMdc.getHeader("X-Correlation-ID"));
+        } finally {
+            MDC.remove("correlationId");
+        }
+
+        MockHttpServletResponse generated = run("/api/v1/members");
+        assertNotNull(generated.getHeader("X-Correlation-ID"));
+        assertTrue(generated.getHeader("X-Correlation-ID").length() >= 32);
+
+        MDC.put("correlationId", "corr-mdc");
+        try {
+            MockHttpServletResponse blankHeader = runWithHeader("   ", "/api/v1/members");
+            assertEquals("corr-mdc", blankHeader.getHeader("X-Correlation-ID"));
+        } finally {
+            MDC.remove("correlationId");
+        }
+
+        MDC.put("correlationId", "   ");
+        try {
+            MockHttpServletResponse blankMdc = run("/api/v1/members");
+            assertTrue(blankMdc.getHeader("X-Correlation-ID").length() >= 32);
+        } finally {
+            MDC.remove("correlationId");
+        }
+    }
+
+    private MockHttpServletResponse runWithHeader(String correlationId, String path) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.addHeader("X-Correlation-ID", correlationId);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(request, response, new MockFilterChain());
+        return response;
     }
 }

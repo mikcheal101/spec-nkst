@@ -52,7 +52,7 @@ public class Seeder {
      * Gitignored host directory mounted into the container. The generated credential is written
      * here exactly once; only this path is logged, never the value.
      */
-    @Value("${auth.seed.credential-output:/app/seed-output/super-admin-temporary-password.txt}")
+    @Value("${auth.seed.rotation-output:/app/seed-output/super-admin-temporary-password.txt}")
     private String credentialOutputPath = "/app/seed-output/super-admin-temporary-password.txt";
 
     void setCredentialOutputPath(String credentialOutputPath) {

@@ -13,12 +13,17 @@ auth:
   backfill:
     credentials:
       enabled: ${AUTH_BACKFILL_CREDENTIALS_ENABLED:false}
+      # Bounded page size for the resumable predictable-credential scan.
+      page-size: ${AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE:500}
+      # Legacy seeded root super-admin default that predates generated credentials. Used only
+      # for a BCrypt comparison; it is never used to authenticate and is never logged.
+      legacy-root-default: ${AUTH_BACKFILL_LEGACY_ROOT_PASSWORD:ChangeMe!123}
   credentials:
     temporary-ttl-days: 30
   ratelimit:
     first-login:
       max-attempts: ${AUTH_RATELIMIT_FIRST_LOGIN_MAX_ATTEMPTS:5}
       window-minutes: ${AUTH_RATELIMIT_FIRST_LOGIN_WINDOW_MINUTES:15}
-    credential-reset:
+    reset:
       max-requests: ${AUTH_RATELIMIT_CREDENTIAL_RESET_MAX_REQUESTS:5}
       window-minutes: ${AUTH_RATELIMIT_CREDENTIAL_RESET_WINDOW_MINUTES:15}

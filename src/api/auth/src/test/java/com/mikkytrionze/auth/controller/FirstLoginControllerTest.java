@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
@@ -29,13 +30,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * US2/T049. Rotation is allowed without step-up, denial codes match the shared B1 matrix,
@@ -191,5 +201,98 @@ class FirstLoginControllerTest {
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
         assertEquals("AUTH_UNAUTHORIZED", ex.getCode());
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void rejectsAnAuthenticationWithoutAName() {
+        Authentication nameless = mock(Authentication.class);
+        when(nameless.getName()).thenReturn(null);
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.changePassword(request(), nameless, httpRequest));
+
+        assertEquals("AUTH_UNAUTHORIZED", ex.getCode());
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void rejectsAnAccountThatNoLongerExists() {
+        when(userRepository.findByUsername("temp-user")).thenReturn(Optional.empty());
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.changePassword(request(), authentication, httpRequest));
+
+        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        verify(credentialLifecycleService, never()).assertCanAuthenticate(any(), any());
+    }
+
+    @Test
+    void aNullHttpRequestFallsBackToTheUnknownRateLimitSource() {
+        User user = temporaryUser(AccountStatus.ACTIVE);
+        when(userRepository.findByUsername("temp-user")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Temp!Passw0rd1", "hashed")).thenReturn(true);
+        when(passwordPolicyService.validate(anyString(), anyString(), anyString(), any()))
+                .thenReturn(List.of());
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new CredentialEvaluation(CredentialState.ACTIVE, false, false, false,
+                        false, List.of()));
+
+        ResponseEntity<SecurityState> response = controller.changePassword(request(), authentication,
+                null);
+
+        assertEquals(200, response.getStatusCode().value());
+        verify(rateLimitService).check("first-login:unknown:temp-user", 5, 15);
+    }
+
+    @Test
+    void rejectsAnAccountThatIsNoLongerGatedForRotation() {
+        User user = User.builder().id(1L).username("temp-user").accountStatus(AccountStatus.ACTIVE)
+                .password("hashed").mustChangePassword(false).credentialStateVersion(3L).build();
+        when(userRepository.findByUsername("temp-user")).thenReturn(Optional.of(user));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.changePassword(request(), authentication, httpRequest));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("AUTH_SECURITY_STATE_REQUIRED", ex.getCode());
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+    }
+
+    @Test
+    void rejectsAWrongCurrentCredentialWithoutWriting() {
+        User user = temporaryUser(AccountStatus.ACTIVE);
+        when(userRepository.findByUsername("temp-user")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(false);
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.changePassword(request(), authentication, httpRequest));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        assertEquals("AUTH_INVALID_CREDENTIALS", ex.getCode());
+        verify(credentialLifecycleService, never()).rotate(any(), anyString(), anyLong(), anyString());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void mapsEveryPolicyCodeToAFieldMessage() {
+        User user = temporaryUser(AccountStatus.ACTIVE);
+        when(userRepository.findByUsername("temp-user")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(true);
+        when(passwordPolicyService.validate(anyString(), anyString(), anyString(), any()))
+                .thenReturn(List.of("MISSING_UPPER", "MISSING_LOWER", "MISSING_NUMBER",
+                        "MISSING_SYMBOL", "COMMON_PASSWORD", "SAME_AS_CURRENT", "UNKNOWN_CODE"));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.changePassword(request(), authentication, httpRequest));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> violations =
+                (List<Map<String, Object>>) ex.getDetails().get("violations");
+        assertEquals(List.of("Add an upper-case letter", "Add a lower-case letter",
+                "Add a number", "Add a symbol", "Choose a less common password",
+                "The new password must differ from the current one",
+                "The password does not satisfy the policy"),
+                violations.stream().map(v -> v.get("message")).toList());
+        verify(credentialLifecycleService, never()).rotate(any(), anyString(), anyLong(), anyString());
     }
 }

@@ -238,8 +238,24 @@ public class UserGovernanceService {
 
     public record ManagedUserResponse(String id, String username, Set<String> roles, String status,
                                       String churchId, Set<String> permissions, String oneTimePassword,
-                                      String credentialStatus, java.time.Instant credentialExpiresAt) {}
+                                      String credentialStatus, java.time.Instant credentialExpiresAt) {
+        /** The one-time plaintext must never reach a log line. */
+        @Override
+        public String toString() {
+            return "ManagedUserResponse[id=" + id + ", username=" + username + ", roles=" + roles
+                    + ", status=" + status + ", churchId=" + churchId + ", permissions=" + permissions
+                    + ", credentialStatus=" + credentialStatus
+                    + ", credentialExpiresAt=" + credentialExpiresAt + "]";
+        }
+    }
 
     public record CredentialResetResponse(Long userId, String username, String temporaryPassword,
-                                          java.time.Instant expiresAt, String credentialStatus) {}
+                                          java.time.Instant expiresAt, String credentialStatus) {
+        /** The one-time plaintext must never reach a log line. */
+        @Override
+        public String toString() {
+            return "CredentialResetResponse[userId=" + userId + ", username=" + username
+                    + ", expiresAt=" + expiresAt + ", credentialStatus=" + credentialStatus + "]";
+        }
+    }
 }

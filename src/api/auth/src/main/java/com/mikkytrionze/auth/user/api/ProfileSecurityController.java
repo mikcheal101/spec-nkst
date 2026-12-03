@@ -6,7 +6,7 @@ import com.mikkytrionze.auth.common.application.service.RateLimitService;
 import com.mikkytrionze.auth.common.application.service.StepUpGuardService;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import com.mikkytrionze.auth.user.api.request.ChangePasswordRequest;
-import com.mikkytrionze.auth.user.application.service.SessionCutoffService;
+import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class ProfileSecurityController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final SessionCutoffService sessionCutoffService;
+    private final CredentialLifecycleService credentialLifecycleService;
     private final AuditLogService auditLogService;
     private final RateLimitService rateLimitService;
     private final RateLimitConfig rateLimitConfig;
@@ -42,9 +42,8 @@ public class ProfileSecurityController {
         }
         // step-up required for sensitive credential change
         stepUpGuardService.requireValidStepUp(req.getStepUpToken(), user.getId());
-        user.setPassword(passwordEncoder.encode(req.getNewPassword()));
-        userRepository.save(user);
-        sessionCutoffService.cutoffUser(user, "PASSWORD_CHANGED", user.getId(), user.getUsername());
+        credentialLifecycleService.changePassword(user, req.getCurrentPassword(),
+                req.getNewPassword(), user.getId(), user.getUsername(), "PROFILE_CHANGE");
         auditLogService.record("PROFILE_PASSWORD_CHANGE", "USER", String.valueOf(user.getId()), "SUCCESS", null, user.getId(), user.getUsername(), null, null, ip, http.getHeader("User-Agent"));
         return ResponseEntity.noContent().build();
     }

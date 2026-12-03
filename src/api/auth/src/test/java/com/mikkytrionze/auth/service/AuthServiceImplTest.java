@@ -2,9 +2,7 @@ package com.mikkytrionze.auth.service;
 
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
-import com.mikkytrionze.auth.user.api.request.SignupRequest;
 import com.mikkytrionze.auth.user.api.response.SignInResponse;
-import com.mikkytrionze.auth.user.application.exception.UserAlreadyExistsException;
 import com.mikkytrionze.auth.user.domain.model.RefreshToken;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.RefreshTokenRepository;
@@ -147,47 +145,6 @@ class AuthServiceImplTest {
                 .thenThrow(new BadCredentialsException("Bad credentials"));
 
         assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.authenticateUser(request));
-    }
-
-    @Test
-    void registerUser_withNewUsername_returnsTrue() {
-        String username = "new-user";
-        String password = "Password123!";
-        String encodedPassword = "encoded-password";
-
-        SignupRequest request = SignupRequest.builder()
-                .username(username)
-                .password(password)
-                .confirmPassword(password)
-                .build();
-
-        when(userRepository.existsByUsername(username)).thenReturn(false);
-        when(passwordEncoder.encode(password)).thenReturn(encodedPassword);
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-
-        Boolean result = authService.registerUser(request);
-
-        assertTrue(result);
-        verify(userRepository).existsByUsername(username);
-        verify(passwordEncoder).encode(password);
-        verify(userRepository).save(any(User.class));
-    }
-
-    @Test
-    void registerUser_withDuplicateUsername_throwsException() {
-        String username = "existing-user";
-
-        SignupRequest request = SignupRequest.builder()
-                .username(username)
-                .password("Password123!")
-                .confirmPassword("Password123!")
-                .build();
-
-        when(userRepository.existsByUsername(username)).thenReturn(true);
-
-        assertThrows(UserAlreadyExistsException.class, () -> authService.registerUser(request));
-        verify(userRepository).existsByUsername(username);
-        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -508,5 +465,49 @@ class AuthServiceImplTest {
                 eq("ACCOUNT_NOT_ELIGIBLE"), eq(11L), eq("suspended-user"), any(), any(), any(), any());
         verify(authenticationManager, never()).authenticate(any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void authenticateUser_aNonExpiryLifecycleDenialIsRethrownWithoutAnExpiryAudit() {
+        User user = User.builder().id(12L).username("denied-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).build();
+        when(userRepository.findByUsername("denied-user")).thenReturn(Optional.of(user));
+        UserDetails userDetails = new org.springframework.security.core.userdetails.User(
+                "denied-user", "pw", Collections.emptyList());
+        Authentication authentication = mock(Authentication.class);
+        lenient().when(authentication.getPrincipal()).thenReturn(userDetails);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenReturn(authentication);
+        doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE",
+                "Account is not eligible"))
+                .when(credentialLifecycleService).assertCanAuthenticate(any(User.class), any(Instant.class));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(SignInRequest.builder()
+                        .username("denied-user").password("pw").build()));
+
+        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        verify(auditLogService, never()).record(eq("AUTH_SIGN_IN"), eq("USER"), any(),
+                eq("DENIED"), eq("CREDENTIAL_EXPIRED_DENIED"), any(), any(), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void authenticateUser_aNullUsernameResolvesToAnEmptyCanonicalValue() {
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("bad credentials"));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(SignInRequest.builder()
+                        .username(null).password("pw").build()));
+
+        assertEquals("AUTH_INVALID_CREDENTIALS", ex.getCode());
+        org.mockito.ArgumentCaptor<UsernamePasswordAuthenticationToken> authCaptor =
+                org.mockito.ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(authCaptor.capture());
+        assertEquals("", authCaptor.getValue().getPrincipal());
     }
 }

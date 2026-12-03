@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.user.application.service;
 
 import com.mikkytrionze.auth.common.application.exception.ApiException;
+import com.mikkytrionze.auth.common.infrastructure.observability.CredentialMetrics;
 import com.mikkytrionze.auth.user.application.service.PasswordPolicyService.PasswordIdentity;
 import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
@@ -14,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Single credential/onboarding state machine. Every transition is fail-closed: an unknown or
@@ -43,15 +46,25 @@ public class CredentialLifecycleService {
     private final CredentialAuditService credentialAuditService;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CredentialMetrics credentialMetrics;
+    private final PasswordPolicyService passwordPolicyService;
 
     @Transactional
     public TemporaryCredential issue(User user, Long actorId, String actorUsername, String source) {
-        TemporaryCredential credential = temporaryCredentialService.issue(identityOf(user));
-        applyTemporaryCredential(user, credential, actorId);
-        userRepository.save(user);
-        credentialAuditService.record(CredentialAuditService.CREDENTIAL_ISSUED, user.getId(),
-                "SUCCESS", source, actorId, actorUsername);
-        return credential;
+        long start = System.nanoTime();
+        try {
+            TemporaryCredential credential = temporaryCredentialService.issue(identityOf(user));
+            applyTemporaryCredential(user, credential, actorId);
+            userRepository.save(user);
+            credentialAuditService.record(CredentialAuditService.CREDENTIAL_ISSUED, user.getId(),
+                    "SUCCESS", source, actorId, actorUsername);
+            return credential;
+        } catch (RuntimeException ex) {
+            credentialMetrics.provisioningFailure("ISSUE");
+            throw ex;
+        } finally {
+            credentialMetrics.provisioningLatency(java.time.Duration.ofNanos(System.nanoTime() - start));
+        }
     }
 
     @Transactional
@@ -71,15 +84,54 @@ public class CredentialLifecycleService {
                 "SUCCESS", null, actorId, actorUsername);
     }
 
+    /**
+     * Self-service or administrative password change. The policy is enforced here, before any
+     * encoding, so no caller-supplied password can bypass the composition/identity rules.
+     */
+    @Transactional
+    public void changePassword(User user, String currentPassword, String newPassword,
+                               Long actorId, String actorUsername, String source) {
+        List<String> violations = passwordPolicyService.validate(
+                newPassword, newPassword, currentPassword, identityOf(user));
+        if (!violations.isEmpty()) {
+            credentialAuditService.record(CredentialAuditService.CREDENTIAL_ROTATION_DENIED,
+                    user.getId(), "DENIED", "PASSWORD_POLICY_VIOLATION", actorId, actorUsername);
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PASSWORD_POLICY_VIOLATION",
+                    "The new password does not satisfy the password policy",
+                    policyDetails(violations));
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        sessionCutoffService.cutoffUser(user, "PASSWORD_CHANGED", actorId, actorUsername);
+        credentialAuditService.record(CredentialAuditService.CREDENTIAL_ROTATED, user.getId(),
+                "SUCCESS", source, actorId, actorUsername);
+    }
+
+    private Map<String, Object> policyDetails(List<String> violations) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("violations", violations.stream()
+                .map(code -> Map.of("code", code))
+                .toList());
+        return details;
+    }
+
     @Transactional
     public TemporaryCredential reset(User user, Long actorId, String actorUsername, String source) {
-        TemporaryCredential credential = temporaryCredentialService.issue(identityOf(user));
-        applyTemporaryCredential(user, credential, actorId);
-        userRepository.save(user);
-        sessionCutoffService.cutoffUser(user, CredentialAuditService.CREDENTIAL_RESET, actorId, actorUsername);
-        credentialAuditService.record(CredentialAuditService.CREDENTIAL_RESET, user.getId(),
-                "SUCCESS", source, actorId, actorUsername);
-        return credential;
+        long start = System.nanoTime();
+        try {
+            TemporaryCredential credential = temporaryCredentialService.issue(identityOf(user));
+            applyTemporaryCredential(user, credential, actorId);
+            userRepository.save(user);
+            sessionCutoffService.cutoffUser(user, CredentialAuditService.CREDENTIAL_RESET, actorId, actorUsername);
+            credentialAuditService.record(CredentialAuditService.CREDENTIAL_RESET, user.getId(),
+                    "SUCCESS", source, actorId, actorUsername);
+            return credential;
+        } catch (RuntimeException ex) {
+            credentialMetrics.provisioningFailure("RESET");
+            throw ex;
+        } finally {
+            credentialMetrics.provisioningLatency(java.time.Duration.ofNanos(System.nanoTime() - start));
+        }
     }
 
     public CredentialEvaluation evaluate(User user, Instant now) {
@@ -112,6 +164,7 @@ public class CredentialLifecycleService {
         }
         CredentialEvaluation evaluation = evaluate(user, now);
         if (evaluation.expired()) {
+            credentialMetrics.expiredCredentialDenied();
             throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_TEMPORARY_CREDENTIAL_EXPIRED",
                     "The temporary credential has expired");
         }

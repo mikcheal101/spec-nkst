@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.user.infrastructure.security;
 
 import com.mikkytrionze.auth.common.application.exception.ApiErrorResponse;
+import com.mikkytrionze.auth.common.infrastructure.observability.CredentialMetrics;
 import com.mikkytrionze.auth.user.application.service.CredentialAuditService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
@@ -22,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -50,13 +50,13 @@ public class SecurityStateFilter extends OncePerRequestFilter {
             "/api/v1/auth/first-login/change-password",
             "/api/v1/auth/refresh",
             "/api/v1/auth/sign-out",
-            "/api/v1/auth/sign-in",
-            "/api/v1/auth/sign-up"
+            "/api/v1/auth/sign-in"
     );
 
     private final UserRepository userRepository;
     private final CredentialLifecycleService credentialLifecycleService;
     private final CredentialAuditService credentialAuditService;
+    private final CredentialMetrics credentialMetrics;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -84,6 +84,7 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         if (user.getAccountStatus() != AccountStatus.ACTIVE) {
             credentialAuditService.record(CredentialAuditService.SECURITY_STATE_DENIED, user.getId(),
                     "DENIED", "ACCOUNT_NOT_ELIGIBLE", user.getId(), user.getUsername());
+            credentialMetrics.gatedDenial("ACCOUNT_NOT_ELIGIBLE");
             deny(request, response, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE",
                     "Account is not eligible for authentication", user);
             return;
@@ -95,6 +96,7 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         } catch (RuntimeException ex) {
             credentialAuditService.record(CredentialAuditService.SECURITY_STATE_DENIED, user.getId(),
                     "DENIED", "STATE_UNDETERMINABLE", user.getId(), user.getUsername());
+            credentialMetrics.gatedDenial("STATE_UNDETERMINABLE");
             deny(request, response, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED",
                     "Security state must be resolved before this resource is available", user);
             return;
@@ -103,6 +105,7 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         if (evaluation.onboardingRequired()) {
             credentialAuditService.record(CredentialAuditService.SECURITY_STATE_DENIED, user.getId(),
                     "DENIED", "GATED_ROUTE", user.getId(), user.getUsername());
+            credentialMetrics.gatedDenial("GATED_ROUTE");
             deny(request, response, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED",
                     "Security state must be resolved before this resource is available", user);
             return;

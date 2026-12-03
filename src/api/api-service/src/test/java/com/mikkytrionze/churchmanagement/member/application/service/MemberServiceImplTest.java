@@ -785,6 +785,32 @@ class MemberServiceImplTest {
     }
 
     @Test
+    void searchMembers_usesLoggedInChurchForScopedActor() {
+        Church church = Church.builder().id(7L).name("Scoped Church").build();
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
+        when(memberRepository.findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class)))
+                .thenReturn(new PageImpl<Member>(List.of()));
+
+        memberService.searchMembers("  grace  ", PageRequest.of(0, 10), null);
+
+        verify(memberRepository).findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class));
+        verify(memberRepository, never()).searchAll(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    void searchMembers_allowsSuperAdminWithoutAMemberRow() {
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(memberRepository.searchAll(eq("08012345678"), any(Pageable.class)))
+                .thenReturn(new PageImpl<Member>(List.of()));
+
+        memberService.searchMembers("08012345678", PageRequest.of(0, 10), null);
+
+        verify(memberRepository).searchAll(eq("08012345678"), any(Pageable.class));
+        verify(securityUtils, never()).getLoggedInUserChurch();
+    }
+
+    @Test
     void shouldRejectDeleteOutsideChurchScopeBeforeSoftDelete() {
         Church church = Church.builder().id(1L).name("Test Church").build();
         Member existingMember = Member.builder()

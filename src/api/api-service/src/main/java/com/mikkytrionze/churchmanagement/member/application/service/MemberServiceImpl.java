@@ -19,7 +19,6 @@ import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordServ
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
-import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
 import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
@@ -197,9 +196,14 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
+    // Intentionally NOT transactional: the credential call is remote HTTP and must not pin a
+    // database connection (or hold a transaction open) for the duration of the network call.
     public CredentialStatusResponse retryCredential(Long memberId) {
-        Member member = findById(memberId, null);
+        if (memberId == null || memberId <= 0) {
+            throw new IllegalArgumentException("Id is required!");
+        }
+        Member member = memberRepository.findWithChurchById(memberId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", memberId));
         securityUtils.assertChurchScope(member.getChurch().getId());
         String username = canonicalPhone(member.getTel());
         if (username.isBlank()) {
@@ -361,11 +365,20 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Page<MemberResponse> searchMembers(String query, Pageable pageable, Boolean baptised) {
+        String effectiveQuery = query == null ? "" : query.trim();
+        // A super admin has no member row, so resolving "the logged-in user's church" would throw
+        // and break timeout reconciliation for global operators. Super admins search every church.
+        if (securityUtils.isSuperAdmin()) {
+            return baptised == null
+                    ? memberRepository.searchAll(effectiveQuery, pageable).map(MemberMapper::toResponse)
+                    : memberRepository.searchAllByIsBaptised(effectiveQuery, baptised, pageable)
+                            .map(MemberMapper::toResponse);
+        }
         Church church = securityUtils.getLoggedInUserChurch();
 
         return baptised == null
-                ? memberRepository.findByChurchIdAndName(church.getId(), query, pageable).map(MemberMapper::toResponse)
-                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), query, baptised, pageable)
+                ? memberRepository.findByChurchIdAndName(church.getId(), effectiveQuery, pageable).map(MemberMapper::toResponse)
+                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), effectiveQuery, baptised, pageable)
                         .map(MemberMapper::toResponse);
     }
 
@@ -392,43 +405,6 @@ public class MemberServiceImpl implements MemberService {
         }
 
         return member;
-    }
-
-    @Override
-    @Transactional
-    public MemberResponse registerMember(String baptismalNumber, Boolean isBaptised, Long churchId) {
-        securityUtils.assertChurchScope(churchId);
-
-        // Validate baptismal number uniqueness against Member.tel
-        if (baptismalNumber != null && !baptismalNumber.isEmpty() && memberRepository.existsByTel(baptismalNumber)) {
-            log.error("Duplicate baptismal number: {}", baptismalNumber);
-            throw new DuplicateResourceException("Baptismal number already exists: " + baptismalNumber);
-        }
-
-        // Create church lookup
-        Church church = churchRepository.findById(churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Church", churchId));
-
-        // Create Member record
-        Member member = Member.builder()
-                .tel(baptismalNumber)
-                .isBaptised(isBaptised)
-                .church(church)
-                .build();
-
-        if (Boolean.TRUE.equals(isBaptised)) {
-            if (baptismalNumber == null || baptismalNumber.isBlank()) throw new IllegalArgumentException("Baptised member requires baptismal number");
-            BaptismRecord baptismRecord = BaptismRecord.builder()
-                    .serialNumber(Integer.parseInt(baptismalNumber))
-                    .build();
-            member.setBaptismRecord(baptismRecordService.save(baptismRecord));
-        }
-
-        Member savedMember = memberRepository.save(member);
-        enqueueMemberUpsert(savedMember);
-
-        log.info("Registered Member with id: {}", savedMember.getId());
-        return MemberMapper.toResponse(savedMember);
     }
 
     private void enqueueMemberUpsert(Member member) {

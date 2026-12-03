@@ -70,6 +70,11 @@
     "deleteSuccess": "Member deleted successfully",
     "churchRequired": "Select an authorized church before adding this member.",
     "churchInactive": "The selected church is not active. Choose another church.",
+    "discardTitle": "Discard unsaved changes?",
+    "discardMessage": "Your changes to this member have not been saved. Closing now will discard them.",
+    "discardConfirm": "Discard changes",
+    "discardCancel": "Keep editing",
+    "baptised": "Baptised",
     "churchSearch": {
       "label": "Church",
       "placeholder": "Search churches by name, address, or parent church",

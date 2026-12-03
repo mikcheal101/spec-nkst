@@ -119,6 +119,7 @@ export default function ChurchCombobox({
   const activeChurch = open && activeIndex >= 0 ? churches[activeIndex] : undefined
   const displayValue = open ? query : (query || selectedChurch?.name || '')
   const showEmpty = !isLoading && !isError && churches.length === 0
+  const hasOptions = churches.length > 0
 
   return (
     <div
@@ -207,8 +208,8 @@ export default function ChurchCombobox({
       {open && (
         <div
           id={listboxId}
-          role="listbox"
-          aria-label={t('members.churchSearch.listLabel')}
+          role={hasOptions ? 'listbox' : undefined}
+          aria-label={hasOptions ? t('members.churchSearch.listLabel') : undefined}
           className="church-combobox-listbox"
           style={{
             position: 'absolute',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, useMemo, type FocusEvent as ReactFocusEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
@@ -7,6 +7,7 @@ import {
   useRetryMemberCredential,
 } from '../hooks/usePeople'
 import { useChurch } from '../hooks/useChurches'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
@@ -98,6 +99,10 @@ const FIELD_ELEMENT_IDS: Partial<Record<keyof FormData, string>> = {
   tel: 'member-phone',
   churchId: 'member-church-combobox',
 }
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), ' +
+  'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function canonicalDigits(value: string | undefined): string {
   return (value ?? '').replace(/\D/g, '')
@@ -252,6 +257,15 @@ export default function Members() {
   // of blindly creating a duplicate.
   const reconcileBeforeRetryRef = useRef(false)
 
+  // Add-member dialog shell: focus management, scroll lock, and discard protection.
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const dialogTitleId = useId()
+  const dialogOpenerRef = useRef<HTMLElement | null>(null)
+  const cleanBaselineRef = useRef('')
+  const requestCloseRef = useRef<() => void>(() => {})
+  const [discardOpen, setDiscardOpen] = useState(false)
+  useBodyScrollLock(showForm)
+
   const CHURCH_INPUT_ID = 'member-church-combobox'
   // Load the saved church by id when editing so a church outside the first
   // search page still renders as the named selected value before searching.
@@ -269,21 +283,21 @@ export default function Members() {
     }
   }, [churchError, showForm])
 
-  function openCreate() {
+  function openCreate(opener?: HTMLElement | null) {
+    dialogOpenerRef.current = opener ?? null
     setEditing(null)
     setForm(emptyForm)
     setSelectedChurch(null)
     setChurchError(null)
     setFieldErrors({})
     setFormSummary(null)
+    cleanBaselineRef.current = JSON.stringify(emptyForm)
     setShowForm(true)
   }
-  function openEdit(p: Person) {
+  function openEdit(p: Person, opener?: HTMLElement | null) {
+    dialogOpenerRef.current = opener ?? null
     const rec = p.baptismRecord
-    setEditing(p)
-    setSelectedChurch(p.church ?? null)
-    setChurchError(null)
-    setForm({
+    const nextForm: FormData = {
       firstName: p.firstName, lastName: p.lastName, middleName: p.middleName || '',
       emailAddress: p.emailAddress || '', tel: p.tel || '',
       gender: p.gender, address: p.address || '',
@@ -294,15 +308,122 @@ export default function Members() {
       bibleVerse: rec?.bibleVerse || '',
       baptisedBy: rec?.baptizedBy || '',
       remark: rec?.remark || '',
-    })
+    }
+    setEditing(p)
+    setSelectedChurch(p.church ?? null)
+    setChurchError(null)
+    setForm(nextForm)
+    cleanBaselineRef.current = JSON.stringify(nextForm)
     setShowForm(true)
   }
 
   function closeForm() {
+    setDiscardOpen(false)
     setShowForm(false)
     setCredential(null)
     setFieldErrors({})
     setFormSummary(null)
+  }
+
+  function isFormDirty() {
+    return JSON.stringify(form) !== cleanBaselineRef.current
+  }
+
+  function requestClose() {
+    if (isFormDirty()) {
+      setDiscardOpen(true)
+      return
+    }
+    closeForm()
+  }
+  requestCloseRef.current = requestClose
+
+  function discardAndClose() {
+    setDiscardOpen(false)
+    closeForm()
+  }
+
+  // Remember what opened the dialog, focus the first editable control, and return focus to the
+  // invoker on close so keyboard/screen-reader users never lose their place on the page.
+  useEffect(() => {
+    if (!showForm) return
+    // Dialogs opened from a click pass their trigger explicitly: WebKit does not focus buttons on
+    // click, so `document.activeElement` alone would restore focus to <body> on close.
+    if (!dialogOpenerRef.current) {
+      dialogOpenerRef.current = document.activeElement as HTMLElement | null
+    }
+    const firstField = document.getElementById('member-first-name')
+    if (firstField) {
+      firstField.focus()
+    } else {
+      dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus()
+    }
+    return () => {
+      const opener = dialogOpenerRef.current
+      dialogOpenerRef.current = null
+      if (opener && opener !== document.body && typeof opener.focus === 'function') opener.focus()
+    }
+  }, [showForm])
+
+  // Trap Tab/Shift+Tab inside the dialog, pull escaped focus back, and translate Escape into the
+  // same guarded close used by the close button and the overlay. The trap stays dormant while the
+  // discard confirmation owns focus, so the two modal layers never fight over it.
+  useEffect(() => {
+    if (!showForm || discardOpen) return
+
+    function focusableElements(): HTMLElement[] {
+      const dialog = dialogRef.current
+      if (!dialog) return []
+      return Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        requestCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const elements = focusableElements()
+      if (elements.length === 0) return
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      const active = document.activeElement
+      const inside = !!dialogRef.current?.contains(active)
+      const index = elements.indexOf(active as HTMLElement)
+      // Drive the cycle explicitly rather than only correcting at the boundaries: WebKit can
+      // hand focus to the browser chrome on the final Tab without matching our selector order.
+      if (event.shiftKey) {
+        event.preventDefault()
+        if (!inside || index <= 0) last.focus()
+        else elements[index - 1].focus()
+        return
+      }
+      event.preventDefault()
+      if (!inside || index === -1 || index >= elements.length - 1) first.focus()
+      else elements[index + 1].focus()
+    }
+
+    function handleFocusIn(event: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog) return
+      if (event.target instanceof Node && dialog.contains(event.target)) return
+      focusableElements()[0]?.focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('focusin', handleFocusIn)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('focusin', handleFocusIn)
+    }
+  }, [showForm, discardOpen])
+
+  // Keep the focused field visible when the on-screen keyboard shrinks the viewport or validation
+  // messages grow the scrollable body.
+  function handleDialogFocus(event: ReactFocusEvent<HTMLDivElement>) {
+    const target = event.target as HTMLElement
+    target.scrollIntoView?.({ block: 'nearest' })
   }
 
   function clearFieldError(field: keyof FormData) {
@@ -345,7 +466,10 @@ export default function Members() {
   function focusFirstInvalid(errors: FieldErrors) {
     const field = FIELD_ORDER.find((candidate) => errors[candidate])
     if (!field) return
-    document.getElementById(FIELD_ELEMENT_IDS[field] ?? '')?.focus()
+    const element = document.getElementById(FIELD_ELEMENT_IDS[field] ?? '')
+    if (!element) return
+    element.focus()
+    element.scrollIntoView?.({ block: 'nearest' })
   }
 
   function isHiddenByActiveFilters() {
@@ -577,7 +701,7 @@ export default function Members() {
           <p className="page-subtitle">{t('members.description')}</p>
         </div>
         {canCreate && (
-          <button className="btn btn-create" onClick={openCreate}><IconPlus /> {t('members.addMember')}</button>
+          <button className="btn btn-create" onClick={(e) => openCreate(e.currentTarget)}><IconPlus /> {t('members.addMember')}</button>
         )}
       </div>
 
@@ -768,7 +892,7 @@ export default function Members() {
                             <IconEye />
                           </button>
                           {canUpdate && (
-                            <button className="btn-icon" data-tooltip="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p) }}>
+                            <button className="btn-icon" data-tooltip="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
                               <IconEdit />
                             </button>
                           )}
@@ -865,11 +989,11 @@ export default function Members() {
               ? t('members.outcome.credentialFailed', { name: outcome.name })
               : t('members.outcome.credentialPending', { name: outcome.name })}
           </p>
-          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-muted)' }}>
+          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)' }}>
             {t('members.outcome.notSignInReady')}
           </p>
           {retryFeedback && (
-            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-muted)' }}>
+            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)' }}>
               {retryFeedback === 'ISSUED'
                 ? t('members.outcome.retryIssued')
                 : retryFeedback === 'FAILED'
@@ -905,17 +1029,25 @@ export default function Members() {
       )}
 
       {showForm && (
-        <div className="mf-overlay" onClick={closeForm}>
-          <div className="mf-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="mf-overlay" onClick={requestClose}>
+          <div
+            ref={dialogRef}
+            className="mf-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={dialogTitleId}
+            onClick={(e) => e.stopPropagation()}
+            onFocusCapture={handleDialogFocus}
+          >
             <div className="mf-header">
               <div className="mf-header-icon"><IconUser /></div>
               <div className="mf-header-text">
-                <h3 className="mf-header-title">{editing ? t('members.editMember') : t('members.addMember')}</h3>
+                <h3 className="mf-header-title" id={dialogTitleId}>{editing ? t('members.editMember') : t('members.addMember')}</h3>
                 <p className="mf-header-sub">{editing ? 'Update member information' : 'Add a new member to the church'}</p>
               </div>
-              <button className="mf-close" onClick={closeForm}><IconClose /></button>
+              <button type="button" className="mf-close" onClick={requestClose} aria-label={t('common.close')}><IconClose /></button>
             </div>
-            <form onSubmit={handleSubmit}>
+            <form className="mf-form" onSubmit={handleSubmit}>
               <div className="mf-body">
                 {formSummary && (
                   <div className="form-error" role="status" aria-live="polite" style={{ marginBottom: '0.75rem' }}>
@@ -926,7 +1058,7 @@ export default function Members() {
                   <h4 className="mf-section-title"><IconUser /> Personal Information</h4>
                   <div className="mf-grid">
                     <div className="mf-field">
-                      <label className="mf-label">{t('members.firstName')} <span className="required">*</span></label>
+                      <label className="mf-label" htmlFor="member-first-name">{t('members.firstName')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
                         <input
@@ -943,7 +1075,7 @@ export default function Members() {
                       {fieldErrors.firstName && <p className="form-error" id="member-first-name-error" role="alert">{fieldErrors.firstName}</p>}
                     </div>
                     <div className="mf-field">
-                      <label className="mf-label">{t('members.lastName')} <span className="required">*</span></label>
+                      <label className="mf-label" htmlFor="member-last-name">{t('members.lastName')} <span className="required">*</span></label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
                         <input
@@ -960,27 +1092,27 @@ export default function Members() {
                       {fieldErrors.lastName && <p className="form-error" id="member-last-name-error" role="alert">{fieldErrors.lastName}</p>}
                     </div>
                     <div className="mf-field">
-                      <label className="mf-label">Middle Name</label>
+                      <label className="mf-label" htmlFor="member-middle-name">Middle Name</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
+                        <input id="member-middle-name" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
                       </div>
                     </div>
                     <div className="mf-field">
-                      <label className="mf-label">{t('members.gender')}</label>
+                      <label className="mf-label" htmlFor="member-gender">{t('members.gender')}</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <select className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                        <select id="member-gender" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                           <option value="Male">Male</option>
                           <option value="Female">Female</option>
                         </select>
                       </div>
                     </div>
                     <div className="mf-field full">
-                      <label className="mf-label">Address</label>
+                      <label className="mf-label" htmlFor="member-address">Address</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconMapPin /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                        <input id="member-address" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
                       </div>
                     </div>
                   </div>
@@ -989,14 +1121,14 @@ export default function Members() {
                   <h4 className="mf-section-title"><IconEmail /> Contact</h4>
                   <div className="mf-grid">
                     <div className="mf-field">
-                      <label className="mf-label">{t('members.email')}</label>
+                      <label className="mf-label" htmlFor="member-email">{t('members.email')}</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconEmail /></span>
-                        <input className="mf-input" style={{ paddingLeft: '2.25rem' }} type="email" value={form.emailAddress} onChange={(e) => setForm({ ...form, emailAddress: e.target.value })} />
+                        <input id="member-email" className="mf-input" style={{ paddingLeft: '2.25rem' }} type="email" value={form.emailAddress} onChange={(e) => setForm({ ...form, emailAddress: e.target.value })} />
                       </div>
                     </div>
                     <div className="mf-field">
-                      <label className="mf-label">{t('members.phone')}</label>
+                      <label className="mf-label" htmlFor="member-phone">{t('members.phone')}</label>
                       <div style={{ position: 'relative' }}>
                         <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconPhone /></span>
                         <input
@@ -1070,7 +1202,7 @@ export default function Members() {
                   <h4 className="mf-section-title"><IconCross /> Baptism</h4>
                   <div className="mf-toggle-wrap">
                     <label className="mf-toggle">
-                      <input type="checkbox" checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
+                      <input type="checkbox" aria-label={t('members.baptised')} checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
                       <span className="mf-toggle-slider" />
                     </label>
                     <span className="mf-toggle-label">Baptised</span>
@@ -1081,28 +1213,28 @@ export default function Members() {
                       <h4 className="mf-section-title" style={{ fontSize: '0.8125rem' }}>Baptism Details</h4>
                       <div className="mf-grid">
                         <div className="mf-field">
-                          <label className="mf-label">Serial Number <span className="required">*</span></label>
-                          <input className="mf-input" type="number" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-serial-number">Serial Number <span className="required">*</span></label>
+                          <input id="member-serial-number" className="mf-input" type="number" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
                         </div>
                         <div className="mf-field">
-                          <label className="mf-label">Date of Baptism <span className="required">*</span></label>
-                          <input className="mf-input" type="date" value={form.dateOfBaptism} onChange={(e) => setForm({ ...form, dateOfBaptism: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-baptism-date">Date of Baptism <span className="required">*</span></label>
+                          <input id="member-baptism-date" className="mf-input" type="date" value={form.dateOfBaptism} onChange={(e) => setForm({ ...form, dateOfBaptism: e.target.value })} />
                         </div>
                         <div className="mf-field">
-                          <label className="mf-label">Worship Center <span className="required">*</span></label>
-                          <input className="mf-input" value={form.worshipCenter} onChange={(e) => setForm({ ...form, worshipCenter: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-worship-center">Worship Center <span className="required">*</span></label>
+                          <input id="member-worship-center" className="mf-input" value={form.worshipCenter} onChange={(e) => setForm({ ...form, worshipCenter: e.target.value })} />
                         </div>
                         <div className="mf-field">
-                          <label className="mf-label">Bible Verse <span className="required">*</span></label>
-                          <input className="mf-input" value={form.bibleVerse} onChange={(e) => setForm({ ...form, bibleVerse: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-bible-verse">Bible Verse <span className="required">*</span></label>
+                          <input id="member-bible-verse" className="mf-input" value={form.bibleVerse} onChange={(e) => setForm({ ...form, bibleVerse: e.target.value })} />
                         </div>
                         <div className="mf-field">
-                          <label className="mf-label">Baptised By <span className="required">*</span></label>
-                          <input className="mf-input" value={form.baptisedBy} onChange={(e) => setForm({ ...form, baptisedBy: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-baptised-by">Baptised By <span className="required">*</span></label>
+                          <input id="member-baptised-by" className="mf-input" value={form.baptisedBy} onChange={(e) => setForm({ ...form, baptisedBy: e.target.value })} />
                         </div>
                         <div className="mf-field full">
-                          <label className="mf-label">Remark</label>
-                          <textarea className="mf-input" rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+                          <label className="mf-label" htmlFor="member-remark">Remark</label>
+                          <textarea id="member-remark" className="mf-input" rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
                         </div>
                       </div>
                     </div>
@@ -1110,7 +1242,7 @@ export default function Members() {
                 </div>
               </div>
               <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
+                <button type="button" className="mf-btn mf-btn-cancel" onClick={requestClose}><IconX /> {t('common.cancel')}</button>
                 <button
                   type="submit"
                   className="mf-btn mf-btn-save"
@@ -1125,6 +1257,17 @@ export default function Members() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={discardOpen}
+        title={t('members.discardTitle')}
+        message={t('members.discardMessage')}
+        confirmLabel={t('members.discardConfirm')}
+        cancelLabel={t('members.discardCancel')}
+        onConfirm={discardAndClose}
+        onCancel={() => setDiscardOpen(false)}
+        danger
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

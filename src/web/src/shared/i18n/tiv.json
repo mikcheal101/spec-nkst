@@ -66,6 +66,11 @@
     "deleteSuccess": "A gbaa or sha iyol",
     "churchRequired": "Zende uwegh ku u zenden a or u zamber kwagh ne.",
     "churchInactive": "Uwegh u zendan u kera a mi. Zende uwegh ugen.",
+    "discardTitle": "Kera mgbanwe u a kera a zende ye ga?",
+    "discardMessage": "Mgbanwe mba a kera a zende ye ken mba ne. U tsimin yange ka a kera un a zende.",
+    "discardConfirm": "Kera mgbanwe",
+    "discardCancel": "Zenden kwagh u geman",
+    "baptised": "A batiji",
     "churchSearch": {
       "label": "Uwegh",
       "placeholder": "Zende uwegh ken iyol, adres, shin uwegh u ahemba",

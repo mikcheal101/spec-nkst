@@ -66,6 +66,11 @@
     "deleteSuccess": "Membre supprimé avec succès",
     "churchRequired": "Sélectionnez une église autorisée avant d'ajouter ce membre.",
     "churchInactive": "L'église sélectionnée n'est pas active. Choisissez une autre église.",
+    "discardTitle": "Abandonner les modifications non enregistrées ?",
+    "discardMessage": "Les modifications apportées à ce membre n'ont pas été enregistrées. Fermer maintenant les perdra.",
+    "discardConfirm": "Abandonner les modifications",
+    "discardCancel": "Continuer la modification",
+    "baptised": "Baptisé",
     "churchSearch": {
       "label": "Église",
       "placeholder": "Rechercher par nom, adresse ou église parente",

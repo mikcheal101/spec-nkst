@@ -108,6 +108,11 @@
     "deleteSuccess": "Miembro eliminado correctamente",
     "churchRequired": "Seleccione una iglesia autorizada antes de agregar este miembro.",
     "churchInactive": "La iglesia seleccionada no está activa. Elija otra iglesia.",
+    "discardTitle": "¿Descartar los cambios sin guardar?",
+    "discardMessage": "Los cambios en este miembro no se han guardado. Si cierra ahora, se perderán.",
+    "discardConfirm": "Descartar cambios",
+    "discardCancel": "Seguir editando",
+    "baptised": "Bautizado",
     "churchSearch": {
       "label": "Iglesia",
       "placeholder": "Buscar por nombre, dirección o iglesia principal",

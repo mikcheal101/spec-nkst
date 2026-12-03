@@ -66,6 +66,11 @@
     "deleteSuccess": "An share memba cikin nasara",
     "churchRequired": "Zaɓi coci da aka ba da izini kafin ƙara wannan memba.",
     "churchInactive": "Cocin da aka zaɓa ba ya aiki. Zaɓi wata coci.",
+    "discardTitle": "A watsar da canje-canjen da ba a adana ba?",
+    "discardMessage": "Ba a adana canje-canjen da aka yi wa wannan memba ba. Rufe yanzu zai watsar da su.",
+    "discardConfirm": "Watsar da canje-canje",
+    "discardCancel": "Ci gaba da gyarawa",
+    "baptised": "An yi baftisma",
     "churchSearch": {
       "label": "Coci",
       "placeholder": "Nemo coci ta suna, adireshi, ko cocin iyaye",

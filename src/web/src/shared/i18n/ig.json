@@ -108,6 +108,11 @@
     "deleteSuccess": "E hichapụrụ onye otu nke ọma",
     "churchRequired": "Họrọ chọọchị enyere ikike tupu ịtinye onye otu a.",
     "churchInactive": "Chọọchị ahụ ahọpụtara adịghị arụ ọrụ. Họrọ chọọchị ọzọ.",
+    "discardTitle": "Hapụ mgbanwe ndị a na-echekwa echekwa?",
+    "discardMessage": "Enwebeghị mgbanwe ndị a na-eme na onye otu a. Imechi ugbu a ga-ahapụ ha.",
+    "discardConfirm": "Hapụ mgbanwe",
+    "discardCancel": "Gaa n'ihu na-edezi",
+    "baptised": "E mere baptizim",
     "churchSearch": {
       "label": "Chọọchị",
       "placeholder": "Chọọ chọọchị site na aha, adreesị, ma ọ bụ chọọchị nne na nna",

@@ -108,6 +108,11 @@
     "deleteSuccess": "A pa ọmọ ẹgbẹ rẹ́ ní àṣeyọrí",
     "churchRequired": "Yan ìjọ tí a fún ní àṣẹ kí o tó fi ọmọ ẹgbẹ yìí kun.",
     "churchInactive": "Ìjọ tí o yan kò ṣiṣẹ́. Yan ìjọ mìíràn.",
+    "discardTitle": "Ṣé kí a pa àwọn àyípadà tí a kò tíì fi pamọ́?",
+    "discardMessage": "Àwọn àyípadà sí ọmọ ẹgbẹ́ yìí kò tíì fi pamọ́. Pípa rẹ̀ báyìí yóò sọnù.",
+    "discardConfirm": "Pa àwọn àyípadà",
+    "discardCancel": "Tẹ̀síwájú ìṣàtúnṣe",
+    "baptised": "Ti ṣe ìrìbọmi",
     "churchSearch": {
       "label": "Ìjọ",
       "placeholder": "Wá ìjọ ní orúkọ, àdírẹ́sì, tàbí ìjọ òbí",

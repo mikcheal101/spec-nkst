@@ -480,7 +480,9 @@ export default function Members() {
     const digits = canonicalDigits(tel)
     if (!digits) return null
     try {
-      const res = await peopleApi.list({ search: tel, size: 5 })
+      // The stored `tel` is canonical (digits only), so a formatted `+234 801 …` term would
+      // never LIKE-match it. Search with the same canonical digits we compare against.
+      const res = await peopleApi.list({ search: digits, size: 5 })
       if (res.error) return null
       return res.data?.content?.find((candidate) => canonicalDigits(candidate.tel) === digits) ?? null
     } catch {

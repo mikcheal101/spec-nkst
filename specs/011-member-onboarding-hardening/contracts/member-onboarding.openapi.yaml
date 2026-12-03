@@ -432,30 +432,30 @@ components:
 
     ChurchPage:
       type: object
-      required: [content, number, size, totalElements, totalPages, last, first, empty]
+      required: [content, page]
       properties:
         content:
           type: array
           items:
             $ref: '#/components/schemas/ChurchResponse'
-        number:
-          type: integer
-          description: Zero-based page index.
-        size:
-          type: integer
-        totalElements:
-          type: integer
-          format: int64
-          description: Scoped total across all pages, not the current page.
-        totalPages:
-          type: integer
-        last:
-          type: boolean
-          description: When false, more authorized results exist and must be reachable.
-        first:
-          type: boolean
-        empty:
-          type: boolean
+        page:
+          type: object
+          required: [size, number, totalElements, totalPages]
+          properties:
+            size:
+              type: integer
+            number:
+              type: integer
+              description: Zero-based page index.
+            totalElements:
+              type: integer
+              format: int64
+              description: Scoped total across all pages, not the current page.
+            totalPages:
+              type: integer
+          description: |
+            Spring Data `VIA_DTO` page metadata. Clients derive `last` as
+            `number >= totalPages - 1` and must keep paging while that is false.
 
     BaptismRecord:
       type: object

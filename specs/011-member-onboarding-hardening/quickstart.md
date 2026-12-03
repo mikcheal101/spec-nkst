@@ -465,7 +465,74 @@ or the CI artifact location.
 
 ---
 
-## 12. Troubleshooting
+## 12. Deployment configuration, migration, rollback, and recovery
+
+**Scope reminder.** Docker Compose is a non-deployment development/test stack using synthetic
+credentials only. TLS/HTTPS for the public API and TLS/mTLS for the internal credential hop are
+required for the Kubernetes deployment and are verified by the reserved follow-up spec
+**`TBD-K8S-DEPLOY`**; their absence in local Compose is not a feature defect.
+
+### Required configuration
+
+| Variable | Service | Meaning |
+|----------|---------|---------|
+| `INTERNAL_AUTH_TOKEN` | `auth`, `api-service` | Shared ≥32-character service token for `/internal/**`. Blank fails closed. Same value in both services; rotate by recreating both together. |
+| `AUTH_SERVICE_URL` | `api-service` | Base URL of `auth` inside the private network (Compose: `http://auth:81`; Kubernetes: the service DNS name). |
+| `AUTH_BACKFILL_CREDENTIALS_ENABLED` | `auth` | Enables the idempotent rollout backfill. Leave `false` until the operator starts the rollout. |
+| `AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE` | `auth` | Bounded page size for the resumable scan (default `500`). |
+| `AUTH_BACKFILL_LEGACY_ROOT_PASSWORD` | `auth` | Legacy seeded root default used **only** for a BCrypt equality comparison so the backfill can force rotation. Never accepted for authentication and never logged. |
+| `AUTH_RATELIMIT_*` | `auth` | First-login rotation and credential-reset rate limits. Every `429` returns `Retry-After`. |
+
+### Ordered migration
+
+The `auth` Liquibase master changelog must apply, in order, after `v2/014`:
+
+1. `v2/015-alter-users-credential-onboarding-fields.xml` — additive user columns/indexes; every
+   changeSet has `columnExists`/`indexExists`/`tableExists` preconditions and a rollback.
+2. `v2/016-create-member-processed-events.xml` — consumer dedup table.
+3. `v2/017-create-credential-backfill-state.xml` — backfill cursor/counters.
+
+`api-service` has no schema change for this feature. Never fold these changes into an earlier
+migration; deploy `auth` (migration + new code) before enabling the backfill, and before rolling
+`api-service` forward.
+
+### Rollback
+
+1. Disable the backfill (`AUTH_BACKFILL_CREDENTIALS_ENABLED=false`) and stop traffic to the new
+   onboarding routes.
+2. Roll back `auth` code, then `api-service` code. The additive schema is backward compatible, so a
+   code rollback does not require dropping columns.
+3. If a schema rollback is unavoidable, run the Liquibase rollback for `017`, `016`, then `015` in
+   reverse order. Dropping `credential_backfill_state` only loses the cursor; dropping the columns
+   loses rotation flags and the audit trail, so capture `audit_log` first.
+4. Rotate `INTERNAL_AUTH_TOKEN` if the rollback was triggered by suspected compromise.
+
+### One-time-display / lost-response recovery
+
+The temporary password is shown exactly once. If the create/reset response is lost (timeout,
+closed tab, proxy error), do **not** retry member creation with a new phone/username — that creates a
+conflict or a second identity.
+
+1. Confirm the member exists and is linked (`GET /api/v1/members/{id}` reports `userId`).
+2. As a super-admin, call `POST /api/v1/users/{userId}/credential/reset` (step-up required for a
+   privileged target). The new plaintext is returned exactly once.
+3. The member signs in with the new temporary password and completes `/first-login`, then
+   `/onboarding` if the profile gate is armed.
+4. If the reset response is also lost, repeat step 2; only the most recent credential is valid and
+   older ones are invalidated by the reset.
+5. Never read the password from logs, the database, or the seed file for an existing account; the
+   database stores only the BCrypt hash.
+
+### Credential-bearing transport
+
+- Public API: HTTPS with HSTS is required in the deployed environment.
+- `api-service → auth` internal hop: TLS/mTLS with a dedicated service identity is required.
+- These are explicit prerequisites of **`TBD-K8S-DEPLOY`**; local Compose uses plaintext on the
+  private Docker network with synthetic data only.
+
+---
+
+## 13. Troubleshooting
 
 | Symptom | Likely cause | Resolution |
 |---------|--------------|------------|

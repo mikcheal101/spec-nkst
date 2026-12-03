@@ -121,6 +121,8 @@
       "loadingMore": "Cargando más iglesias…",
       "loadMore": "Cargar más iglesias",
       "noResults": "Ninguna iglesia autorizada coincide con su búsqueda.",
+      "noResultsHint": "Pruebe con un nombre, una dirección o una iglesia principal más cortos o diferentes.",
+      "endOfResults": "Ha llegado al final de los resultados de iglesias autorizadas.",
       "error": "La búsqueda de iglesias falló. Revise su conexión e inténtelo de nuevo.",
       "retry": "Reintentar búsqueda de iglesias",
       "total": "{{count}} iglesias autorizadas",

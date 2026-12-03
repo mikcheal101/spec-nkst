@@ -121,6 +121,8 @@
       "loadingMore": "Ń gbé àwọn ìjọ mìíràn wá…",
       "loadMore": "Gbé àwọn ìjọ mìíràn wá",
       "noResults": "Kò sí ìjọ tí a fún ní àṣẹ tí ó bá ìwádìí rẹ mu.",
+      "noResultsHint": "Gbìyànjú orúkọ, àdírẹ́sì, tàbí ìjọ òbí tí ó kúrú tàbí tí ó yàtọ̀.",
+      "endOfResults": "O ti dé òpin àwọn àbájáde ìjọ tí a fún ní àṣẹ.",
       "error": "Ìwádìí ìjọ kùnà. Ṣàyẹ̀wò ìsopọ̀ rẹ kí o sì tún gbìyànjú.",
       "retry": "Tún ìwádìí ìjọ gbìyànjú",
       "total": "{{count}} àwọn ìjọ tí a fún ní àṣẹ",

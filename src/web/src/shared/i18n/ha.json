@@ -79,6 +79,8 @@
       "loadingMore": "Ana loda ƙarin coci…",
       "loadMore": "Load ƙarin coci",
       "noResults": "Babu cocin da aka ba da izini da ya dace da bincikenka.",
+      "noResultsHint": "Gwada gajeriyar suna ko wani suna, adireshi, ko cocin iyaye daban.",
+      "endOfResults": "Kun isa ƙarshen sakamakon cocin da aka ba da izini.",
       "error": "Binciken coci ya kasa. Duba haɗin ka sannan ka sake gwadawa.",
       "retry": "Sake binciken coci",
       "total": "{{count}} cocin da aka ba da izini",

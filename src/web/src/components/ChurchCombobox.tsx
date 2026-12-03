@@ -48,6 +48,7 @@ export default function ChurchCombobox({
     totalElements,
     isLoading,
     isError,
+    isPlaceholderData,
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
@@ -120,6 +121,11 @@ export default function ChurchCombobox({
   const displayValue = open ? query : (query || selectedChurch?.name || '')
   const showEmpty = !isLoading && !isError && churches.length === 0
   const hasOptions = churches.length > 0
+  const showEndOfResults = !isLoading && !isError && hasOptions && !hasNextPage
+  // A scoped total is only truthful once the current query has resolved. While the
+  // first page is loading, while keepPreviousData placeholder results are shown for
+  // a new query, or while the search is failing, the total is unknown or stale.
+  const showTotal = !isLoading && !isError && !isPlaceholderData
 
   return (
     <div
@@ -225,19 +231,23 @@ export default function ChurchCombobox({
             boxShadow: '0 12px 32px rgba(0,0,0,0.18)',
           }}
         >
-          <div className="church-combobox-total" style={{ padding: '0.5rem 0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-            {t('members.churchSearch.total', { count: totalElements })}
-          </div>
+          {showTotal && (
+            <div className="church-combobox-total" style={{ padding: '0.5rem 0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+              {t('members.churchSearch.total', { count: totalElements })}
+            </div>
+          )}
 
           {isLoading && (
-            <div role="status" style={{ padding: '0.5rem 0.75rem' }}>
+            <div role="status" aria-live="polite" style={{ padding: '0.5rem 0.75rem' }}>
               {t('members.churchSearch.loading')}
             </div>
           )}
 
           {isError && (
             <div style={{ padding: '0.5rem 0.75rem' }}>
-              <div style={{ marginBottom: '0.375rem' }}>{t('members.churchSearch.error')}</div>
+              <div role="status" aria-live="polite" style={{ marginBottom: '0.375rem' }}>
+                {t('members.churchSearch.error')}
+              </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={() => refetch()}>
                 {t('members.churchSearch.retry')}
               </button>
@@ -245,8 +255,13 @@ export default function ChurchCombobox({
           )}
 
           {showEmpty && (
-            <div style={{ padding: '0.5rem 0.75rem', color: 'var(--color-text-muted)' }}>
-              {t('members.churchSearch.noResults')}
+            <div
+              role="status"
+              aria-live="polite"
+              style={{ padding: '0.5rem 0.75rem', color: 'var(--color-text-muted)' }}
+            >
+              <div>{t('members.churchSearch.noResults')}</div>
+              <div style={{ marginTop: '0.25rem' }}>{t('members.churchSearch.noResultsHint')}</div>
             </div>
           )}
 
@@ -290,6 +305,26 @@ export default function ChurchCombobox({
               </button>
             </div>
           )}
+
+          {showEndOfResults && (
+            <div
+              className="church-combobox-end"
+              style={{
+                padding: '0.5rem 0.75rem',
+                borderTop: '1px solid var(--color-border)',
+                fontSize: '0.75rem',
+                color: 'var(--color-text-muted)',
+              }}
+            >
+              {t('members.churchSearch.endOfResults')}
+            </div>
+          )}
+        </div>
+      )}
+
+      {open && showEndOfResults && (
+        <div role="status" aria-live="polite" className="sr-only">
+          {t('members.churchSearch.endOfResults')}
         </div>
       )}
     </div>

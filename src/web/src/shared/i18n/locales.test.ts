@@ -49,6 +49,8 @@ const requiredKeys = [
   'members.churchSearch.loadingMore',
   'members.churchSearch.loadMore',
   'members.churchSearch.noResults',
+  'members.churchSearch.noResultsHint',
+  'members.churchSearch.endOfResults',
   'members.churchSearch.error',
   'members.churchSearch.retry',
   'members.churchSearch.total',

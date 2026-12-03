@@ -193,20 +193,81 @@ describe('ChurchCombobox result states', () => {
 
     fireEvent.focus(screen.getByRole('combobox'))
 
-    expect(screen.getByRole('status')).toHaveTextContent('members.churchSearch.loading')
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('members.churchSearch.loading')
+    expect(status).toHaveAttribute('aria-live', 'polite')
+    expect(screen.queryByText('members.churchSearch.endOfResults')).not.toBeInTheDocument()
   })
 
-  it('shows the empty state without inventing totals', () => {
+  it('withholds the scoped total until the current query resolves', () => {
+    mockUseChurchSearch.mockReturnValue(
+      searchState({ churches: [], totalElements: 0, isLoading: true }),
+    )
+    const loading = renderCombobox()
+    fireEvent.focus(screen.getByRole('combobox'))
+    expect(screen.queryByText('members.churchSearch.total:0')).not.toBeInTheDocument()
+    loading.unmount()
+
+    mockUseChurchSearch.mockReturnValue(
+      searchState({ totalElements: 3, isPlaceholderData: true }),
+    )
+    const placeholder = renderCombobox()
+    fireEvent.focus(screen.getByRole('combobox'))
+    expect(screen.queryByText('members.churchSearch.total:3')).not.toBeInTheDocument()
+    placeholder.unmount()
+
+    mockUseChurchSearch.mockReturnValue(
+      searchState({ totalElements: 3, isError: true, error: new Error('boom') }),
+    )
+    renderCombobox()
+    fireEvent.focus(screen.getByRole('combobox'))
+    expect(screen.queryByText('members.churchSearch.total:3')).not.toBeInTheDocument()
+  })
+
+  it('shows the empty state without inventing totals and announces it', () => {
     mockUseChurchSearch.mockReturnValue(searchState({ churches: [], totalElements: 0 }))
     renderCombobox()
 
     fireEvent.focus(screen.getByRole('combobox'))
 
     expect(screen.getByText('members.churchSearch.noResults')).toBeInTheDocument()
+    expect(screen.getByText('members.churchSearch.noResultsHint')).toBeInTheDocument()
     expect(screen.getByText('members.churchSearch.total:0')).toBeInTheDocument()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('members.churchSearch.noResults')
+    expect(status).toHaveAttribute('aria-live', 'polite')
+    expect(screen.queryByText('members.churchSearch.endOfResults')).not.toBeInTheDocument()
   })
 
-  it('shows an error with a retry action', () => {
+  it('politely announces the end of results without losing the query or selection', async () => {
+    const user = userEvent.setup()
+    renderCombobox({ value: 1, selectedChurch: churches[0] })
+    const input = screen.getByRole('combobox')
+
+    await user.click(input)
+    await user.type(input, 'grace')
+
+    const end = screen.getByRole('status')
+    expect(end).toHaveTextContent('members.churchSearch.endOfResults')
+    expect(end).toHaveAttribute('aria-live', 'polite')
+    expect(input).toHaveValue('grace')
+    expect(screen.getByLabelText('members.churchSearch.selected: Grace Church')).toBeInTheDocument()
+    expect(mockUseChurchSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: 'grace' }),
+    )
+  })
+
+  it('does not claim the end of results while another page remains', () => {
+    mockUseChurchSearch.mockReturnValue(searchState({ hasNextPage: true }))
+    renderCombobox()
+
+    fireEvent.focus(screen.getByRole('combobox'))
+
+    expect(screen.getByRole('button', { name: 'members.churchSearch.loadMore' })).toBeInTheDocument()
+    expect(screen.queryByText('members.churchSearch.endOfResults')).not.toBeInTheDocument()
+  })
+
+  it('shows an error with a retry action and announces it', () => {
     const refetch = vi.fn()
     mockUseChurchSearch.mockReturnValue(searchState({ churches: [], isError: true, error: new Error('boom'), refetch }))
     renderCombobox()
@@ -214,6 +275,9 @@ describe('ChurchCombobox result states', () => {
     fireEvent.focus(screen.getByRole('combobox'))
 
     expect(screen.getByText('members.churchSearch.error')).toBeInTheDocument()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('members.churchSearch.error')
+    expect(status).toHaveAttribute('aria-live', 'polite')
     fireEvent.click(screen.getByRole('button', { name: 'members.churchSearch.retry' }))
     expect(refetch).toHaveBeenCalled()
   })

@@ -121,6 +121,8 @@
       "loadingMore": "Na-ebu chọọchị ndị ọzọ…",
       "loadMore": "Buo chọọchị ndị ọzọ",
       "noResults": "Ọnweghị chọọchị enyere ikike dabara na nchọta gị.",
+      "noResultsHint": "Nwaa aha, adreesị, ma ọ bụ chọọchị nne na nna dị mkpụmkpụ ma ọ bụ dị iche.",
+      "endOfResults": "I ruru njedebe nke nsonaazụ chọọchị enyere ikike.",
       "error": "Nchọta chọọchị dara. Lelee njikọ gị ma nwaa ọzọ.",
       "retry": "Nwaa nchọta chọọchị ọzọ",
       "total": "{{count}} chọọchị enyere ikike",

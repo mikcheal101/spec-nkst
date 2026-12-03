@@ -83,6 +83,8 @@
       "loadingMore": "Loading more churches…",
       "loadMore": "Load more churches",
       "noResults": "No authorized churches match your search.",
+      "noResultsHint": "Try a shorter or different church name, address, or parent church.",
+      "endOfResults": "You've reached the end of the authorized church results.",
       "error": "Church search failed. Check your connection and try again.",
       "retry": "Retry church search",
       "total": "{{count}} authorized churches",

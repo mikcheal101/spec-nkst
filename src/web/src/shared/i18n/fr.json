@@ -79,6 +79,8 @@
       "loadingMore": "Chargement d'autres églises…",
       "loadMore": "Charger plus d'églises",
       "noResults": "Aucune église autorisée ne correspond à votre recherche.",
+      "noResultsHint": "Essayez un nom, une adresse ou une église parente plus court ou différent.",
+      "endOfResults": "Vous avez atteint la fin des résultats des églises autorisées.",
       "error": "La recherche d'églises a échoué. Vérifiez votre connexion et réessayez.",
       "retry": "Réessayer la recherche",
       "total": "{{count}} églises autorisées",

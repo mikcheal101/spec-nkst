@@ -378,4 +378,36 @@
 		</plugins>
 	</build>
 
+	<profiles>
+		<!-- T032 release gate: `mvn verify -Pcontract` re-runs the contract suites, including
+		     the OpenAPI drift gate that fails when a documented path/status has no test. -->
+		<profile>
+			<id>contract</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>contract-tests</id>
+								<phase>test</phase>
+								<goals>
+									<goal>test</goal>
+								</goals>
+								<configuration>
+									<includes>
+										<include>**/contract/*Test.java</include>
+										<include>**/*ContractTest.java</include>
+									</includes>
+									<failIfNoTests>true</failIfNoTests>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+
 </project>

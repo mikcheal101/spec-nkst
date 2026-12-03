@@ -101,12 +101,16 @@ npm run build
 | Gate | Result |
 | --- | --- |
 | ESLint | clean (0 errors, 0 warnings) |
-| Vitest + RTL | **1 398 passed** (1 398) |
+| Vitest + RTL | **1 401 passed** (1 401) |
 | Coverage — statements | **98.25%** |
-| Coverage — branches | **95.14%** |
+| Coverage — branches | **95.17%** |
 | Coverage — functions | **99.59%** |
-| Coverage — lines | **98.96%** |
+| Coverage — lines | **98.97%** |
 | Production build | succeeded |
+
+The final re-run adds the T150 church end-of-results assertions and the Phase 12 convergence
+selector assertions (truthful totals, empty/error announcements, no-results guidance); the original
+T132 measurement was 1 398 tests at 95.14% branch coverage.
 
 No per-file coverage threshold failed. Coverage is measured over the in-scope web modules for this
 feature: onboarding/first-login/profile gates, member dialog and church selector, notification and

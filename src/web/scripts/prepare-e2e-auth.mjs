@@ -134,8 +134,16 @@ export function seedAdminPasswordCandidates({
   const fromFileEnv = nonBlank(fileEnv instanceof Map ? fileEnv.get('SEED_ADMIN_PASSWORD') : fileEnv?.SEED_ADMIN_PASSWORD)
   if (fromFileEnv) candidates.push(fromFileEnv)
   if (fileSystem.existsSync(seedFilePath)) {
-    const fromSeedFile = nonBlank(fileSystem.readFileSync(seedFilePath, 'utf8'))
-    if (fromSeedFile) candidates.push(fromSeedFile)
+    try {
+      const fromSeedFile = nonBlank(fileSystem.readFileSync(seedFilePath, 'utf8'))
+      if (fromSeedFile) candidates.push(fromSeedFile)
+    } catch (error) {
+      // The seeder writes this file owner-only and owned by the container's non-root user.
+      // On Linux CI the bind-mounted file is therefore present but unreadable from the host;
+      // an explicitly supplied SEED_ADMIN_PASSWORD above is still used. Any other I/O error
+      // is a real failure and must surface.
+      if (error?.code !== 'EACCES') throw error
+    }
   }
   return [...new Set(candidates)]
 }
@@ -557,7 +565,10 @@ async function main() {
   await rotateGeneratedCredential(FIXTURE.admin.username, generatedPassword, nextPassword)
   await signIn(FIXTURE.admin.username, nextPassword)
 
-  await grantSuperAdmin(bootstrapToken, admin.userId, bootstrapStepUpToken)
+  // Step-up confirmations are single-use (the guard deletes the Redis key on success), so the
+  // grant needs a fresh confirmation: the one above was consumed by the credential reset.
+  await grantSuperAdmin(bootstrapToken, admin.userId,
+    await obtainStepUpToken(bootstrapToken, seedAdminPassword))
   const confirmed = await hasSuperAdminRole(bootstrapToken, admin.userId)
   if (confirmed === false) {
     console.warn('prepare:e2e: SUPER_ADMIN grant returned success but role lookup did not confirm it.')

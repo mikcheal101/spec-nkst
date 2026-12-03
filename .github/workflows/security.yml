@@ -274,10 +274,6 @@ jobs:
     # ubuntu-latest); pin the browser gate to the LTS image it supports.
     runs-on: ubuntu-24.04
     needs: [backend-verify, frontend-quality]
-    env:
-      # CI-only canonical seed fixture; production secrets override these values.
-      PROFILE_E2E_USERNAME: ${{ secrets.PROFILE_E2E_USERNAME || 'super-admin' }}
-      PROFILE_E2E_PASSWORD: ${{ secrets.PROFILE_E2E_PASSWORD || 'super-admin' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -330,42 +326,80 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium firefox webkit msedge
 
-      - name: Verify seeded super-admin login
+      - name: Provision E2E credentials
+        env:
+          # Optional pre-provisioned identity. When both are supplied they win and the
+          # generated fresh-install fixture below is skipped.
+          CONFIGURED_E2E_USERNAME: ${{ secrets.PROFILE_E2E_USERNAME }}
+          CONFIGURED_E2E_PASSWORD: ${{ secrets.PROFILE_E2E_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -n "${CONFIGURED_E2E_USERNAME:-}" ] && [ -n "${CONFIGURED_E2E_PASSWORD:-}" ]; then
+            {
+              echo "PROFILE_E2E_USERNAME=${CONFIGURED_E2E_USERNAME}"
+              echo "PROFILE_E2E_PASSWORD=${CONFIGURED_E2E_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            exit 0
+          fi
+
           # The root credential is generated per fresh database and written only to the
-          # gitignored mount. Prefer an explicitly configured secret; otherwise read the
-          # generated one-time password instead of assuming a fixed default.
-          seed_file="seed-output/super-admin-temporary-password.txt"
-          # The file is mode 600 inside the container, so copy it out through the Docker API
-          # rather than relying on the runner's host UID being able to read the bind mount.
-          if ! [ -r "$seed_file" ]; then
-            rm -f "$seed_file"
-            docker compose cp "auth:/app/seed-output/super-admin-temporary-password.txt" "$seed_file" 2>/dev/null || true
+          # gitignored mount. The file is mode 600 and owned by the container's non-root
+          # `app` user, so the runner cannot read it directly and must not delete or
+          # rewrite it (that bind mount is the only copy). Read it through the container.
+          seed_file="/app/seed-output/super-admin-temporary-password.txt"
+          seed_password="$(docker compose exec -T auth cat "$seed_file" || true)"
+          if [ -z "$seed_password" ]; then
+            echo "::error::Unable to read the generated super-admin credential from auth:${seed_file}"
+            docker compose logs --no-color --tail=200 auth
+            exit 1
           fi
-          if [ -r "$seed_file" ] && { [ -z "${PROFILE_E2E_PASSWORD:-}" ] || [ "${PROFILE_E2E_PASSWORD}" = "super-admin" ]; }; then
-            PROFILE_E2E_PASSWORD="$(cat "$seed_file")"
-            export PROFILE_E2E_PASSWORD
-            # Persist for the Playwright steps that run in later shells.
-            echo "PROFILE_E2E_PASSWORD=$PROFILE_E2E_PASSWORD" >> "$GITHUB_ENV"
-          fi
+          # prepare:e2e completes the mandatory first-login onboarding, provisions the fixture
+          # churches/members, and writes rotated fixture credentials to the gitignored .env.e2e
+          # that Playwright loads. The seed credential is passed out-of-band and never logged.
+          printf 'SEED_ADMIN_PASSWORD=%s\n' "$seed_password" >> "$GITHUB_ENV"
+          (cd src/web && npm run prepare:e2e)
+
+      - name: Verify E2E sign-in
+        run: |
+          set -euo pipefail
           node - <<'NODE'
-          (async () => {
+          const fs = require('node:fs')
+          const parseEnv = (text) => {
+            const values = {}
+            for (const rawLine of String(text).split(/\r?\n/)) {
+              const line = rawLine.trim()
+              if (!line || line.startsWith('#')) continue
+              const separator = line.indexOf('=')
+              if (separator === -1) continue
+              const key = line.slice(0, separator).replace(/^export\s+/, '')
+              values[key] = line.slice(separator + 1).trim().replace(/^['"]|['"]$/g, '')
+            }
+            return values
+          }
+          // Configured CI secrets win; otherwise use the rotated fixture credentials that
+          // prepare:e2e persisted for Playwright in the gitignored .env.e2e file.
+          const envPath = 'src/web/.env.e2e'
+          const fileEnv = fs.existsSync(envPath) ? parseEnv(fs.readFileSync(envPath, 'utf8')) : {}
+          const username = process.env.PROFILE_E2E_USERNAME || fileEnv.PROFILE_E2E_USERNAME
+          const password = process.env.PROFILE_E2E_PASSWORD || fileEnv.PROFILE_E2E_PASSWORD
+          if (!username || !password) {
+            throw new Error('No E2E credentials are available after provisioning')
+          }
+          ;(async () => {
             const response = await fetch('http://127.0.0.1:81/api/v1/auth/sign-in', {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                username: process.env.PROFILE_E2E_USERNAME,
-                password: process.env.PROFILE_E2E_PASSWORD,
-              }),
-            });
+              body: JSON.stringify({ username, password }),
+            })
             if (!response.ok) {
-              throw new Error(`CI sign-in smoke failed with HTTP ${response.status}`);
+              throw new Error(`CI sign-in smoke failed with HTTP ${response.status}`)
             }
-            const body = await response.json();
+            const body = await response.json()
             if (!(body.accessToken || body.token || body.data?.accessToken || body.data?.token)) {
-              throw new Error('CI sign-in smoke returned no access token');
+              throw new Error('CI sign-in smoke returned no access token')
             }
-          })().catch((error) => { console.error(error); process.exit(1); });
+            console.log('CI sign-in smoke authenticated the provisioned E2E identity')
+          })().catch((error) => { console.error(error); process.exit(1) })
           NODE
 
       - name: Run search, accessibility and latency specs

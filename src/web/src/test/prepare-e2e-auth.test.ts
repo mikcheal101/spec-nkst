@@ -192,6 +192,47 @@ describe('prepare-e2e-auth helpers', () => {
     }
   })
 
+  it('uses an explicit secret when the seed file is present but unreadable', () => {
+    const permissionError = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+    const unreadableFileSystem = {
+      existsSync: () => true,
+      readFileSync: () => {
+        throw permissionError
+      },
+    } as unknown as typeof fs
+
+    expect(seedAdminPasswordCandidates({
+      env: { SEED_ADMIN_PASSWORD: 'from-env' },
+      fileEnv: new Map(),
+      seedFilePath: '/seed/super-admin-temporary-password.txt',
+      fileSystem: unreadableFileSystem,
+    })).toEqual(['from-env'])
+
+    expect(seedAdminPasswordCandidates({
+      env: {},
+      fileEnv: new Map(),
+      seedFilePath: '/seed/super-admin-temporary-password.txt',
+      fileSystem: unreadableFileSystem,
+    })).toEqual([])
+  })
+
+  it('surfaces seed file read failures other than permission denied', () => {
+    const ioError = Object.assign(new Error('EIO: i/o error'), { code: 'EIO' })
+    const failingFileSystem = {
+      existsSync: () => true,
+      readFileSync: () => {
+        throw ioError
+      },
+    } as unknown as typeof fs
+
+    expect(() => seedAdminPasswordCandidates({
+      env: {},
+      fileEnv: new Map(),
+      seedFilePath: '/seed/super-admin-temporary-password.txt',
+      fileSystem: failingFileSystem,
+    })).toThrow(ioError)
+  })
+
   it('deduplicates identical seeded super-admin password candidates', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nkst-seed-'))
     const seedFile = path.join(dir, 'super-admin-temporary-password.txt')

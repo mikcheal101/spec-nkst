@@ -98,6 +98,8 @@ class IdentityCredentialsContractTest {
     void ensureBaselineRoles() {
         ensureRole(ERole.MEMBER_UNBAPTISED, Set.of());
         ensureRole(ERole.CHURCH_ADMIN, Set.of("MEMBERS:CREATE", "MEMBERS:UPDATE", "MEMBERS:READ"));
+        ensureRole(ERole.SUPER_ADMIN, Set.of("MEMBERS:CREATE", "MEMBERS:UPDATE", "MEMBERS:READ",
+                "SETTINGS:CREATE", "SETTINGS:UPDATE", "SETTINGS:READ"));
     }
 
     // ---------------------------------------------------------------------------------
@@ -346,7 +348,7 @@ class IdentityCredentialsContractTest {
 
     @Test
     void provisionUser_returns200AndNeverAcceptsACallerPassword() throws Exception {
-        User actor = privilegedUser("users-provision");
+        User actor = superAdminUser("users-provision");
 
         mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", bearer(actor))
@@ -360,7 +362,7 @@ class IdentityCredentialsContractTest {
 
     @Test
     void provisionUser_invalidRequestReturns400() throws Exception {
-        User actor = privilegedUser("users-invalid");
+        User actor = superAdminUser("users-invalid");
 
         assertError(mockMvc.perform(post("/api/v1/users")
                         .header("Authorization", bearer(actor))
@@ -390,7 +392,7 @@ class IdentityCredentialsContractTest {
 
     @Test
     void provisionUser_duplicateUsernameReturns409() throws Exception {
-        User actor = privilegedUser("users-duplicate");
+        User actor = superAdminUser("users-duplicate");
         String existing = createUser("users-existing", false, null);
 
         assertError(mockMvc.perform(post("/api/v1/users")
@@ -402,7 +404,7 @@ class IdentityCredentialsContractTest {
 
     @Test
     void resetCredential_returns200WithOneTimePassword() throws Exception {
-        User actor = privilegedUser("reset-ok");
+        User actor = superAdminUser("reset-ok");
         User target = steadyUser("reset-target");
 
         mockMvc.perform(post("/api/v1/users/" + target.getId() + "/credential/reset")
@@ -437,8 +439,93 @@ class IdentityCredentialsContractTest {
     }
 
     @Test
+    void resetCredential_churchAdminCannotResetRootSuperAdmin() throws Exception {
+        User actor = privilegedUser("reset-root-actor");
+        User root = userRepository.save(User.builder()
+                .username(unique("reset-root-target"))
+                .password(passwordEncoder.encode(PASSWORD))
+                .accountStatus(AccountStatus.ACTIVE)
+                .rootSuperAdmin(true)
+                .permissionEpoch(0L)
+                .credentialStateVersion(0L)
+                .roles(new HashSet<>(Set.of(roleRepository.findByName(ERole.SUPER_ADMIN).orElseThrow())))
+                .build());
+
+        assertError(mockMvc.perform(post("/api/v1/users/" + root.getId() + "/credential/reset")
+                        .header("Authorization", bearer(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")),
+                403, "ROOT_SUPER_ADMIN_IMMUTABLE", "/api/v1/users/" + root.getId() + "/credential/reset");
+    }
+
+    @Test
+    void resetCredential_churchAdminCannotResetAnotherAccount() throws Exception {
+        User actor = privilegedUser("reset-cross-actor");
+        User target = steadyUser("reset-cross-target");
+
+        assertError(mockMvc.perform(post("/api/v1/users/" + target.getId() + "/credential/reset")
+                        .header("Authorization", bearer(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")),
+                403, "AUTH_FORBIDDEN", "/api/v1/users/" + target.getId() + "/credential/reset");
+    }
+
+    @Test
+    void resetCredential_churchAdminCanResetOwnCredential() throws Exception {
+        User actor = privilegedUser("reset-self");
+
+        mockMvc.perform(post("/api/v1/users/" + actor.getId() + "/credential/reset")
+                        .header("Authorization", bearer(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.temporaryPassword", not(emptyOrNullString())))
+                .andExpect(jsonPath("$.credentialStatus").value("ISSUED"));
+    }
+
+    @Test
+    void resetCredential_superAdminCannotResetRootSuperAdmin() throws Exception {
+        User actor = superAdminUser("reset-root-super-actor");
+        User root = userRepository.save(User.builder()
+                .username(unique("reset-root-super-target"))
+                .password(passwordEncoder.encode(PASSWORD))
+                .accountStatus(AccountStatus.ACTIVE)
+                .rootSuperAdmin(true)
+                .permissionEpoch(0L)
+                .credentialStateVersion(0L)
+                .roles(new HashSet<>(Set.of(roleRepository.findByName(ERole.SUPER_ADMIN).orElseThrow())))
+                .build());
+
+        assertError(mockMvc.perform(post("/api/v1/users/" + root.getId() + "/credential/reset")
+                        .header("Authorization", bearer(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")),
+                403, "ROOT_SUPER_ADMIN_IMMUTABLE", "/api/v1/users/" + root.getId() + "/credential/reset");
+    }
+
+    @Test
+    void resetCredential_superAdminTargetRequiresStepUpEvenForSuperAdminActor() throws Exception {
+        User actor = superAdminUser("reset-secondary-actor");
+        User secondary = userRepository.save(User.builder()
+                .username(unique("reset-secondary-target"))
+                .password(passwordEncoder.encode(PASSWORD))
+                .accountStatus(AccountStatus.ACTIVE)
+                .rootSuperAdmin(false)
+                .permissionEpoch(0L)
+                .credentialStateVersion(0L)
+                .roles(new HashSet<>(Set.of(roleRepository.findByName(ERole.SUPER_ADMIN).orElseThrow())))
+                .build());
+
+        assertError(mockMvc.perform(post("/api/v1/users/" + secondary.getId() + "/credential/reset")
+                        .header("Authorization", bearer(actor))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")),
+                403, "STEP_UP_REQUIRED", "/api/v1/users/" + secondary.getId() + "/credential/reset");
+    }
+
+    @Test
     void resetCredential_missingTargetReturns404() throws Exception {
-        User actor = privilegedUser("reset-missing");
+        User actor = superAdminUser("reset-missing");
 
         assertError(mockMvc.perform(post("/api/v1/users/99999999/credential/reset")
                         .header("Authorization", bearer(actor))
@@ -449,7 +536,7 @@ class IdentityCredentialsContractTest {
 
     @Test
     void resetCredential_rateLimitedReturns429WithRetryAfter() throws Exception {
-        User actor = privilegedUser("reset-limit");
+        User actor = superAdminUser("reset-limit");
         User target = steadyUser("reset-limit-target");
         int previous = rateLimitConfig.getCredentialResetMaxRequests();
         rateLimitConfig.setCredentialResetMaxRequests(1);
@@ -843,6 +930,25 @@ class IdentityCredentialsContractTest {
                 .permissionEpoch(0L)
                 .credentialStateVersion(0L)
                 .roles(new HashSet<>(Set.of(adminRole)))
+                .build());
+    }
+
+    private User superAdminUser(String prefix) {
+        String username = unique(prefix);
+        Role superRole = roleRepository.findByName(ERole.SUPER_ADMIN).orElseThrow();
+        Set<Permission> direct = new HashSet<>();
+        for (String key : List.of("MEMBERS:UPDATE", "MEMBERS:READ", "MEMBERS:CREATE",
+                "SETTINGS:UPDATE", "SETTINGS:READ", "SETTINGS:CREATE")) {
+            permissionRepository.findByKey(key).ifPresent(direct::add);
+        }
+        return userRepository.save(User.builder()
+                .username(username)
+                .password(passwordEncoder.encode(PASSWORD))
+                .accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L)
+                .credentialStateVersion(0L)
+                .roles(new HashSet<>(Set.of(superRole)))
+                .permissions(direct)
                 .build());
     }
 

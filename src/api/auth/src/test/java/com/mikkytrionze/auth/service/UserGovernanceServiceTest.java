@@ -26,6 +26,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -152,9 +153,14 @@ class UserGovernanceServiceTest {
         lenient().when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor()));
     }
 
+    private void authenticateSuperAdminActor() {
+        authenticateActor();
+        lenient().when(governanceService.isSuperAdmin(any(User.class))).thenReturn(true);
+    }
+
     @Test
     void provisionUser_ignoresCallerPasswordAndReturnsOneTimeCredentialOnce() {
-        authenticateActor();
+        authenticateSuperAdminActor();
         Role memberRole = Role.builder().id(20L).name(ERole.MEMBER_UNBAPTISED).build();
         when(roleRepository.findByName(ERole.MEMBER_UNBAPTISED)).thenReturn(Optional.of(memberRole));
         when(userRepository.existsByUsername("new-admin")).thenReturn(false);
@@ -182,7 +188,7 @@ class UserGovernanceServiceTest {
 
     @Test
     void listAndGetNeverExposeTheOneTimeCredential() {
-        authenticateActor();
+        authenticateSuperAdminActor();
         User stored = User.builder().id(2L).username("stored-user").accountStatus(AccountStatus.ACTIVE)
                 .roles(new HashSet<>()).permissions(new HashSet<>()).build();
         when(userRepository.findAll()).thenReturn(java.util.List.of(stored));
@@ -201,7 +207,7 @@ class UserGovernanceServiceTest {
 
     @Test
     void resetCredential_requiresStepUpAndReturnsFreshOneTimeCredential() {
-        authenticateActor();
+        authenticateSuperAdminActor();
         User target = target(false, AccountStatus.ACTIVE, Set.of());
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
         com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential credential = credential();
@@ -216,10 +222,91 @@ class UserGovernanceServiceTest {
         assertEquals(credential.plaintext(), response.temporaryPassword());
         assertEquals(credential.expiresAt(), response.expiresAt());
         assertEquals("ISSUED", response.credentialStatus());
-        verify(governanceService).assertStepUpRequiredForSecondarySuperAdmin(
+        verify(governanceService).assertNotRootSuperAdminMutation(target, "credential-reset");
+        verify(governanceService).assertStepUpRequiredForPrivilegedTarget(
                 any(User.class), eq(target), eq("step-up-token"), eq(stepUpGuardService));
         verify(rateLimitService).check(eq("credential-reset:actor:2"), anyInt(), anyInt());
         verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetCredential_deniesRootSuperAdminTargetEvenForSuperAdmin() {
+        authenticateSuperAdminActor();
+        User root = target(true, AccountStatus.ACTIVE, Set.of(Role.builder().name(ERole.SUPER_ADMIN).build()));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(root));
+        doThrow(new ApiException(org.springframework.http.HttpStatus.FORBIDDEN,
+                "ROOT_SUPER_ADMIN_IMMUTABLE", "Root Super Admin cannot be credential-reset"))
+                .when(governanceService).assertNotRootSuperAdminMutation(root, "credential-reset");
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.resetCredential(2L, "step-up-token"));
+
+        assertEquals("ROOT_SUPER_ADMIN_IMMUTABLE", ex.getCode());
+        verify(credentialLifecycleService, never()).reset(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetCredential_deniesNonSuperAdminResettingAnotherAccount() {
+        authenticateActor();
+        User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.resetCredential(2L, "step-up-token"));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(credentialLifecycleService, never()).reset(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetCredential_allowsNonSuperAdminToResetSelf() {
+        authenticateActor();
+        User self = User.builder().id(1L).username("actor").accountStatus(AccountStatus.ACTIVE)
+                .roles(new HashSet<>()).build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(self));
+        com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential credential = credential();
+        when(credentialLifecycleService.reset(eq(self), eq(1L), eq("actor"), eq("ADMIN_RESET")))
+                .thenReturn(credential);
+
+        UserGovernanceService.CredentialResetResponse response = service.resetCredential(1L, null);
+
+        assertEquals(1L, response.userId());
+        assertEquals("ISSUED", response.credentialStatus());
+    }
+
+    @Test
+    void provisionUser_deniesNonSuperAdminActor() {
+        authenticateActor();
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.provisionUser("new-user", null, Set.of(ERole.MEMBER_UNBAPTISED), AccountStatus.ACTIVE));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
+    }
+
+    @Test
+    void listUsers_nonSuperAdminOnlySeesSelf() {
+        authenticateActor();
+
+        List<UserGovernanceService.ManagedUserResponse> users = service.listUsers();
+
+        assertEquals(1, users.size());
+        assertEquals("1", users.get(0).id());
+        verify(userRepository, never()).findAll();
+    }
+
+    @Test
+    void getUser_deniesNonSuperAdminReadingAnotherAccount() {
+        authenticateActor();
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target(false, AccountStatus.ACTIVE, Set.of())));
+
+        ApiException ex = assertThrows(ApiException.class, () -> service.getUser(2L));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
     }
 
     @Test
@@ -244,9 +331,6 @@ class UserGovernanceServiceTest {
     @Test
     void provisionUser_superAdminRoleStillRequiresAnActiveRootActor() {
         authenticateActor();
-        Role superRole = Role.builder().id(10L).name(ERole.SUPER_ADMIN).build();
-        when(roleRepository.findByName(ERole.SUPER_ADMIN)).thenReturn(Optional.of(superRole));
-        when(userRepository.existsByUsername("new-root")).thenReturn(false);
         when(governanceService.isSuperAdmin(any(User.class))).thenReturn(false);
 
         ApiException ex = assertThrows(ApiException.class, () -> service.provisionUser(

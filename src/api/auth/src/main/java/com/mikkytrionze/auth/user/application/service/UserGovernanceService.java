@@ -50,16 +50,28 @@ public class UserGovernanceService {
 
     @Transactional(readOnly = true)
     public List<ManagedUserResponse> listUsers() {
-        return Timer.builder("governance.user.list.timer").register(meterRegistry).record(() ->
-                userRepository.findAll().stream()
-                        .sorted(Comparator.comparing(User::getId))
-                        .map(this::toManagedUserResponse)
-                        .toList());
+        return Timer.builder("governance.user.list.timer").register(meterRegistry).record(() -> {
+            User actor = actor();
+            // A non-super-admin may only see itself: the governance list must never become a
+            // cross-tenant user directory for church-scoped operators.
+            List<User> visible = governanceService.isSuperAdmin(actor)
+                    ? userRepository.findAll()
+                    : List.of(actor);
+            return visible.stream()
+                    .sorted(Comparator.comparing(User::getId))
+                    .map(this::toManagedUserResponse)
+                    .toList();
+        });
     }
 
     @Transactional(readOnly = true)
     public ManagedUserResponse getUser(Long targetUserId) {
-        return Timer.builder("governance.user.view.timer").register(meterRegistry).record(() -> toManagedUserResponse(user(targetUserId)));
+        return Timer.builder("governance.user.view.timer").register(meterRegistry).record(() -> {
+            User actor = actor();
+            User target = user(targetUserId);
+            assertCanViewTarget(actor, target);
+            return toManagedUserResponse(target);
+        });
     }
 
     /**
@@ -70,6 +82,12 @@ public class UserGovernanceService {
     public ManagedUserResponse provisionUser(String username, String ignoredRawPassword, Set<ERole> roles, AccountStatus status) {
         return Timer.builder("governance.user.provision.timer").register(meterRegistry).record(() -> {
             User actor = actor();
+            // Provisioning creates a global identity; it is not scoped to a church and must not
+            // be reachable by a church-scoped operator who only holds MEMBERS:CREATE.
+            if (!governanceService.isSuperAdmin(actor)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN",
+                        "Only Super Admin can provision users");
+            }
             String canonical = canonicalUsername(username);
             if (canonical.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "username is required");
             if (userRepository.existsByUsername(canonical)) throw new ApiException(HttpStatus.CONFLICT, "USERNAME_ALREADY_EXISTS", "Username already exists");
@@ -105,11 +123,46 @@ public class UserGovernanceService {
         rateLimitService.check("credential-reset:" + actor.getUsername() + ":" + targetUserId,
                 rateLimitConfig.getCredentialResetMaxRequests(), rateLimitConfig.getCredentialResetWindowMinutes());
         User target = user(targetUserId);
-        governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
+        // The root account is immutable on every other governance path; credential reset must
+        // not become the exception that hands out a fresh root plaintext.
+        governanceService.assertNotRootSuperAdminMutation(target, "credential-reset");
+        assertCanResetTarget(actor, target);
+        // Any super-admin target needs step-up, and that is independent of the actor's role:
+        // a non-super-admin actor was already rejected by assertCanResetTarget for other users.
+        governanceService.assertStepUpRequiredForPrivilegedTarget(actor, target, stepUpToken, stepUpGuardService);
         TemporaryCredential credential = credentialLifecycleService.reset(target, actor.getId(),
                 actor.getUsername(), "ADMIN_RESET");
         return new CredentialResetResponse(target.getId(), target.getUsername(),
                 credential.plaintext(), credential.expiresAt(), "ISSUED");
+    }
+
+    /**
+     * Read scope: super admins see every account; everyone else sees only their own record.
+     * The auth service has no church model, so "self-only" is the safe interim boundary until
+     * a church claim is carried on the actor token.
+     */
+    private void assertCanViewTarget(User actor, User target) {
+        if (governanceService.isSuperAdmin(actor)) return;
+        if (sameUser(actor, target)) return;
+        throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN",
+                "Only Super Admin can view another account");
+    }
+
+    /**
+     * Write scope for credential reset: a super admin may reset any non-root account; a
+     * non-super-admin operator may reset only its own credential. Church-scoped operators must
+     * never receive another account's plaintext.
+     */
+    private void assertCanResetTarget(User actor, User target) {
+        if (governanceService.isSuperAdmin(actor)) return;
+        if (sameUser(actor, target)) return;
+        throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN",
+                "Only Super Admin can reset another account's credential");
+    }
+
+    private boolean sameUser(User actor, User target) {
+        return actor != null && target != null && actor.getId() != null
+                && actor.getId().equals(target.getId());
     }
 
     /**

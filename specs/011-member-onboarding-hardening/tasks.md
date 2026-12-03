@@ -567,3 +567,34 @@ After Foundational:
 - [X] T151 Make the church selector's scoped total truthful in `src/web/src/components/ChurchCombobox.tsx` by withholding the total while the first page loads, while `keepPreviousData` placeholder results are shown, and while the search is in error (never render `0` or a stale total), and assert the loading, query-change, and error cases in `src/web/src/components/ChurchCombobox.test.tsx` per FR-003 / US1/AC1 / US1/AC9 (partial)
 - [X] T152 Announce the empty and search-error states to assistive technology with polite `role="status"` semantics in `src/web/src/components/ChurchCombobox.tsx` without duplicating the visible text nodes, and assert both announcements (plus the existing loading and end-of-results announcements) in `src/web/src/components/ChurchCombobox.test.tsx` per FR-009 / US1/AC11 / WCAG 2.1 AA 4.1.3 (partial)
 - [X] T153 Add a `members.churchSearch.noResultsHint` recovery-guidance key to `src/web/src/shared/i18n/en.json`, `es.json`, `fr.json`, `ha.json`, `ig.json`, `tiv.json`, and `yo.json`, render it beneath the existing no-results message in `src/web/src/components/ChurchCombobox.tsx`, register it in `src/web/src/shared/i18n/locales.test.ts`, and assert it renders in `src/web/src/components/ChurchCombobox.test.tsx` per FR-007 / US1/AC6 (partial)
+
+## Phase 13: Review-Hardening Convergence
+
+**Purpose**: Close the release-gate CI failure and every finding from the PR #8 `odin` review in
+reviewed batches, without changing the feature's public contract.
+
+### Batch 0 — CI release gate
+
+- [X] T154 Fix `.github/workflows/security.yml` so every `docker compose` invocation (including the `if: always()` teardown) sees `INTERNAL_AUTH_TOKEN` and `AUTH_BACKFILL_LEGACY_ROOT_PASSWORD`: generate a throwaway CI-only service token and a non-matching backfill placeholder in the job's `.env`, then verify with `docker compose config --quiet`.
+
+### Batch 1 — Critical credential-reset authorization
+
+- [X] T155 Restrict `UserGovernanceService.resetCredential`: deny any root super-admin target via `assertNotRootSuperAdminMutation`, allow only super admins to reset another account (non-super-admins may reset only themselves), and require step-up for every super-admin target through `SuperAdminGovernanceService.assertStepUpRequiredForPrivilegedTarget`. Scope `listUsers`/`getUser` to self for non-super-admins and require a super admin for `provisionUser`. Add unit and contract tests for church-admin → root, church-admin → other user, church-admin self, super-admin → root, and super-admin → secondary super-admin without step-up.
+
+### Batch 2 — High link integrity
+
+- [X] T156 Enforce one-to-one member↔user links: add `src/api/auth/src/main/resources/db/changelog/v2/019-alter-member-user-link-uniqueness.xml` with independent unique constraints on `member_id` and `user_id` (halting on historical duplicates) and register it in `db.changelog-master.xml`. In `MemberLinkService`, reject a second pairing in either direction with `IDENTITY_CONFLICT`, and run the insert in a `REQUIRES_NEW` transaction so a concurrent duplicate is reported as `replayed = true` instead of surfacing `UnexpectedRollbackException`. Cover all branches in `MemberLinkServiceTest`.
+
+### Batch 3 — Medium reliability and performance
+
+- [X] T157 Normalize the timeout-reconciliation lookup in `src/web/src/pages/Members.tsx` to canonical digits before calling `/api/v1/members/search`, and make `MemberServiceImpl.searchMembers` super-admin-safe (use the all-church search instead of `getLoggedInUserChurch`). Add `searchAllByIsBaptised` to `MemberRepository` and unit tests for both scopes.
+- [X] T158 Replace the full-table `findAll()` scans in `SessionCutoffService.cutoffUser` and `RefreshTokenServiceImpl.revokeFamily` with scoped repository finders (`findByUser_IdAndRevokedAtIsNull`, `findByFamilyIdAndRevokedAtIsNull`) and update the service tests.
+- [X] T159 Write the seeded root one-time credential with owner-only (`rw-------`) permissions in `Seeder.emitSeedCredential`, preserving non-POSIX fallbacks, and assert the mode in `SeederTest`.
+
+### Batch 4 — Low hardening and cleanup
+
+- [X] T160 Remove the committed `ChangeMe!123` backfill fallback (fail fast when the backfill is enabled without `AUTH_BACKFILL_LEGACY_ROOT_PASSWORD`), normalize the `/internal/**` gate against encoded/duplicated path separators, move the credential HTTP call out of `retryCredential`'s transaction, extend `MemberCreatedStrategy`'s bounded backoff and enable `members.provisioning-reconciliation` by default, and delete the dead `registerMember` path.
+
+### Batch 5 — Verification
+
+- [X] T161 Re-run the affected auth/api-service unit and contract suites, `npx vitest run`, `npm run lint`, and `npm run build`; confirm the compose config parses with the CI `.env`; record any environment-limited gate (Playwright needs the compose stack) in the completion report.

@@ -30,6 +30,19 @@ The `auth` re-run that closed T132 executed **463 unit tests + 62 contract tests
 bundle summary from that gated unit execution; the later contract-only report is not used for the
 bundle numbers.
 
+### PR #8 review-hardening re-run (Phase 13)
+
+Both modules were re-run with JDK 23 after the T154–T160 fixes:
+
+| Module | `mvn test` result |
+| --- | --- |
+| `auth` | 484 tests / 0 failures / 0 errors |
+| `api-service` | 813 tests / 0 failures / 0 errors |
+
+The web suite is unchanged at **105 files / 1 401 tests / 0 failures**, with statements 98.25%,
+branches 95.17%, functions 99.59%, and lines 98.97%; `npm run lint` and `npm run build` are clean.
+Playwright remains a compose-stack gate and is re-run by the CI `e2e` job after T154.
+
 ## JaCoCo results
 
 ### `auth` — configured bundle gate (95% instruction/line/branch, exclusions from the 010 baseline)

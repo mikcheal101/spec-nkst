@@ -54,9 +54,19 @@ class ProfileIntegrationTest {
     String token(Member m) {
         String jti = "jti-" + UUID.randomUUID();
         // SecurityUtils resolves current user by identifier (tel/email) from Authentication.getName().
-        return jwtUtil.generateToken(m.getTel(), 3600_000L, "access",
-                Map.of("uid", m.getUserId(), "churchId", church.getId(), "perm_epoch", 0L, "jti", jti,
-                        "authorities", List.of("PROFILE:READ", "PROFILE:UPDATE")));
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("uid", m.getUserId());
+        claims.put("churchId", church.getId());
+        claims.put("perm_epoch", 0L);
+        claims.put("jti", jti);
+        claims.put("must_change_password", false);
+        claims.put("onboarding_required", false);
+        claims.put("onboarding_missing", List.of());
+        claims.put("cred_state", "ACTIVE");
+        claims.put("cred_epoch", 0L);
+        claims.put("sec_state_v", 1);
+        claims.put("authorities", List.of("PROFILE:READ", "PROFILE:UPDATE"));
+        return jwtUtil.generateToken(m.getTel(), 3600_000L, "access", claims);
     }
 
     @Test

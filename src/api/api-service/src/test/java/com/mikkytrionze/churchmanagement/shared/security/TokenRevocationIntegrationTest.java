@@ -55,8 +55,18 @@ class TokenRevocationIntegrationTest {
     @Autowired JwtUtil jwtUtil;
 
     String accessToken(long uid, long epoch, String... authorities) {
-        return jwtUtil.generateToken("test-user", 900000L, "access",
-                Map.of("uid", uid, "perm_epoch", epoch, "authorities", List.of(authorities)));
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("uid", uid);
+        claims.put("perm_epoch", epoch);
+        claims.put("jti", "jti-" + UUID.randomUUID());
+        claims.put("must_change_password", false);
+        claims.put("onboarding_required", false);
+        claims.put("onboarding_missing", List.of());
+        claims.put("cred_state", "ACTIVE");
+        claims.put("cred_epoch", 0L);
+        claims.put("sec_state_v", 1);
+        claims.put("authorities", List.of(authorities));
+        return jwtUtil.generateToken("test-user", 900000L, "access", claims);
     }
 
     @Test

@@ -84,7 +84,19 @@ class GovernanceScopeLifecycleIntegrationTest {
 
     String token(long uid, long churchId, String... auths) {
         String jti = "jti-" + UUID.randomUUID();
-        return jwtUtil.generateToken("user" + uid, 3600_000L, "access", Map.of("uid", uid, "churchId", churchId, "perm_epoch", 0L, "jti", jti, "authorities", List.of(auths)));
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("uid", uid);
+        claims.put("churchId", churchId);
+        claims.put("perm_epoch", 0L);
+        claims.put("jti", jti);
+        claims.put("must_change_password", false);
+        claims.put("onboarding_required", false);
+        claims.put("onboarding_missing", List.of());
+        claims.put("cred_state", "ACTIVE");
+        claims.put("cred_epoch", 0L);
+        claims.put("sec_state_v", 1);
+        claims.put("authorities", List.of(auths));
+        return jwtUtil.generateToken("user" + uid, 3600_000L, "access", claims);
     }
     Member member(long userId, Church church) {
         String uname = "user" + userId;

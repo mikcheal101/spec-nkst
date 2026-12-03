@@ -80,7 +80,20 @@ class ApiServicePerformanceBudgetTest {
         long uid = 500L;
         memberRepository.save(Member.builder().tel("user"+uid).firstName("F").lastName("L").gender(Gender.MALE).emailAddress("u"+uid+"@x.test").church(church).userId(uid).isBaptised(false).build());
         scopeRepository.save(UserChurchScope.builder().userId(uid).church(church).build());
-        token = jwtUtil.generateToken("user"+uid, 3600_000L, "access", Map.of("uid",uid,"churchId",church.getId(),"perm_epoch",0L,"jti","jti-"+UUID.randomUUID(),"authorities",List.of("CHURCH:VIEW","CHURCH:READ","CHURCH:UPDATE","MEMBERS:VIEW","MEMBERS:READ")));
+        Map<String, Object> claims = new java.util.HashMap<>();
+        claims.put("uid", uid);
+        claims.put("churchId", church.getId());
+        claims.put("perm_epoch", 0L);
+        claims.put("jti", "jti-" + UUID.randomUUID());
+        claims.put("must_change_password", false);
+        claims.put("onboarding_required", false);
+        claims.put("onboarding_missing", List.of());
+        claims.put("cred_state", "ACTIVE");
+        claims.put("cred_epoch", 0L);
+        claims.put("sec_state_v", 1);
+        claims.put("authorities", List.of("CHURCH:VIEW", "CHURCH:READ", "CHURCH:UPDATE",
+                "MEMBERS:VIEW", "MEMBERS:READ"));
+        token = jwtUtil.generateToken("user" + uid, 3600_000L, "access", claims);
     }
 
     Statistics stats(){ return emf.unwrap(SessionFactory.class).getStatistics(); }

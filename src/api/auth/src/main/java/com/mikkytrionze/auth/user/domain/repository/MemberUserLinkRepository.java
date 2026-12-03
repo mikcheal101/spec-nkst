@@ -8,6 +8,9 @@ import org.springframework.stereotype.Repository;
 public interface MemberUserLinkRepository extends JpaRepository<MemberUserLink, Long> {
     boolean existsByMemberIdAndUserId(Long memberId, Long userId);
 
+    /** True when {@code memberId} is already linked to a user other than {@code userId}. */
+    boolean existsByMemberIdAndUserIdNot(Long memberId, Long userId);
+
     /** True when the identity is already linked to a member other than {@code memberId}. */
     boolean existsByUserIdAndMemberIdNot(Long userId, Long memberId);
 }

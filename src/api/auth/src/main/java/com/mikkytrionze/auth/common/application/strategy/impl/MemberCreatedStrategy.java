@@ -22,8 +22,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MemberCreatedStrategy implements KafkaEventStrategy<MemberCreatedEvent> {
 
-    private static final int MAX_LINK_ATTEMPTS = 5;
+    private static final int MAX_LINK_ATTEMPTS = 8;
     private static final long BASE_BACKOFF_MS = 50L;
+    private static final long MAX_BACKOFF_MS = 500L;
 
     private final UserRepository userRepository;
     private final CanonicalUsernameResolver canonicalUsernameResolver;
@@ -55,8 +56,11 @@ public class MemberCreatedStrategy implements KafkaEventStrategy<MemberCreatedEv
             User user = userRepository.findByUsername(canonical).orElse(null);
             if (user != null) return user;
             if (attempt < MAX_LINK_ATTEMPTS) {
+                // Exponential backoff, capped: provisioning is a separate network hop, so a
+                // fixed ~500 ms window was too short for a slow first request.
+                long backoff = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS << (attempt - 1));
                 try {
-                    Thread.sleep(BASE_BACKOFF_MS * attempt);
+                    Thread.sleep(backoff);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     break;

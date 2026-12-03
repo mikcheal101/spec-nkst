@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!--
+      An identity is one-to-one: a member may map to exactly one user account and a user
+      account may map to exactly one member. The original pair-only uniqueness allowed a
+      phone/username change to attach a second account to the same member (leaving the old
+      credential valid), so enforce both columns independently.
+
+      The pre-conditions halt the migration when historical duplicates exist instead of
+      silently picking a winner; operators must audit and resolve those rows first.
+    -->
+    <changeSet id="019-alter-member-user-link-uniqueness" author="opencode-eng">
+        <preConditions onFail="HALT">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT member_id FROM member_user_links GROUP BY member_id HAVING COUNT(*) &gt; 1
+                ) duplicate_members
+            </sqlCheck>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT user_id FROM member_user_links GROUP BY user_id HAVING COUNT(*) &gt; 1
+                ) duplicate_users
+            </sqlCheck>
+        </preConditions>
+        <addUniqueConstraint tableName="member_user_links" columnNames="member_id"
+                             constraintName="ux_member_user_link_member"/>
+        <addUniqueConstraint tableName="member_user_links" columnNames="user_id"
+                             constraintName="ux_member_user_link_user"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_user_links" constraintName="ux_member_user_link_user"/>
+            <dropUniqueConstraint tableName="member_user_links" constraintName="ux_member_user_link_member"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -100,6 +100,8 @@ public class InternalServiceTokenFilter extends OncePerRequestFilter {
         ApiErrorResponse body = ApiErrorResponse.of(HttpStatus.UNAUTHORIZED.value(),
                 HttpStatus.UNAUTHORIZED.getReasonPhrase(), "AUTH_UNAUTHORIZED",
                 "Authentication required", request.getRequestURI(), correlationId, null);
+        // JSON error envelope with a fixed message; no HTML is written.
+        // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 }

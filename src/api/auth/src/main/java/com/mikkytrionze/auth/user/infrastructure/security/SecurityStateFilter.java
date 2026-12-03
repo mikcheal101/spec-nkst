@@ -136,6 +136,8 @@ public class SecurityStateFilter extends OncePerRequestFilter {
                 user == null ? null : user.getId());
         ApiErrorResponse body = ApiErrorResponse.of(status.value(), status.getReasonPhrase(), code,
                 message, request.getRequestURI(), correlationId, null);
+        // JSON error envelope with a fixed message; no HTML is written.
+        // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }
 }

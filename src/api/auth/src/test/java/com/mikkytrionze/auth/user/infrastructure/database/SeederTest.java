@@ -94,6 +94,14 @@ class SeederTest {
                         && identity.phoneNumber() == null));
         assertTrue(Files.exists(output), "seed credential output must be written");
         assertEquals("Generated!Seed9Passw0rd", Files.readString(output));
+        try {
+            assertEquals(Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE),
+                    Files.getPosixFilePermissions(output),
+                    "seed credential file must be owner-read/write only");
+        } catch (UnsupportedOperationException nonPosix) {
+            // The CI/dev filesystems used by this project are POSIX; other platforms keep defaults.
+        }
 
         @SuppressWarnings("unchecked")
         org.mockito.ArgumentCaptor<User> captor = org.mockito.ArgumentCaptor.forClass(User.class);

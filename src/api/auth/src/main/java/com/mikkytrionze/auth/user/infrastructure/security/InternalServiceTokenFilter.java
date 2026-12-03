@@ -40,7 +40,35 @@ public class InternalServiceTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/internal/");
+        return !isInternalRequest(request);
+    }
+
+    /**
+     * Fail closed on anything that could be routed to the internal prefix. The container's
+     * servlet path is the routing-relevant value, but the raw URI is also decoded and
+     * normalized so encoded slashes/backslashes and duplicated separators cannot slip past the
+     * token check via a path-mapping mismatch.
+     */
+    static boolean isInternalRequest(HttpServletRequest request) {
+        if (isInternalPath(request.getServletPath())) return true;
+        String uri = request.getRequestURI();
+        if (isInternalPath(uri)) return true;
+        if (uri == null) return false;
+        String lower = uri.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("%2f") || lower.contains("%5c") || lower.contains("%2e");
+    }
+
+    private static boolean isInternalPath(String raw) {
+        if (raw == null || raw.isEmpty()) return false;
+        String path;
+        try {
+            path = java.net.URLDecoder.decode(raw, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return true;
+        }
+        path = path.replace('\\', '/');
+        while (path.contains("//")) path = path.replace("//", "/");
+        return path.startsWith("/internal/") || path.equals("/internal");
     }
 
     @Override

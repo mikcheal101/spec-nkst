@@ -29,6 +29,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -37,6 +39,10 @@ import java.util.stream.Collectors;
 @Configuration
 @RequiredArgsConstructor
 public class Seeder {
+
+    /** Owner read/write only — the seed file carries a live one-time credential. */
+    private static final Set<PosixFilePermission> OWNER_ONLY =
+            PosixFilePermissions.fromString("rw-------");
 
     private final PasswordEncoder passwordEncoder;
     private final PermissionService permissionService;
@@ -228,6 +234,20 @@ public class Seeder {
         Path out = Path.of(credentialOutputPath);
         try {
             if (out.getParent() != null) Files.createDirectories(out.getParent());
+            // The one-time root plaintext must not be readable by other local accounts: create
+            // the file owner-read/write only, and tighten an existing file on every run.
+            if (Files.notExists(out)) {
+                try {
+                    Files.createFile(out, PosixFilePermissions.asFileAttribute(OWNER_ONLY));
+                } catch (UnsupportedOperationException nonPosix) {
+                    Files.createFile(out);
+                }
+            }
+            try {
+                Files.setPosixFilePermissions(out, OWNER_ONLY);
+            } catch (UnsupportedOperationException nonPosix) {
+                // Non-POSIX filesystems (e.g. developer Windows) keep their platform defaults.
+            }
             Files.writeString(out, plaintext, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
             log.info("Seeded root super-admin temporary credential written to {}", out.toAbsolutePath());
         } catch (IOException ex) {

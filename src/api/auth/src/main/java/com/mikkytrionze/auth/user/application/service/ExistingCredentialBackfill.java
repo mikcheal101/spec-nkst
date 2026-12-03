@@ -58,7 +58,7 @@ public class ExistingCredentialBackfill implements ApplicationRunner {
                                       TransactionTemplate transactionTemplate,
                                       @Value("${auth.backfill.credentials.page-size:500}") int pageSize,
                                       @Value("${auth.credentials.temporary-ttl-days:30}") int temporaryTtlDays,
-                                      @Value("${auth.backfill.credentials.legacy-root-default:ChangeMe!123}")
+                                      @Value("${auth.backfill.credentials.legacy-root-default:}")
                                       String legacyRootPassword) {
         this.userRepository = userRepository;
         this.stateRepository = stateRepository;
@@ -69,6 +69,12 @@ public class ExistingCredentialBackfill implements ApplicationRunner {
         this.transactionTemplate = transactionTemplate;
         this.pageSize = Math.max(1, pageSize);
         this.temporaryTtlDays = temporaryTtlDays;
+        // No committed default credential: enabling the backfill without the comparison value
+        // would silently stop detecting the legacy root default, so fail fast instead.
+        if (legacyRootPassword == null || legacyRootPassword.isBlank()) {
+            throw new IllegalStateException(
+                    "AUTH_BACKFILL_LEGACY_ROOT_PASSWORD must be set when the credential backfill is enabled");
+        }
         this.legacyRootPassword = legacyRootPassword;
     }
 

@@ -78,6 +78,23 @@ class InternalServiceTokenFilterTest {
     }
 
     @Test
+    void encodedOrDuplicatedSeparatorsCannotBypassTheTokenCheck() throws Exception {
+        InternalServiceTokenFilter filter = new InternalServiceTokenFilter(TOKEN);
+        for (String path : new String[]{
+                "/internal//v1/credentials/provision",
+                "/internal%2Fv1/credentials/provision",
+                "/internal%2fv1/credentials/provision",
+                "/internal%5Cv1/credentials/provision",
+                "/internal%2E%2E/internal/v1/credentials/provision"}) {
+            MockHttpServletRequest request = request(path);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            assertFalse(chainInvoked(filter, request, response), "path must be gated: " + path);
+            assertEquals(401, response.getStatus(), "path must be gated: " + path);
+        }
+    }
+
+    @Test
     void denialIsNonDisclosingAndCarriesACorrelationId() throws Exception {
         InternalServiceTokenFilter filter = new InternalServiceTokenFilter(TOKEN);
         MockHttpServletRequest request = request("/internal/v1/credentials/provision");

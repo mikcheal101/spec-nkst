@@ -3,6 +3,7 @@ package com.mikkytrionze.auth.user.infrastructure.config;
 import com.mikkytrionze.auth.user.infrastructure.security.AuthEntryPoint;
 import com.mikkytrionze.auth.user.infrastructure.security.AuthTokenFilter;
 import com.mikkytrionze.auth.user.infrastructure.security.InternalServiceTokenFilter;
+import com.mikkytrionze.auth.user.infrastructure.security.MetricsScrapeAuthFilter;
 import com.mikkytrionze.auth.user.infrastructure.security.SecurityStateFilter;
 import com.mikkytrionze.auth.common.infrastructure.observability.RequestTimingFilter;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class WebSecurityConfig {
     private final AuthTokenFilter authTokenFilter;
     private final SecurityStateFilter securityStateFilter;
     private final InternalServiceTokenFilter internalServiceTokenFilter;
+    private final MetricsScrapeAuthFilter metricsScrapeAuthFilter;
     private final RequestTimingFilter requestTimingFilter;
     private final CorsProperties corsProperties;
 
@@ -83,6 +85,7 @@ public class WebSecurityConfig {
                 // then SecurityStateFilter applies the authoritative DB-state gate.
                 .addFilterBefore(internalServiceTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(metricsScrapeAuthFilter, AuthTokenFilter.class)
                 .addFilterAfter(securityStateFilter, AuthTokenFilter.class)
                 .build();
     }

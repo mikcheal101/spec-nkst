@@ -10,6 +10,7 @@ import {
   parseEnvFile,
   resolveEndpoints,
   resolveEnvValue,
+  seedAdminPasswordCandidates,
   withEnvValues,
   withGeneratedCredentials,
 } from '../../scripts/prepare-e2e-auth.mjs'
@@ -35,10 +36,15 @@ describe('prepare-e2e-auth helpers', () => {
     expect(result).not.toContain('old-secret')
   })
 
-  it('generates a numeric member identifier and a high-entropy password', () => {
+  it('generates a numeric member identifier and a policy-compliant password', () => {
     expect(generateUsername()).toMatch(/^0\d{11}$/)
-    expect(generatePassword()).toMatch(/^[A-Za-z0-9_-]{32}$/)
-    expect(generatePassword()).not.toBe(generatePassword())
+    const password = generatePassword()
+    expect(password).toMatch(/^[A-Za-z0-9!_-]{32}$/)
+    expect(password).toMatch(/[A-Z]/)
+    expect(password).toMatch(/[a-z]/)
+    expect(password).toMatch(/\d/)
+    expect(password).toMatch(/[^A-Za-z0-9]/)
+    expect(password).not.toBe(generatePassword())
   })
 
   it('parses comments, CRLF, export prefixes and quoted values consistently', () => {
@@ -155,5 +161,50 @@ describe('prepare-e2e-auth helpers', () => {
       E2E_ASSIGNEE_B_USERNAME: '090000000003',
       E2E_ASSIGNEE_B_DISPLAY_NAME: 'E2E Assignee B',
     })
+  })
+
+  it('orders seeded super-admin password candidates without any fixed default', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nkst-seed-'))
+    const seedFile = path.join(dir, 'super-admin-temporary-password.txt')
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp path built from mkdtempSync
+      fs.writeFileSync(seedFile, 'from-seed-file\n', 'utf8')
+
+      expect(seedAdminPasswordCandidates({
+        env: { SEED_ADMIN_PASSWORD: 'from-env' },
+        fileEnv: new Map([['SEED_ADMIN_PASSWORD', 'from-env-file']]),
+        seedFilePath: seedFile,
+      })).toEqual(['from-env', 'from-env-file', 'from-seed-file'])
+
+      expect(seedAdminPasswordCandidates({
+        env: {},
+        fileEnv: new Map(),
+        seedFilePath: seedFile,
+      })).toEqual(['from-seed-file'])
+
+      expect(seedAdminPasswordCandidates({
+        env: {},
+        fileEnv: new Map(),
+        seedFilePath: path.join(dir, 'missing.txt'),
+      })).toEqual([])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('deduplicates identical seeded super-admin password candidates', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nkst-seed-'))
+    const seedFile = path.join(dir, 'super-admin-temporary-password.txt')
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp path built from mkdtempSync
+      fs.writeFileSync(seedFile, 'same-secret', 'utf8')
+      expect(seedAdminPasswordCandidates({
+        env: { SEED_ADMIN_PASSWORD: 'same-secret' },
+        fileEnv: new Map(),
+        seedFilePath: seedFile,
+      })).toEqual(['same-secret'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

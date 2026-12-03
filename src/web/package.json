@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "prepare:e2e": "node scripts/prepare-e2e-auth.mjs",
+    "seed:churches:25": "node scripts/seed-churches-25.mjs",
     "pretest:e2e": "npm run prepare:e2e",
     "test:e2e": "playwright test",
     "pretest:e2e:e2e": "npm run prepare:e2e",

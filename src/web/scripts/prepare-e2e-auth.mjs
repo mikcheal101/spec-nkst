@@ -8,9 +8,22 @@ const ENV_PATH = path.join(WEB_DIR, '.env.e2e')
 const DEFAULT_AUTH_API_URL = 'http://127.0.0.1:81'
 const DEFAULT_API_URL = 'http://127.0.0.1:82'
 
-// Non-production canonical seed identity from src/api/auth/.../canonical-baseline.json.
-// Used only for the first local bootstrap; CI must inject explicit secrets.
-const LOCAL_BOOTSTRAP = { username: 'super-admin', password: 'super-admin' }
+// The canonical seeded root super-admin. There is no fixed default password: the generated
+// credential is read from SEED_ADMIN_PASSWORD or the gitignored seed-output file and is rotated
+// through the first-login endpoint before any administrative call.
+const SEED_ADMIN_USERNAME = 'super-admin'
+const DEFAULT_SEED_OUTPUT_PATH = path.resolve(
+  WEB_DIR,
+  '..',
+  '..',
+  'seed-output',
+  'super-admin-temporary-password.txt',
+)
+const SEED_PROFILE = {
+  fullName: 'NKST E2E Super Admin',
+  email: 'e2e-super-admin@example.test',
+  phoneNumber: '0240000000',
+}
 
 // Deterministic, reusable fixtures. The admin and both assignees are linked
 // members of the same known parent church so the scoped member search in the
@@ -104,6 +117,29 @@ export function withEnvValues(existingText, values) {
   ].join('')
 }
 
+/**
+ * Ordered candidate passwords for the seeded root super-admin: explicit environment, then the
+ * persisted `.env.e2e` value, then the gitignored seed-output file written by the seeder. Never a
+ * fixed default.
+ */
+export function seedAdminPasswordCandidates({
+  env = process.env,
+  fileEnv = new Map(),
+  seedFilePath = DEFAULT_SEED_OUTPUT_PATH,
+  fileSystem = fs,
+} = {}) {
+  const candidates = []
+  const fromEnv = nonBlank(env?.SEED_ADMIN_PASSWORD)
+  if (fromEnv) candidates.push(fromEnv)
+  const fromFileEnv = nonBlank(fileEnv instanceof Map ? fileEnv.get('SEED_ADMIN_PASSWORD') : fileEnv?.SEED_ADMIN_PASSWORD)
+  if (fromFileEnv) candidates.push(fromFileEnv)
+  if (fileSystem.existsSync(seedFilePath)) {
+    const fromSeedFile = nonBlank(fileSystem.readFileSync(seedFilePath, 'utf8'))
+    if (fromSeedFile) candidates.push(fromSeedFile)
+  }
+  return [...new Set(candidates)]
+}
+
 export function withGeneratedCredentials(existingText, username, password) {
   return withEnvValues(existingText, {
     PROFILE_E2E_USERNAME: username,
@@ -144,7 +180,9 @@ export function generateUsername() {
 }
 
 export function generatePassword() {
-  return crypto.randomBytes(24).toString('base64url')
+  // Guarantee every character class the password policy enforces; the random base64url
+  // suffix alone can omit a digit, uppercase letter, or symbol.
+  return `Aa1!${crypto.randomBytes(21).toString('base64url')}`
 }
 
 async function apiRequest(url, { method = 'GET', headers = {}, body, timeoutMs = 10000 } = {}) {
@@ -215,7 +253,11 @@ function tokenFrom(body) {
   )
 }
 
-async function signIn(username, password) {
+function securityStateFrom(body) {
+  return body?.securityState ?? body?.data?.securityState ?? null
+}
+
+async function signInSession(username, password) {
   const result = await apiRequest(`${AUTH_API_URL}/api/v1/auth/sign-in`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -224,24 +266,84 @@ async function signIn(username, password) {
   assertOk(result, `Sign-in for ${username}`)
   const token = tokenFrom(result.body)
   if (!token) throw new Error(`Sign-in for ${username} returned no access token`)
-  return token
+  return { token, securityState: securityStateFrom(result.body) }
+}
+
+async function signIn(username, password) {
+  const session = await signInSession(username, password)
+  return session.token
 }
 
 function usableLocalValue(value) {
   return Boolean(value) && !/your-e2e|TEST-ONLY|\.\.\./i.test(value)
 }
 
-function bootstrapCredentials() {
-  const envUsername = process.env.NKST_E2E_BOOTSTRAP_USERNAME?.trim()
-  const envPassword = process.env.NKST_E2E_BOOTSTRAP_PASSWORD
-  if (envUsername && envPassword) return { username: envUsername, password: envPassword }
+async function firstLoginChangePassword(token, currentPassword, nextPassword) {
+  const result = await apiRequest(`${AUTH_API_URL}/api/v1/auth/first-login/change-password`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      currentPassword,
+      newPassword: nextPassword,
+      confirmPassword: nextPassword,
+    }),
+  })
+  assertOk(result, 'First-login credential rotation')
+}
 
-  if (process.env.CI) {
+async function readOnboardingStatus(token) {
+  const result = await apiRequest(`${AUTH_API_URL}/api/v1/auth/onboarding/status`, {
+    headers: { authorization: `Bearer ${token}` },
+  })
+  assertOk(result, 'Seeded super-admin onboarding status')
+  return bodyData(result)
+}
+
+/**
+ * Sign in with the generated seed credential and finish the mandatory onboarding (rotation and
+ * profile) so the operator token can reach administrative routes. The rotated password is returned
+ * so it can be persisted for later runs.
+ */
+async function completeSeedAdminOnboarding(candidates) {
+  if (!candidates.length) {
     throw new Error(
-      'CI must set NKST_E2E_BOOTSTRAP_USERNAME and NKST_E2E_BOOTSTRAP_PASSWORD from the secret store (or set PROFILE_E2E_USERNAME/PROFILE_E2E_PASSWORD directly).',
+      'SEED_ADMIN_PASSWORD is required. Read the generated credential from the gitignored ' +
+        'seed-output/super-admin-temporary-password.txt (or set SEED_ADMIN_PASSWORD); there is no fixed default.',
     )
   }
-  return LOCAL_BOOTSTRAP
+
+  let lastError
+  for (const seedPassword of candidates) {
+    let password = seedPassword
+    let session
+    try {
+      session = await signInSession(SEED_ADMIN_USERNAME, password)
+    } catch (error) {
+      lastError = error
+      continue
+    }
+
+    if (session.securityState?.mustChangePassword) {
+      const nextPassword = generatePassword()
+      await firstLoginChangePassword(session.token, password, nextPassword)
+      password = nextPassword
+      session = await signInSession(SEED_ADMIN_USERNAME, password)
+    }
+
+    const status = await readOnboardingStatus(session.token)
+    if (status?.profileRequired || status?.onboardingRequired) {
+      const updated = await apiRequest(`${AUTH_API_URL}/api/v1/auth/onboarding/profile`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${session.token}` },
+        body: JSON.stringify(SEED_PROFILE),
+      })
+      assertOk(updated, 'Complete seeded super-admin onboarding profile')
+    }
+
+    return { token: session.token, password }
+  }
+
+  throw lastError ?? new Error('Unable to sign in the seeded super-admin with the available credentials')
 }
 
 async function listAll(token, endpoint) {
@@ -368,20 +470,24 @@ async function obtainStepUpToken(token, password) {
   return stepUpToken
 }
 
-async function rotatePassword(username, initialPassword, nextPassword) {
-  const initialToken = await signIn(username, initialPassword)
-  const stepUpToken = await obtainStepUpToken(initialToken, initialPassword)
-
-  const change = await apiRequest(`${AUTH_API_URL}/api/v1/profile/change-password`, {
+async function resetCredential(token, userId, stepUpToken) {
+  const result = await apiRequest(`${AUTH_API_URL}/api/v1/users/${userId}/credential/reset`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${initialToken}` },
-    body: JSON.stringify({
-      currentPassword: initialPassword,
-      newPassword: nextPassword,
-      stepUpToken,
-    }),
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(stepUpToken ? { stepUpToken } : {}),
   })
-  assertOk(change, 'Rotate generated E2E password')
+  assertOk(result, `Reset credential for user ${userId}`)
+  const body = bodyData(result)
+  const temporaryPassword = body?.temporaryPassword ?? body?.credential?.temporaryPassword
+  if (!temporaryPassword) {
+    throw new Error(`Reset credential for user ${userId} returned no temporary password`)
+  }
+  return temporaryPassword
+}
+
+async function rotateGeneratedCredential(username, generatedPassword, nextPassword) {
+  const initialToken = await signIn(username, generatedPassword)
+  await firstLoginChangePassword(initialToken, generatedPassword, nextPassword ?? generatePassword())
 }
 
 async function grantSuperAdmin(token, userId, stepUpToken) {
@@ -419,11 +525,13 @@ async function main() {
   AUTH_API_URL = endpoints.authApiUrl
   API_URL = endpoints.apiUrl
 
-  const bootstrap = bootstrapCredentials()
   await waitForServices()
-  const bootstrapToken = await signIn(bootstrap.username, bootstrap.password)
+  const seedCandidates = seedAdminPasswordCandidates({ env: process.env, fileEnv: localEnv })
+  const seedSession = await completeSeedAdminOnboarding(seedCandidates)
+  const bootstrapToken = seedSession.token
+  const seedAdminPassword = seedSession.password
   // Repeat grants to a secondary super admin require step-up from the actor.
-  const bootstrapStepUpToken = await obtainStepUpToken(bootstrapToken, bootstrap.password)
+  const bootstrapStepUpToken = await obtainStepUpToken(bootstrapToken, seedAdminPassword)
 
   const rootChurchId = await ensureChurch(bootstrapToken, {
     name: FIXTURE.rootChurchName,
@@ -442,14 +550,11 @@ async function main() {
   const assigneeA = await ensureMember(bootstrapToken, parentChurchId, FIXTURE.assignees.A)
   const assigneeB = await ensureMember(bootstrapToken, parentChurchId, FIXTURE.assignees.B)
 
-  // Rotate and verify the generated password BEFORE granting SUPER_ADMIN.
-  const storedUsername = localEnv.get('PROFILE_E2E_USERNAME')?.trim()
-  const storedPassword = localEnv.get('PROFILE_E2E_PASSWORD')
-  const currentPassword = storedUsername === FIXTURE.admin.username && usableLocalValue(storedPassword)
-    ? storedPassword
-    : FIXTURE.admin.username
+  // Issue a fresh one-time credential and rotate it through the first-login endpoint BEFORE
+  // granting SUPER_ADMIN. The step-up-gated profile change endpoint is never used here.
+  const generatedPassword = await resetCredential(bootstrapToken, admin.userId, bootstrapStepUpToken)
   const nextPassword = generatePassword()
-  await rotatePassword(FIXTURE.admin.username, currentPassword, nextPassword)
+  await rotateGeneratedCredential(FIXTURE.admin.username, generatedPassword, nextPassword)
   await signIn(FIXTURE.admin.username, nextPassword)
 
   await grantSuperAdmin(bootstrapToken, admin.userId, bootstrapStepUpToken)
@@ -458,28 +563,31 @@ async function main() {
     console.warn('prepare:e2e: SUPER_ADMIN grant returned success but role lookup did not confirm it.')
   }
 
-  const values = fixtureEnvValues({
-    adminUsername: FIXTURE.admin.username,
-    adminPassword: nextPassword,
-    adminUserId: admin.userId,
-    rootChurchId,
-    parentChurchId,
-    parentChurchName: FIXTURE.parentChurchName,
-    assignees: {
-      A: {
-        userId: assigneeA.userId,
-        memberId: assigneeA.memberId,
-        username: FIXTURE.assignees.A.username,
-        displayName: displayName(FIXTURE.assignees.A),
+  const values = {
+    ...fixtureEnvValues({
+      adminUsername: FIXTURE.admin.username,
+      adminPassword: nextPassword,
+      adminUserId: admin.userId,
+      rootChurchId,
+      parentChurchId,
+      parentChurchName: FIXTURE.parentChurchName,
+      assignees: {
+        A: {
+          userId: assigneeA.userId,
+          memberId: assigneeA.memberId,
+          username: FIXTURE.assignees.A.username,
+          displayName: displayName(FIXTURE.assignees.A),
+        },
+        B: {
+          userId: assigneeB.userId,
+          memberId: assigneeB.memberId,
+          username: FIXTURE.assignees.B.username,
+          displayName: displayName(FIXTURE.assignees.B),
+        },
       },
-      B: {
-        userId: assigneeB.userId,
-        memberId: assigneeB.memberId,
-        username: FIXTURE.assignees.B.username,
-        displayName: displayName(FIXTURE.assignees.B),
-      },
-    },
-  })
+    }),
+    SEED_ADMIN_PASSWORD: seedAdminPassword,
+  }
 
   fs.writeFileSync(ENV_PATH, withEnvValues(existingText, values), { mode: 0o600 })
   fs.chmodSync(ENV_PATH, 0o600)

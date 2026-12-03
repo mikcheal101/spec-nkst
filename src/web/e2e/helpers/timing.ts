@@ -74,22 +74,27 @@ export async function startAfterResponse(
       ? (response: Response) => response.url().includes(matcher)
       : matcher
 
-  let responseAt: number | null = null
+  let settle: ((at: number | null) => void) | undefined
+  const observed = new Promise<number | null>((resolve) => {
+    settle = resolve
+  })
   const listener = (response: Response) => {
-    if (responseAt === null && predicate(response)) responseAt = performance.now()
+    if (predicate(response)) settle?.(performance.now())
   }
 
   page.on('response', listener)
+  const timer = setTimeout(() => settle?.(null), 15_000)
   try {
     await action()
+    const responseAt = await observed
+    if (responseAt === null) {
+      throw new Error(`No matching response observed for timing scenario "${label}"`)
+    }
+    return startTiming(scenario, label, responseAt)
   } finally {
+    clearTimeout(timer)
     page.off('response', listener)
   }
-
-  if (responseAt === null) {
-    throw new Error(`No matching response observed for timing scenario "${label}"`)
-  }
-  return startTiming(scenario, label, responseAt)
 }
 
 /**

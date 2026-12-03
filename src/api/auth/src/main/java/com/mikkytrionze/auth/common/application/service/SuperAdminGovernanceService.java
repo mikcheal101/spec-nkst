@@ -48,4 +48,18 @@ public class SuperAdminGovernanceService {
             stepUpGuardService.requireValidStepUp(stepUpToken, actor.getId());
         }
     }
+
+    /**
+     * A privileged target must always be protected by step-up, regardless of who is acting.
+     * The root account is immutable and is rejected before this guard by
+     * {@link #assertNotRootSuperAdminMutation(User, String)}, so only secondary super admins
+     * reach the step-up check here.
+     */
+    public void assertStepUpRequiredForPrivilegedTarget(User actor, User target, String stepUpToken,
+                                                        StepUpGuardService stepUpGuardService) {
+        if (actor == null || target == null) return;
+        if (isSuperAdmin(target)) {
+            stepUpGuardService.requireValidStepUp(stepUpToken, actor.getId());
+        }
+    }
 }

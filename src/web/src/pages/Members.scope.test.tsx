@@ -9,8 +9,22 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => vi.fn(), useParams: () => ({ id: '1' }), useSearchParams: () => [new URLSearchParams(), vi.fn()] }
 })
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('../hooks/usePeople', () => ({ usePeopleList: () => ({ data: { content: [], totalPages: 0, totalElements: 0 }, isLoading: false }), useCreatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useUpdatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useDeletePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useMakeChurchAdmin: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
-vi.mock('../hooks/useChurches', () => ({ useAllChurches: () => ({ data: { content: [{ id: 1, name: 'Scoped Church' }] } }) }))
+vi.mock('../hooks/usePeople', () => ({ usePeopleList: () => ({ data: { content: [], totalPages: 0, totalElements: 0 }, isLoading: false }), useCreatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useUpdatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useDeletePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useMakeChurchAdmin: () => ({ mutateAsync: vi.fn(), isPending: false }), useRetryMemberCredential: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+vi.mock('../hooks/useChurches', () => ({
+  useAllChurches: () => ({ data: { content: [{ id: 1, name: 'Scoped Church' }] } }),
+  useChurch: () => ({ data: null, isLoading: false }),
+  useChurchSearch: () => ({
+    churches: [{ id: 1, name: 'Scoped Church', address: '' }],
+    totalElements: 1,
+    isLoading: false,
+    isError: false,
+    error: null,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
+  }),
+}))
 vi.mock('../shared/components/ConfirmDialog', () => ({ default: () => null }))
 
 const authState: any = { user: { username: 'u', permissions: [], churchId: '1', roles: [] }, loading: false }

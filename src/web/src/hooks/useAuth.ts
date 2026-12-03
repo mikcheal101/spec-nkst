@@ -25,10 +25,18 @@ export function useLogout() {
   })
 }
 
+/**
+ * Administratively provision an account. The server generates the temporary credential and
+ * returns it exactly once; no caller-supplied password is sent on the new path.
+ */
 export function useRegister() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (data: RegisterRequest) => unwrap(authApi.register(data)),
+    mutationFn: (data: RegisterRequest) => unwrap(authApi.provisionUser({
+      username: data.username,
+      roles: data.roles,
+      status: data.status,
+    })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
   })
 }

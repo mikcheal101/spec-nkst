@@ -77,6 +77,19 @@ describe('services/api request + wrappers', () => {
     })
   })
 
+  it('forwards typed church search params from the object form', async () => {
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({ content: [] }))
+    const { churchApi } = await import('./api')
+
+    await churchApi.list({ page: 2, size: 20, search: 'grace', sort: 'name,asc' })
+
+    const url = String((globalThis.fetch as any).mock.calls[0][0])
+    expect(url).toContain('page=2')
+    expect(url).toContain('size=20')
+    expect(url).toContain('search=grace')
+    expect(url).toContain('sort=name%2Casc')
+  })
+
   it('keeps flat page payloads and non-page payloads unchanged', async () => {
     const flat = { content: [], totalPages: 1, totalElements: 0, number: 0, size: 10, last: true, first: true, empty: true }
     ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse(flat))

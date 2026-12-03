@@ -14,7 +14,16 @@ public record CanonicalBaseline(
         List<UserRoleSeed> userRoles,
         Map<String, Object> metadata
 ) {
-    public record UserSeed(Long id, String username, String passwordHash, String accountStatus, Boolean isRootSuperAdmin, Integer permissionEpoch) {}
+    public record UserSeed(Long id, String username, String passwordHash, String accountStatus,
+                           Boolean isRootSuperAdmin, Integer permissionEpoch, Boolean profileRequired,
+                           String fullName, String email, String phoneNumber) {
+        /** Backwards-compatible seed shape for callers that do not describe a profile. */
+        public UserSeed(Long id, String username, String passwordHash, String accountStatus,
+                        Boolean isRootSuperAdmin, Integer permissionEpoch) {
+            this(id, username, passwordHash, accountStatus, isRootSuperAdmin, permissionEpoch,
+                    null, null, null, null);
+        }
+    }
     public record RoleSeed(Long id, String name, String displayName, Boolean isSystem, Boolean isProtected, Boolean active) {}
     public record PermissionSeed(Long id, String key, String resource, String action, String legacyAlias, Boolean active) {}
     public record RolePermissionSeed(Long roleId, Long permissionId) {}

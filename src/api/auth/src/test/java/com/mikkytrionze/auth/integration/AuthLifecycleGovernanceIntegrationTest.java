@@ -125,7 +125,7 @@ class AuthLifecycleGovernanceIntegrationTest {
         mockMvc.perform(post("/api/v1/profile/change-password")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"Password123!\",\"newPassword\":\"NewPass123!\"}"))
+                        .content("{\"currentPassword\":\"Password123!\",\"newPassword\":\"Rotated!Passw0rd9\"}"))
                 .andExpect(status().isForbidden());
 
         String stepUp = UUID.randomUUID().toString();
@@ -134,11 +134,11 @@ class AuthLifecycleGovernanceIntegrationTest {
         mockMvc.perform(post("/api/v1/profile/change-password")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"currentPassword\":\"Password123!\",\"newPassword\":\"NewPass123!\",\"stepUpToken\":\""+stepUp+"\"}"))
+                        .content("{\"currentPassword\":\"Password123!\",\"newPassword\":\"Rotated!Passw0rd9\",\"stepUpToken\":\""+stepUp+"\"}"))
                 .andExpect(status().isNoContent());
 
         User refreshed = userRepository.findById(u.getId()).orElseThrow();
-        assertTrue(passwordEncoder.matches("NewPass123!", refreshed.getPassword()));
+        assertTrue(passwordEncoder.matches("Rotated!Passw0rd9", refreshed.getPassword()));
         assertTrue(refreshed.getPermissionEpoch() >= 1L || RedisStubConfig.store.containsKey("user:perm_epoch:" + u.getId()));
         assertTrue(auditLogRepository.findAll().stream().anyMatch(a -> "PROFILE_PASSWORD_CHANGE".equals(a.getAction()) && "SUCCESS".equals(a.getOutcome())));
     }

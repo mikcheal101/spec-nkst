@@ -1,7 +1,7 @@
 package com.mikkytrionze.auth.user.infrastructure.security;
 
 import com.mikkytrionze.auth.common.application.exception.ApiErrorResponse;
-import com.mikkytrionze.auth.user.domain.model.AccountStatus;
+import com.mikkytrionze.auth.user.api.response.SecurityState;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
 import com.mikkytrionze.auth.user.domain.service.TokenBlacklistService;
@@ -23,12 +23,29 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Token authenticity and B1 claim validation only. Gate decisions (403) and account
+ * eligibility belong to {@link SecurityStateFilter}, which runs after this filter.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AuthTokenFilter extends OncePerRequestFilter {
+
+    private static final Set<String> CREDENTIAL_STATES = Set.of("TEMPORARY", "ACTIVE", "EXPIRED");
+    private static final Set<String> ONBOARDING_REQUIREMENTS = Set.of("PASSWORD", "PROFILE");
+    private static final List<String> REQUIRED_SECURITY_CLAIMS = List.of(
+            SecurityState.CLAIM_MUST_CHANGE_PASSWORD,
+            SecurityState.CLAIM_ONBOARDING_REQUIRED,
+            SecurityState.CLAIM_ONBOARDING_MISSING,
+            SecurityState.CLAIM_CREDENTIAL_STATE,
+            SecurityState.CLAIM_CREDENTIAL_EPOCH,
+            SecurityState.CLAIM_SECURITY_STATE_VERSION);
 
     private final JwtUtil jwtUtil;
     private final UserDetailsService userDetailsService;
@@ -44,24 +61,44 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         response.setHeader("X-Correlation-ID", correlationId);
         try {
             String jwt = parseJwt(request);
-            if (jwt != null && jwtUtil.validateJwt(jwt)) {
+            if (jwt != null) {
+                if (!jwtUtil.validateJwt(jwt)) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED", "Authentication required");
+                    return;
+                }
                 String jti = jwtUtil.getTokenIdFromToken(jwt);
                 if (tokenBlacklistService.isBlacklisted(jti)) {
                     writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED", "Authentication required");
                     return;
                 }
-                String username = jwtUtil.getUsernameFromToken(jwt);
-                User user = userRepository.findByUsername(username).orElse(null);
-                if (user == null || user.getAccountStatus() != AccountStatus.ACTIVE) {
-                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE", "Account is not eligible for authentication");
-                    return;
-                }
-                Long epochClaim = null;
-                try { Object c = jwtUtil.getAllClaims(jwt).get("perm_epoch"); if (c instanceof Number n) epochClaim = n.longValue(); } catch (Exception ignored) {}
-                if (epochClaim != null && epochClaim != user.getPermissionEpoch()) {
+
+                Map<String, Object> claims;
+                try {
+                    claims = jwtUtil.getAllClaims(jwt);
+                } catch (Exception malformed) {
                     writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE", "Authentication required");
                     return;
                 }
+                if (!hasValidSecurityClaims(claims)) {
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE", "Authentication required");
+                    return;
+                }
+
+                String username = jwtUtil.getUsernameFromToken(jwt);
+                User user = userRepository.findByUsername(username).orElse(null);
+                if (user != null) {
+                    long epoch = ((Number) claims.get(SecurityState.CLAIM_CREDENTIAL_EPOCH)).longValue();
+                    if (epoch != user.getCredentialStateVersion()) {
+                        writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE", "Authentication required");
+                        return;
+                    }
+                    Object permEpoch = claims.get("perm_epoch");
+                    if (permEpoch instanceof Number number && number.longValue() != user.getPermissionEpoch()) {
+                        writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE", "Authentication required");
+                        return;
+                    }
+                }
+
                 UserDetails userDetails = userDetailsService.loadUserByUsername(username);
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                         userDetails, null, userDetails.getAuthorities());
@@ -75,6 +112,26 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         } finally {
             MDC.remove("correlationId");
         }
+    }
+
+    /** B1 shape validation: every required claim present, typed and in a known domain. */
+    private boolean hasValidSecurityClaims(Map<String, Object> claims) {
+        if (claims == null || !claims.keySet().containsAll(REQUIRED_SECURITY_CLAIMS)) return false;
+        Object version = claims.get(SecurityState.CLAIM_SECURITY_STATE_VERSION);
+        if (!(version instanceof Number number) || number.longValue() != SecurityState.SECURITY_STATE_VERSION) {
+            return false;
+        }
+        if (!(claims.get(SecurityState.CLAIM_MUST_CHANGE_PASSWORD) instanceof Boolean)) return false;
+        if (!(claims.get(SecurityState.CLAIM_ONBOARDING_REQUIRED) instanceof Boolean)) return false;
+        if (!(claims.get(SecurityState.CLAIM_CREDENTIAL_EPOCH) instanceof Number)) return false;
+
+        Object missing = claims.get(SecurityState.CLAIM_ONBOARDING_MISSING);
+        if (!(missing instanceof List<?> missingList)) return false;
+        for (Object item : missingList) {
+            if (!(item instanceof String text) || !ONBOARDING_REQUIREMENTS.contains(text)) return false;
+        }
+        Object credentialState = claims.get(SecurityState.CLAIM_CREDENTIAL_STATE);
+        return credentialState instanceof String text && CREDENTIAL_STATES.contains(text);
     }
 
     private void writeError(HttpServletRequest request, HttpServletResponse response, String correlationId, HttpStatus status, String code, String message) throws IOException {

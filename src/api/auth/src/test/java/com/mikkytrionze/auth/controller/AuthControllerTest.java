@@ -4,11 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.auth.user.api.request.RefreshTokenRequest;
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
-import com.mikkytrionze.auth.user.api.request.SignupRequest;
 import com.mikkytrionze.auth.user.api.AuthController;
 import com.mikkytrionze.auth.user.api.response.RefreshTokenResponse;
 import com.mikkytrionze.auth.user.api.response.SignInResponse;
-import com.mikkytrionze.auth.user.application.exception.UserAlreadyExistsException;
 import com.mikkytrionze.auth.user.domain.service.AuthService;
 import com.mikkytrionze.auth.user.domain.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
@@ -35,11 +33,6 @@ class AuthControllerTest {
     private RefreshTokenService refreshTokenService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    @org.junit.jupiter.api.BeforeEach
-    void init() {
-        org.springframework.test.util.ReflectionTestUtils.setField(authController, "memberSelfServiceEnabled", true);
-    }
 
     @Test
     void authenticateUser_withValidRequest_returns200AndToken() {
@@ -79,47 +72,21 @@ class AuthControllerTest {
     }
 
     @Test
-    void registerUser_withValidRequest_returns200AndTrue() {
-        SignupRequest request = SignupRequest.builder()
-                .username("new-user")
-                .password("Password123!")
-                .confirmPassword("Password123!")
-                .build();
-        when(authService.registerUser(request)).thenReturn(true);
+    void publicSignUpRouteIsAbsent() {
+        boolean mapped = java.util.Arrays.stream(AuthController.class.getDeclaredMethods())
+                .flatMap(method -> java.util.Arrays.stream(
+                        method.getAnnotationsByType(
+                                org.springframework.web.bind.annotation.PostMapping.class)))
+                .flatMap(mapping -> java.util.Arrays.stream(mapping.value()))
+                .anyMatch("/sign-up"::equals);
+        assertFalse(mapped, "public sign-up must not be mapped on AuthController");
 
-        ResponseEntity<Boolean> response = authController.registerUser(request);
+        boolean serviceMethod = java.util.Arrays.stream(AuthService.class.getDeclaredMethods())
+                .anyMatch(method -> method.getName().equals("registerUser"));
+        assertFalse(serviceMethod, "AuthService must not expose registerUser");
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertTrue(response.getBody());
-        verify(authService).registerUser(request);
-    }
-
-    @Test
-    void registerUser_withDuplicateUsername_throwsException() {
-        SignupRequest request = SignupRequest.builder()
-                .username("existing-user")
-                .password("Password123!")
-                .confirmPassword("Password123!")
-                .build();
-        when(authService.registerUser(request))
-                .thenThrow(new UserAlreadyExistsException("Username already taken: existing-user"));
-
-        assertThrows(UserAlreadyExistsException.class, () -> authController.registerUser(request));
-        verify(authService).registerUser(request);
-    }
-
-    @Test
-    void registerUser_whenServiceThrowsException_propagatesIt() {
-        SignupRequest request = SignupRequest.builder()
-                .username("new-user")
-                .password("Password123!")
-                .confirmPassword("Password123!")
-                .build();
-        when(authService.registerUser(request))
-                .thenThrow(new RuntimeException("Registration failed"));
-
-        assertThrows(RuntimeException.class, () -> authController.registerUser(request));
-        verify(authService).registerUser(request);
+        assertThrows(ClassNotFoundException.class,
+                () -> Class.forName("com.mikkytrionze.auth.user.api.request.SignupRequest"));
     }
 
     @Test
@@ -219,13 +186,4 @@ class AuthControllerTest {
         verify(authService).logOutUser(request);
     }
 
-    @Test
-    void handleUserAlreadyExists_returnsConflictWithMessage() {
-        UserAlreadyExistsException exception = new UserAlreadyExistsException("Username taken");
-
-        ResponseEntity<String> response = authController.handleUserAlreadyExists(exception);
-
-        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
-        assertEquals("Username taken", response.getBody());
-    }
 }

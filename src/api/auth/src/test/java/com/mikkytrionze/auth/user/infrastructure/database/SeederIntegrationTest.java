@@ -7,6 +7,8 @@ import com.mikkytrionze.auth.roles.domain.repository.PermissionRepository;
 import com.mikkytrionze.auth.roles.domain.repository.RoleRepository;
 import com.mikkytrionze.auth.roles.domain.service.PermissionService;
 import com.mikkytrionze.auth.roles.application.service.PermissionServiceImpl;
+import com.mikkytrionze.auth.user.application.service.PasswordPolicyService;
+import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
@@ -21,6 +23,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -44,12 +48,25 @@ class SeederIntegrationTest {
     @Mock UserRepository userRepository;
     @Mock TransactionTemplate transactionTemplate;
 
+    private final PasswordPolicyService passwordPolicyService = new PasswordPolicyService();
     private final Map<Long, Permission> permStore = new LinkedHashMap<>();
     private final Map<Long, Role> roleStore = new LinkedHashMap<>();
     private final Map<Long, User> userStore = new LinkedHashMap<>();
     private final AtomicLong permSeq = new AtomicLong(100);
     private final AtomicLong roleSeq = new AtomicLong(100);
     private final AtomicLong userSeq = new AtomicLong(100);
+    private Path lastCredentialOutput;
+
+    private Seeder newSeeder(CanonicalBaselineLoader loader) throws Exception {
+        Path output = java.nio.file.Files.createTempDirectory("seed-output-it")
+                .resolve("super-admin-temporary-password.txt");
+        this.lastCredentialOutput = output;
+        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository,
+                userRepository, loader, new ObjectMapper(), transactionTemplate,
+                new TemporaryCredentialService(passwordPolicyService, passwordEncoder, 30));
+        seeder.setCredentialOutputPath(output.toString());
+        return seeder;
+    }
 
     @BeforeEach
     void wireStatefulRepos() {
@@ -94,7 +111,7 @@ class SeederIntegrationTest {
     @Test
     void seeder_isIdempotent_andReconcilesCanonicalBaseline() throws Exception {
         CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
+        Seeder seeder = newSeeder(loader);
 
         seeder.seedDatabase().run();
         Snapshot first = snapshot();
@@ -105,6 +122,24 @@ class SeederIntegrationTest {
         assertTrue(first.superAdminProtected, "SUPER_ADMIN must be protected");
         assertTrue(first.activeRootSuperAdmins >= 1, "active Root Super Admin must exist");
         assertTrue(first.permissionKeys.contains("CHURCH:VIEW"), "canonical key CHURCH:VIEW expected");
+
+        User root = userStore.values().stream().filter(User::isRootSuperAdmin).findFirst().orElseThrow();
+        assertTrue(root.isProfileRequired(), "seeded root must start profile-gated");
+        assertTrue(root.isMustChangePassword(), "seeded root must start rotation-gated");
+        assertNull(root.getFullName());
+        assertNull(root.getEmail());
+        assertNull(root.getPhoneNumber());
+        assertNull(root.getProfileCompletedAt());
+        assertNotNull(root.getTemporaryPasswordExpiresAt());
+        long ttlDays = java.time.temporal.ChronoUnit.DAYS.between(Instant.now(),
+                root.getTemporaryPasswordExpiresAt());
+        assertTrue(ttlDays >= 29 && ttlDays <= 30, "temporary credential TTL must be ~30 days");
+        String plaintext = java.nio.file.Files.readString(lastCredentialOutput);
+        assertTrue(plaintext.length() >= PasswordPolicyService.MIN_LENGTH);
+        assertTrue(passwordPolicyService.validate(plaintext, plaintext, null,
+                new PasswordPolicyService.PasswordIdentity("super-admin", null, null, null)).isEmpty(),
+                "generated seed credential must satisfy the password policy");
+        assertFalse(root.getPassword().contains(plaintext), "plaintext must never be stored");
 
         seeder.seedDatabase().run();
         Snapshot second = snapshot();
@@ -117,6 +152,33 @@ class SeederIntegrationTest {
         assertEquals(first.activeRootSuperAdmins, second.activeRootSuperAdmins, "root super admin drifted");
         assertTrue(second.superAdminProtected, "SUPER_ADMIN must remain protected");
         assertTrue(second.hasFiveActionMatrix, "canonical 5-action matrix must remain present");
+    }
+
+    @Test
+    void seeder_onlyProfileGatesTheRootSuperAdmin() throws Exception {
+        CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
+        CanonicalBaseline loaded = loader.load();
+        CanonicalBaseline withStaff = new CanonicalBaseline(loaded.version(), loaded.capturedAt(),
+                loaded.source(),
+                List.of(
+                        new CanonicalBaseline.UserSeed(1L, "super-admin", null, "ACTIVE", true, 0),
+                        new CanonicalBaseline.UserSeed(2L, "staff-user", "existing-hash", "ACTIVE", false, 0)),
+                loaded.roles(), loaded.permissions(), loaded.rolePermissions(),
+                loaded.userRoles(), loaded.metadata());
+        CanonicalBaselineLoader staffLoader = mock(CanonicalBaselineLoader.class);
+        when(staffLoader.load()).thenReturn(withStaff);
+
+        Seeder seeder = newSeeder(staffLoader);
+        seeder.seedDatabase().run();
+        seeder.seedDatabase().run();
+
+        User root = userStore.values().stream().filter(User::isRootSuperAdmin).findFirst().orElseThrow();
+        User staff = userStore.values().stream().filter(u -> "staff-user".equals(u.getUsername()))
+                .findFirst().orElseThrow();
+        assertTrue(root.isProfileRequired());
+        assertFalse(staff.isProfileRequired(), "non-root seeded accounts must never be profile-gated");
+        assertFalse(staff.isMustChangePassword());
+        assertEquals("existing-hash", staff.getPassword());
     }
 
     @Test
@@ -138,7 +200,7 @@ class SeederIntegrationTest {
         }
         int legacyCount = permStore.size();
 
-        Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository, userRepository, loader, new ObjectMapper(), transactionTemplate);
+        Seeder seeder = newSeeder(loader);
         seeder.seedDatabase().run();
         seeder.seedDatabase().run();
 

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -63,6 +64,20 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByUserId(Long userId);
 
+    /**
+     * T147: committed, non-deleted members whose credential link is still missing after the
+     * allowed event-delivery window. Bounded by the caller's pageable; never includes linked rows.
+     */
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.deleted = false
+              AND m.userId IS NULL
+              AND m.createdAt IS NOT NULL
+              AND m.createdAt < :cutoff
+            ORDER BY m.id ASC
+            """)
+    List<Member> findUnlinkedCreatedBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
     @Query("""
             SELECT m FROM Member m
             WHERE m.deleted = false
@@ -74,6 +89,21 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
                 OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
             """)
     Page<Member> searchAll(@Param("query") String query, Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.deleted = false
+              AND m.isBaptised = :baptised
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchAllByIsBaptised(@Param("query") String query,
+                                       @Param("baptised") boolean baptised,
+                                       Pageable pageable);
 
     @Query("""
             SELECT m FROM Member m
@@ -95,7 +125,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("SELECT m FROM Member m WHERE m.tel = :tel")
     Optional<Member> findByTel(@Param("tel") String tel);
 
-    @Query("SELECT m FROM Member m WHERE m.tel = :tel")
+    @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM Member m WHERE m.tel = :tel")
     boolean existsByTel(@Param("tel") String tel);
 
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM Member m WHERE m.tel = :tel AND m.id <> :id")

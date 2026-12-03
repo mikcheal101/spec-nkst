@@ -32,7 +32,7 @@ public class MemberRequest implements BaptismRequest {
     @NotBlank(message = "Email Address is required!")
     private String emailAddress;
 
-    @NotNull(message = "Church ID is required!")
+    @NotNull(message = "MEMBER_CHURCH_REQUIRED")
     private Long churchId;
 
     private String address;

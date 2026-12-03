@@ -2,12 +2,12 @@ package com.mikkytrionze.auth.user.domain.service;
 
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
-import com.mikkytrionze.auth.user.api.request.SignupRequest;
 import com.mikkytrionze.auth.user.api.response.SignInResponse;
 
 /**
  * Service interface for handling authentication and user identity workflows.
- * Manages user registration, session authentication, and logout procedures.
+ * Manages session authentication and logout. Public self-registration is retired;
+ * accounts are created only by an authorized administrator.
  */
 public interface AuthService {
 
@@ -18,14 +18,6 @@ public interface AuthService {
      * @return A {@link SignInResponse} containing the access and refresh tokens.
      */
     SignInResponse authenticateUser(SignInRequest signInRequest);
-
-    /**
-     * Registers a new user account in the system.
-     *
-     * @param signupRequest The DTO containing registration credentials and profile data.
-     * @return true if the registration was successful, false otherwise.
-     */
-    Boolean registerUser(SignupRequest signupRequest);
 
     /**
      * Invalidates the current user session and clears authentication tokens.

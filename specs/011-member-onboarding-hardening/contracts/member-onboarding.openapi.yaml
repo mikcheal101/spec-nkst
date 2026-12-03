@@ -1,0 +1,498 @@
+openapi: 3.0.3
+info:
+  title: Member Onboarding API
+  version: 1.0.0
+  description: |
+    Additive contracts for member creation, credential issuance status/retry, and the
+    authorization-scoped church search consumed by the add-member selector.
+
+    `api-service` remains the owner of member and church data. Identity and credential
+    state are owned by `auth`; this service calls the internal provisioning endpoint
+    after the member transaction commits and never stores the plaintext credential.
+
+    The church search contract is unchanged; it is documented here because the web
+    selector's paging and scoping guarantees depend on it.
+servers:
+  - url: http://localhost:82
+    description: api-service
+tags:
+  - name: Members
+  - name: Churches
+paths:
+  /api/v1/members:
+    post:
+      tags: [Members]
+      summary: Create a member and provision a one-time credential
+      operationId: createMember
+      description: |
+        Validates the member, requires an active church, commits the member inside an explicit
+        transaction boundary, then requests credential provisioning from `auth` after commit.
+        The response is a superset of the existing `MemberResponse` (same fields and 201
+        status) with additive `credentialStatus` and `credential` fields.
+
+        - `ISSUED`: member saved and a temporary credential is returned once.
+        - `PENDING`: member saved; provisioning did not complete; caller may retry.
+        - `FAILED`: member saved; provisioning was rejected; caller may retry after
+          correcting the cause (for example a username conflict).
+
+        The endpoint never reports sign-in readiness unless `credentialStatus = ISSUED`.
+        A provisioning failure never rolls back the saved member and never creates a second
+        member or identity; a rolled-back member never triggers provisioning. Repeated
+        submissions must not create a second member or a second identity; the member
+        uniqueness rules and repeat discrimination by canonical username enforce this.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRequest'
+      responses:
+        '201':
+          description: Member created; inspect `credentialStatus`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberCreateResponse'
+        '400':
+          description: Validation failure (including missing or inactive church)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid, revoked, or stale access token (`AUTH_UNAUTHORIZED`/`AUTH_TOKEN_STALE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not authorized for the target church, or a gated account (`AUTH_SECURITY_STATE_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Duplicate phone/identity or concurrent creation conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/members/{id}/credentials/retry:
+    post:
+      tags: [Members]
+      summary: Retry credential issuance for a saved member
+      operationId: retryMemberCredential
+      description: |
+        Re-invokes internal provisioning with the same canonical username. `auth.users` is the
+        source of truth for credential state; repeat discrimination is by canonical username, not
+        by `memberId`. If a credential already exists, no second identity or credential is created;
+        the response reports the same authoritative `credentialStatus` and never returns any
+        previously issued plaintext (`credential` is null). If the previous credential was lost,
+        the operator must use the authorized reset path instead.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Current credential status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialStatusResponse'
+        '401':
+          description: Missing, invalid, revoked, or stale access token (`AUTH_UNAUTHORIZED`/`AUTH_TOKEN_STALE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not authorized for this member's church, or a gated account (`AUTH_SECURITY_STATE_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Member not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Username conflict prevents provisioning
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/churches:
+    get:
+      tags: [Churches]
+      summary: Search authorized churches with paging
+      operationId: searchChurches
+      description: |
+        Existing endpoint reused by the add-member selector. Authorization scope is
+        applied in SQL before pagination, so `totalElements` is a scoped total and no
+        unauthorized church can appear regardless of client input. The query matches
+        name, address, parent-church name, and email address, case-insensitively.
+
+        Clients must page while `last` is `false`; they must not impose a fixed cap or
+        present a partial set as complete.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+          description: Trimmed, case-insensitive substring up to 100 characters; blank returns the first page.
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: sort
+          in: query
+          schema:
+            type: string
+          description: Optional Spring Data sort expression, for example `name,asc`.
+      responses:
+        '200':
+          description: One page of authorized churches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchPage'
+        '400':
+          description: Malformed or unsafe query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid, revoked, or stale access token (`AUTH_UNAUTHORIZED`/`AUTH_TOKEN_STALE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Not authorized, or a gated account (`AUTH_SECURITY_STATE_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/churches/{id}:
+    get:
+      tags: [Churches]
+      summary: Resolve a church by id for edit-mode preselection
+      operationId: getChurch
+      description: |
+        Used when editing a member whose church is outside the current search page, so
+        the selector can display the saved church by name before any search.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Church
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchResponse'
+        '401':
+          description: Missing, invalid, revoked, or stale access token (`AUTH_UNAUTHORIZED`/`AUTH_TOKEN_STALE`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Church is outside the caller's scope, or the account is gated (`AUTH_SECURITY_STATE_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Church not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    MemberRequest:
+      type: object
+      required: [tel, firstName, lastName, gender, emailAddress, churchId]
+      properties:
+        tel:
+          type: string
+          description: Phone number; canonicalized before storage and uniqueness checks.
+        firstName:
+          type: string
+        middleName:
+          type: string
+        lastName:
+          type: string
+        gender:
+          type: string
+          enum: [MALE, FEMALE]
+        emailAddress:
+          type: string
+          format: email
+        churchId:
+          type: integer
+          format: int64
+          description: Required; must reference an active church in the caller's scope.
+        address:
+          type: string
+        isBaptised:
+          type: boolean
+          default: false
+        isAdmin:
+          type: boolean
+          default: false
+        serialNumber:
+          type: integer
+        worshipCenter:
+          type: string
+        bibleVerse:
+          type: string
+        baptisedBy:
+          type: string
+        remark:
+          type: string
+        imageUri:
+          type: string
+        dateOfBaptism:
+          type: string
+          format: date
+
+    MemberCreateResponse:
+      type: object
+      required: [id, tel, firstName, lastName, gender, emailAddress, church]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Linked identity-service user id once provisioning completed.
+        tel:
+          type: string
+          description: Canonical phone number.
+        firstName:
+          type: string
+        middleName:
+          type: string
+        lastName:
+          type: string
+        gender:
+          type: string
+        emailAddress:
+          type: string
+        isBaptised:
+          type: boolean
+        church:
+          $ref: '#/components/schemas/ChurchSummary'
+        isAdmin:
+          type: boolean
+        address:
+          type: string
+        baptismRecord:
+          $ref: '#/components/schemas/BaptismRecord'
+        credentialStatus:
+          type: string
+          enum: [ISSUED, PENDING, FAILED]
+          description: Additive. Absent or `PENDING` must not be presented as sign-in ready.
+        credential:
+          $ref: '#/components/schemas/OneTimeCredential'
+        credentialError:
+          type: object
+          nullable: true
+          properties:
+            code:
+              type: string
+              example: CREDENTIAL_PROVISIONING_FAILED
+            message:
+              type: string
+
+    OneTimeCredential:
+      type: object
+      required: [username, temporaryPassword, expiresAt]
+      properties:
+        username:
+          type: string
+        temporaryPassword:
+          type: string
+          description: |
+            Returned exactly once in the create response. Never logged, stored in
+            plaintext, retrievable later, or included in any other response.
+        expiresAt:
+          type: string
+          format: date-time
+          description: Issuance + 30 days.
+
+    CredentialStatusResponse:
+      type: object
+      required: [memberId, credentialStatus]
+      properties:
+        memberId:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+        credentialStatus:
+          type: string
+          enum: [ISSUED, PENDING, FAILED]
+        credentialExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        recoverableViaReset:
+          type: boolean
+          description: True when a credential was issued but its plaintext is no longer available.
+
+    ChurchSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+        status:
+          type: string
+
+    ChurchResponse:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+        telNumber:
+          type: string
+        emailAddress:
+          type: string
+        status:
+          type: string
+        churchType:
+          type: string
+        parentChurch:
+          $ref: '#/components/schemas/ChurchSummary'
+        pastors:
+          type: array
+          items:
+            type: object
+        subChurches:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChurchSummary'
+
+    ChurchPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChurchResponse'
+        page:
+          type: object
+          required: [size, number, totalElements, totalPages]
+          properties:
+            size:
+              type: integer
+            number:
+              type: integer
+              description: Zero-based page index.
+            totalElements:
+              type: integer
+              format: int64
+              description: Scoped total across all pages, not the current page.
+            totalPages:
+              type: integer
+          description: |
+            Spring Data `VIA_DTO` page metadata. Clients derive `last` as
+            `number >= totalPages - 1` and must keep paging while that is false.
+
+    BaptismRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        dateOfBaptism:
+          type: string
+          format: date
+        bibleVerse:
+          type: string
+        serialNumber:
+          type: integer
+        baptizedBy:
+          type: string
+        worshipCenter:
+          type: string
+        remark:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [status, error, message]
+      properties:
+        status:
+          type: integer
+        error:
+          type: string
+          description: |
+            Stable machine code. New codes used by this feature:
+            `CREDENTIAL_PROVISIONING_FAILED`, `MEMBER_CHURCH_REQUIRED`,
+            `MEMBER_PHONE_CONFLICT`, `USERNAME_ALREADY_EXISTS`. Existing member and church codes are unchanged.
+        message:
+          type: string
+        path:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

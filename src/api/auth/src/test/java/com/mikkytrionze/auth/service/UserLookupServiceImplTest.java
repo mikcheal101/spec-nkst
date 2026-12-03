@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -28,8 +29,16 @@ class UserLookupServiceImplTest {
     @Mock
     private UserRepository userRepository;
 
-    @InjectMocks
+    @Mock
+    private com.mikkytrionze.auth.user.application.service.PhoneNumberNormalizer phoneNumberNormalizer;
+
     private UserLookupServiceImpl userLookupService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        userLookupService = new UserLookupServiceImpl(userRepository, phoneNumberNormalizer);
+        lenient().when(phoneNumberNormalizer.normalize(anyString())).thenReturn("");
+    }
 
     @Test
     void findByUsername_withExistingUser_returnsUser() {

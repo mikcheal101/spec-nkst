@@ -890,10 +890,14 @@
   "users": [
     {
       "accountStatus": "ACTIVE",
+      "email": null,
+      "fullName": null,
       "id": 1,
       "isRootSuperAdmin": true,
-      "passwordHash": "$2a$10$ETjUIhB0KJsdUyMqS/4j6OZkt1DZTMxFy5jIkbE2bTmTdpE8Q1ZqO",
+      "passwordHash": null,
       "permissionEpoch": 0,
+      "phoneNumber": null,
+      "profileRequired": true,
       "username": "super-admin"
     }
   ],

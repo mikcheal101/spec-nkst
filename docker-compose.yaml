@@ -97,6 +97,9 @@ services:
       - church-network
     ports:
       - "81:81"
+    volumes:
+      # One-time seeded super-admin credential. Never committed.
+      - ./seed-output:/app/seed-output
     depends_on:
       auth-db:
         condition: service_healthy
@@ -113,6 +116,14 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Shared service-to-service credential. Fail closed: never fall back to a default.
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?set INTERNAL_AUTH_TOKEN in .env or your secret store}
+      AUTH_BACKFILL_CREDENTIALS_ENABLED: ${AUTH_BACKFILL_CREDENTIALS_ENABLED:-false}
+      AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE: ${AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE:-500}
+      # Comparison target for the legacy seeded root default. Never used to authenticate.
+      AUTH_BACKFILL_LEGACY_ROOT_PASSWORD: ${AUTH_BACKFILL_LEGACY_ROOT_PASSWORD:?set AUTH_BACKFILL_LEGACY_ROOT_PASSWORD in .env or your secret store}
+      # Generated once on a fresh database; the value is written only to the gitignored mount.
+      AUTH_SEED_ROTATION_OUTPUT: /app/seed-output/super-admin-temporary-password.txt
       AUTH_RATELIMIT_SIGNIN_MAX_ATTEMPTS: 1000
       AUTH_RATELIMIT_SIGNIN_WINDOW_MINUTES: 1
       AUTH_RATELIMIT_REFRESH_MAX_REQUESTS: 1000
@@ -163,6 +174,11 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Same secret source as the auth service. Fail closed: never fall back to a default.
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?set INTERNAL_AUTH_TOKEN in .env or your secret store}
+      AUTH_SERVICE_URL: http://auth:81
+      AUTH_BACKFILL_CREDENTIALS_ENABLED: ${AUTH_BACKFILL_CREDENTIALS_ENABLED:-false}
+      MEMBERS_PROVISIONING_RECONCILIATION_ENABLED: ${MEMBERS_PROVISIONING_RECONCILIATION_ENABLED:-true}
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/82' || exit 1"]
       interval: 15s

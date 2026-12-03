@@ -5,6 +5,7 @@
 // and returns { data, error } for every call.
 
 import toast from 'react-hot-toast'
+import type { OnboardingRequirement, SecurityState } from '../shared/utils/securityState'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 const AUTH_API_BASE = import.meta.env.VITE_AUTH_API_URL || API_BASE
@@ -170,7 +171,13 @@ async function request<T>(
   try {
     const res = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
 
-    if (res.status === 401 && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/sign-in') && !endpoint.includes('/auth/sign-out')) {
+    if (res.status === 401
+      && !endpoint.includes('/auth/refresh')
+      && !endpoint.includes('/auth/sign-in')
+      && !endpoint.includes('/auth/sign-out')
+      // A gated account must receive the first-login error (e.g. expired credential)
+      // directly; trying to refresh would redirect away from the recovery screen.
+      && !endpoint.includes('/auth/first-login/')) {
       const initialMeta = extractErrorMeta(res, await readBody(res))
       if (!isRefreshing) {
         isRefreshing = true
@@ -327,10 +334,13 @@ export const searchApi = {
 
 export interface RegisterRequest {
   username: string
-  password: string
+  /** Legacy field kept for the remaining admin flow; the provisioning path ignores it. */
+  password?: string
   phoneNumber?: string
   baptismCardNumber?: string
   churchId?: string
+  roles?: string[]
+  status?: string
 }
 
 export interface LoginRequest {
@@ -343,6 +353,7 @@ export interface AuthResponse {
   refreshToken: string
   tokenType: string
   expiresIn: number
+  securityState?: SecurityState
 }
 
 export interface RefreshTokenRequest {
@@ -408,17 +419,44 @@ export interface ManagedUser {
   status: string
   churchId: string
   permissions: string[]
+  /** Present only on the provisioning/reset response; never re-fetched later. */
+  oneTimePassword?: string | null
+  credentialStatus?: string | null
+  credentialExpiresAt?: string | null
+}
+
+export interface FirstLoginChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+  confirmPassword: string
+}
+
+export interface OnboardingProfileRequest {
+  fullName: string
+  email: string
+  phoneNumber: string
+}
+
+export interface OnboardingStatus {
+  onboardingRequired: boolean
+  passwordChangeRequired: boolean
+  profileRequired: boolean
+  missing: OnboardingRequirement[]
+  fullName?: string | null
+  email?: string | null
+  phoneNumber?: string | null
+}
+
+export interface CredentialResetResponse {
+  userId: number | string
+  username: string
+  temporaryPassword: string
+  expiresAt: string
+  credentialStatus: string
 }
 
 /** Auth & user management endpoints (identity-service, `AUTH_API_BASE`). */
 export const authApi = {
-  register(data: RegisterRequest) {
-    return request<{ message: string }>('/api/v1/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }, AUTH_API_BASE)
-  },
-
   login(data: LoginRequest) {
     return request<AuthResponse>('/api/v1/auth/sign-in', {
       method: 'POST',
@@ -478,8 +516,36 @@ export const authApi = {
   getUser(userId: string) {
     return request<ManagedUser>(`/api/v1/users/${encodeURIComponent(userId)}`, {}, AUTH_API_BASE)
   },
-  provisionUser(data: { username: string; password: string; roles?: string[]; status?: string }) {
+  provisionUser(data: { username: string; roles?: string[]; status?: string; password?: string }) {
     return request<ManagedUser>('/api/v1/users', { method: 'POST', body: JSON.stringify(data) }, AUTH_API_BASE)
+  },
+
+  resetUserCredential(userId: string | number, stepUpToken?: string) {
+    return request<CredentialResetResponse>(
+      `/api/v1/users/${encodeURIComponent(String(userId))}/credential/reset`,
+      { method: 'POST', body: JSON.stringify(stepUpToken ? { stepUpToken } : {}) },
+      AUTH_API_BASE,
+    )
+  },
+
+  firstLoginChangePassword(data: FirstLoginChangePasswordRequest) {
+    return request<{ securityState: SecurityState }>(
+      '/api/v1/auth/first-login/change-password',
+      { method: 'POST', body: JSON.stringify(data) },
+      AUTH_API_BASE,
+    )
+  },
+
+  getOnboardingStatus() {
+    return request<OnboardingStatus>('/api/v1/auth/onboarding/status', {}, AUTH_API_BASE)
+  },
+
+  updateOnboardingProfile(data: OnboardingProfileRequest) {
+    return request<OnboardingStatus>(
+      '/api/v1/auth/onboarding/profile',
+      { method: 'PUT', body: JSON.stringify(data) },
+      AUTH_API_BASE,
+    )
   },
 
   changePassword(data: ChangePasswordRequest) {
@@ -662,14 +728,70 @@ function normalizePagedResponse<T>(payload: T): T {
   } as unknown as T
 }
 
+export type MemberChurchError = 'REQUIRED' | 'INACTIVE'
+
+/**
+ * Classifies the member-creation church rejections so the member form can attach
+ * localized copy to the church selector instead of surfacing the raw cause.
+ */
+export function getMemberChurchError(err: unknown): MemberChurchError | null {
+  if (!err || typeof err !== 'object') return null
+  const candidate = err as {
+    code?: unknown
+    message?: unknown
+    details?: { fieldErrors?: Array<{ field?: unknown; message?: unknown }> }
+  }
+  const fieldMessages = (candidate.details?.fieldErrors ?? [])
+    .filter((entry) => entry?.field === 'churchId')
+    .map((entry) => entry?.message)
+  const haystack = [candidate.code, candidate.message, ...fieldMessages]
+    .filter((value): value is string => typeof value === 'string')
+    .join(' ')
+    .toUpperCase()
+
+  if (haystack.includes('MEMBER_CHURCH_INACTIVE') || haystack.includes('CHURCH IS NOT ACTIVE')) {
+    return 'INACTIVE'
+  }
+  if (haystack.includes('MEMBER_CHURCH_REQUIRED') || haystack.includes('CHURCH ID IS REQUIRED')) {
+    return 'REQUIRED'
+  }
+  return null
+}
+
+/** Search/paging parameters for the authorization-scoped church directory. */
+export interface ChurchSearchParams {
+  search?: string
+  page?: number
+  size?: number
+  sort?: string
+}
+
+type ChurchListFn = {
+  (params?: ChurchSearchParams): Promise<ApiResponse<PageResponse<Church>>>
+  (page?: number, size?: number, search?: string, sort?: string): Promise<ApiResponse<PageResponse<Church>>>
+}
+
+const listChurches: ChurchListFn = (
+  pageOrParams: number | ChurchSearchParams = 0,
+  size: number = 10,
+  search?: string,
+  sort?: string,
+) => {
+  const params: ChurchSearchParams = typeof pageOrParams === 'object'
+    ? pageOrParams
+    : { page: pageOrParams, size, search, sort }
+  const qs = new URLSearchParams({
+    page: String(params.page ?? 0),
+    size: String(params.size ?? 10),
+  })
+  if (params.search) qs.set('search', params.search)
+  if (params.sort) qs.set('sort', params.sort)
+  return request<PageResponse<Church>>(`/api/v1/churches?${qs.toString()}`, {}, CHURCH_API_BASE)
+}
+
 /** Church & sub-church endpoints (church-service, `CHURCH_API_BASE`). */
 export const churchApi = {
-  list(page = 0, size = 10, search?: string, sort?: string) {
-    const qs = new URLSearchParams({ page: String(page), size: String(size) })
-    if (search) qs.set('search', search)
-    if (sort) qs.set('sort', sort)
-    return request<PageResponse<Church>>(`/api/v1/churches?${qs.toString()}`, {}, CHURCH_API_BASE)
-  },
+  list: listChurches,
   get(id: number) {
     return request<Church>(`/api/v1/churches/${id}`, {}, CHURCH_API_BASE)
   },
@@ -736,6 +858,66 @@ export interface Person {
   admin?: boolean
 }
 
+/** Credential state reported by member creation and provisioning retry. */
+export type CredentialStatus = 'ISSUED' | 'PENDING' | 'FAILED'
+
+/** The plaintext lives only in the create response and is never re-fetched. */
+export interface OneTimeCredential {
+  username: string
+  temporaryPassword: string
+  expiresAt: string
+}
+
+export interface MemberCredentialError {
+  code: string
+  message: string
+}
+
+/**
+ * Additive member-creation response: every legacy `Person` field plus the authoritative
+ * credential state. Callers must not treat `PENDING`/`FAILED` as sign-in ready.
+ */
+export interface MemberCreateResponse extends Omit<Person, 'userId'> {
+  userId?: number | string | null
+  credentialStatus?: CredentialStatus | string | null
+  credential?: OneTimeCredential | null
+  credentialError?: MemberCredentialError | null
+}
+
+/** Response for `POST /api/v1/members/{id}/credentials/retry`; never contains plaintext. */
+export interface CredentialStatusResponse {
+  memberId: number
+  userId?: number | null
+  credentialStatus: CredentialStatus | string
+  credentialExpiresAt?: string | null
+  recoverableViaReset?: boolean
+}
+
+/** Stable member-onboarding error codes from the additive contract. */
+export type MemberApiErrorCode =
+  | 'MEMBER_CHURCH_REQUIRED'
+  | 'MEMBER_PHONE_CONFLICT'
+  | 'USERNAME_ALREADY_EXISTS'
+  | 'AUTH_SECURITY_STATE_REQUIRED'
+  | 'CREDENTIAL_PROVISIONING_FAILED'
+
+const MEMBER_API_ERROR_CODES: ReadonlySet<string> = new Set<MemberApiErrorCode>([
+  'MEMBER_CHURCH_REQUIRED',
+  'MEMBER_PHONE_CONFLICT',
+  'USERNAME_ALREADY_EXISTS',
+  'AUTH_SECURITY_STATE_REQUIRED',
+  'CREDENTIAL_PROVISIONING_FAILED',
+])
+
+/** Narrow an unknown error/code to the documented member-onboarding union. */
+export function getMemberApiErrorCode(err: unknown): MemberApiErrorCode | null {
+  if (!err || typeof err !== 'object') return null
+  const code = (err as { code?: unknown }).code
+  return typeof code === 'string' && MEMBER_API_ERROR_CODES.has(code)
+    ? (code as MemberApiErrorCode)
+    : null
+}
+
 /** Member/person endpoints (people-service, `PEOPLE_API_BASE`). */
 export const peopleApi = {
   list(params?: { churchId?: string; search?: string; position?: string; page?: number; size?: number; sort?: string; baptised?: string }) {
@@ -778,7 +960,14 @@ export const peopleApi = {
     return request<Person>(`/api/v1/members/${id}`, {}, PEOPLE_API_BASE)
   },
   create(data: Partial<Person>) {
-    return request<Person>('/api/v1/members', { method: 'POST', body: JSON.stringify(data) }, PEOPLE_API_BASE)
+    return request<MemberCreateResponse>('/api/v1/members', { method: 'POST', body: JSON.stringify(data) }, PEOPLE_API_BASE)
+  },
+  retryCredential(id: string | number) {
+    return request<CredentialStatusResponse>(
+      `/api/v1/members/${id}/credentials/retry`,
+      { method: 'POST' },
+      PEOPLE_API_BASE,
+    )
   },
   update(id: string, data: Partial<Person>) {
     return request<Person>(`/api/v1/members/${id}`, { method: 'PUT', body: JSON.stringify(data) }, PEOPLE_API_BASE)

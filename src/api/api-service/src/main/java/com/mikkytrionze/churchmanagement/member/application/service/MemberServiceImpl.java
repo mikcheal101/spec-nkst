@@ -1,14 +1,17 @@
 package com.mikkytrionze.churchmanagement.member.application.service;
 
-import com.mikkytrionze.member.application.dto.MemberCreatedEvent;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.member.api.request.MemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
+import com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.OneTimeCredential;
 import com.mikkytrionze.churchmanagement.member.application.mapper.MemberMapper;
+import com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient;
+import com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
-import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
@@ -16,14 +19,18 @@ import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordServ
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
-import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
+import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import com.mikkytrionze.role.application.dto.ERole;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -41,8 +48,11 @@ public class MemberServiceImpl implements MemberService {
     private final MemberRepository memberRepository;
     private final BaptismRecordService baptismRecordService;
     private final ChurchRepository churchRepository;
-    private final MemberEventPublisher memberEventPublisher;
     private final SecurityUtils securityUtils;
+    private final MemberEventOutbox memberEventOutbox;
+    private final CredentialProvisioningClient credentialProvisioningClient;
+    private final PhoneNumberNormalizer phoneNumberNormalizer;
+    private final PlatformTransactionManager transactionManager;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
@@ -79,16 +89,36 @@ public class MemberServiceImpl implements MemberService {
     }
 
     @Override
-    @Transactional
-    public MemberResponse saveMember(MemberRequest memberRequest) {
+    public MemberCreateResponse saveMember(MemberRequest memberRequest) {
+        if (memberRequest == null || memberRequest.getChurchId() == null) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "MEMBER_CHURCH_REQUIRED");
+        }
         securityUtils.assertChurchScope(memberRequest.getChurchId());
         Church church = churchRepository.findById(memberRequest.getChurchId())
                 .orElseThrow(() -> new ResourceNotFoundException("Church", memberRequest.getChurchId()));
-        if (!"ACTIVE".equalsIgnoreCase(church.getStatus())) throw new IllegalArgumentException("Church is not active");
+        if (!"ACTIVE".equalsIgnoreCase(church.getStatus())) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "MEMBER_CHURCH_INACTIVE");
+        }
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
 
+        String canonicalTel = canonicalPhone(memberRequest.getTel());
+        String username = !canonicalTel.isBlank()
+                ? canonicalTel
+                : (memberRequest.getEmailAddress() == null ? ""
+                        : memberRequest.getEmailAddress().trim().toLowerCase());
+        if (username.isBlank()) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "VALIDATION_ERROR");
+        }
+        if (memberRepository.existsByTel(canonicalTel)) {
+            throw new ConflictException("MEMBER_PHONE_CONFLICT",
+                    "A member with this canonical phone number already exists");
+        }
+
         Member member = Member.builder()
-                .tel(memberRequest.getTel())
+                .tel(canonicalTel)
                 .firstName(memberRequest.getFirstName())
                 .middleName(memberRequest.getMiddleName())
                 .lastName(memberRequest.getLastName())
@@ -99,37 +129,110 @@ public class MemberServiceImpl implements MemberService {
                 .church(church)
                 .build();
 
-        if (Boolean.TRUE.equals(memberRequest.getIsBaptised())) {
-            BaptismRecord baptismRecord = BaptismRecord.builder()
-                    .dateOfBaptism(memberRequest.getDateOfBaptism())
-                    .bibleVerse(memberRequest.getBibleVerse())
-                    .serialNumber(memberRequest.getSerialNumber())
-                    .baptizedBy(memberRequest.getBaptisedBy())
-                    .worshipCenter(memberRequest.getWorshipCenter())
-                    .remark(memberRequest.getRemark())
-                    .build();
-            member.setBaptismRecord(baptismRecordService.save(baptismRecord));
+        List<String> roles = List.of(Boolean.TRUE.equals(memberRequest.getIsBaptised())
+                ? ERole.MEMBER_BAPTISED.name()
+                : ERole.MEMBER_UNBAPTISED.name());
+
+        // Explicit programmatic boundary: the member and its outbox row commit together and
+        // before any provisioning call, so auth is never contacted while a transaction is open.
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        CommittedMember committed;
+        try {
+            committed = template.execute(status -> {
+                if (Boolean.TRUE.equals(memberRequest.getIsBaptised())) {
+                    BaptismRecord baptismRecord = BaptismRecord.builder()
+                            .dateOfBaptism(memberRequest.getDateOfBaptism())
+                            .bibleVerse(memberRequest.getBibleVerse())
+                            .serialNumber(memberRequest.getSerialNumber())
+                            .baptizedBy(memberRequest.getBaptisedBy())
+                            .worshipCenter(memberRequest.getWorshipCenter())
+                            .remark(memberRequest.getRemark())
+                            .build();
+                    member.setBaptismRecord(baptismRecordService.save(baptismRecord));
+                }
+                Member persisted = memberRepository.saveAndFlush(member);
+                // Build the response DTO inside the transaction: the church (and its parent) are
+                // lazy associations that cannot be initialized once the session closes.
+                MemberResponse mapped = MemberMapper.toResponse(persisted);
+                enqueueMemberUpsert(persisted);
+                MemberEventOutbox.Enqueued outbox = memberEventOutbox.enqueueMemberCreated(
+                        persisted.getId(), username, roles);
+                return new CommittedMember(persisted, mapped, outbox);
+            });
+        } catch (DataIntegrityViolationException duplicate) {
+            // Two concurrent creates can both pass the existsByTel pre-check; the database
+            // unique constraint on members.tel is the arbiter, and the loser must surface the
+            // same truthful conflict instead of a generic 500.
+            throw new ConflictException("MEMBER_PHONE_CONFLICT",
+                    "A member with this canonical phone number already exists");
+        }
+        if (committed == null) {
+            throw new IllegalStateException("Member transaction did not commit");
         }
 
-        Member savedMember = memberRepository.save(member);
-        enqueueMemberUpsert(savedMember);
+        // Publish at least once after commit; a broker failure leaves the outbox row PENDING.
+        try {
+            memberEventOutbox.dispatch(committed.outbox().id());
+        } catch (RuntimeException brokerFailure) {
+            log.warn("Member outbox dispatch deferred for member {}: {}",
+                    committed.member().getId(), brokerFailure.getMessage());
+        }
 
-        // publish member to kafka
-        MemberCreatedEvent memberCreatedEvent = MemberCreatedEvent.builder()
-                .memberId(savedMember.getId())
-                .username(savedMember.getTel().trim().isBlank() ? savedMember.getEmailAddress().trim().toLowerCase()
-                        : savedMember.getTel().trim())
-                .password(null)
-                .roles(List.of(
-                        Boolean.TRUE.equals(
-                                memberRequest.getIsBaptised()) ? ERole.MEMBER_BAPTISED.name()
-                                        : ERole.MEMBER_UNBAPTISED.name()))
-                .build();
-        memberEventPublisher.publishMemberCreated(memberCreatedEvent);
+        CredentialProvisioningClient.ProvisionResult result = credentialProvisioningClient
+                .provision(committed.member().getId(), username, roles);
 
-        log.info("Saved Member with id: {}", member.getId());
+        MemberCreateResponse response = MemberCreateResponse.from(committed.response());
+        response.setCredentialStatus(result.credentialStatus());
+        if ("ISSUED".equals(result.credentialStatus()) && result.temporaryPassword() != null) {
+            response.setCredential(new OneTimeCredential(result.username(), result.temporaryPassword(),
+                    result.expiresAt()));
+        } else if ("FAILED".equals(result.credentialStatus())) {
+            response.setCredentialError(new MemberCreateResponse.CredentialError(
+                    result.errorCode(), "Credential issuance failed; retry is available"));
+        }
 
-        return MemberMapper.toResponse(savedMember);
+        log.info("Saved Member with id: {}", committed.member().getId());
+        return response;
+    }
+
+    @Override
+    // Intentionally NOT transactional: the credential call is remote HTTP and must not pin a
+    // database connection (or hold a transaction open) for the duration of the network call.
+    public CredentialStatusResponse retryCredential(Long memberId) {
+        if (memberId == null || memberId <= 0) {
+            throw new IllegalArgumentException("Id is required!");
+        }
+        Member member = memberRepository.findWithChurchById(memberId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", memberId));
+        securityUtils.assertChurchScope(member.getChurch().getId());
+        String username = canonicalPhone(member.getTel());
+        if (username.isBlank()) {
+            username = member.getEmailAddress() == null ? "" : member.getEmailAddress().trim().toLowerCase();
+        }
+        List<String> roles = List.of(member.isBaptised()
+                ? ERole.MEMBER_BAPTISED.name()
+                : ERole.MEMBER_UNBAPTISED.name());
+        CredentialProvisioningClient.ProvisionResult result =
+                credentialProvisioningClient.provision(memberId, username, roles);
+        if ("ISSUED".equals(result.credentialStatus())) {
+            // Relink is the single user-updated publisher; api-service never publishes it.
+            credentialProvisioningClient.relink(memberId, username);
+        }
+        return new CredentialStatusResponse(memberId, member.getUserId(), result.credentialStatus());
+    }
+
+    private String canonicalPhone(String raw) {
+        if (raw == null) return "";
+        try {
+            return phoneNumberNormalizer.normalize(raw);
+        } catch (IllegalArgumentException invalid) {
+            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
+                    "VALIDATION_ERROR");
+        }
+    }
+
+    private record CommittedMember(Member member, MemberResponse response,
+                                   MemberEventOutbox.Enqueued outbox) {
     }
 
     @Override
@@ -262,11 +365,20 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Page<MemberResponse> searchMembers(String query, Pageable pageable, Boolean baptised) {
+        String effectiveQuery = query == null ? "" : query.trim();
+        // A super admin has no member row, so resolving "the logged-in user's church" would throw
+        // and break timeout reconciliation for global operators. Super admins search every church.
+        if (securityUtils.isSuperAdmin()) {
+            return baptised == null
+                    ? memberRepository.searchAll(effectiveQuery, pageable).map(MemberMapper::toResponse)
+                    : memberRepository.searchAllByIsBaptised(effectiveQuery, baptised, pageable)
+                            .map(MemberMapper::toResponse);
+        }
         Church church = securityUtils.getLoggedInUserChurch();
 
         return baptised == null
-                ? memberRepository.findByChurchIdAndName(church.getId(), query, pageable).map(MemberMapper::toResponse)
-                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), query, baptised, pageable)
+                ? memberRepository.findByChurchIdAndName(church.getId(), effectiveQuery, pageable).map(MemberMapper::toResponse)
+                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), effectiveQuery, baptised, pageable)
                         .map(MemberMapper::toResponse);
     }
 
@@ -293,43 +405,6 @@ public class MemberServiceImpl implements MemberService {
         }
 
         return member;
-    }
-
-    @Override
-    @Transactional
-    public MemberResponse registerMember(String baptismalNumber, Boolean isBaptised, Long churchId) {
-        securityUtils.assertChurchScope(churchId);
-
-        // Validate baptismal number uniqueness against Member.tel
-        if (baptismalNumber != null && !baptismalNumber.isEmpty() && memberRepository.existsByTel(baptismalNumber)) {
-            log.error("Duplicate baptismal number: {}", baptismalNumber);
-            throw new DuplicateResourceException("Baptismal number already exists: " + baptismalNumber);
-        }
-
-        // Create church lookup
-        Church church = churchRepository.findById(churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Church", churchId));
-
-        // Create Member record
-        Member member = Member.builder()
-                .tel(baptismalNumber)
-                .isBaptised(isBaptised)
-                .church(church)
-                .build();
-
-        if (Boolean.TRUE.equals(isBaptised)) {
-            if (baptismalNumber == null || baptismalNumber.isBlank()) throw new IllegalArgumentException("Baptised member requires baptismal number");
-            BaptismRecord baptismRecord = BaptismRecord.builder()
-                    .serialNumber(Integer.parseInt(baptismalNumber))
-                    .build();
-            member.setBaptismRecord(baptismRecordService.save(baptismRecord));
-        }
-
-        Member savedMember = memberRepository.save(member);
-        enqueueMemberUpsert(savedMember);
-
-        log.info("Registered Member with id: {}", savedMember.getId());
-        return MemberMapper.toResponse(savedMember);
     }
 
     private void enqueueMemberUpsert(Member member) {

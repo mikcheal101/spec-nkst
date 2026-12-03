@@ -15,6 +15,7 @@ import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
+import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
@@ -52,8 +53,35 @@ class MemberServiceImplTest {
     @Mock
     private SecurityUtils securityUtils;
 
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox memberEventOutbox;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient credentialProvisioningClient;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer phoneNumberNormalizer;
+
+    @Mock
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
     @InjectMocks
     private MemberServiceImpl memberService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUp() {
+        lenient().when(phoneNumberNormalizer.normalize(anyString())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(memberEventOutbox.enqueueMemberCreated(anyLong(), anyString(), anyList()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(1L, "event-1"));
+        lenient().when(credentialProvisioningClient.provision(anyLong(), anyString(), anyList()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient.ProvisionResult(
+                        "ISSUED", "1234567890", "Temp!Passw0rd1", java.time.Instant.now().plusSeconds(3600), false, null));
+        lenient().when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(inv -> {
+            Member member = inv.getArgument(0);
+            if (member.getId() == null) member.setId(1L);
+            return member;
+        });
+    }
 
     @Test
     void shouldGetMemberById() {
@@ -121,13 +149,61 @@ class MemberServiceImplTest {
                 .build();
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
 
-        com.mikkytrionze.churchmanagement.member.api.response.MemberResponse result = memberService.saveMember(memberRequest);
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse result = memberService.saveMember(memberRequest);
 
         assertNotNull(result);
         assertEquals(1L, result.getId());
+        assertEquals("ISSUED", result.getCredentialStatus());
         verify(baptismRecordService, never()).save(any());
+    }
+
+    @Test
+    void rejectsNullChurchWithoutSavingPublishingOrProvisioning() {
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel("1234567890")
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(null)
+                .build();
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> memberService.saveMember(memberRequest));
+
+        assertEquals("MEMBER_CHURCH_REQUIRED", error.getMessage());
+        verifyNoInteractions(churchRepository);
+        verify(memberRepository, never()).save(any(Member.class));
+        verifyNoInteractions(memberEventPublisher);
+    }
+
+    @Test
+    void rejectsInactiveChurchWithoutSavingPublishingOrProvisioning() {
+        Church church = Church.builder()
+                .id(1L)
+                .name("Test Church")
+                .address("123 Main St")
+                .status("INACTIVE")
+                .build();
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel("1234567890")
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(1L)
+                .build();
+        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+
+        BadRequestException error = assertThrows(BadRequestException.class,
+                () -> memberService.saveMember(memberRequest));
+
+        assertEquals("MEMBER_CHURCH_INACTIVE", error.getMessage());
+        verify(memberRepository, never()).save(any(Member.class));
+        verifyNoInteractions(memberEventPublisher);
     }
 
     @Test
@@ -212,9 +288,9 @@ class MemberServiceImplTest {
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
         when(baptismRecordService.save(any(BaptismRecord.class))).thenReturn(baptismRecord);
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
+        when(memberRepository.saveAndFlush(any(Member.class))).thenReturn(savedMember);
 
-        MemberResponse result = memberService.saveMember(memberRequest);
+        com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse result = memberService.saveMember(memberRequest);
 
         assertNotNull(result);
         assertEquals(2L, result.getId());
@@ -440,14 +516,11 @@ class MemberServiceImplTest {
                 .emailAddress("John@Example.com").church(church).build();
 
         when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
-        when(memberRepository.save(any(Member.class))).thenReturn(savedMember);
 
         memberService.saveMember(memberRequest);
 
-        ArgumentCaptor<MemberCreatedEvent> captor = ArgumentCaptor.forClass(MemberCreatedEvent.class);
-        verify(memberEventPublisher).publishMemberCreated(captor.capture());
-        assertEquals("john@example.com", captor.getValue().getUsername());
-        assertEquals(List.of("MEMBER_UNBAPTISED"), captor.getValue().getRoles());
+        verify(memberEventOutbox).enqueueMemberCreated(1L, "john@example.com",
+                List.of("MEMBER_UNBAPTISED"));
     }
 
     @Test
@@ -709,6 +782,32 @@ class MemberServiceImplTest {
         assertThrows(AccessDeniedException.class, () -> memberService.updateMember(1L, request));
         assertEquals(1L, existingMember.getChurch().getId());
         verify(memberRepository, never()).save(any(Member.class));
+    }
+
+    @Test
+    void searchMembers_usesLoggedInChurchForScopedActor() {
+        Church church = Church.builder().id(7L).name("Scoped Church").build();
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
+        when(memberRepository.findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class)))
+                .thenReturn(new PageImpl<Member>(List.of()));
+
+        memberService.searchMembers("  grace  ", PageRequest.of(0, 10), null);
+
+        verify(memberRepository).findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class));
+        verify(memberRepository, never()).searchAll(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    void searchMembers_allowsSuperAdminWithoutAMemberRow() {
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(memberRepository.searchAll(eq("08012345678"), any(Pageable.class)))
+                .thenReturn(new PageImpl<Member>(List.of()));
+
+        memberService.searchMembers("08012345678", PageRequest.of(0, 10), null);
+
+        verify(memberRepository).searchAll(eq("08012345678"), any(Pageable.class));
+        verify(securityUtils, never()).getLoggedInUserChurch();
     }
 
     @Test

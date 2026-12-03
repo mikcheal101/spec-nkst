@@ -23,8 +23,45 @@ public class User extends Identity {
     @Column(nullable = false, unique = true)
     private String username;
 
+    @ToString.Exclude
     @Column(nullable = false)
     private String password;
+
+    @Column(name = "full_name")
+    private String fullName;
+
+    @Column(name = "email")
+    private String email;
+
+    @Column(name = "phone_number")
+    private String phoneNumber;
+
+    @Builder.Default
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
+    @Column(name = "temporary_password_expires_at")
+    private Instant temporaryPasswordExpiresAt;
+
+    @Column(name = "password_issued_at")
+    private Instant passwordIssuedAt;
+
+    @Column(name = "password_issued_by")
+    private Long passwordIssuedBy;
+
+    @Column(name = "temporary_credential_consumed_at")
+    private Instant temporaryCredentialConsumedAt;
+
+    @Column(name = "profile_completed_at")
+    private Instant profileCompletedAt;
+
+    @Builder.Default
+    @Column(name = "profile_required", nullable = false)
+    private boolean profileRequired = false;
+
+    @Builder.Default
+    @Column(name = "credential_state_version", nullable = false)
+    private long credentialStateVersion = 0L;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

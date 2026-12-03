@@ -25,9 +25,7 @@ public class SessionCutoffService {
         user.setLastSecurityChangeAt(Instant.now());
         userRepository.save(user);
         try { redisTemplate.opsForValue().set("user:perm_epoch:" + user.getId(), String.valueOf(user.getPermissionEpoch())); } catch (Exception ignored) {}
-        refreshTokenRepository.findAll().stream()
-                .filter(t -> t.getUser() != null && t.getUser().getId().equals(user.getId()))
-                .filter(t -> t.getRevokedAt() == null)
+        refreshTokenRepository.findByUser_IdAndRevokedAtIsNull(user.getId())
                 .forEach(t -> { t.setRevokedAt(Instant.now()); t.setRevocationReason(reason); refreshTokenRepository.save(t); });
         auditLogService.record("AUTH_SESSION_CUTOFF", "USER", String.valueOf(user.getId()), "SUCCESS", reason, actorId, actorUsername, null, null, null, null);
     }

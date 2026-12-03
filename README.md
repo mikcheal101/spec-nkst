@@ -48,6 +48,32 @@ existing MySQL volume was initialized with different credentials, either supply
 those credentials in `.env` or reinitialize the volume after changing
 `DB_PASSWORD` / `DB_ROOT_PASSWORD`.
 
+### Member onboarding and credential hardening
+
+The member onboarding feature adds two service-to-service settings and one rollout switch:
+
+- `INTERNAL_AUTH_TOKEN` — shared ≥32-character token for `/internal/**`; the same value must be
+  configured for `auth` and `api-service`, and a blank/missing value fails closed.
+- `AUTH_SERVICE_URL` — the URL `api-service` uses to reach `auth` inside the private network.
+- `AUTH_BACKFILL_CREDENTIALS_ENABLED` — enables the idempotent rollout backfill that flags accounts
+  whose password is still the predictable initial value. Keep it `false` until the release operator
+  starts the rollout. `AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE` (default `500`) and
+  `AUTH_BACKFILL_LEGACY_ROOT_PASSWORD` (comparison-only, never accepted for sign-in) tune it.
+
+Deployment ordering: apply the `auth` Liquibase migrations `v2/015`, `v2/016`, and `v2/017` in that
+order, ship the new `auth` code, then roll `api-service` forward and finally enable the backfill.
+Rollback: disable the backfill, roll back code (the schema is additive and backward compatible),
+and only if necessary roll back `017` → `016` → `015`, capturing `audit_log` first.
+
+A temporary password is displayed once. If the create/reset response is lost, do not create another
+member; as a super-admin use `POST /api/v1/users/{userId}/credential/reset` to mint a new one-time
+credential and have the user complete `/first-login` (and `/onboarding` when gated). See
+`specs/011-member-onboarding-hardening/quickstart.md` §12 for the full procedure.
+
+The Docker Compose stack is a development/test environment using synthetic credentials. TLS/HTTPS
+for the public API and TLS/mTLS for the credential-bearing internal hop are required in the
+Kubernetes deployment and are verified by the reserved follow-up spec **`TBD-K8S-DEPLOY`**.
+
 ### E2E credentials
 
 Playwright needs `PROFILE_E2E_USERNAME` and `PROFILE_E2E_PASSWORD`. The preferred

@@ -9,7 +9,7 @@ describe('api branch coverage', () => {
     f.mockResolvedValue(jsonResponse({ data: {} }))
     const api = await import('./api')
     // error branch on 401 without refresh token flow? just call normal
-    await api.authApi.getMyPermissions(); await api.authApi.listUsers(); await api.authApi.register({ username:'u',password:'p',phoneNumber:'1',baptismCardNumber:'b',churchId:'1' })
+    await api.authApi.getMyPermissions(); await api.authApi.listUsers(); await api.authApi.provisionUser({ username:'u' })
     await api.authApi.changePassword({ currentPassword:'a',newPassword:'b',stepUpToken:'s' })
     await api.churchApi.list(1, 10); await api.churchApi.get(1); await api.churchApi.create({ name:'C', address:'A', parentChurchId:1 }); await api.churchApi.update(1,{name:'C', address:'A'}); await api.churchApi.delete(1)
     await api.peopleApi.list({ churchId:'1' }); await api.peopleApi.list({ page:1,size:2,search:'s',position:'P',sort:'name',baptised:'true' }); await api.peopleApi.search('q'); await api.peopleApi.get('1'); await api.peopleApi.create({firstName:'A'}); await api.peopleApi.update('1',{firstName:'A'}); await api.peopleApi.delete('1'); await api.peopleApi.makeChurchAdmin('1'); await api.peopleApi.hasChurchAdmin(1)

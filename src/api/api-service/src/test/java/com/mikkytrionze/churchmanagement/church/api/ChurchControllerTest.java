@@ -10,8 +10,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
 import com.mikkytrionze.churchmanagement.church.api.request.ChurchRequest;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchCreateAuditService;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchResponseCache;
+import com.mikkytrionze.churchmanagement.church.application.service.ChurchServiceImpl;
+import com.mikkytrionze.churchmanagement.church.domain.model.Church;
+import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
 import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
+import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.exception.handler.GlobalExceptionHandler;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +35,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @SpringBootTest
 @AutoConfigureMockMvc(addFilters = false)
@@ -226,5 +236,160 @@ class ChurchControllerTest {
 
         verify(churchService, times(2)).getSubChurches(eq(99L), eq(pageRequest));
         verify(churchService, never()).getSubChurches(eq(10L), any(PageRequest.class));
+    }
+
+    // --- T036: authorization-scoped church search consumed by the member selector ---
+
+    private static final class SearchHarness {
+        private final MockMvc mvc;
+        private final ChurchRepository repository;
+
+        private SearchHarness(MockMvc mvc, ChurchRepository repository) {
+            this.mvc = mvc;
+            this.repository = repository;
+        }
+    }
+
+    /**
+     * Builds a controller over the real {@link ChurchServiceImpl} so the controller's
+     * search validation and the service's scope selection are exercised together.
+     */
+    private SearchHarness scopedSearchHarness(SecurityUtils securityUtils, ChurchRepository repository) {
+        ChurchServiceImpl realService = new ChurchServiceImpl(
+                repository,
+                securityUtils,
+                mock(ChurchCreateAuditService.class),
+                mock(ChurchResponseCache.class));
+        MockMvc standalone = MockMvcBuilders
+                .standaloneSetup(new ChurchController(
+                        realService,
+                        mock(MemberService.class),
+                        mock(com.mikkytrionze.churchmanagement.churchAdmin.domain.service.SubChurchAdminAssignmentService.class),
+                        securityUtils))
+                .setCustomArgumentResolvers(new org.springframework.data.web.PageableHandlerMethodArgumentResolver())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+        return new SearchHarness(standalone, repository);
+    }
+
+    private Church church(long id, String name, String address, Church parent) {
+        return Church.builder()
+                .id(id)
+                .name(name)
+                .address(address)
+                .parentChurch(parent)
+                .status("ACTIVE")
+                .churchType(parent == null ? "PARENT" : "SUB_CHURCH")
+                .build();
+    }
+
+    @Test
+    void scopedSearchReportsOnlyAuthorizedTotalsAcrossPages() throws Exception {
+        SecurityUtils securityUtils = mock(SecurityUtils.class);
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(10L, 11L, 12L));
+
+        ChurchRepository repository = mock(ChurchRepository.class);
+        Church parent = church(20L, "Unauthorized Parent", "9 Elsewhere", null);
+        Church authorizedOne = church(10L, "Grace One", "1 Main", null);
+        Church authorizedTwo = church(11L, "Grace Two", "2 Main", null);
+        Church authorizedThree = church(12L, "Grace Three", "3 Main", null);
+
+        when(repository.searchByIdIn(eq(Set.of(10L, 11L, 12L)), eq("grace"), any()))
+                .thenReturn(new PageImpl<>(List.of(authorizedOne, authorizedTwo), PageRequest.of(0, 2), 3))
+                .thenReturn(new PageImpl<>(List.of(authorizedThree), PageRequest.of(1, 2), 3));
+
+        SearchHarness harness = scopedSearchHarness(securityUtils, repository);
+
+        harness.mvc.perform(get("/api/v1/churches")
+                        .param("search", "grace")
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.content[*].id").value(org.hamcrest.Matchers.contains(10, 11)));
+
+        harness.mvc.perform(get("/api/v1/churches")
+                        .param("search", "grace")
+                        .param("page", "1")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.number").value(1))
+                .andExpect(jsonPath("$.content[*].id").value(org.hamcrest.Matchers.contains(12)))
+                .andExpect(jsonPath("$.content[*].id").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.hasItem((int) (long) parent.getId()))));
+
+        verify(repository, times(2)).searchByIdIn(eq(Set.of(10L, 11L, 12L)), eq("grace"), any());
+        verify(repository, never()).searchAll(any(), any());
+    }
+
+    @Test
+    void searchMatchesNameAddressAndParentNameAndExposesParentContext() throws Exception {
+        SecurityUtils securityUtils = mock(SecurityUtils.class);
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(10L, 11L));
+
+        ChurchRepository repository = mock(ChurchRepository.class);
+        Church parent = church(20L, "Diocese North", "9 Cathedral Way", null);
+        Church child = church(11L, "Hope Chapel", "2 Hope Road", parent);
+        when(repository.searchByIdIn(eq(Set.of(10L, 11L)), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(child), PageRequest.of(0, 20), 1));
+
+        SearchHarness harness = scopedSearchHarness(securityUtils, repository);
+
+        harness.mvc.perform(get("/api/v1/churches").param("search", "Grace Chapel"))
+                .andExpect(status().isOk());
+        harness.mvc.perform(get("/api/v1/churches").param("search", "2 Hope Road"))
+                .andExpect(status().isOk());
+        harness.mvc.perform(get("/api/v1/churches").param("search", "Diocese North"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].name").value("Hope Chapel"))
+                .andExpect(jsonPath("$.content[0].parentChurch.name").value("Diocese North"));
+
+        verify(repository).searchByIdIn(eq(Set.of(10L, 11L)), eq("Grace Chapel"), any());
+        verify(repository).searchByIdIn(eq(Set.of(10L, 11L)), eq("2 Hope Road"), any());
+        verify(repository).searchByIdIn(eq(Set.of(10L, 11L)), eq("Diocese North"), any());
+    }
+
+    @Test
+    void overlongSearchIsRejectedAfterTrimmingWithoutQuerying() throws Exception {
+        SecurityUtils securityUtils = mock(SecurityUtils.class);
+        ChurchRepository repository = mock(ChurchRepository.class);
+        SearchHarness harness = scopedSearchHarness(securityUtils, repository);
+
+        harness.mvc.perform(get("/api/v1/churches")
+                        .param("search", "  " + "x".repeat(101) + "  "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("100")));
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void hundredCharacterSearchIsAcceptedAndUnsafeCharactersStayBoundedParameters() throws Exception {
+        SecurityUtils securityUtils = mock(SecurityUtils.class);
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(10L));
+
+        ChurchRepository repository = mock(ChurchRepository.class);
+        when(repository.searchByIdIn(eq(Set.of(10L)), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+        SearchHarness harness = scopedSearchHarness(securityUtils, repository);
+
+        harness.mvc.perform(get("/api/v1/churches").param("search", "a".repeat(100)))
+                .andExpect(status().isOk());
+
+        String unsafe = "50%_off's <script> --";
+        harness.mvc.perform(get("/api/v1/churches").param("search", unsafe))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        verify(repository).searchByIdIn(eq(Set.of(10L)), eq("a".repeat(100)), any());
+        verify(repository).searchByIdIn(eq(Set.of(10L)), eq(unsafe), any());
     }
 }

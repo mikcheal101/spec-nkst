@@ -1,9 +1,12 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, type ReactNode, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
 import { useProfile, useUpdateProfile, useChangePassword } from '../hooks/useAuth'
+import { useOnboardingStatus, useUpdateOnboardingProfile } from '../hooks/useSecurityState'
 import { authApi } from '../services/api'
+import { ApiError } from '../shared/utils/error'
 import type { ProfileUpdateRequest } from '../services/api'
 import { normalizeProfileUpdateRequest, validateProfileUpdate } from '../shared/utils/profile'
 import LoadingSpinner from '../shared/components/LoadingSpinner'
@@ -30,9 +33,134 @@ function InputWrap({ icon, children }: { icon: string; children: ReactNode }) {
   )
 }
 
+/**
+ * Post-onboarding account profile. Only rendered once the session carries a valid, ungated
+ * security state, so it never introduces a query into legacy/malformed sessions.
+ *
+ * Clearing a required field is explicit: the form warns that onboarding will be re-armed and
+ * requires a second confirmation before the empty value is sent. The server remains the
+ * authority and rejects a clear while the profile is already incomplete.
+ */
+function AccountProfileSection() {
+  const { t } = useTranslation()
+  const statusQuery = useOnboardingStatus()
+  const mutation = useUpdateOnboardingProfile()
+  const status = statusQuery.data
+  const [form, setForm] = useState({ fullName: '', email: '', phoneNumber: '' })
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!status) return
+    setForm({
+      fullName: status.fullName || '',
+      email: status.email || '',
+      phoneNumber: status.phoneNumber || '',
+    })
+    setConfirmClear(false)
+  }, [status?.fullName, status?.email, status?.phoneNumber])
+
+  if (statusQuery.isLoading) return null
+  if (!status) return null
+
+  const incomplete = status.profileRequired || status.missing.includes('PROFILE')
+  const hasClear = !form.fullName || !form.email || !form.phoneNumber
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    if (hasClear && !incomplete && !confirmClear) {
+      setConfirmClear(true)
+      return
+    }
+    try {
+      await mutation.mutateAsync({
+        fullName: form.fullName.trim(),
+        email: form.email.trim().toLowerCase(),
+        phoneNumber: form.phoneNumber.trim(),
+      })
+      showSuccessToast(t('profile.account.saved'))
+      setConfirmClear(false)
+    } catch (err) {
+      const apiError = err instanceof ApiError ? err : null
+      if (apiError?.code === 'PROFILE_CLEAR_NOT_ALLOWED') {
+        setError(t('profile.account.clearNotAllowed'))
+        return
+      }
+      if (apiError?.code === 'EMAIL_ALREADY_EXISTS') {
+        setError(t('onboarding.conflicts.email'))
+        return
+      }
+      if (apiError?.code === 'PHONE_ALREADY_EXISTS') {
+        setError(t('onboarding.conflicts.phone'))
+        return
+      }
+      setError(apiError?.message || t('profile.account.saveFailed'))
+    }
+  }
+
+  return (
+    <section className="account-profile" data-testid="account-profile-section">
+      <h3>{t('profile.account.title')}</h3>
+      <p className="form-hint">{t('profile.account.description')}</p>
+      {incomplete && (
+        <div className="alert alert-warning" role="status">
+          <p>{t('profile.account.incomplete')}</p>
+          <Link to="/onboarding">{t('profile.account.goToOnboarding')}</Link>
+        </div>
+      )}
+      <form onSubmit={handleSubmit} noValidate>
+        {(['fullName', 'email', 'phoneNumber'] as const).map((field) => (
+          <div className="form-group" key={field}>
+            <label htmlFor={`account-${field}`}>{t(`onboarding.fields.${field}`)}</label>
+            <input
+              id={`account-${field}`}
+              name={field}
+              type={field === 'email' ? 'email' : 'text'}
+              value={form[field]}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, [field]: e.target.value }))
+                setConfirmClear(false)
+                setError('')
+              }}
+            />
+            {form[field] && (
+              <button
+                type="button"
+                className="btn-link"
+                disabled={incomplete}
+                onClick={() => {
+                  setForm((prev) => ({ ...prev, [field]: '' }))
+                  setConfirmClear(false)
+                }}
+              >
+                {t('profile.account.clear')}
+              </button>
+            )}
+          </div>
+        ))}
+
+        {confirmClear && (
+          <div className="alert alert-warning" role="alert">
+            <p>{t('profile.account.clearWarning')}</p>
+          </div>
+        )}
+        {error && <div className="alert alert-error" role="alert">{error}</div>}
+
+        <button type="submit" className="btn btn-primary" disabled={mutation.isPending} data-testid="account-profile-save">
+          {mutation.isPending
+            ? t('common.saving')
+            : confirmClear ? t('profile.account.confirmClear') : t('common.save')}
+        </button>
+      </form>
+    </section>
+  )
+}
+
 export default function Profile() {
   const { t } = useTranslation()
   const { user, updateProfileContext } = useAuth()
+  const showAccountProfile = !!user?.securityState && !user.securityStateGated && !user.mustChangePassword
   const [tab, setTab] = useState<Tab>('personalInfo')
   const { data: profile, isLoading: profileLoading, isError: profileError, error: profileLoadError, refetch: refetchProfile } = useProfile()
   const updateProfileMut = useUpdateProfile()
@@ -169,7 +297,9 @@ export default function Profile() {
         </div>
 
         {tab === 'personalInfo' && (
-          profileLoading ? (
+          <>
+          {showAccountProfile && <AccountProfileSection />}
+          {profileLoading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem 0' }}>
               <LoadingSpinner size={36} />
             </div>
@@ -248,7 +378,8 @@ export default function Profile() {
                 )}
               </div>
             </form>
-          )
+          )}
+          </>
         )}
 
         {tab === 'security' && (

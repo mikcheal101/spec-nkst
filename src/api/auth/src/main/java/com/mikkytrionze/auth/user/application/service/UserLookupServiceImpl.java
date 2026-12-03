@@ -21,18 +21,20 @@ import java.util.stream.Collectors;
 public class UserLookupServiceImpl implements UserLookupService {
 
     private final UserRepository userRepository;
+    private final PhoneNumberNormalizer phoneNumberNormalizer;
 
     @Override
     public User findByUsername(String username) {
-        log.info("Finding user with username: {}", username);
-        return userRepository.findByUsername(username).orElse(null);
+        log.info("Finding user with username");
+        return userRepository.findByUsername(canonicalCandidate(username)).orElse(null);
     }
 
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        log.info("Loading user with username: {}", username);
-        User user = userRepository.findByUsername(username)
+        log.info("Loading user with username");
+        String canonical = canonicalCandidate(username);
+        User user = userRepository.findByUsername(canonical)
                 .orElseThrow(() -> new UsernameNotFoundException(String.format("User with username: %s not found!", username)));
 
         Set<GrantedAuthority> authorities = new java.util.HashSet<>();
@@ -62,6 +64,21 @@ public class UserLookupServiceImpl implements UserLookupService {
     @Override
     public User findByUserId(Long userId) {
         log.info("Finding user with userId: {}", userId);
-        return userRepository.findById(userId).orElse(null);    
+        return userRepository.findById(userId).orElse(null);
+    }
+
+    /**
+     * Sign-in compares the same canonical phone value used at storage/username derivation.
+     * Non-phone usernames are preserved exactly.
+     */
+    private String canonicalCandidate(String username) {
+        if (username == null) return "";
+        try {
+            String normalized = phoneNumberNormalizer.normalize(username);
+            if (!normalized.isBlank()) return normalized;
+        } catch (IllegalArgumentException ignored) {
+            // Non-phone username.
+        }
+        return username.trim();
     }
 }

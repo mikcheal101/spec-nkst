@@ -1,11 +1,14 @@
 <!--
 Sync Impact Report
-- Version change: 2.0.0 → 3.0.0
+- Version change: 3.1.0 → 3.1.1
 - Modified principles:
-  - I. Architecture Boundaries & Stack Integrity: backend stack mandate changed from Java Spring Boot 3 to Java Spring Boot 4; Spring Boot 3 is prohibited due to known vulnerabilities.
-- Added sections: none
+  - III. Zero-Trust Security, Credential Lifecycle & RBAC Enforcement: TLS scope clarified — local Docker Compose is a non-deployment dev/test environment using synthetic credentials; deployed TLS verification is owned by the deployment specification, and a deferred verification must name a reserved follow-up spec ID (for example `TBD-K8S-DEPLOY`) in plan/spec/tasks/deployment docs.
+  - VII. Scoped Web UX/QA Automation & Negative Security Tests: registration is required only where self-registration exists; this platform has no public sign-up route and provisions accounts administratively.
+- Added sections: none (Constitution Exception Register already exists from 3.1.0)
 - Removed sections: none
-- Follow-up TODOs: none
+- Prior amendment (3.0.0 → 3.1.0): rate-limit wording, WCAG 2.1 AA, Constitution Exception Register
+- Affected artifacts reviewed: feature 011 spec/plan/tasks/quickstart, /speckit.analyze, /speckit.plan, /speckit.implement gate checklists
+- Follow-up TODOs: CE-011-01 (Tailwind migration) expires 2027-06-30
 -->
 # church-management-system Constitution
 
@@ -14,9 +17,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.0.0 |
+| **Constitution Version** | 3.1.1 |
 | **Ratified** | 2026-11-29 |
-| **Last Amended** | 2026-11-30 |
+| **Last Amended** | 2026-12-02 |
 
 ---
 
@@ -89,13 +92,13 @@ RBAC MUST be explicit, least-privilege, deny-by-default for protected resources,
 - Authorization MUST fail closed. Missing, malformed, expired, or unverifiable claims, authorization errors, and authorization-dependency failures MUST deny the operation with a standardized error and MUST NOT fall back to broader scope.
 - Self-role assignment and self-elevation are prohibited. Role, permission, scope, and assignment mutations MUST be authorized by a principal with independent authority and MUST NOT accept the target principal's self-attestation.
 - Any account created with a default, generated, imported, or otherwise predictable credential MUST complete mandatory password rotation at first successful login before protected access, data, or administrative capability is granted. The rotation MUST invalidate the predictable credential and be auditable.
-- Authentication, password reset, credential verification, token refresh, and first-login rotation endpoints MUST enforce rate limiting with per-principal and per-source limits, returning standardized `429` responses with `Retry-After`.
+- Authentication, password reset (including administrator-issued credential reset), credential verification, token refresh, and first-login rotation endpoints MUST enforce rate limiting with per-principal and per-source limits, returning standardized, non-disclosing `429` responses with `Retry-After`; a rate-limited attempt MUST change no state and MUST NOT disclose whether the account exists.
 
 Secrets, credentials, private keys, tokens, and sensitive connection strings MUST NEVER be hardcoded, committed to source control, written to logs, or exposed in client bundles/responses. Use environment variables, secret stores, or approved runtime injection.
 
 Secret scanning MUST cover all configuration formats, including `.properties`, `.yml`/`.yaml`, compose files, scripts (Bash, PowerShell, Python), and any other tracked config format. Scans MUST inspect file contents directly, MUST run independently of `.git` presence, and MUST NOT rely on repository metadata to locate candidate files.
 
-Sensitive data in transit MUST use TLS. Sensitive data at rest MUST be protected according to data classification and platform capabilities.
+Sensitive data in transit MUST use TLS. Local Docker Compose is a non-deployment development/test environment using synthetic credentials only; TLS is mandatory in deployed environments, and verification of deployed TLS is owned by the deployment specification (for example, the Kubernetes manifests). When deployed TLS verification is deferred, the deferral MUST name a reserved follow-up spec ID (for example, `TBD-K8S-DEPLOY`) in the plan, spec, tasks, and deployment documentation so the outstanding control remains auditable until that spec verifies it. Sensitive data at rest MUST be protected according to data classification and platform capabilities.
 
 Input validation, output encoding/serialization safety, secure defaults, and dependency vulnerability management MUST be applied to all exposed surfaces. Security review is mandatory for auth/RBAC, data access, cryptography, file handling, external integrations, and infrastructure-facing changes.
 
@@ -241,11 +244,11 @@ Playwright E2E coverage MUST target critical user journeys and key UI states int
 
 **Scope and coverage:**
 
-- Critical journeys MUST include login, registration, password reset, first-login password rotation, profile management, navigation into protected areas, sub-church/hierarchy creation and administrator assignment, authorization-denial paths, form submissions that mutate state, and any workflow designated critical by the risk assessment.
+- Critical journeys MUST include login, registration (where the product supports self-registration; this platform has no public sign-up route and provisions accounts administratively), password reset, first-login password rotation, profile management, navigation into protected areas, sub-church/hierarchy creation and administrator assignment, authorization-denial paths, form submissions that mutate state, and any workflow designated critical by the risk assessment.
 - Key UI states MUST include loading, empty, validation error, conflict, authorization denial, success, timeout/network failure, keyboard/focus, and responsive layouts at 1920px desktop, 768px tablet, and 375px mobile.
 - All interactive components MUST have component/unit coverage for rendering and behavior; Playwright MUST cover those components when they participate in a critical journey or key UI state.
 - Critical journeys MUST be verified on Chrome, Firefox, Safari, and Edge latest versions.
-- Accessibility checks MUST verify ARIA labels, semantic HTML, color contrast >= WCAG AA, and visible focus indicators for critical journeys and key UI states.
+- Accessibility checks MUST verify ARIA labels, semantic HTML, color contrast >= WCAG AA, and visible focus indicators for critical journeys and key UI states. **WCAG 2.1 AA is the project accessibility standard** referenced by feature requirements and MUST be named explicitly in acceptance criteria.
 - Negative security journeys for authorization-denied access, cross-church isolation, and privilege-escalation attempts MUST be included whenever a PR touches auth/RBAC/scoping behavior.
 
 **Tooling and execution:**
@@ -426,6 +429,22 @@ Code review MUST explicitly confirm constitution compliance. Non-compliance MUST
 
 ---
 
+## Constitution Exception Register
+
+Time-bound exceptions to a NON-NEGOTIABLE principle MUST be recorded here and referenced from the
+affected feature artifacts. An entry is valid only with owner, rationale, risk assessment, expiry
+date, and remediation plan (see Governance & Exceptions). When an entry expires it automatically
+becomes a merge and release blocker until renewed or closed by remediation.
+
+| ID | Principle | Scope | Owner | Rationale | Risk assessment | Expiry | Remediation plan | Status |
+|----|-----------|-------|-------|-----------|-----------------|--------|------------------|--------|
+| CE-011-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `011-member-onboarding-hardening` only | Platform Web Lead (feature owner, `011-member-onboarding-hardening`) | The existing `src/web` app has no Tailwind dependency and uses plain CSS (`App.css`). Retrofitting Tailwind inside a security-focused credential/onboarding feature would mix a platform-wide UI migration into credential work and inflate the change and risk surface. | Low: no new styling system or runtime dependency; no data or security behavior change; the deviation is pre-existing and confined to presentation; responsive Playwright cases (T115/T128) cover layout. | 2027-06-30 | A dedicated follow-up spec migrates the whole web app to Tailwind CSS and closes this entry; tracked on the feature roadmap and re-reviewed before expiry. | Open |
+
+Approved by the project governance owner on 2026-12-02 as part of the `011-member-onboarding-hardening`
+analysis remediation. An expired entry is renewed only through a new recorded approval.
+
+---
+
 ## Governance & Amendment
 
 This constitution supersedes conflicting local practices for church-management-system engineering decisions. Narrower guidance documents MUST align with it.
@@ -444,8 +463,8 @@ Amendments require documented rationale, impact assessment, review of affected w
 
 ### Compliance Review & Exceptions
 
-Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR review, and release-gate verification. Exceptions MUST be rare, explicit, time-bound, approved, recorded with owner/rationale/risk assessment/expiry date/remediation plan, and tracked to closure. An expired exception automatically becomes a merge and release blocker until renewed or replaced by a remediation.
+Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR review, and release-gate verification. Exceptions MUST be rare, explicit, time-bound, approved, recorded with owner/rationale/risk assessment/expiry date/remediation plan, and tracked to closure. Feature-scoped exceptions are recorded in the **Constitution Exception Register** above and cited by ID (`CE-<feature>-<nn>`) in the feature plan and spec; the register is authoritative, and a plan-level note without a matching register entry is not a valid exception. An expired exception automatically becomes a merge and release blocker until renewed or replaced by a remediation.
 
 ---
 
-**Version**: 3.0.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-11-30
+**Version**: 3.1.1 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-02

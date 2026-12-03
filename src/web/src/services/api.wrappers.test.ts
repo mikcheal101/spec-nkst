@@ -24,7 +24,6 @@ describe('api wrappers', () => {
   it('calls auth/profile/roles/config endpoints', async () => {
     const api = await import('./api')
     localStorage.setItem('accessToken', 't')
-    await api.authApi.register({ username: 'u', password: 'p' })
     await api.authApi.login({ username: 'u', password: 'p' })
     await api.authApi.refreshToken({ refreshToken: 'r' })
     await api.authApi.logout({ accessToken: 'a', refreshToken: 'r' })
@@ -50,8 +49,34 @@ describe('api wrappers', () => {
     expect((globalThis.fetch as any).mock.calls.length).toBeGreaterThan(20)
   })
 
-  it('calls church/people/pastor/elder/deacon/announcement/audit wrappers', async () => {
+  it('calls onboarding, credential, and member credential-retry wrappers', async () => {
     const api = await import('./api')
+    localStorage.setItem('accessToken', 't')
+
+    await api.authApi.resetUserCredential(7, 'step-up')
+    await api.authApi.firstLoginChangePassword({
+      currentPassword: 'a',
+      newPassword: 'b',
+      confirmPassword: 'b',
+    } as any)
+    await api.authApi.getOnboardingStatus()
+    await api.authApi.updateOnboardingProfile({
+      fullName: 'Ada', email: 'ada@example.org', phoneNumber: '08012345678',
+    })
+    await api.peopleApi.retryCredential(9)
+
+    const urls = (globalThis.fetch as any).mock.calls.map((call: any[]) => call[0])
+    expect(urls.some((url: string) => url.includes('/api/v1/users/7/credential/reset'))).toBe(true)
+    expect(urls.some((url: string) => url.includes('/api/v1/auth/first-login/change-password'))).toBe(true)
+    expect(urls.some((url: string) => url.includes('/api/v1/auth/onboarding/status'))).toBe(true)
+    expect(urls.some((url: string) => url.includes('/api/v1/auth/onboarding/profile'))).toBe(true)
+    expect(urls.some((url: string) => url.includes('/api/v1/members/9/credentials/retry'))).toBe(true)
+    expect(api.getMemberChurchError({
+      details: { fieldErrors: [{ field: 'churchId', message: 'MEMBER_CHURCH_REQUIRED' }] },
+    })).toBe('REQUIRED')
+  })
+
+  it('calls church/people/pastor/elder/deacon/announcement/audit wrappers', async () => {    const api = await import('./api')
     ;(globalThis.fetch as any)
       .mockResolvedValueOnce(jsonResponse({ data: { content: [], totalElements: 0, totalPages: 0, size: 20, number: 0 } }))
       .mockResolvedValueOnce(jsonResponse({ data: { id: 1 } }))

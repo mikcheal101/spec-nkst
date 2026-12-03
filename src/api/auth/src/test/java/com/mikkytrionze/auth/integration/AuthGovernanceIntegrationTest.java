@@ -77,6 +77,7 @@ class AuthGovernanceIntegrationTest {
     @Autowired PasswordEncoder passwordEncoder;
 
     String adminToken;
+    String superToken;
     User adminUser;
     User rootSuperAdmin;
     User secondarySuperAdmin;
@@ -108,7 +109,17 @@ class AuthGovernanceIntegrationTest {
         rootSuperAdmin = ensureUser("root-sa", "Password123!", AccountStatus.ACTIVE, true, Set.of(ERole.SUPER_ADMIN), Set.of());
         secondarySuperAdmin = ensureUser("sec-sa", "Password123!", AccountStatus.ACTIVE, false, Set.of(ERole.SUPER_ADMIN), Set.of());
         normalUser = ensureUser("normal-user", "Password123!", AccountStatus.ACTIVE, false, Set.of(ERole.MEMBER_BAPTISED), Set.of());
+        // User-governance list/provision is super-admin only; give the secondary super admin
+        // the governance permissions the endpoint requires.
+        Set<Permission> superPerms = new HashSet<>();
+        for (String k : List.of("MEMBERS:CREATE", "MEMBERS:READ", "MEMBERS:UPDATE",
+                "SETTINGS:READ", "SETTINGS:UPDATE", "SETTINGS:CREATE")) {
+            permissionRepository.findByKey(k).ifPresent(superPerms::add);
+        }
+        secondarySuperAdmin.setPermissions(superPerms);
+        userRepository.save(secondarySuperAdmin);
         adminToken = signIn("gov-admin", "Password123!");
+        superToken = signIn("sec-sa", "Password123!");
     }
 
     Role ensureRole(ERole name, boolean protectedRole) {
@@ -236,18 +247,18 @@ class AuthGovernanceIntegrationTest {
 
     @Test @Order(5)
     void userGovernance_listViewProvision_endpointsWork() throws Exception {
-        mockMvc.perform(get("/api/v1/users").header("Authorization", "Bearer " + adminToken))
+        mockMvc.perform(get("/api/v1/users").header("Authorization", "Bearer " + superToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", not(empty())))
                 .andExpect(jsonPath("$[0].username", notNullValue()));
 
-        mockMvc.perform(get("/api/v1/users/{id}", normalUser.getId()).header("Authorization", "Bearer " + adminToken))
+        mockMvc.perform(get("/api/v1/users/{id}", normalUser.getId()).header("Authorization", "Bearer " + superToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is(String.valueOf(normalUser.getId()))))
                 .andExpect(jsonPath("$.username", is("normal-user")));
 
         MvcResult created = mockMvc.perform(post("/api/v1/users")
-                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Authorization", "Bearer " + superToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"provisioned-user\",\"password\":\"Password123!\",\"roles\":[\"MEMBER_UNBAPTISED\"],\"status\":\"ACTIVE\"}"))
                 .andExpect(status().isOk())

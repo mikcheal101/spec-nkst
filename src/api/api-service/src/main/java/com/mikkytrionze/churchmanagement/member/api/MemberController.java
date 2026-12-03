@@ -2,6 +2,8 @@ package com.mikkytrionze.churchmanagement.member.api;
 
 import com.mikkytrionze.churchmanagement.member.api.request.MemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
+import com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
@@ -71,10 +73,16 @@ public class MemberController {
 
     @PostMapping
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'CREATE')")
-    public ResponseEntity<MemberResponse> createMember(@Valid @RequestBody MemberRequest request) {
+    public ResponseEntity<MemberCreateResponse> createMember(@Valid @RequestBody MemberRequest request) {
         log.info("Creating member: {}", request);
-        MemberResponse response = memberService.saveMember(request);
+        MemberCreateResponse response = memberService.saveMember(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/{id}/credentials/retry")
+    @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'CREATE')")
+    public ResponseEntity<CredentialStatusResponse> retryCredential(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(memberService.retryCredential(id));
     }
 
     @PutMapping("/{id}")

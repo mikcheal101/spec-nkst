@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.security;
 
 import com.mikkytrionze.auth.user.infrastructure.security.AuthTokenFilter;
+import com.mikkytrionze.auth.user.api.response.SecurityState;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import com.mikkytrionze.auth.user.domain.service.TokenBlacklistService;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -17,6 +18,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,6 +59,18 @@ class AuthTokenFilterTest {
         org.mockito.Mockito.lenient().when(userRepository.findByUsername(any())).thenReturn(java.util.Optional.empty());
     }
 
+    private Map<String, Object> securityClaims(long permissionEpoch) {
+        return io.jsonwebtoken.Jwts.claims()
+                .add("perm_epoch", permissionEpoch)
+                .add(SecurityState.CLAIM_MUST_CHANGE_PASSWORD, false)
+                .add(SecurityState.CLAIM_ONBOARDING_REQUIRED, false)
+                .add(SecurityState.CLAIM_ONBOARDING_MISSING, List.of())
+                .add(SecurityState.CLAIM_CREDENTIAL_STATE, "ACTIVE")
+                .add(SecurityState.CLAIM_CREDENTIAL_EPOCH, 0)
+                .add(SecurityState.CLAIM_SECURITY_STATE_VERSION, SecurityState.SECURITY_STATE_VERSION)
+                .build();
+    }
+
     @Test
     void doFilterInternal_withNoAuthHeader_passesThrough() throws Exception {
         when(request.getHeader("Authorization")).thenReturn(null);
@@ -72,7 +87,7 @@ class AuthTokenFilterTest {
         String username = "test-user";
         UserDetails userDetails = new org.springframework.security.core.userdetails.User(
                 username, "password", Collections.emptyList());
-        var claims = io.jsonwebtoken.Jwts.claims().add("perm_epoch", 0).build();
+        var claims = securityClaims(0);
         com.mikkytrionze.auth.user.domain.model.User user = com.mikkytrionze.auth.user.domain.model.User.builder()
                 .id(1L).username(username).accountStatus(com.mikkytrionze.auth.user.domain.model.AccountStatus.ACTIVE).permissionEpoch(0L).build();
 
@@ -152,7 +167,7 @@ class AuthTokenFilterTest {
     void doFilterInternal_withStalePermissionEpoch_returns401() throws Exception {
         String token = "stale-jwt";
         String username = "test-user";
-        var claims = io.jsonwebtoken.Jwts.claims().add("perm_epoch", 1).build();
+        var claims = securityClaims(1);
         com.mikkytrionze.auth.user.domain.model.User user = com.mikkytrionze.auth.user.domain.model.User.builder()
                 .id(1L).username(username).accountStatus(com.mikkytrionze.auth.user.domain.model.AccountStatus.ACTIVE).permissionEpoch(2L).build();
         when(request.getHeader("Authorization")).thenReturn("Bearer " + token);
@@ -177,7 +192,7 @@ class AuthTokenFilterTest {
     void doFilterInternal_withMatchingPermissionEpoch_setsAuthentication() throws Exception {
         String token = "ok-jwt";
         String username = "test-user";
-        var claims = io.jsonwebtoken.Jwts.claims().add("perm_epoch", 2).build();
+        var claims = securityClaims(2);
         com.mikkytrionze.auth.user.domain.model.User user = com.mikkytrionze.auth.user.domain.model.User.builder()
                 .id(1L).username(username).accountStatus(com.mikkytrionze.auth.user.domain.model.AccountStatus.ACTIVE).permissionEpoch(2L).build();
         UserDetails userDetails = new org.springframework.security.core.userdetails.User(username, "password", Collections.emptyList());

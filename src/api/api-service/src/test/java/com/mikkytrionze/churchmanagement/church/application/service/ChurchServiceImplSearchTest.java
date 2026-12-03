@@ -115,12 +115,12 @@ class ChurchServiceImplSearchTest {
     }
 
     @Test
-    void twoHundredCodePointsAreAccepted() {
+    void oneHundredCodePointsAreAccepted() {
         when(securityUtils.isSuperAdmin()).thenReturn(true);
         when(churchRepository.searchAll(any(), any(Pageable.class)))
                 .thenAnswer(invocation -> page(invocation.getArgument(1)));
 
-        String term = "a".repeat(200);
+        String term = "a".repeat(100);
         churchService.getChurches(PageRequest.of(0, 10), term);
 
         verify(churchRepository).searchAll(eq(term), any(Pageable.class));
@@ -132,23 +132,23 @@ class ChurchServiceImplSearchTest {
         when(churchRepository.searchAll(any(), any(Pageable.class)))
                 .thenAnswer(invocation -> page(invocation.getArgument(1)));
 
-        String accepted = "😀".repeat(200);
+        String accepted = "😀".repeat(100);
         churchService.getChurches(PageRequest.of(0, 10), accepted);
         verify(churchRepository).searchAll(eq(accepted), any(Pageable.class));
 
-        String rejected = "😀".repeat(201);
+        String rejected = "😀".repeat(101);
         assertThatThrownBy(() -> churchService.getChurches(PageRequest.of(0, 10), rejected))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("200 characters or fewer");
+                .hasMessageContaining("100 characters or fewer");
     }
 
     @Test
-    void twoHundredAndOneCodePointsAreRejected() {
-        String term = "a".repeat(201);
+    void oneHundredAndOneCodePointsAreRejected() {
+        String term = "a".repeat(101);
 
         assertThatThrownBy(() -> churchService.getChurches(PageRequest.of(0, 10), term))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("200 characters or fewer");
+                .hasMessageContaining("100 characters or fewer");
         verify(churchRepository, never()).searchAll(any(), any());
     }
 }

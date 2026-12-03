@@ -6,6 +6,7 @@ import com.mikkytrionze.churchmanagement.member.infrastructure.credentials.Crede
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
@@ -51,7 +52,9 @@ public class MemberCredentialReconciliationJob {
     public MemberCredentialReconciliationJob(
             MemberRepository memberRepository,
             CredentialProvisioningClient credentialProvisioningClient,
-            StringRedisTemplate redisTemplate,
+            // Optional: without a Redis template the job still runs (single-instance/dev/test
+            // profiles) but cannot take the cross-instance lease.
+            ObjectProvider<StringRedisTemplate> redisProvider,
             MeterRegistry meterRegistry,
             @Value("${members.provisioning-reconciliation.older-than-minutes:10}") int olderThanMinutes,
             @Value("${members.provisioning-reconciliation.batch-size:50}") int batchSize,
@@ -60,7 +63,7 @@ public class MemberCredentialReconciliationJob {
             @Value("${members.provisioning-reconciliation.lease-seconds:120}") long leaseSeconds) {
         this.memberRepository = memberRepository;
         this.credentialProvisioningClient = credentialProvisioningClient;
-        this.redisTemplate = redisTemplate;
+        this.redisTemplate = redisProvider == null ? null : redisProvider.getIfAvailable();
         this.meterRegistry = meterRegistry;
         this.olderThanMinutes = Math.max(0, olderThanMinutes);
         this.batchSize = Math.max(1, batchSize);

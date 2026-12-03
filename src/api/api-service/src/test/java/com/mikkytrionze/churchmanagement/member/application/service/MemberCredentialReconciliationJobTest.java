@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -40,6 +41,7 @@ class MemberCredentialReconciliationJobTest {
     @Mock CredentialProvisioningClient credentialProvisioningClient;
     @Mock StringRedisTemplate redisTemplate;
     @Mock ValueOperations<String, String> valueOperations;
+    @Mock ObjectProvider<StringRedisTemplate> redisProvider;
 
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private MemberCredentialReconciliationJob job;
@@ -49,8 +51,9 @@ class MemberCredentialReconciliationJobTest {
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
                 .thenReturn(true);
+        lenient().when(redisProvider.getIfAvailable()).thenReturn(redisTemplate);
         job = new MemberCredentialReconciliationJob(memberRepository, credentialProvisioningClient,
-                redisTemplate, meterRegistry, 1, 50, 3, 0, 120);
+                redisProvider, meterRegistry, 1, 50, 3, 0, 120);
     }
 
     private Member member(long id, String tel, Long userId, boolean deleted) {
@@ -137,6 +140,23 @@ class MemberCredentialReconciliationJobTest {
         job.reconcile();
 
         verifyNoInteractions(memberRepository, credentialProvisioningClient);
+    }
+
+    @Test
+    void runsWithoutALeaseWhenRedisIsAbsent() {
+        @SuppressWarnings("unchecked")
+        org.springframework.beans.factory.ObjectProvider<StringRedisTemplate> empty = org.mockito.Mockito.mock(
+                org.springframework.beans.factory.ObjectProvider.class);
+        when(empty.getIfAvailable()).thenReturn(null);
+        MemberCredentialReconciliationJob withoutRedis = new MemberCredentialReconciliationJob(
+                memberRepository, credentialProvisioningClient, empty, meterRegistry, 1, 50, 3, 0, 120);
+        when(memberRepository.findUnlinkedCreatedBefore(any(LocalDateTime.class), any()))
+                .thenReturn(List.of());
+
+        withoutRedis.reconcile();
+
+        verify(memberRepository).findUnlinkedCreatedBefore(any(LocalDateTime.class), any());
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test

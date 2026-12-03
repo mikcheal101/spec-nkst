@@ -20,7 +20,9 @@ services:
 # dead-lettered. Disabled by default; a single Redis lease prevents concurrent runs.
 members:
   provisioning-reconciliation:
-    enabled: ${MEMBERS_PROVISIONING_RECONCILIATION_ENABLED:false}
+    # Enabled by default: it is the safety net when the member-created consumer exhausts its
+    # bounded retry (or the event is DLQ'd). It is idempotent, leased, and never creates identities.
+    enabled: ${MEMBERS_PROVISIONING_RECONCILIATION_ENABLED:true}
     delay-ms: ${MEMBERS_PROVISIONING_RECONCILIATION_DELAY_MS:60000}
     older-than-minutes: ${MEMBERS_PROVISIONING_RECONCILIATION_OLDER_THAN_MINUTES:10}
     batch-size: ${MEMBERS_PROVISIONING_RECONCILIATION_BATCH_SIZE:50}

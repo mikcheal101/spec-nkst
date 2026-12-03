@@ -22,10 +22,11 @@ vi.mock('../hooks/useSecurityState', () => ({
 const mockLogin = vi.fn()
 const mockLogout = vi.fn()
 let mockUser: any = { username: 'temporary-user', mustChangePassword: true }
+let mockLoading = false
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     user: mockUser,
-    loading: false,
+    loading: mockLoading,
     login: mockLogin,
     logout: mockLogout,
     hasPermission: () => false,
@@ -57,6 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockLocationState = { from: '/members?page=2' }
   mockUser = { username: 'temporary-user', mustChangePassword: true }
+  mockLoading = false
   mockLogin.mockResolvedValue(null)
 })
 
@@ -155,9 +157,130 @@ describe('FirstLogin rotation', () => {
     expect(await screen.findByText('firstLogin.signInAgain')).toBeInTheDocument()
     expect(mockNavigate).not.toHaveBeenCalled()
   })
+
+  it('requires all three fields before calling the API', async () => {
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+
+    await user.click(screen.getByText('firstLogin.submit'))
+
+    expect(mockMutation).not.toHaveBeenCalled()
+    expect(screen.getByText('firstLogin.requiredFields')).toBeInTheDocument()
+  })
+
+  it('explains that an ineligible account cannot rotate', async () => {
+    mockMutation.mockRejectedValue(new ApiError('ineligible', {
+      status: 401,
+      code: 'AUTH_ACCOUNT_NOT_ELIGIBLE',
+    }))
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+    const fields = fillForm()
+
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+
+    expect(await screen.findByText('firstLogin.notEligible')).toBeInTheDocument()
+  })
+
+  it('maps unknown policy entries to their message or the generic violation label', async () => {
+    mockMutation.mockRejectedValue(new ApiError('policy', {
+      status: 400,
+      code: 'PASSWORD_POLICY_VIOLATION',
+      details: {
+        violations: [
+          { code: 'NOT_A_REAL_CODE' },
+          { message: 'Custom policy detail' },
+          null,
+          { code: 'MISSING_NUMBER' },
+        ],
+      },
+    }))
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+    const fields = fillForm()
+
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+
+    expect(await screen.findByText('Custom policy detail')).toBeInTheDocument()
+    expect(screen.getAllByText('firstLogin.violations.UNKNOWN')).toHaveLength(2)
+    expect(screen.getByText('firstLogin.violations.MISSING_NUMBER')).toBeInTheDocument()
+  })
+
+  it('shows an API message or the generic fallback for other failures', async () => {
+    mockMutation.mockRejectedValueOnce(new ApiError('Rotation failed', { status: 500 }))
+    const user = userEvent.setup()
+    const { unmount } = render(<FirstLogin />)
+    let fields = fillForm()
+
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+    expect(await screen.findByText('Rotation failed')).toBeInTheDocument()
+    unmount()
+
+    mockMutation.mockRejectedValueOnce(new Error('socket closed'))
+    render(<FirstLogin />)
+    fields = fillForm()
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+    expect(await screen.findByText('firstLogin.genericError')).toBeInTheDocument()
+  })
+
+  it('signs out from the rotation page', async () => {
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+
+    await user.click(screen.getByText('firstLogin.signOut'))
+    expect(mockLogout).toHaveBeenCalled()
+  })
+
+  it('resumes the dashboard when no safe return route is supplied', async () => {
+    mockLocationState = null
+    mockMutation.mockResolvedValue({ securityState: {} })
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+    const fields = fillForm()
+
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+
+    await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/dashboard', { replace: true }))
+  })
+
+  it('never returns a rotation page to itself', async () => {
+    mockLocationState = { from: '/first-login' }
+    mockMutation.mockResolvedValue({ securityState: {} })
+    const user = userEvent.setup()
+    render(<FirstLogin />)
+    const fields = fillForm()
+
+    await user.type(fields.current, fields.values.current)
+    await user.type(fields.next, fields.values.next)
+    await user.type(fields.confirm, fields.values.confirm)
+    await user.click(screen.getByText('firstLogin.submit'))
+
+    await vi.waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/dashboard', { replace: true }))
+  })
 })
 
 describe('FirstLoginRoute guard', () => {
+  it('shows the loading screen while the session resolves', () => {
+    mockLoading = true
+    render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)
+    expect(screen.getByText('common.loading')).toBeInTheDocument()
+    expect(screen.queryByText('form')).not.toBeInTheDocument()
+  })
   it('redirects unauthenticated visitors to sign-in', () => {
     mockUser = null
     render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)

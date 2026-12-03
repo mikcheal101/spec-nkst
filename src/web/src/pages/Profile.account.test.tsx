@@ -113,4 +113,86 @@ describe('Profile account section', () => {
     const clearButtons = screen.getAllByText('profile.account.clear') as HTMLButtonElement[]
     expect(clearButtons.every((button) => button.disabled)).toBe(true)
   })
+
+  it('shows conflict guidance for email and phone without disclosing the other account', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Profile />)
+    await screen.findByTestId('account-profile-section')
+
+    mockUpdateAccount.mockRejectedValueOnce(new ApiError('email', {
+      status: 409,
+      code: 'EMAIL_ALREADY_EXISTS',
+    }))
+    await user.type(screen.getByLabelText('onboarding.fields.email'), '.other')
+    await user.click(screen.getByTestId('account-profile-save'))
+    expect(await screen.findByText('onboarding.conflicts.email')).toBeInTheDocument()
+    unmount()
+
+    mockUpdateAccount.mockRejectedValueOnce(new ApiError('phone', {
+      status: 409,
+      code: 'PHONE_ALREADY_EXISTS',
+    }))
+    render(<Profile />)
+    await screen.findByTestId('account-profile-section')
+    await user.type(screen.getByLabelText('onboarding.fields.phoneNumber'), '9')
+    await user.click(screen.getByTestId('account-profile-save'))
+    expect(await screen.findByText('onboarding.conflicts.phone')).toBeInTheDocument()
+  })
+
+  it('shows the explicit-clear rejection after the confirmation step', async () => {
+    const user = userEvent.setup()
+    render(<Profile />)
+    await screen.findByTestId('account-profile-section')
+
+    await user.click(screen.getAllByText('profile.account.clear')[1])
+    await user.click(screen.getByTestId('account-profile-save'))
+    expect(screen.getByText('profile.account.clearWarning')).toBeInTheDocument()
+
+    mockUpdateAccount.mockRejectedValueOnce(new ApiError('clear', {
+      status: 400,
+      code: 'PROFILE_CLEAR_NOT_ALLOWED',
+    }))
+    await user.click(screen.getByText('profile.account.confirmClear'))
+    expect(await screen.findByText('profile.account.clearNotAllowed')).toBeInTheDocument()
+  })
+
+  it('shows the API message or the generic save fallback for other failures', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<Profile />)
+    await screen.findByTestId('account-profile-section')
+
+    mockUpdateAccount.mockRejectedValueOnce(new ApiError('Profile service unavailable', { status: 503 }))
+    await user.type(screen.getByLabelText('onboarding.fields.fullName'), '!')
+    await user.click(screen.getByTestId('account-profile-save'))
+    expect(await screen.findByText('Profile service unavailable')).toBeInTheDocument()
+    unmount()
+
+    mockUpdateAccount.mockRejectedValueOnce(new Error('socket closed'))
+    render(<Profile />)
+    await screen.findByTestId('account-profile-section')
+    await user.type(screen.getByLabelText('onboarding.fields.fullName'), '!')
+    await user.click(screen.getByTestId('account-profile-save'))
+    expect(await screen.findByText('profile.account.saveFailed')).toBeInTheDocument()
+  })
+
+  it('renders nothing while the status is loading or absent', () => {
+    mockStatus.mockReturnValue({ data: undefined, isLoading: true })
+    const { unmount } = render(<Profile />)
+    expect(screen.queryByTestId('account-profile-section')).not.toBeInTheDocument()
+    unmount()
+
+    mockStatus.mockReturnValue({ data: undefined, isLoading: false })
+    render(<Profile />)
+    expect(screen.queryByTestId('account-profile-section')).not.toBeInTheDocument()
+  })
+
+  it('falls back to empty fields when persisted values are null', async () => {
+    mockStatus.mockReturnValue(completeStatus({ fullName: null, email: null, phoneNumber: null }))
+    render(<Profile />)
+
+    await screen.findByTestId('account-profile-section')
+    expect(screen.getByLabelText('onboarding.fields.fullName')).toHaveValue('')
+    expect(screen.getByLabelText('onboarding.fields.email')).toHaveValue('')
+    expect(screen.getByLabelText('onboarding.fields.phoneNumber')).toHaveValue('')
+  })
 })

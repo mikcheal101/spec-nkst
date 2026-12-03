@@ -223,7 +223,6 @@ describe('Admins', () => {
     const user = userEvent.setup()
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
-    const inputs = document.querySelectorAll('.mf-input')
     await user.click(document.querySelector('.mf-footer .mf-btn-save')!)
     expect(mockMutateAsync).not.toHaveBeenCalled()
   })

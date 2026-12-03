@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { useChurches, useAllChurches, useChurchSearch, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin } from './useChurches'
+import { useChurches, useAllChurches, useChurchSearch, useChurch, useCreateChurch, useUpdateChurch, useDeleteChurch, useSubChurches, useChurchesAdminStatus, useSubChurchAdminAssignments, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useRemoveSubChurchAdmin, normalizeChurchSearchQuery } from './useChurches'
 
 vi.mock('../services/api', () => ({
   churchApi: {
@@ -297,6 +297,24 @@ describe('useChurchSearch', () => {
 
     expect(result.current.fetchStatus).toBe('idle')
     expect(churchApi.list).not.toHaveBeenCalled()
+  })
+
+  it('normalizes an undefined or null query to an empty string', () => {
+    expect(normalizeChurchSearchQuery(undefined)).toBe('')
+    expect(normalizeChurchSearchQuery(null)).toBe('')
+    expect(normalizeChurchSearchQuery('  grace  ')).toBe('grace')
+  })
+
+  it('tolerates a page with no content array', async () => {
+    vi.mocked(churchApi.list).mockResolvedValueOnce({
+      data: { content: undefined, totalElements: 0, totalPages: 1, number: 0, size: 20 },
+    } as any)
+
+    const { result } = renderHook(() => useChurchSearch({ query: '', enabled: true }), { wrapper: createWrapper() })
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.churches).toEqual([])
+    expect(result.current.hasNextPage).toBe(false)
   })
 })
 

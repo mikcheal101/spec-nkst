@@ -57,6 +57,7 @@ describe('parseSecurityState', () => {
     expect(parseSecurityState(partial)).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
 
     expect(parseSecurityState(validClaims({ must_change_password: 'false' })).issue).toBe('MALFORMED')
+    expect(parseSecurityState(validClaims({ onboarding_missing: 'PROFILE' })).issue).toBe('MALFORMED')
     expect(parseSecurityState(validClaims({ onboarding_missing: ['PROFILE', 'UNKNOWN'] })).issue)
       .toBe('MALFORMED')
     expect(parseSecurityState(validClaims({ cred_state: 'UNKNOWN' })).issue).toBe('MALFORMED')
@@ -86,6 +87,8 @@ describe('parseAccessTokenSecurityState', () => {
   it('gates missing, malformed, and legacy tokens', () => {
     expect(parseAccessTokenSecurityState(null)).toMatchObject({ gated: true, issue: 'ABSENT' })
     expect(parseAccessTokenSecurityState('not-a-jwt')).toMatchObject({ gated: true, issue: 'MALFORMED' })
+    expect(parseAccessTokenSecurityState('header..signature')).toMatchObject({ gated: true, issue: 'MALFORMED' })
+    expect(parseAccessTokenSecurityState('header.!!!.signature')).toMatchObject({ gated: true, issue: 'MALFORMED' })
     expect(parseAccessTokenSecurityState(tokenWith({ must_change_password: false })).issue)
       .toBe('MALFORMED')
   })
@@ -122,6 +125,26 @@ describe('parseSignInSecurityState', () => {
   it('gates malformed response state', () => {
     expect(parseSignInSecurityState({
       securityState: { mustChangePassword: false },
+    })).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
+
+    const valid = {
+      mustChangePassword: false,
+      onboardingRequired: false,
+      onboardingMissing: [] as unknown[],
+      credentialState: 'ACTIVE',
+      credentialEpoch: 1,
+    }
+    expect(parseSignInSecurityState({
+      securityState: { ...valid, onboardingMissing: 'PROFILE' },
+    })).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
+    expect(parseSignInSecurityState({
+      securityState: { ...valid, onboardingMissing: ['UNKNOWN'] },
+    })).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
+    expect(parseSignInSecurityState({
+      securityState: { ...valid, credentialState: 'UNKNOWN' },
+    })).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
+    expect(parseSignInSecurityState({
+      securityState: { ...valid, credentialEpoch: 1.5 },
     })).toMatchObject({ state: null, gated: true, issue: 'MALFORMED' })
   })
 })

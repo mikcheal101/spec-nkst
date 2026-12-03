@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('react-i18next', () => ({
@@ -22,8 +22,9 @@ vi.mock('../hooks/useSecurityState', () => ({
 
 const mockRefreshSession = vi.fn()
 let mockUser: any = { username: 'super-admin', securityState: { onboardingMissing: ['PROFILE'] } }
+let mockLoading = false
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: mockUser, refreshSession: mockRefreshSession }),
+  useAuth: () => ({ user: mockUser, loading: mockLoading, refreshSession: mockRefreshSession }),
 }))
 
 vi.mock('../components/AuthLayout', () => ({
@@ -54,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockLocationState = { from: '/settings' }
   mockUser = { username: 'super-admin', securityState: { onboardingMissing: ['PROFILE'] } }
+  mockLoading = false
   mockStatus.mockReturnValue(status())
   mockUpdate.mockResolvedValue({
     onboardingRequired: false,
@@ -174,5 +176,127 @@ describe('Onboarding', () => {
     mockUser = null
     render(<OnboardingRoute><div>form</div></OnboardingRoute>)
     expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/login')
+  })
+
+  it('OnboardingRoute shows the loading screen while the session is resolving', () => {
+    mockLoading = true
+    render(<OnboardingRoute><div>form</div></OnboardingRoute>)
+    expect(screen.getByText('common.loading')).toBeInTheDocument()
+    expect(screen.queryByText('form')).not.toBeInTheDocument()
+  })
+
+  it('clears a field error and any conflict when the operator edits the form', async () => {
+    mockStatus.mockReturnValue(status({ fullName: '', email: 'ada@example.org', phoneNumber: '08012345678' }))
+    const user = userEvent.setup()
+    render(<Onboarding />)
+
+    await user.click(screen.getByText('onboarding.save'))
+    expect(screen.getByText('onboarding.errors.fullNameRequired')).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('onboarding.fields.fullName'), 'Ada')
+    expect(screen.queryByText('onboarding.errors.fullNameRequired')).not.toBeInTheDocument()
+
+    mockUpdate.mockRejectedValueOnce(new ApiError('conflict', {
+      status: 409,
+      code: 'PHONE_ALREADY_EXISTS',
+    }))
+    await user.click(screen.getByText('onboarding.save'))
+    expect(await screen.findByText('onboarding.conflicts.phone')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('onboarding.fields.fullName'), '!')
+    expect(screen.queryByText('onboarding.conflicts.phone')).not.toBeInTheDocument()
+  })
+
+  it('rejects oversized values and accepts a formatted international phone', async () => {
+    mockStatus.mockReturnValue(status({ fullName: 'Ada', email: 'ada@example.org', phoneNumber: '08012345678' }))
+    const user = userEvent.setup()
+    const { unmount } = render(<Onboarding />)
+
+    fireEvent.change(screen.getByLabelText('onboarding.fields.fullName'), {
+      target: { value: 'a'.repeat(256) },
+    })
+    fireEvent.change(screen.getByLabelText('onboarding.fields.email'), {
+      target: { value: `${'a'.repeat(320)}@example.org` },
+    })
+    fireEvent.change(screen.getByLabelText('onboarding.fields.phoneNumber'), {
+      target: { value: '1'.repeat(33) },
+    })
+    await user.click(screen.getByText('onboarding.save'))
+
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(screen.getByText('onboarding.errors.fullNameTooLong')).toBeInTheDocument()
+    expect(screen.getByText('onboarding.errors.emailInvalid')).toBeInTheDocument()
+    expect(screen.getByText('onboarding.errors.phoneInvalid')).toBeInTheDocument()
+    unmount()
+
+    mockStatus.mockReturnValue(status({ email: 'ada@example.org' }))
+    render(<Onboarding />)
+    fireEvent.change(screen.getByLabelText('onboarding.fields.phoneNumber'), {
+      target: { value: '+233 (24) 123-4567' },
+    })
+    await user.click(screen.getByText('onboarding.save'))
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith({
+      fullName: 'Ada N. Operator',
+      email: 'ada@example.org',
+      phoneNumber: '+233 (24) 123-4567',
+    }))
+  })
+
+  it('maps server field errors and falls back for incomplete entries', async () => {
+    mockStatus.mockReturnValue(status({ email: 'ada@example.org' }))
+    mockUpdate.mockRejectedValueOnce(new ApiError('validation', {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      details: {
+        fieldErrors: [
+          { field: 'fullName', message: 'Name is invalid' },
+          { field: 'email' },
+          null,
+        ],
+      },
+    }))
+    const user = userEvent.setup()
+    render(<Onboarding />)
+
+    await user.click(screen.getByText('onboarding.save'))
+
+    expect(await screen.findByText('Name is invalid')).toBeInTheDocument()
+    expect(screen.getByText('onboarding.errors.generic')).toBeInTheDocument()
+    expect(screen.getByLabelText('onboarding.fields.email')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('shows the API message and a generic fallback for other failures', async () => {
+    mockStatus.mockReturnValue(status({ email: 'ada@example.org' }))
+    mockUpdate.mockRejectedValueOnce(new ApiError('Server unavailable', { status: 503 }))
+    const user = userEvent.setup()
+    const { unmount } = render(<Onboarding />)
+
+    await user.click(screen.getByText('onboarding.save'))
+    expect(await screen.findByText('Server unavailable')).toBeInTheDocument()
+    unmount()
+
+    mockUpdate.mockRejectedValueOnce(new Error('socket closed'))
+    render(<Onboarding />)
+    await user.click(screen.getByText('onboarding.save'))
+    expect(await screen.findByText('onboarding.errors.generic')).toBeInTheDocument()
+  })
+
+  it('defaults a cleared or self-referential return route to the dashboard', async () => {
+    mockLocationState = null
+    mockStatus.mockReturnValue(status({ fullName: 'Ada', email: 'ada@example.org', phoneNumber: '08012345678' }))
+    const user = userEvent.setup()
+    const { unmount } = render(<Onboarding />)
+
+    await user.click(screen.getByText('onboarding.save'))
+    await screen.findByTestId('onboarding-success')
+    await user.click(screen.getByText('onboarding.success.continue'))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/dashboard', { replace: true })
+    unmount()
+
+    mockLocationState = { from: '/onboarding' }
+    render(<Onboarding />)
+    await user.click(screen.getByText('onboarding.save'))
+    await screen.findByTestId('onboarding-success')
+    await user.click(screen.getByText('onboarding.success.continue'))
+    expect(mockNavigate).toHaveBeenLastCalledWith('/dashboard', { replace: true })
   })
 })

@@ -171,7 +171,13 @@ async function request<T>(
   try {
     const res = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
 
-    if (res.status === 401 && !endpoint.includes('/auth/refresh') && !endpoint.includes('/auth/sign-in') && !endpoint.includes('/auth/sign-out')) {
+    if (res.status === 401
+      && !endpoint.includes('/auth/refresh')
+      && !endpoint.includes('/auth/sign-in')
+      && !endpoint.includes('/auth/sign-out')
+      // A gated account must receive the first-login error (e.g. expired credential)
+      // directly; trying to refresh would redirect away from the recovery screen.
+      && !endpoint.includes('/auth/first-login/')) {
       const initialMeta = extractErrorMeta(res, await readBody(res))
       if (!isRefreshing) {
         isRefreshing = true
@@ -451,13 +457,6 @@ export interface CredentialResetResponse {
 
 /** Auth & user management endpoints (identity-service, `AUTH_API_BASE`). */
 export const authApi = {
-  register(data: RegisterRequest) {
-    return request<{ message: string }>('/api/v1/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }, AUTH_API_BASE)
-  },
-
   login(data: LoginRequest) {
     return request<AuthResponse>('/api/v1/auth/sign-in', {
       method: 'POST',

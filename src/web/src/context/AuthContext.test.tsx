@@ -5,13 +5,17 @@ import type { ReactNode } from 'react'
 const mockMutateAsyncLogin = vi.fn()
 const mockMutateAsyncLogout = vi.fn()
 const mockGetMyPermissions = vi.fn()
+const mockRefreshToken = vi.fn()
 
 vi.mock('../hooks/useAuth', () => ({
   useLogin: () => ({ mutateAsync: mockMutateAsyncLogin }),
   useLogout: () => ({ mutateAsync: mockMutateAsyncLogout }),
 }))
 vi.mock('../services/api', () => ({
-  authApi: { getMyPermissions: (...args: any[]) => mockGetMyPermissions(...args) },
+  authApi: {
+    getMyPermissions: (...args: any[]) => mockGetMyPermissions(...args),
+    refreshToken: (...args: any[]) => mockRefreshToken(...args),
+  },
 }))
 
 import { AuthProvider, useAuth } from './AuthContext'
@@ -296,6 +300,68 @@ describe('loading property', () => {
 })
 
 describe('permission refresh and session cutoff', () => {
+  it('refreshSession fails when no refresh token is stored', async () => {
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+    expect(mockRefreshToken).not.toHaveBeenCalled()
+  })
+
+  it('refreshSession fails when the refresh call errors or returns no data', async () => {
+    localStorage.setItem('refreshToken', 'rt')
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    mockRefreshToken.mockResolvedValueOnce({ error: 'expired' })
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+
+    mockRefreshToken.mockResolvedValueOnce({ data: null })
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+  })
+
+  it('refreshSession fails closed when the rotated token cannot be parsed', async () => {
+    localStorage.setItem('refreshToken', 'rt')
+    mockRefreshToken.mockResolvedValueOnce({
+      data: { accessToken: 'not-a-jwt', refreshToken: 'rt2' },
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+  })
+
+  it('refreshSession returns the rotated gate state and handles a transport failure', async () => {
+    localStorage.setItem('refreshToken', 'rt')
+    const token = makeToken({
+      sub: 'u',
+      must_change_password: true,
+      onboarding_required: false,
+      onboarding_missing: [],
+      cred_state: 'TEMPORARY',
+      cred_epoch: 1,
+      sec_state_v: 1,
+    })
+    mockRefreshToken.mockResolvedValueOnce({
+      data: { accessToken: token, refreshToken: 'rt2' },
+    })
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+    expect(result.current.user?.username).toBe('u')
+
+    mockRefreshToken.mockRejectedValueOnce(new Error('network down'))
+    await act(async () => {
+      expect(await result.current.refreshSession()).toBe(false)
+    })
+  })
+
   it('refreshPermissions normalizes canonical and legacy permission payloads', async () => {
     const token = makeToken({ sub: 'u', permissions: ['OLD'], roles: [] })
     localStorage.setItem('accessToken', token)

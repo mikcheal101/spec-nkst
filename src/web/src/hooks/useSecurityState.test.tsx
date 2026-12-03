@@ -7,6 +7,8 @@ vi.mock('../services/api', () => ({
   authApi: {
     firstLoginChangePassword: vi.fn(),
     resetUserCredential: vi.fn(),
+    getOnboardingStatus: vi.fn(),
+    updateOnboardingProfile: vi.fn(),
   },
 }))
 
@@ -21,8 +23,10 @@ vi.mock('./useApi', () => ({
 import {
   oneTimeCredentialFrom,
   useFirstLoginChangePassword,
+  useOnboardingStatus,
   useResetUserCredential,
   useSecurityState,
+  useUpdateOnboardingProfile,
 } from './useSecurityState'
 import { authApi } from '../services/api'
 
@@ -98,6 +102,64 @@ describe('useSecurityState', () => {
       await result.current.mutateAsync({ userId: 7, stepUpToken: 'step-up' })
     })
     await waitFor(() => expect(mock.resetUserCredential).toHaveBeenCalledWith(7, 'step-up'))
+  })
+
+  it('loads onboarding status with an optional enabled flag', async () => {
+    mock.getOnboardingStatus.mockResolvedValue({
+      data: {
+        onboardingRequired: true,
+        passwordChangeRequired: true,
+        profileRequired: true,
+        missing: ['PASSWORD', 'PROFILE'],
+        fullName: null,
+        email: null,
+        phoneNumber: null,
+      },
+    })
+    const { result } = renderHook(() => useOnboardingStatus(), { wrapper })
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.data?.missing).toEqual(['PASSWORD', 'PROFILE'])
+
+    const disabled = renderHook(() => useOnboardingStatus({ enabled: false }), { wrapper })
+    expect(disabled.result.current.fetchStatus).toBe('idle')
+  })
+
+  it('updates the onboarding profile and refreshes the status cache', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const setSpy = vi.spyOn(client, 'setQueryData')
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries')
+    const localWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    )
+    const status = {
+      onboardingRequired: false,
+      passwordChangeRequired: false,
+      profileRequired: false,
+      missing: [],
+      fullName: 'Ada',
+      email: 'ada@example.org',
+      phoneNumber: '08012345678',
+    }
+    mock.updateOnboardingProfile.mockResolvedValue({ data: status })
+    const { result } = renderHook(() => useUpdateOnboardingProfile(), { wrapper: localWrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        fullName: 'Ada',
+        email: 'ada@example.org',
+        phoneNumber: '08012345678',
+      })
+    })
+
+    expect(mock.updateOnboardingProfile).toHaveBeenCalledWith({
+      fullName: 'Ada',
+      email: 'ada@example.org',
+      phoneNumber: '08012345678',
+    })
+    expect(setSpy).toHaveBeenCalledWith(['onboardingStatus'], status)
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['onboardingStatus'] })
   })
 })
 

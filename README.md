@@ -72,7 +72,8 @@ credential and have the user complete `/first-login` (and `/onboarding` when gat
 
 The Docker Compose stack is a development/test environment using synthetic credentials. TLS/HTTPS
 for the public API and TLS/mTLS for the credential-bearing internal hop are required in the
-Kubernetes deployment and are verified by the reserved follow-up spec **`TBD-K8S-DEPLOY`**.
+Kubernetes deployment; see [Kubernetes deployment](#kubernetes-deployment-helm) below and
+`docs/deployment/kubernetes.md`.
 
 ### E2E credentials
 
@@ -108,3 +109,77 @@ Local runs use the non-production canonical seed admin only outside CI. CI must
 inject `NKST_E2E_BOOTSTRAP_USERNAME` and `NKST_E2E_BOOTSTRAP_PASSWORD` from a
 secret store. Never commit those values; `src/web/.env.e2e.example` is the
 committed-safe template.
+
+## Kubernetes deployment (Helm)
+
+The platform ships as one Helm release in `deploy/helm/church-platform/`. The full
+runbook — prerequisites, secret-manager wiring, TLS/mTLS, backup and restore, and the
+promotion gate — is in [`docs/deployment/kubernetes.md`](docs/deployment/kubernetes.md).
+
+### Render and lint before installing
+
+```bash
+# Lint and render every environment (dev/staging/production).
+deploy/scripts/validate-helm-render.sh
+
+# Render one environment locally to inspect the manifests.
+helm template church-platform deploy/helm/church-platform \
+  --namespace church-platform \
+  --values deploy/helm/church-platform/values-dev.yaml
+```
+
+`validate-helm-render.sh` runs `helm lint`, renders each environment, and enforces the
+schema, digest, and production-safety checks.
+
+### Install or upgrade
+
+```bash
+helm upgrade --install church-platform deploy/helm/church-platform \
+  --namespace church-platform --create-namespace \
+  --values deploy/helm/church-platform/values-production.yaml \
+  --atomic --timeout 15m
+
+kubectl rollout status deployment/church-platform-web --namespace church-platform
+kubectl rollout status deployment/church-platform-api-service --namespace church-platform
+kubectl rollout status deployment/church-platform-auth --namespace church-platform
+```
+
+Use `values-staging.yaml` or `values-dev.yaml` for those environments. In-cluster MySQL,
+Redis, backups, and restore are chart-managed; external secrets come from External Secrets
+Operator, so the referenced remote keys must exist before install.
+
+### Roll back
+
+```bash
+helm history church-platform --namespace church-platform
+helm rollback church-platform <previous-revision> \
+  --namespace church-platform --wait --timeout 5m
+```
+
+### Verify a release
+
+```bash
+# Clean-environment install gate (installs, waits, smokes the release).
+deploy/scripts/smoke-deploy.sh --environment staging --namespace church-platform-staging \
+  --release church-platform
+
+# Run every owner verifier in promotion mode and build the evidence manifest.
+# Set PROMOTION_MANIFEST_KEY to sign the manifest; production requires a signature.
+PROMOTION_MANIFEST_KEY=... deploy/scripts/collect-promotion-evidence.sh \
+  --environment staging --namespace church-platform-staging --release church-platform
+
+# Verify the signed evidence and write the deployment record.
+PROMOTION_MANIFEST_KEY=... deploy/scripts/verify-deployment.sh \
+  --environment staging --namespace church-platform-staging --release church-platform
+```
+
+`collect-promotion-evidence.sh` aggregates the owner scripts (`verify-secrets.sh`,
+`verify-network-tls.sh`, `verify-backup-restore.sh`, `verify-rollout.sh`,
+`verify-observability.sh`, `verify-availability-sli.sh`, `verify-redis-recovery.sh`,
+`verify-authz-boundaries.sh`) into one `<check>.result` per contract check plus a
+hash-bound `manifest.json`. A skipped check fails in promotion mode, and
+`verify-deployment.sh` rejects hand-written or unbound results. The 16 required checks and
+their evidence contract are defined in
+[`specs/012-k8s-deployment/contracts/deployment-verification-contract.md`](specs/012-k8s-deployment/contracts/deployment-verification-contract.md).
+Do not `kubectl apply` or `kubectl edit` resources owned by the release; change values and
+re-run the release instead.

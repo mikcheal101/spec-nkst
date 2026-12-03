@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Define the production Kubernetes deployment specification for the web, API, MySQL, and Redis services, including Kubernetes/Helm deployment manifests, external TLS termination at the ingress/gateway layer (closing the deferred TLS requirement from FR-055, T134, and T136), environment secret management, health probes, and deployment readiness verification."
+**Input**: User description: "Define the production Kubernetes deployment specification for the web, API, MySQL, and Redis services, including Kubernetes/Helm deployment manifests, external TLS termination at the ingress/gateway layer (closing deferred FR-055/T134/T136; see `contracts/deployment-verification-contract.md` for canonical closure evidence), environment secret management, health probes, and deployment readiness verification."
 
 ## Clarifications
 
@@ -16,6 +16,7 @@
 - Q: Which secret store should supply runtime credentials and keys to the production workloads? → A: External secret manager synced into Kubernetes Secrets by an operator.
 - Q: When should the "no-downtime rolling update" guarantee apply for a normal release? → A: At expected production load, with zero failed user requests during the rollout.
 - Q: Where must MySQL backups be stored so a restore can succeed after a cluster loss? → A: External object storage outside the cluster, with credentials supplied by the secret store.
+- Q: What request volume should count as “expected production load” for the zero-failed-request rolling update guarantee? → A: Moderate load: 200 concurrent users, 100 req/s.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -139,36 +140,36 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 
 - **FR-008**: Only the public web and API entry points MUST be reachable from outside the private service network; MySQL, Redis, and internal-only API surfaces MUST NOT be externally reachable.
 - **FR-009**: All public traffic MUST be served over TLS at the ingress/gateway layer using a valid, trusted certificate; plaintext HTTP requests MUST be redirected to HTTPS and MUST NOT receive application content.
-- **FR-010**: The public entry point MUST use a modern TLS configuration, MUST present HSTS on encrypted responses, and MUST reject obsolete protocol versions and weak cipher suites.
-- **FR-011**: Certificate issuance and renewal MUST be automated or operationally scheduled, and certificate expiry MUST be monitored with an alert that fires before expiry.
+- **FR-010**: The public entry point MUST use a modern TLS configuration: TLS 1.2 or higher (TLS 1.3 preferred), TLS 1.0/1.1/SSL disabled, and weak cipher suites rejected per the approved ingress/gateway baseline (no NULL, EXPORT, RC4, or 3DES). It MUST present HSTS on encrypted responses and provide verification evidence that obsolete protocol versions and weak cipher suites are rejected.
+- **FR-011**: Certificate issuance and renewal MUST be automated or operationally scheduled with a documented renewal window and failure escalation. Certificate expiry MUST be monitored by an alert sourced from certificate validity/expiry metrics or scheduled checks that fires at least 14 days (336 hours) before expiry, and renewal/alert-failure evidence MUST be retained in the deployment verification record.
 - **FR-012**: The internal credential-bearing call from the API to the identity service MUST use TLS with mutual authentication and a dedicated service identity; a call without encryption or without the expected identity MUST be rejected.
 - **FR-013**: Internal service-to-service traffic MUST be deny-by-default, with explicit allowances only for the flows each workload requires.
-- **FR-014**: Database connections from application workloads MUST be encrypted, and the data services MUST reject plaintext client connections in production.
+- **FR-014**: Database connections from application workloads MUST be encrypted in transit. In production, data services MUST reject plaintext client connections; verification MUST include negative evidence showing a plaintext connection attempt is rejected with an exact failure result and zero unauthorized data access.
 
 **Secret and identity management**
 
 - **FR-015**: All credentials, signing keys, and service tokens MUST be supplied at runtime from an external secret manager synced into the environment's runtime secrets, and MUST NOT be committed to source control, embedded in deployment manifests, or baked into images.
 - **FR-016**: Each environment MUST use distinct secret values; production secrets MUST NOT be reusable in development or staging.
-- **FR-017**: Secret values MUST be rotatable in the external secret manager without rebuilding application images, and the rotation procedure MUST avoid a window in which a secret is exposed in plaintext.
+- **FR-017**: Secret values MUST be rotatable in the external secret manager without rebuilding application images. The rotation procedure MUST avoid plaintext exposure in manifests, images, process arguments, logs, deployment output, or telemetry; verification MUST include secret-scan evidence across those surfaces before, during, and after rotation, with exact pass/fail results and no secret material recorded.
 - **FR-018**: A missing, blank, or unreadable required secret MUST cause the affected service to fail closed at startup rather than fall back to a default value.
 - **FR-019**: Workloads MUST run with least-privilege service identities, and no application workload may require cluster-wide administrative permissions.
-- **FR-020**: Secret material MUST NOT appear in logs, error responses, telemetry, deployment output, or client-visible state.
+- **FR-020**: Secret material MUST NOT appear in logs, error responses, telemetry, deployment output, rendered manifests, image layers, or client-visible state. Verification MUST include automated scans/reviews of those surfaces with explicit pass/fail evidence and zero sensitive-value matches.
 
 **Health, observability, and verification**
 
 - **FR-021**: Each application workload MUST expose startup, readiness, and liveness signals; readiness MUST reflect the workload's ability to serve its dependencies and MUST remove unable instances from traffic.
 - **FR-022**: Liveness MUST restart an instance that cannot recover, while startup and readiness MUST prevent a still-initializing instance from receiving traffic.
 - **FR-023**: MySQL and Redis MUST expose health signals that the deployment uses to gate dependent workloads and to report availability.
-- **FR-024**: The deployment MUST emit structured logs, metrics, and traces with correlation identifiers, sufficient to diagnose a failed rollout and a failed readiness check without accessing secret values.
-- **FR-025**: Monitoring MUST alert on public endpoint availability, error rate, latency, probe failures, certificate expiry, secret-store failures, backup failures, and data-service availability.
-- **FR-026**: A deployment readiness verification MUST produce explicit pass/fail evidence for public encrypted access, HTTPS redirect, internal encrypted identity, dependency connectivity, probe behavior, secret sourcing, and backup/restore readiness.
+- **FR-024**: The deployment MUST emit structured logs, metrics, and traces with correlation identifiers propagated across ingress, web, api-service, and auth for request and rollout flows. Telemetry MUST be queryable through the configured observability backend (for example, log aggregation plus metrics/tracing backend), MUST retain correlation IDs and rollout/health failure status, and MUST be sufficient to diagnose a failed rollout and a failed readiness check without accessing secret values. Verification MUST capture representative query/export evidence.
+- **FR-025**: Monitoring MUST define alert rules with owner, severity, routing destination, and runbook link for public endpoint availability, error rate, latency, probe failures, certificate expiry, secret-store failures, backup failures, and data-service availability. Each alert MUST have a measurable threshold/window and verification evidence showing the rule is configured and test-fired or dry-run validated where supported.
+- **FR-026**: A deployment readiness verification MUST produce explicit pass/fail evidence for the full required check set defined in `contracts/deployment-verification-contract.md` (canonical owner), covering public TLS, HTTP redirect, internal mTLS identity, dependency connectivity, probe behavior, secret sourcing, secret rotation, backup/restore readiness, migration gate, authorization boundaries, promotion gate, storage encryption, availability SLI, observability/alerting, internal-surface exposure, and rollout timing.
 - **FR-027**: A deployment MUST NOT be declared successful or promoted until every readiness verification check passes; a failed check MUST record the failing item, evidence, and the rollback decision.
 
 **Data durability and recovery**
 
 - **FR-028**: MySQL MUST remain the authoritative system of record, and Redis MUST be treated as a rebuildable cache whose loss does not lose authoritative data.
-- **FR-029**: MySQL and Redis MUST run as in-cluster stateful workloads using persistent storage that survives workload restarts and rescheduling, and production data MUST be encrypted at rest.
-- **FR-030**: MySQL MUST have scheduled backups run by the deployment package, stored in external object storage outside the cluster failure domain with credentials supplied by the secret store, and a documented, tested restore procedure that meets a defined recovery time target.
+- **FR-029**: MySQL and Redis MUST run as in-cluster stateful workloads using persistent storage that survives workload restarts and rescheduling. Production authoritative persistent volumes, snapshots/backups, and restore artifacts MUST be encrypted at rest using platform-approved encryption (AES-256 or provider-managed equivalent) approved by the platform security/infrastructure owner per environment values; verification MUST record key-management configuration/evidence, storage-class/PVC/provider configuration, and evidence that unencrypted production storage is not accepted.
+- **FR-030**: MySQL MUST have scheduled backups run by the deployment package, stored in external object storage outside the cluster failure domain with credentials supplied by the secret store. Backups and restore artifacts MUST be encrypted in transit and at rest using approved object-storage/platform encryption (AES-256 or provider-managed equivalent) approved by the platform security/infrastructure owner per environment values, with key-management configuration/evidence recorded. Restore access MUST be authenticated, least-privilege, and auditable. A restore drill MUST be run at least quarterly (and before first production promotion), with RPO/RTO elapsed-time evidence and retained verification artifacts for at least 12 months.
 - **FR-031**: Database schema changes MUST run as a controlled step before dependent application rollout, MUST be additive and idempotent, and a failed migration MUST block promotion without corrupting existing data.
 - **FR-032**: Losing all cache contents MUST leave the application able to serve after rebuilding cached state from the system of record.
 
@@ -176,7 +177,7 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 
 - **FR-033**: The deployment MUST document prerequisites, environment values, rollout order, rollback procedure, secret rotation, backup/restore, and incident response for operators.
 - **FR-034**: Production promotion MUST be gated by the project's required quality and security checks, and no manual bypass may deploy an artifact that failed those gates.
-- **FR-035**: This specification MUST close the deferred TLS obligation recorded against FR-055, T134, and T136 in the member onboarding hardening work, and MUST record verification evidence under the reserved tracking identifier `TBD-K8S-DEPLOY`.
+- **FR-035**: This specification MUST close the deferred TLS obligation recorded against FR-055, T134, and T136 in the member onboarding hardening work; verification evidence and closure ownership are defined in `contracts/deployment-verification-contract.md` (canonical owner).
 - **FR-036**: The deployment MUST preserve existing authentication, authorization, church scoping, and data-ownership boundaries; it MUST NOT introduce a new privilege or widen an existing one.
 - **FR-037**: The deployment MUST provide a supported path to rotate the previously revoked signing key and any other credential identified as compromised, and MUST verify the rotated values are in use before promotion.
 
@@ -199,14 +200,14 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 - **SC-002**: 100% of credential-bearing internal calls are encrypted and authenticated, and 0 unauthenticated or unencrypted calls are accepted (verified by negative tests).
 - **SC-003**: 100% of production secrets are sourced from the environment's secret store, and secret scanning finds 0 real secrets in the repository, deployment package, or images.
 - **SC-004**: A standard production release completes from approved artifact to healthy serving state in 15 minutes or less, and a rollback completes in 5 minutes or less.
-- **SC-005**: A normal production rolling update at expected production load causes 0 failed user requests, and 0 requests are routed to an instance that is not ready.
+- **SC-005**: A normal production rolling update at expected production load (defined as 200 concurrent users, 100 req/s) causes 0 failed user requests, and 0 requests are routed to an instance that is not ready.
 - **SC-006**: A failed rollout or failed readiness check prevents promotion in 100% of cases and leaves the previous version serving.
 - **SC-007**: A required secret can be rotated with 0 image rebuilds and 0 plaintext exposures, and the affected services recover within 10 minutes.
 - **SC-008**: A database restore completes within a 2-hour recovery time target, with data loss no greater than 1 hour of committed changes.
 - **SC-009**: Loss of all cache contents causes 0 loss of authoritative data, and the application returns to normal serving within 10 minutes.
-- **SC-010**: The public web and API entry points achieve 99.9% monthly availability, measured at the public entry point.
+- **SC-010**: The public web and API entry points achieve 99.9% monthly availability, measured at the public entry point over a rolling 30-day window using the configured external synthetic probe/edge metrics as the source of record. Availability SLI/SLO queries, alert thresholds, and measurement evidence MUST be captured in the deployment verification record.
 - **SC-011**: 100% of production deployments have a completed readiness verification record with explicit pass/fail evidence before promotion.
-- **SC-012**: Certificate expiry alerts fire at least 14 days before expiry in 100% of renewal cycles.
+- **SC-012**: Certificate expiry alerts fire at least 14 days (336 hours) before expiry in 100% of renewal cycles, measured from the certificate `notAfter` timestamp reported by the cert-manager/certificate metrics source of record. Alert rule configuration and fired/test-validated evidence MUST be retained in the deployment verification record.
 
 ## Assumptions
 
@@ -220,5 +221,5 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 - A single production cluster and region are in scope for the first release; multi-region disaster recovery is deferred.
 - Public host names and the certificate issuer are environment-specific and will be supplied as values; every production host name must use a publicly trusted certificate.
 - The existing Docker Compose stack remains a development/test environment with synthetic credentials and is not a production deployment path.
-- The reserved tracking identifier `TBD-K8S-DEPLOY` refers to this specification; closing it requires the evidence defined in FR-035 and the readiness verification in FR-026.
+- `TBD-K8S-DEPLOY` closure for deferred FR-055/T134/T136 is tracked by this specification; evidence and closure ownership are defined in `contracts/deployment-verification-contract.md` (canonical owner).
 - Recovery targets are 1 hour recovery point and 2 hours recovery time unless the business owner sets stricter targets before production sign-off.

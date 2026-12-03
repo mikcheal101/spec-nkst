@@ -101,6 +101,9 @@ observability:
     certificateExpiryDays: 14
 
 verification:
+  # Canonical required checks are owned by
+  # specs/012-k8s-deployment/contracts/deployment-verification-contract.md (D1).
+  # This list MUST mirror the canonical contract; drift is a release-gate failure.
   requiredChecks:
     - public-tls
     - http-redirect
@@ -108,4 +111,13 @@ verification:
     - dependency-connectivity
     - probe-behavior
     - secret-sourcing
+    - secret-rotation
     - backup-restore-readiness
+    - migration-gate
+    - authz-boundaries
+    - promotion-gate
+    - storage-encryption
+    - availability-sli
+    - observability-alerting
+    - internal-surface-exposure
+    - rollout-timing

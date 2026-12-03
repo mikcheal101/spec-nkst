@@ -182,7 +182,8 @@ class RefreshTokenServiceImplTest {
         RefreshToken sibling = RefreshToken.builder().user(user).token("sib").expiryDate(Instant.now().plusMillis(100000)).build();
         sibling.setFamilyId("fam1"); sibling.setTokenJti("jti2");
         when(refreshTokenRepository.findByToken("old")).thenReturn(Optional.of(revoked));
-        when(refreshTokenRepository.findAll()).thenReturn(java.util.List.of(revoked, sibling));
+        when(refreshTokenRepository.findByFamilyIdAndRevokedAtIsNull("fam1"))
+                .thenReturn(java.util.List.of(sibling));
 
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("old")));

@@ -153,8 +153,10 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
     private void revokeFamily(String familyId, String reason) {
         if (familyId == null) return;
-        refreshTokenRepository.findAll().stream().filter(t -> familyId.equals(t.getFamilyId())).forEach(t -> {
-            if (t.getRevokedAt() == null) { t.setRevokedAt(Instant.now()); t.setRevocationReason(reason); refreshTokenRepository.save(t); }
+        refreshTokenRepository.findByFamilyIdAndRevokedAtIsNull(familyId).forEach(t -> {
+            t.setRevokedAt(Instant.now());
+            t.setRevocationReason(reason);
+            refreshTokenRepository.save(t);
         });
     }
 

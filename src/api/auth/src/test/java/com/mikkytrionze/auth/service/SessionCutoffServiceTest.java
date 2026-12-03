@@ -35,7 +35,7 @@ class SessionCutoffServiceTest {
         User user = User.builder().id(5L).username("u").permissionEpoch(1L).build();
         RefreshToken t1 = RefreshToken.builder().id(1L).token("a").user(user).build();
         RefreshToken t2 = RefreshToken.builder().id(2L).token("b").user(User.builder().id(6L).build()).build();
-        when(refreshTokenRepository.findAll()).thenReturn(List.of(t1, t2));
+        when(refreshTokenRepository.findByUser_IdAndRevokedAtIsNull(5L)).thenReturn(List.of(t1));
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
 
         service.cutoffUser(user, "ROLE_CHANGED", 9L, "admin");
@@ -55,7 +55,7 @@ class SessionCutoffServiceTest {
     @Test
     void cutoffUser_stillRevokesAndAuditsWhenRedisFails() {
         User user = User.builder().id(5L).username("u").permissionEpoch(0L).build();
-        when(refreshTokenRepository.findAll()).thenReturn(List.of());
+        when(refreshTokenRepository.findByUser_IdAndRevokedAtIsNull(5L)).thenReturn(List.of());
         when(redisTemplate.opsForValue()).thenThrow(new RuntimeException("redis down"));
 
         assertDoesNotThrow(() -> service.cutoffUser(user, "REASON", 1L, "actor"));

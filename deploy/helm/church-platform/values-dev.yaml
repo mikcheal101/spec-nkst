@@ -1,0 +1,74 @@
+# Development environment overrides.
+# Differences are limited to environment sizing, hosts, and secret-manager paths.
+environment:
+  name: dev
+  clusterId: dev-cluster
+  namespace: church-platform-dev
+  region: local
+
+images:
+  registry: ghcr.io/example
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  webHost: app.dev.example.org
+  apiHost: api.dev.example.org
+  tls:
+    enabled: true
+    issuerRef: letsencrypt-staging
+    secretName: public-tls-dev
+
+secrets:
+  external:
+    secretStoreRef: church-secret-store-dev
+  names:
+    db: church-db-credentials-dev
+    auth: church-auth-secrets-dev
+    backup: church-backup-credentials-dev
+    redis: church-redis-credentials-dev
+    metrics: church-metrics-credentials-dev
+  refs:
+    dbPassword: church/dev/db/password
+    dbRootPassword: church/dev/db/root-password
+    dbRestorePassword: church/dev/db/restore-password
+    redisPassword: church/dev/redis/password
+    metricsScrapeToken: church/dev/metrics/scrape-token
+    jwtSecret: church/dev/auth/jwt-secret
+    internalAuthToken: church/dev/internal/auth-token
+    authBackfillLegacyRootPassword: church/dev/auth/legacy-root-password
+    backupObjectStore: church/dev/backup/object-store
+    backupEncryptionKey: church/dev/backup/encryption-key
+
+workloads:
+  web:
+    replicas: 1
+  apiService:
+    replicas: 1
+  auth:
+    replicas: 1
+
+mysql:
+  storage:
+    size: 10Gi
+  backup:
+    schedule: "0 */4 * * *"
+    retentionDays: 7
+    objectStorage:
+      bucket: s3://church-backups-dev
+  pdb:
+    enabled: false
+
+redis:
+  persistence:
+    size: 2Gi
+  pdb:
+    enabled: false
+
+observability:
+  alerts:
+    certificateExpiryDays: 14
+
+verification:
+  promotionGate:
+    requireApproval: false

@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "church-platform.fullname" . }}-web
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.workloads.web.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+      annotations:
+        checksum/web-nginx: {{ include (print $.Template.BasePath "/configmap-web-nginx.yaml") . | sha256sum }}
+        {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
+        sidecar.istio.io/inject: "true"
+        {{- end }}
+        {{- if .Values.observability.metrics.podAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: {{ .Values.observability.metrics.path | quote }}
+        prometheus.io/port: "8080"
+        {{- end }}
+        {{- with .Values.workloads.web.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "web") }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: web
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.web) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-config
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            failureThreshold: {{ .Values.workloads.web.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.workloads.web.probes.startup.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.web.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.web.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.web.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.web.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.web.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.web.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.web.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.web.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.workloads.web.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: {{ include "church-platform.fullname" . }}-web-nginx
+      {{- with (default .Values.scheduling.nodeSelector .Values.workloads.web.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.workloads.web.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.workloads.web.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.workloads.web.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

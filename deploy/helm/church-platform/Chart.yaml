@@ -1,0 +1,32 @@
+apiVersion: v2
+name: church-platform
+description: >-
+  Single Helm release for the church platform: web, api-service, auth, MySQL,
+  and Redis, with TLS at the public edge, external secret sourcing, and
+  deployment verification evidence gates.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+kubeVersion: ">=1.29.0-0"
+
+keywords:
+  - church-platform
+  - web
+  - api-service
+  - auth
+  - mysql
+  - redis
+
+home: https://github.com/nkst/church-platform
+sources:
+  - https://github.com/nkst/church-platform
+
+maintainers:
+  - name: Platform Engineering
+    email: platform-engineering@example.org
+
+annotations:
+  category: Infrastructure
+  licenses: Proprietary
+  church-platform/environment-contract: "specs/012-k8s-deployment/contracts/helm-values-contract.yaml"
+  church-platform/verification-contract: "specs/012-k8s-deployment/contracts/deployment-verification-contract.md"

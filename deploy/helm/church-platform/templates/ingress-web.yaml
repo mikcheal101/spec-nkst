@@ -1,0 +1,138 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullname := include "church-platform.fullname" . -}}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- if .Values.ingress.gateway.enabled }}
+{{- $gatewayClass := required "ingress.gateway.className is required when ingress.gateway.enabled=true" .Values.ingress.gateway.className -}}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $fullname }}-gateway
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  gatewayClassName: {{ $gatewayClass }}
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      port: 443
+      protocol: HTTPS
+      {{- if .Values.ingress.tls.enabled }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ required "ingress.tls.secretName is required" .Values.ingress.tls.secretName }}
+      {{- end }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-web
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  parentRefs:
+    - name: {{ $fullname }}-gateway
+      sectionName: https
+  hostnames:
+    - {{ .Values.ingress.webHost | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "church-platform.webServiceName" . }}
+          port: 8080
+{{- if .Values.ingress.tls.redirectHttpToHttps }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}-web-redirect
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  parentRefs:
+    - name: {{ $fullname }}-gateway
+      sectionName: http
+  hostnames:
+    - {{ .Values.ingress.webHost | quote }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+{{- end }}
+{{- else }}
+{{- $annotations := dict
+  "nginx.ingress.kubernetes.io/ssl-redirect" (toString .Values.ingress.tls.redirectHttpToHttps)
+  "nginx.ingress.kubernetes.io/force-ssl-redirect" (toString .Values.ingress.tls.redirectHttpToHttps)
+  "nginx.ingress.kubernetes.io/hsts" (toString .Values.ingress.tls.hstsEnabled)
+  "nginx.ingress.kubernetes.io/hsts-max-age" (toString (int .Values.ingress.tls.hstsMaxAgeSeconds))
+  "nginx.ingress.kubernetes.io/hsts-include-subdomains" (toString .Values.ingress.tls.hstsIncludeSubDomains)
+  "nginx.ingress.kubernetes.io/hsts-preload" (toString .Values.ingress.tls.hstsPreload)
+-}}
+{{- $snippetLines := list -}}
+{{- if .Values.ingress.tls.useServerSnippet -}}
+{{- $protocols := printf "TLSv%s" (toString .Values.ingress.tls.minVersion) -}}
+{{- if ne (toString .Values.ingress.tls.minVersion) (toString .Values.ingress.tls.preferredVersion) -}}
+{{- $protocols = printf "%s TLSv%s" $protocols (toString .Values.ingress.tls.preferredVersion) -}}
+{{- end -}}
+{{- $snippetLines = append $snippetLines (printf "ssl_protocols %s;" $protocols) -}}
+{{- $snippetLines = append $snippetLines "ssl_prefer_server_ciphers on;" -}}
+{{- $snippetLines = append $snippetLines (printf "ssl_ciphers %s;" .Values.ingress.tls.cipherSuites) -}}
+{{- if .Values.ingress.tls.denyInternalPaths -}}
+{{- $snippetLines = append $snippetLines (printf "location ~ %s { return 404; }" .Values.ingress.tls.internalPathPattern) -}}
+{{- end -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/server-snippet" (join "\n" $snippetLines) -}}
+{{- end -}}
+{{- $_ := mergeOverwrite $annotations .Values.ingress.annotations -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullname }}-web
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.webHost | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: {{ .Values.ingress.pathType }}
+            backend:
+              service:
+                name: {{ include "church-platform.webServiceName" . }}
+                port:
+                  number: 8080
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.webHost | quote }}
+      secretName: {{ required "ingress.tls.secretName is required" .Values.ingress.tls.secretName }}
+  {{- end }}
+{{- end }}
+{{- end }}

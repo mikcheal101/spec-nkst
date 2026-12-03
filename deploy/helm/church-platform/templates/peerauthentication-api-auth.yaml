@@ -1,0 +1,15 @@
+{{- if and .Values.mesh.enabled (eq .Values.mesh.provider "istio") }}
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "church-platform.fullname" . }}-strict-mtls
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mesh-policy
+spec:
+  # Deny plaintext workload-to-workload traffic in the release namespace. The
+  # credential-bearing API -> Auth hop therefore requires a valid mesh identity.
+  mtls:
+    mode: {{ .Values.mesh.apiAuthMtlsMode }}
+{{- end }}

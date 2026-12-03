@@ -1,0 +1,125 @@
+{{- if .Values.mysql.migration.enabled }}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $mysqlHost := printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) $ns -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # A regular (non-hook) Job rendered with the release: on install it is created
+  # alongside the workload resources, and on every upgrade a new revision-scoped
+  # Job runs. api-service and auth init containers block on the revision marker
+  # this Job writes, so their rollout cannot become ready before the migration
+  # succeeds. A failed migration leaves the previous version serving.
+  name: {{ include "church-platform.fullname" . }}-mysql-migration-{{ .Release.Revision }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql-migration
+spec:
+  backoffLimit: {{ .Values.mysql.migration.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.mysql.migration.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mysql-migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "mysql-migration") }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          env:
+            - name: MYSQL_HOST
+              value: {{ $mysqlHost | quote }}
+            - name: MYSQL_PORT
+              value: {{ .Values.mysql.port | quote }}
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.auth.database | quote }}
+            - name: MYSQL_APP_USER
+              value: {{ .Values.mysql.auth.username | quote }}
+            - name: MYSQL_REVISION
+              value: {{ .Release.Revision | quote }}
+            - name: MYSQL_RESTORE_USER
+              value: {{ .Values.restore.username | quote }}
+            - name: RESTORE_DATABASE
+              value: {{ .Values.restore.targetDatabase | quote }}
+            {{- if .Values.restore.enabled }}
+            - name: MYSQL_RESTORE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_RESTORE_PASSWORD
+                  optional: false
+            {{- end }}
+            # Credentials travel in the environment, never in process arguments.
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_ROOT_PASSWORD
+          command:
+            - sh
+            - -ec
+            - |
+              attempts=0
+              until mysqladmin ping -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root --silent; do
+                attempts=$((attempts + 1))
+                if [ "$attempts" -ge 60 ]; then
+                  echo "MySQL did not become ready in time" >&2
+                  exit 1
+                fi
+                sleep 5
+              done
+
+              # Additive, idempotent schema bootstrap for all application databases.
+              {{- range .Values.mysql.auth.additionalDatabases }}
+              mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
+                -e "CREATE DATABASE IF NOT EXISTS \`{{ . }}\`;"
+              mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
+                -e "GRANT ALL PRIVILEGES ON \`{{ . }}\`.* TO '$MYSQL_APP_USER'@'%'; FLUSH PRIVILEGES;"
+              {{- end }}
+
+              {{- range .Values.mysql.migration.statements }}
+              mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
+                -e {{ . | quote }}
+              {{- end }}
+
+              {{- if and .Values.restore.enabled .Values.restore.targetDatabase }}
+              # Provision a dedicated, least-privilege restore identity scoped to
+              # the drill target database only. The password is read from the
+              # environment and sent over stdin, never through process arguments.
+              mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
+                -e "CREATE DATABASE IF NOT EXISTS \`$RESTORE_DATABASE\`;"
+              restore_password_escaped="$(printf '%s' "$MYSQL_RESTORE_PASSWORD" | sed "s/'/''/g")"
+              printf "CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s'; ALTER USER '%s'@'%%' IDENTIFIED BY '%s'; GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES, LOCK TABLES, TRIGGER ON \`%s\`.* TO '%s'@'%%'; FLUSH PRIVILEGES;" \
+                "$MYSQL_RESTORE_USER" "$restore_password_escaped" "$MYSQL_RESTORE_USER" "$restore_password_escaped" "$RESTORE_DATABASE" "$MYSQL_RESTORE_USER" \
+                | mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root
+              {{- end }}
+
+              # Revision marker read by the api-service/auth rollout gate. Only a
+              # fully successful migration publishes the current revision.
+              mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
+                -e "CREATE TABLE IF NOT EXISTS \`$MYSQL_DATABASE\`.schema_migration_gate (revision BIGINT NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP); INSERT INTO \`$MYSQL_DATABASE\`.schema_migration_gate (revision) VALUES ($MYSQL_REVISION) ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP;"
+
+              echo "migration gate completed successfully for revision ${MYSQL_REVISION}"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+{{- end }}

@@ -1,0 +1,25 @@
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled .Values.certificates.public.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "church-platform.fullname" . }}-public-tls
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: certificate
+spec:
+  secretName: {{ required "ingress.tls.secretName is required" .Values.ingress.tls.secretName }}
+  duration: {{ .Values.certificates.public.duration }}
+  renewBefore: {{ .Values.certificates.public.renewBefore }}
+  privateKey:
+    algorithm: {{ .Values.certificates.public.privateKeyAlgorithm }}
+    size: {{ .Values.certificates.public.privateKeySize }}
+    rotationPolicy: Always
+  dnsNames:
+    - {{ .Values.ingress.webHost | quote }}
+    - {{ .Values.ingress.apiHost | quote }}
+  issuerRef:
+    name: {{ required "ingress.tls.issuerRef is required when certificates.public.enabled=true" .Values.ingress.tls.issuerRef }}
+    kind: {{ .Values.ingress.tls.issuerKind }}
+    group: cert-manager.io
+{{- end }}

@@ -1,0 +1,179 @@
+{{- if .Values.observability.alerts.enabled }}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $labels := .Values.observability.alerts -}}
+{{- $thresholds := $labels.thresholds -}}
+{{- $certSeconds := mul (int $labels.certificateExpiryDays) 86400 -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "church-platform.fullname" . }}-alerts
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: observability
+    prometheus: {{ .Values.observability.serviceMonitor.prometheusLabel }}
+    {{- with $labels.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: church-platform.availability
+      interval: 30s
+      rules:
+        - record: {{ .Values.observability.sli.recordingRule }}
+          expr: |
+            avg_over_time(probe_success{job="{{ .Values.observability.sli.probeJob }}"}[{{ .Values.observability.sli.window }}])
+        - alert: ChurchPlatformAvailabilityBelowSLO
+          expr: {{ .Values.observability.sli.recordingRule }} < {{ $thresholds.availabilityRatio }}
+          for: 5m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "Public availability is below the {{ $labels.availabilityTarget }}% 30-day SLO"
+            description: "30-day availability ratio {{ "{{" }} $value {{ "}}" }} is below {{ $thresholds.availabilityRatio }}. Target: {{ $labels.availabilityTarget }}% over {{ $labels.availabilityWindow }}. Source: external synthetic probe job {{ .Values.observability.sli.probeJob }}."
+            threshold: "ratio < {{ $thresholds.availabilityRatio }} over {{ .Values.observability.sli.window }}"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+    - name: church-platform.application
+      rules:
+        - alert: ChurchPlatformHighErrorRate
+          expr: |
+            sum(rate(http_server_requests_seconds_count{application="church-platform",status=~"5.."}[5m]))
+            /
+            sum(rate(http_server_requests_seconds_count{application="church-platform"}[5m]))
+            > {{ $thresholds.errorRate }}
+          for: 10m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "HTTP 5xx error rate above {{ $thresholds.errorRate }}"
+            description: "5xx ratio {{ "{{" }} $value {{ "}}" }} over 5m exceeds {{ $thresholds.errorRate }}."
+            threshold: "5xx ratio > {{ $thresholds.errorRate }} over 5m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformHighLatency
+          expr: |
+            histogram_quantile(0.95,
+              sum(rate(http_server_requests_seconds_bucket{application="church-platform"}[5m])) by (le)
+            ) > {{ $thresholds.latencyP95Seconds }}
+          for: 10m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "p95 latency above {{ $thresholds.latencyP95Seconds }}s"
+            description: "p95 latency {{ "{{" }} $value {{ "}}" }}s over 5m exceeds {{ $thresholds.latencyP95Seconds }}s."
+            threshold: "p95 > {{ $thresholds.latencyP95Seconds }}s over 5m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="{{ $ns }}"}[15m]) > {{ $thresholds.probeRestartCount }}
+          for: 15m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "Pod restart count above {{ $thresholds.probeRestartCount }} in 15m"
+            description: "Container {{ "{{" }} $labels.container {{ "}}" }} in pod {{ "{{" }} $labels.pod {{ "}}" }} restarted more than {{ $thresholds.probeRestartCount }} times in 15m."
+            threshold: "restarts > {{ $thresholds.probeRestartCount }} over 15m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformRolloutStuck
+          expr: kube_deployment_status_condition{namespace="{{ $ns }}",condition="Progressing",status="false"} == 1
+          for: 15m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "Deployment rollout is not progressing"
+            description: "Deployment {{ "{{" }} $labels.deployment {{ "}}" }} has not progressed for 15m."
+            threshold: "Progressing=false for 15m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+    - name: church-platform.platform
+      rules:
+        - alert: ChurchPlatformProbeFailure
+          expr: up{namespace="{{ $ns }}",job=~"church-platform-.*"} == 0
+          for: 5m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "Scrape/probe target is down"
+            description: "Target {{ "{{" }} $labels.job {{ "}}" }} in namespace {{ $ns }} has been down for 5m."
+            threshold: "up == 0 for 5m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformCertificateExpiring
+          expr: ({{ $labels.certificateExpiryMetric }}{namespace="{{ $ns }}"}) - time() < {{ $certSeconds }}
+          for: 1h
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "Public TLS certificate expires in less than {{ $labels.certificateExpiryDays }} days"
+            description: "Certificate {{ "{{" }} $labels.name {{ "}}" }} expires in {{ "{{" }} $value | humanizeDuration {{ "}}" }} (threshold {{ $certSeconds }}s / {{ $labels.certificateExpiryDays }}d)."
+            threshold: "notAfter - now < {{ $certSeconds }}s"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformSecretStoreFailure
+          expr: externalsecret_status_condition{namespace="{{ $ns }}",condition="Ready",status="False"} == 1
+          for: 15m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "ExternalSecret is not syncing"
+            description: "ExternalSecret {{ "{{" }} $labels.name {{ "}}" }} has been not Ready for 15m."
+            threshold: "Ready=False for 15m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        - alert: ChurchPlatformBackupFailed
+          expr: kube_job_status_failed{namespace="{{ $ns }}",job_name=~".*mysql-backup.*"} > 0
+          for: 30m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "MySQL backup job failed"
+            description: "Backup job {{ "{{" }} $labels.job_name {{ "}}" }} has failed; RPO may be at risk."
+            threshold: "failed backup jobs > 0 for 30m"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+        # kube-state-metrics is the metric source of record for data-service readiness.
+        # It is present in every kube-prometheus-stack install and needs no database or
+        # cache credentials. The pod-level condition exists for Pending pods too, so a
+        # missing/recreated StatefulSet pod cannot silently suppress the alert.
+        - alert: ChurchPlatformDataServiceDown
+          expr: |
+            max by (namespace, pod) (
+              kube_pod_status_ready{
+                namespace="{{ $ns }}",
+                condition="true",
+                pod=~"{{ include "church-platform.fullname" . }}-(mysql|redis)-[0-9]+"
+              }
+            ) == 0
+          for: 5m
+          labels:
+            severity: {{ $labels.severity }}
+            owner: {{ $labels.owner | quote }}
+            routing: {{ $labels.routing | quote }}
+            runbook_url: {{ $labels.runbookUrl | quote }}
+          annotations:
+            summary: "MySQL or Redis is unavailable"
+            description: "Data-service pod {{ "{{" }} $labels.pod {{ "}}" }} has been not ready for 5m."
+            threshold: "kube_pod_status_ready == 0 for 5m"
+            metric_source: "kube-state-metrics"
+            runbook_url: {{ $labels.runbookUrl | quote }}
+{{- end }}

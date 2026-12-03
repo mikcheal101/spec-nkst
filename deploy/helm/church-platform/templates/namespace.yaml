@@ -1,0 +1,13 @@
+{{- if .Values.environment.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    church-platform/environment: {{ .Values.environment.name | quote }}
+{{- end }}

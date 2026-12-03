@@ -1,0 +1,60 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "church-platform.fullname" . }}-web
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Only the ingress controller may reach the web tier from outside the release.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # The web tier proxies approved public auth/API prefixes to the backend.
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: auth
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auth.port }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: api-service
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+{{- end }}

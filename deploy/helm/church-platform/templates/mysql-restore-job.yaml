@@ -1,0 +1,180 @@
+{{- if and .Values.restore.enabled .Values.restore.sourceObject .Values.restore.targetDatabase }}
+{{- $fullname := include "church-platform.fullname" . -}}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $mysqlHost := printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) $ns -}}
+{{- $sa := default (include "church-platform.workloadServiceAccountName" (dict "root" . "component" "mysql-restore")) .Values.restore.serviceAccountName -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-mysql-restore
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql-restore
+  annotations:
+    church-platform/audit-log-enabled: {{ .Values.restore.auditLogEnabled | quote }}
+    church-platform/audit-destination: stdout
+    church-platform/least-privilege: {{ .Values.restore.leastPrivilege | quote }}
+spec:
+  backoffLimit: {{ .Values.restore.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.restore.rtoSeconds }}
+  {{- if .Values.restore.cleanupAfter }}
+  ttlSecondsAfterFinished: {{ .Values.restore.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mysql-restore
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $sa }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        {{- if .Values.mysql.migration.enabled }}
+        # The migration Job provisions the dedicated restore identity. Wait for
+        # it rather than falling back to root.
+        - name: wait-for-restore-account
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.restore.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              until mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" -N -e 'SELECT 1' >/dev/null 2>&1; do
+                sleep 5
+              done
+          env:
+            - name: MYSQL_HOST
+              value: {{ $mysqlHost | quote }}
+            - name: MYSQL_PORT
+              value: {{ .Values.mysql.port | quote }}
+            - name: MYSQL_RESTORE_USER
+              value: {{ .Values.restore.username | quote }}
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_RESTORE_PASSWORD
+                  optional: false
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+        {{- end }}
+        - name: download
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.restore.downloadImage) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              set -eu
+              export HOME=/tmp
+              mkdir -p /restore
+              : "${SOURCE_OBJECT:?SOURCE_OBJECT is required}"
+              set --
+              if [ -n "${S3_REGION}" ]; then set -- "$@" --region "${S3_REGION}"; fi
+              if [ -n "${S3_ENDPOINT}" ]; then set -- "$@" --endpoint-url "${S3_ENDPOINT}"; fi
+              aws s3 cp "${SOURCE_OBJECT}" /restore/dump.sql.gz "$@"
+              test -s /restore/dump.sql.gz
+          envFrom:
+            - secretRef:
+                name: {{ include "church-platform.backupSecretName" . }}
+                optional: false
+          env:
+            - name: SOURCE_OBJECT
+              value: {{ .Values.restore.sourceObject | quote }}
+            - name: S3_REGION
+              value: {{ .Values.mysql.backup.objectStorage.region | quote }}
+            - name: S3_ENDPOINT
+              value: {{ .Values.mysql.backup.objectStorage.endpoint | quote }}
+          volumeMounts:
+            - name: restore
+              mountPath: /restore
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: restore
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.restore.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              set -eu
+              : "${MYSQL_RESTORE_USER:?MYSQL_RESTORE_USER is required}"
+              : "${TARGET_DATABASE:?TARGET_DATABASE is required}"
+              echo "restore-audit event=start actor=${AUDIT_ACTOR} target=${TARGET_DATABASE} source=${SOURCE_OBJECT} at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              gunzip -c /restore/dump.sql.gz \
+                | mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" "$TARGET_DATABASE"
+              tables="$(mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" -N \
+                -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${TARGET_DATABASE}';")"
+              test "${tables}" -gt 0
+              echo "restore verified: ${tables} tables in ${TARGET_DATABASE}"
+              echo "restore-audit event=complete actor=${AUDIT_ACTOR} target=${TARGET_DATABASE} tables=${tables} at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          env:
+            - name: MYSQL_HOST
+              value: {{ $mysqlHost | quote }}
+            - name: MYSQL_PORT
+              value: {{ .Values.mysql.port | quote }}
+            - name: TARGET_DATABASE
+              value: {{ .Values.restore.targetDatabase | quote }}
+            - name: MYSQL_RESTORE_USER
+              value: {{ .Values.restore.username | quote }}
+            - name: SOURCE_OBJECT
+              value: {{ .Values.restore.sourceObject | quote }}
+            - name: AUDIT_ACTOR
+              value: {{ .Values.restore.auditActor | quote }}
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_RESTORE_PASSWORD
+                  optional: false
+          volumeMounts:
+            - name: restore
+              mountPath: /restore
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      volumes:
+        - name: restore
+          emptyDir:
+            sizeLimit: {{ .Values.mysql.backup.scratch.size }}
+{{- end }}

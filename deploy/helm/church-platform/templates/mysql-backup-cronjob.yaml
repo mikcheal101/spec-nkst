@@ -1,0 +1,193 @@
+{{- if .Values.mysql.backup.enabled }}
+{{- $fullname := include "church-platform.fullname" . -}}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $mysqlHost := printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) $ns -}}
+{{- $bucket := trimPrefix "s3://" .Values.mysql.backup.objectStorage.bucket -}}
+{{- $prefix := .Values.mysql.backup.objectStorage.prefix | default "mysql" -}}
+{{- $existingClaim := .Values.mysql.backup.scratch.existingClaim -}}
+{{- $claim := default (printf "%s-mysql-backup-scratch" $fullname) $existingClaim -}}
+{{- if and .Values.mysql.backup.objectStorage.tlsRequired .Values.mysql.backup.objectStorage.endpoint (not (hasPrefix "https://" .Values.mysql.backup.objectStorage.endpoint)) }}
+{{- fail "mysql.backup.objectStorage.endpoint must use https when tlsRequired=true" }}
+{{- end }}
+{{- if not $existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql-backup
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.mysql.backup.scratch.storageClass }}
+  storageClassName: {{ .Values.mysql.backup.scratch.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.mysql.backup.scratch.size }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}-mysql-backup
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql-backup
+spec:
+  schedule: {{ .Values.mysql.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.mysql.backup.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.mysql.backup.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.mysql.backup.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.mysql.backup.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "church-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: mysql-backup
+          annotations:
+            church-platform/encrypted-at-rest: {{ .Values.mysql.storage.encryptedAtRest | quote }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "mysql-backup") }}
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.backup.image) }}
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  set -eu
+                  mkdir -p /backup
+                  : "${MYSQL_DATABASE:?MYSQL_DATABASE is required}"
+                  for db in "$MYSQL_DATABASE" $ADDITIONAL_DATABASES; do
+                    echo "dumping ${db}"
+                    mysqldump --single-transaction --quick --routines --triggers --events \
+                      --set-gtid-purged=OFF -h "$MYSQL_HOST" -P "$MYSQL_PORT" \
+                      -u "$MYSQL_USER" "$db" | gzip -9 > "/backup/${db}.sql.gz"
+                  done
+                  sha256sum /backup/*.sql.gz > /backup/SHA256SUMS
+              env:
+                - name: MYSQL_HOST
+                  value: {{ $mysqlHost | quote }}
+                - name: MYSQL_PORT
+                  value: {{ .Values.mysql.port | quote }}
+                - name: MYSQL_USER
+                  value: {{ .Values.mysql.auth.username | quote }}
+                - name: MYSQL_DATABASE
+                  value: {{ .Values.mysql.auth.database | quote }}
+                - name: ADDITIONAL_DATABASES
+                  value: {{ join " " .Values.mysql.auth.additionalDatabases | quote }}
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ include "church-platform.dbSecretName" . }}
+                      key: DB_PASSWORD
+                      optional: false
+              volumeMounts:
+                - name: scratch
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+          containers:
+            - name: upload
+              image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.backup.uploadImage) }}
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  set -eu
+                  : "${S3_BUCKET:?S3_BUCKET is required}"
+                  export HOME=/tmp
+                  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+                  dest="s3://${S3_BUCKET}/${S3_PREFIX}/$(date -u +%Y/%m/%d)/mysql-${ts}"
+                  set --
+                  if [ -n "${S3_REGION}" ]; then set -- "$@" --region "${S3_REGION}"; fi
+                  if [ -n "${S3_ENDPOINT}" ]; then set -- "$@" --endpoint-url "${S3_ENDPOINT}"; fi
+                  for file in /backup/*; do
+                    [ -f "$file" ] || continue
+                    if [ -n "${SSE_KMS_KEY_ID}" ]; then
+                      aws s3 cp "$file" "${dest}/$(basename "$file")" \
+                        --sse aws:kms --sse-kms-key-id "${SSE_KMS_KEY_ID}" "$@"
+                    elif [ -n "${SSE}" ]; then
+                      aws s3 cp "$file" "${dest}/$(basename "$file")" --sse "${SSE}" "$@"
+                    else
+                      aws s3 cp "$file" "${dest}/$(basename "$file")" "$@"
+                    fi
+                  done
+                  cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+                  aws s3api list-objects-v2 --bucket "${S3_BUCKET}" --prefix "${S3_PREFIX}/" \
+                    --query "Contents[?LastModified<='${cutoff}'].Key" --output text "$@" \
+                    | tr '\t' '\n' \
+                    | while IFS= read -r key; do
+                        [ -n "$key" ] || continue
+                        aws s3 rm "s3://${S3_BUCKET}/${key}" "$@"
+                      done
+                  echo "backup uploaded to ${dest}"
+              envFrom:
+                - secretRef:
+                    name: {{ include "church-platform.backupSecretName" . }}
+                    optional: false
+              env:
+                - name: S3_BUCKET
+                  value: {{ $bucket | quote }}
+                - name: S3_PREFIX
+                  value: {{ $prefix | quote }}
+                - name: S3_REGION
+                  value: {{ .Values.mysql.backup.objectStorage.region | quote }}
+                - name: S3_ENDPOINT
+                  value: {{ .Values.mysql.backup.objectStorage.endpoint | quote }}
+                - name: SSE
+                  value: {{ .Values.mysql.backup.objectStorage.encryption | quote }}
+                - name: SSE_KMS_KEY_ID
+                  value: {{ .Values.mysql.backup.objectStorage.kmsKeyId | quote }}
+                - name: RETENTION_DAYS
+                  value: {{ .Values.mysql.backup.retentionDays | quote }}
+              volumeMounts:
+                - name: scratch
+                  mountPath: /backup
+                  readOnly: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+          volumes:
+            - name: scratch
+              persistentVolumeClaim:
+                claimName: {{ $claim }}
+{{- end }}

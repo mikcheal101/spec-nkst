@@ -1,0 +1,54 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $fullname := include "church-platform.fullname" . -}}
+{{- range $job := list "mysql-migration" "mysql-backup" "mysql-restore" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-{{ $job }}-egress
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $job }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $job }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $.Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: mysql
+      ports:
+        - protocol: TCP
+          port: {{ $.Values.mysql.port }}
+    {{- if ne $job "mysql-migration" }}
+    # Backup upload and restore download use HTTPS object storage. The exact
+    # endpoint is environment-specific, so the policy allows TCP/443 egress
+    # rather than baking a provider CIDR into the chart.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+{{- end }}
+{{- end }}

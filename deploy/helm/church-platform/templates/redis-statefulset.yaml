@@ -1,0 +1,170 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "church-platform.fullname" . }}-redis
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  serviceName: {{ include "church-platform.redisServiceName" . }}
+  replicas: 1
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: redis
+      annotations:
+        church-platform/encrypted-at-rest: {{ .Values.redis.persistence.encryptedAtRest | quote }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "redis") }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: redis
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.redis.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              umask 077
+              cat > /tmp/redis.conf <<EOF
+              {{- if .Values.redis.tls.enabled }}
+              port 0
+              tls-port ${REDIS_PORT}
+              tls-cert-file /tls/tls.crt
+              tls-key-file /tls/tls.key
+              tls-ca-cert-file /tls/ca.crt
+              tls-auth-clients no
+              {{- else }}
+              port ${REDIS_PORT}
+              {{- end }}
+              {{- if .Values.redis.auth.enabled }}
+              requirepass ${REDIS_PASSWORD}
+              {{- end }}
+              appendonly yes
+              save 60 1
+              EOF
+              exec redis-server /tmp/redis.conf
+          ports:
+            - name: redis
+              containerPort: {{ .Values.redis.port }}
+              protocol: TCP
+          env:
+            - name: REDIS_PORT
+              value: {{ .Values.redis.port | quote }}
+            {{- if or .Values.redis.tls.enabled .Values.redis.auth.enabled }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.redisSecretName" . }}
+                  key: REDIS_PASSWORD
+                  optional: false
+            {{- end }}
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli {{- if .Values.redis.tls.enabled }} --tls --cacert /tls/ca.crt{{- end }} -h 127.0.0.1 -p "$REDIS_PORT" ping | grep -q PONG
+            failureThreshold: {{ .Values.redis.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.redis.probes.startup.periodSeconds }}
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli {{- if .Values.redis.tls.enabled }} --tls --cacert /tls/ca.crt{{- end }} -h 127.0.0.1 -p "$REDIS_PORT" ping | grep -q PONG
+            periodSeconds: {{ .Values.redis.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.redis.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.redis.probes.readiness.failureThreshold }}
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli {{- if .Values.redis.tls.enabled }} --tls --cacert /tls/ca.crt{{- end }} -h 127.0.0.1 -p "$REDIS_PORT" ping | grep -q PONG
+            initialDelaySeconds: {{ .Values.redis.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.redis.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.redis.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.redis.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- if .Values.redis.tls.enabled }}
+            - name: redis-tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+      {{- with (default .Values.scheduling.nodeSelector .Values.redis.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.redis.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.redis.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.redis.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or .Values.redis.tls.enabled (not .Values.redis.persistence.enabled) }}
+      volumes:
+        {{- if not .Values.redis.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.redis.tls.enabled }}
+        - name: redis-tls
+          secret:
+            secretName: {{ .Values.redis.tls.secretName }}
+        {{- end }}
+      {{- end }}
+  {{- if .Values.redis.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "church-platform.selectorLabels" . | nindent 10 }}
+          app.kubernetes.io/component: redis
+        annotations:
+          church-platform/encrypted-at-rest: {{ .Values.redis.persistence.encryptedAtRest | quote }}
+      spec:
+        accessModes:
+          - {{ .Values.redis.persistence.accessMode }}
+        {{- if .Values.redis.persistence.storageClass }}
+        storageClassName: {{ .Values.redis.persistence.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.redis.persistence.size }}
+  {{- end }}

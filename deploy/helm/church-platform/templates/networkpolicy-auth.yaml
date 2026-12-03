@@ -1,0 +1,76 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "church-platform.fullname" . }}-auth
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: auth
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # The public edge routes approved auth prefixes through the web proxy only;
+    # the ingress controller is therefore not an allowed caller of auth.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: api-service
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auth.port }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: web
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auth.port }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.monitoringPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auth.port }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: mysql
+      ports:
+        - protocol: TCP
+          port: {{ .Values.mysql.port }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: redis
+      ports:
+        - protocol: TCP
+          port: {{ .Values.redis.port }}
+{{- end }}

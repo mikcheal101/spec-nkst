@@ -1,0 +1,142 @@
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $authHost := printf "%s.%s.svc.cluster.local" (include "church-platform.authServiceName" .) $ns -}}
+{{- $apiHost := printf "%s.%s.svc.cluster.local" (include "church-platform.apiServiceName" .) $ns -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "church-platform.fullname" . }}-web-nginx
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+data:
+  default.conf: |
+    # Structured access log with the propagated correlation ID so ingress ->
+    # web -> api-service/auth traces can be joined in the log backend.
+    log_format json_combined escape=json
+      '{"time":"{{ "$time_iso8601" }}","correlation_id":"{{ "$http_x_correlation_id" }}",'
+      '"remote_addr":"{{ "$remote_addr" }}","request":"{{ "$request" }}",'
+      '"status":{{ "$status" }},"request_time":{{ "$request_time" }},'
+      '"upstream_addr":"{{ "$upstream_addr" }}","upstream_status":"{{ "$upstream_status" }}"}';
+    access_log /var/log/nginx/access.log json_combined;
+
+    upstream auth_service {
+        server {{ $authHost }}:{{ .Values.workloads.auth.port }};
+    }
+
+    upstream api_service {
+        server {{ $apiHost }}:{{ .Values.workloads.apiService.port }};
+    }
+
+    server {
+        listen 8080;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location /api/v1/auth {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location /api/v1/roles {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location ~ ^/api/v1/me(/|$) {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location /api/v1/audit-logs {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location /api/v1/system-configurations {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location = /api/v1/profile/change-password {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location ~ ^/api/v1/users/[^/]+/(church-scopes|conversations)(/|$) {
+            proxy_pass http://api_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        location ~ ^/api/v1/users(/|$) {
+            proxy_pass http://auth_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        # The announcement service is out of scope for this release. Never fall
+        # through to the SPA; report the dependency as unavailable.
+        location /api/v1/announcements {
+            default_type application/json;
+            return 503 '{"error":"announcement service is not part of this release"}';
+        }
+
+        location /api/ {
+            proxy_pass http://api_service;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$scheme" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
+        }
+
+        # Internal-only API and management surfaces are never routed through the
+        # public edge (contract I1). This includes actuator/debug paths and the
+        # api-service scope endpoint consumed only by in-cluster services. The web
+        # tier is therefore not a metrics target; Prometheus scrapes api-service and
+        # auth directly with the dedicated scrape credential.
+        location ~ ^/(actuator|internal|api/v1/internal)(/|$) {
+            return 404;
+        }
+
+        # Private credential endpoints are never routed through the public edge.
+        location /internal/ {
+            return 404;
+        }
+
+        location / {
+            try_files {{ "$uri" }} {{ "$uri" }}/ /index.html;
+        }
+    }

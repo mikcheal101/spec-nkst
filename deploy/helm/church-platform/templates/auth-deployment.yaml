@@ -1,0 +1,208 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "church-platform.fullname" . }}-auth
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  replicas: {{ .Values.workloads.auth.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: auth
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: auth
+      annotations:
+        {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
+        sidecar.istio.io/inject: "true"
+        {{- end }}
+        {{- if .Values.observability.metrics.podAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: {{ .Values.observability.metrics.path | quote }}
+        prometheus.io/port: {{ .Values.workloads.auth.port | quote }}
+        {{- end }}
+        {{- with .Values.workloads.auth.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "auth") }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.mysql.migration.enabled }}
+      initContainers:
+        # Explicit rollout gate: the new pod cannot become ready until the
+        # revision-scoped migration Job has committed its marker row.
+        - name: wait-for-migration
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              until mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_USER" -N \
+                -e "SELECT 1 FROM \`$MYSQL_DATABASE\`.schema_migration_gate WHERE revision = ${MIGRATION_REVISION}" 2>/dev/null | grep -q 1; do
+                sleep 5
+              done
+          env:
+            - name: MYSQL_HOST
+              value: {{ printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) (include "church-platform.namespace" .) | quote }}
+            - name: MYSQL_PORT
+              value: {{ .Values.mysql.port | quote }}
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.auth.database | quote }}
+            - name: MYSQL_USER
+              value: {{ .Values.mysql.auth.username | quote }}
+            - name: MIGRATION_REVISION
+              value: {{ .Release.Revision | quote }}
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      {{- end }}
+      containers:
+        - name: auth
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auth) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.workloads.auth.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-config
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-auth-config
+          env:
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.authSecretName" . }}
+                  key: JWT_SECRET
+            - name: INTERNAL_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.authSecretName" . }}
+                  key: INTERNAL_AUTH_TOKEN
+            - name: METRICS_SCRAPE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.metricsSecretName" . }}
+                  key: METRICS_SCRAPE_TOKEN
+                  optional: false
+            {{- if or .Values.redis.tls.enabled .Values.redis.auth.enabled }}
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.redisSecretName" . }}
+                  key: REDIS_PASSWORD
+                  optional: false
+            {{- end }}
+            - name: AUTH_BACKFILL_LEGACY_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.authSecretName" . }}
+                  key: AUTH_BACKFILL_LEGACY_ROOT_PASSWORD
+            - name: AUTH_SEED_ROTATION_OUTPUT
+              value: /app/seed-output/super-admin-temporary-password.txt
+          # Actuator is authenticated, so use native TCP process probes. Spring
+          # startup requires the datasource and cache, which gates readiness.
+          startupProbe:
+            tcpSocket:
+              port: http
+            failureThreshold: {{ .Values.workloads.auth.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.workloads.auth.probes.startup.periodSeconds }}
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auth.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auth.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auth.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auth.probes.readiness.failureThreshold }}
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auth.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auth.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auth.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auth.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.workloads.auth.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: seed-output
+              mountPath: /app/seed-output
+            {{- if .Values.mysql.tls.caSecretName }}
+            - name: mysql-ca
+              mountPath: /etc/mysql-tls
+              readOnly: true
+            {{- end }}
+            {{- if .Values.redis.tls.enabled }}
+            - name: redis-tls
+              mountPath: /etc/redis-tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: seed-output
+          emptyDir: {}
+        {{- if .Values.mysql.tls.caSecretName }}
+        - name: mysql-ca
+          secret:
+            secretName: {{ .Values.mysql.tls.caSecretName }}
+        {{- end }}
+        {{- if .Values.redis.tls.enabled }}
+        - name: redis-tls
+          secret:
+            secretName: {{ .Values.redis.tls.secretName }}
+        {{- end }}
+      {{- with (default .Values.scheduling.nodeSelector .Values.workloads.auth.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.workloads.auth.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.workloads.auth.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.workloads.auth.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

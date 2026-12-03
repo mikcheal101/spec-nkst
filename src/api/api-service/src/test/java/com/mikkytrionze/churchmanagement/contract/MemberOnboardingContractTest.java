@@ -22,6 +22,7 @@ import com.mikkytrionze.churchmanagement.member.api.response.OneTimeCredential;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import java.time.Instant;
 import java.util.HashMap;
@@ -65,6 +66,9 @@ class MemberOnboardingContractTest {
     @MockitoBean MemberService memberService;
     @MockitoBean ChurchService churchService;
     @MockitoBean SubChurchAdminAssignmentService subChurchAdminAssignmentService;
+    // Contract semantics do not depend on an ambient Redis: keep the token-revocation checks
+    // deterministic so a locally running compose Redis cannot stale these fixed test claims.
+    @MockitoBean TokenRevocationService tokenRevocationService;
 
     // ---------------------------------------------------------------------------------
     // POST /api/v1/members — 201 with ISSUED / PENDING / FAILED

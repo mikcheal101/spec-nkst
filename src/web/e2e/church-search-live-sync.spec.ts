@@ -24,6 +24,51 @@ function churchCard(page: Page, name: string) {
   return page.locator('.church-card', { hasText: name }).first()
 }
 
+/**
+ * Success toasts auto-dismiss after ~2 s, so asserting they are still mounted after a
+ * second round-trip to the API is timing-dependent (slow WebKit CI runs lose the toast).
+ * Record every success notification as it is inserted instead, and assert how many were
+ * ever emitted.
+ */
+async function recordCreatedToasts(page: Page) {
+  await page.evaluate(() => {
+    const state: { texts: string[] } = { texts: [] }
+    ;(window as unknown as { __createdToastLog?: string[] }).__createdToastLog = state.texts
+    const counted = new WeakSet<Element>()
+    const scan = () => {
+      for (const element of document.querySelectorAll('[role="status"], [role="alert"]')) {
+        if (counted.has(element)) continue
+        const text = element.textContent ?? ''
+        if (/created successfully/i.test(text)) {
+          counted.add(element)
+          state.texts.push(text)
+        }
+      }
+    }
+    let scheduled = false
+    const schedule = () => {
+      if (scheduled) return
+      scheduled = true
+      requestAnimationFrame(() => {
+        scheduled = false
+        scan()
+      })
+    }
+    scan()
+    new MutationObserver(schedule).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    })
+  })
+}
+
+function createdToastCount(page: Page) {
+  return page.evaluate(
+    () => (window as unknown as { __createdToastLog?: string[] }).__createdToastLog?.length ?? 0,
+  )
+}
+
 test.describe('US1 - church creation confirmation and immediate visibility', () => {
   test('names and highlights the created church, resets the list, and finds it by name and address within 2 seconds', async ({ page }) => {
     await loginAsSuperAdmin(page)
@@ -69,6 +114,7 @@ test.describe('US1 - church creation confirmation and immediate visibility', () 
   test('rejects a duplicate name under the same parent exactly once with no duplicate card', async ({ page }) => {
     await loginAsSuperAdmin(page)
     await page.goto('/churches')
+    await recordCreatedToasts(page)
 
     const name = unique('E2E DUPLICATE')
     await openCreateForm(page)
@@ -81,8 +127,10 @@ test.describe('US1 - church creation confirmation and immediate visibility', () 
     await page.getByRole('button', { name: /save/i }).click()
 
     await expect(page.getByText(/already exists/i)).toBeVisible()
-    await expect(page.getByText(new RegExp(`"${name}" created successfully`, 'i'))).toHaveCount(1)
     await expect(page.locator('.church-card', { hasText: name })).toHaveCount(1)
+    // The duplicate attempt resolves with an error, so it must not emit a second success
+    // notification. Compare the recorded total instead of a transient DOM snapshot.
+    await expect.poll(() => createdToastCount(page)).toBe(1)
   })
 
   test('creates a sub-church and shows its parent context in the list and search', async ({ page }) => {

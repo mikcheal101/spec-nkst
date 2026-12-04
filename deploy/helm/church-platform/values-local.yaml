@@ -1,0 +1,95 @@
+# Local workstation profile (minikube / kind / Docker Desktop Kubernetes).
+#
+# This file is NOT an environment in its own right: always layer it on top of
+# values-dev.yaml, which supplies the namespace and the *-dev Secret names:
+#
+#   helm upgrade --install church-platform deploy/helm/church-platform \
+#     --namespace church-platform-dev \
+#     --values deploy/helm/church-platform/values-dev.yaml \
+#     --values deploy/helm/church-platform/values-local.yaml
+#
+# It removes every dependency on platform operators a laptop does not run
+# (ingress controller, cert-manager, External Secrets Operator, Istio, the
+# Prometheus Operator and off-cluster backup storage) and points the chart at
+# images built on the host and loaded into the local cluster. The application
+# pods still talk to the in-cluster MySQL, Redis and migration Job.
+
+config:
+  # Browsers always send an Origin header on POST. Spring rejects any origin
+  # that is not listed here with 403 "Invalid CORS request", even when the
+  # request reaches the app through the same-origin port-forward. These are the
+  # local port-forward origins; the ingress hosts are irrelevant on a laptop.
+  corsAllowedOrigins: "http://127.0.0.1:8080,http://localhost:8080"
+
+images:
+  registry: docker.io
+  pullPolicy: IfNotPresent
+  web:
+    repository: library/church-management-web
+    tag: latest
+    digest: ""
+  apiService:
+    repository: library/church-management-api-service
+    tag: latest
+    digest: ""
+  auth:
+    repository: library/church-management-auth
+    tag: latest
+    digest: ""
+
+ingress:
+  enabled: false
+
+certificates:
+  public:
+    enabled: false
+
+mesh:
+  enabled: false
+
+networkPolicy:
+  enabled: false
+
+observability:
+  serviceMonitor:
+    enabled: false
+  alerts:
+    enabled: false
+
+# No External Secrets Operator on a laptop. The README creates the dev-named
+# Secrets by hand with kubectl; failClosed is only relaxed for this local path.
+secrets:
+  external:
+    enabled: false
+    failClosed: false
+
+redis:
+  # The local cluster has no cert-manager to issue the Redis server certificate,
+  # so the app-to-Redis hop is plaintext inside the single-node cluster only.
+  tls:
+    enabled: false
+  auth:
+    enabled: true
+  pdb:
+    enabled: false
+
+mysql:
+  # Backups target off-cluster object storage, which a laptop does not have.
+  backup:
+    enabled: false
+  pdb:
+    enabled: false
+
+workloads:
+  web:
+    replicas: 1
+    pdb:
+      enabled: false
+  apiService:
+    replicas: 1
+    pdb:
+      enabled: false
+  auth:
+    replicas: 1
+    pdb:
+      enabled: false

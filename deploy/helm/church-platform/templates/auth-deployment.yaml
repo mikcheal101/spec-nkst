@@ -145,6 +145,16 @@ spec:
                   key: AUTH_BACKFILL_LEGACY_ROOT_PASSWORD
             - name: AUTH_SEED_ROTATION_OUTPUT
               value: /app/seed-output/super-admin-temporary-password.txt
+            # Optional deterministic bootstrap credential for a fresh install. Add
+            # AUTH_SEED_INITIAL_PASSWORD to the auth Secret (or set
+            # secrets.refs.seedInitialPassword for External Secrets). When the key is absent the
+            # seeder generates a write-once credential and writes it to /app/seed-output.
+            - name: AUTH_SEED_INITIAL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.authSecretName" . }}
+                  key: AUTH_SEED_INITIAL_PASSWORD
+                  optional: true
           # Actuator is authenticated, so use native TCP process probes. Spring
           # startup requires the datasource and cache, which gates readiness.
           startupProbe:

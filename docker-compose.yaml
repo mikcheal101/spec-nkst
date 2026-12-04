@@ -124,6 +124,9 @@ services:
       AUTH_BACKFILL_LEGACY_ROOT_PASSWORD: ${AUTH_BACKFILL_LEGACY_ROOT_PASSWORD:?set AUTH_BACKFILL_LEGACY_ROOT_PASSWORD in .env or your secret store}
       # Generated once on a fresh database; the value is written only to the gitignored mount.
       AUTH_SEED_ROTATION_OUTPUT: /app/seed-output/super-admin-temporary-password.txt
+      # Optional pin for the first-login super-admin password. Empty keeps the generated,
+      # write-once credential above; a value is still rotated at first sign-in.
+      AUTH_SEED_INITIAL_PASSWORD: ${AUTH_SEED_INITIAL_PASSWORD:-}
       AUTH_RATELIMIT_SIGNIN_MAX_ATTEMPTS: 1000
       AUTH_RATELIMIT_SIGNIN_WINDOW_MINUTES: 1
       AUTH_RATELIMIT_REFRESH_MAX_REQUESTS: 1000

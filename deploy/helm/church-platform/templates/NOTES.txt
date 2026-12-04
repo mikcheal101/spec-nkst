@@ -5,6 +5,17 @@ Environment: {{ .Values.environment.name }}
 Public web host: {{ .Values.ingress.webHost }}
 Public API host: {{ .Values.ingress.apiHost }}
 
+Root super-admin bootstrap:
+{{- if .Values.secrets.refs.seedInitialPassword }}
+  An operator-supplied bootstrap credential is configured (AUTH_SEED_INITIAL_PASSWORD).
+  Sign in as "super-admin" with it and change it immediately. Then remove the value and the
+  secrets.refs.seedInitialPassword reference.
+{{- else }}
+  The seeder generated a one-time password inside the auth pod. Read it once the pod is Ready,
+  because it does not survive an auth pod restart:
+  kubectl -n {{ include "church-platform.namespace" . }} exec deploy/{{ include "church-platform.fullname" . }}-auth -- cat /app/seed-output/super-admin-temporary-password.txt
+{{- end }}
+
 Before promoting this release, complete the Deployment Verification Record defined in
 specs/012-k8s-deployment/contracts/deployment-verification-contract.md. Promotion is
 forbidden unless all 16 required checks pass.

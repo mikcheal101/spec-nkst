@@ -131,6 +131,49 @@ promotion gate — is in [`docs/deployment/kubernetes.md`](docs/deployment/kuber
 add-ons and an External Secrets Operator store. A laptop normally has none of those, so
 always layer `values-local.yaml` on top of it for local runs.
 
+### First-install bootstrap credential
+
+The first start against an empty auth database seeds exactly one account, `super-admin`.
+There is no fixed default password. Two supported ways to obtain the first credential:
+
+**Option A — operator-supplied (recommended for shared servers).** Put a strong password in
+the secret store and point the chart at it before the first install:
+
+```yaml
+# values-<env>.yaml
+secrets:
+  refs:
+    seedInitialPassword: church/auth/seed-initial-password
+```
+
+The ExternalSecret syncs it to the auth Secret as `AUTH_SEED_INITIAL_PASSWORD`, and the
+seeder uses it only when the root credential is missing. The account still starts with
+`mustChangePassword=true` and `profileRequired=true`, so the first sign-in forces a rotation.
+The password must satisfy the composition policy (12+ characters, upper, lower, digit and
+symbol, and it must not contain the username); otherwise the auth pod fails fast with the
+rule names and never logs the value. Nothing is written to disk in this mode. Once you have
+signed in and rotated the password, remove the secret value and the
+`secrets.refs.seedInitialPassword` entry.
+
+**Option B — generated one-time password.** With no operator-supplied value the seeder
+generates a policy-compliant password, writes the plaintext to
+`/app/seed-output/super-admin-temporary-password.txt` inside the auth container, and logs
+only the path. Read it once, as soon as the auth pod is Ready:
+
+```bash
+kubectl -n <namespace> exec deploy/church-platform-auth -- \
+  cat /app/seed-output/super-admin-temporary-password.txt
+```
+
+The chart mounts that directory as an `emptyDir`, so the plaintext does **not** survive an
+auth pod restart. If the pod is replaced before you read it, the bcrypt hash in the
+database is the only remaining copy and the credential cannot be recovered from the pod.
+
+If the generated credential is lost on a local/dev install, reissue it as described in the
+minikube step 7 recovery block. In staging or production, prefer resetting it through an
+existing super-admin (`POST /api/v1/users/{userId}/credential/reset`) rather than editing
+the database. Never set a fixed default password in the chart.
+
 Before any install, render what will be applied:
 
 ```bash
@@ -199,6 +242,10 @@ export INTERNAL_AUTH_TOKEN="$(openssl rand -base64 48)"
 export AUTH_BACKFILL_LEGACY_ROOT_PASSWORD="$(openssl rand -base64 32)"
 export REDIS_PASSWORD="$(openssl rand -base64 32)"
 export METRICS_SCRAPE_TOKEN="$(openssl rand -base64 32)"
+# Optional: pin the first-login super-admin password instead of reading a generated one from
+# the auth pod. Leave empty to use the generated one-time password (see the bootstrap section
+# above). Any value you set must satisfy the password policy and is still rotated at sign-in.
+export SEED_INITIAL_PASSWORD=""
 
 kubectl -n "$NS" create secret generic church-db-credentials-dev \
   --from-literal=DB_PASSWORD="$DB_PASSWORD" \
@@ -209,6 +256,7 @@ kubectl -n "$NS" create secret generic church-auth-secrets-dev \
   --from-literal=JWT_SECRET="$JWT_SECRET" \
   --from-literal=INTERNAL_AUTH_TOKEN="$INTERNAL_AUTH_TOKEN" \
   --from-literal=AUTH_BACKFILL_LEGACY_ROOT_PASSWORD="$AUTH_BACKFILL_LEGACY_ROOT_PASSWORD" \
+  --from-literal=AUTH_SEED_INITIAL_PASSWORD="$SEED_INITIAL_PASSWORD" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl -n "$NS" create secret generic church-redis-credentials-dev \
@@ -241,6 +289,31 @@ and the migration Job still run in-cluster.
 
 #### 6. Wait for the rollout
 
+Check what the release created. Every resource lives in the `church-platform-dev`
+namespace, so each `kubectl` command needs `-n church-platform-dev`. A bare
+`kubectl get pods` queries the `default` namespace and reports `No resources found` even
+though the app is running.
+
+```bash
+# Pods, Services, and the Helm release for this app
+kubectl -n church-platform-dev get pods
+kubectl -n church-platform-dev get svc
+helm list -n church-platform-dev
+
+# Everything across all namespaces, if you are unsure where it landed
+kubectl get pods -A
+```
+
+To stop repeating `-n church-platform-dev`, make it the default for this context:
+
+```bash
+kubectl config set-context --current --namespace=church-platform-dev
+kubectl get pods        # now lists the app pods
+# Undo with: kubectl config set-context --current --namespace=default
+```
+
+Then wait for the rollout:
+
 ```bash
 kubectl -n church-platform-dev get pods
 kubectl -n church-platform-dev get jobs -l app.kubernetes.io/component=mysql-migration
@@ -263,8 +336,36 @@ check its logs first.
 kubectl -n church-platform-dev port-forward svc/church-platform-web 8080:8080
 ```
 
-Open <http://localhost:8080>. The web container proxies `/api` to `auth` and `api-service`,
-so this one port-forward is enough. Keep the terminal open while you use the app.
+The `church-platform-web` Service is `ClusterIP`, so it has no external IP on a laptop
+without an ingress; the `port-forward` above is what exposes it. Open
+<http://localhost:8080>. The web container proxies `/api` to `auth` and `api-service`, so
+this one port-forward is enough. Keep the terminal open while you use the app.
+
+Confirm it is serving from a second terminal:
+
+```bash
+curl -I http://localhost:8080/     # expect HTTP/1.1 200
+```
+
+The first boot seeds the `super-admin` account. Its first-login credential is either the
+`AUTH_SEED_INITIAL_PASSWORD` you set in step 4, or a generated one-time password inside the
+auth pod. For the generated path, read it before the auth pod restarts:
+
+```bash
+kubectl -n church-platform-dev exec deployment/church-platform-auth -- \
+  cat /app/seed-output/super-admin-temporary-password.txt
+```
+
+Sign in as `super-admin` with that password; the app then forces a password change and
+profile onboarding. The generated file lives in an `emptyDir`, so any rollout that recreates
+the auth pod loses it. If that happens, blank the stored hash and restart auth so the seeder
+issues a new one (or applies the pinned `AUTH_SEED_INITIAL_PASSWORD`, if you set one):
+
+```bash
+kubectl -n church-platform-dev exec church-platform-mysql-0 -- sh -c \
+  'mysql -usa -p"$MYSQL_PASSWORD" -D church_auth_db -e "UPDATE users SET password=\"\" WHERE username=\"super-admin\";"'
+kubectl -n church-platform-dev rollout restart deployment/church-platform-auth
+```
 
 #### 8. Rebuild while developing
 
@@ -289,6 +390,10 @@ minikube stop
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
+| `No resources found` from `kubectl get pods` | You are querying the `default` namespace | Add `-n church-platform-dev`, or run `kubectl get pods -A`. |
+| Sign-in returns `403 Forbidden` with an `Origin` header | The browser origin is not in `CORS_ALLOWED_ORIGINS` | The local profile allows `http://127.0.0.1:8080` and `http://localhost:8080`. If you forward a different port, update `config.corsAllowedOrigins` in `values-local.yaml` and upgrade. |
+| Sign-in returns `401 Invalid credentials` | Wrong password, or the generated one-time seed password was lost after a rollout | Sign in with the `AUTH_SEED_INITIAL_PASSWORD` you pinned (if any), read the generated file from the auth pod, or reissue it as described in step 7. |
+| Auth pod `CrashLoopBackOff` with "bootstrap credential does not satisfy the password policy" | The pinned `AUTH_SEED_INITIAL_PASSWORD` is too weak, misses a character class, or contains the username | Provide a policy-compliant value (12+ chars, upper, lower, digit, symbol), then restart auth. |
 | `ErrImageNeverPull` / `ImagePullBackOff` | Image not present in the cluster | Run `minikube image load ...` again and `kubectl rollout restart`. |
 | API/auth pods stuck in `Init` | Migration Job failed or is still running | `kubectl -n church-platform-dev logs -l app.kubernetes.io/component=mysql-migration`. |
 | `CreateContainerConfigError` | A required Secret or key is missing | Check `kubectl -n church-platform-dev get secret` and the pod's `describe` output. |

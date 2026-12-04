@@ -1,0 +1,455 @@
+openapi: 3.0.3
+info:
+  title: Identity Directory & Role Governance Contract
+  version: 1.0.0
+  description: |
+    Additive identity-side contract for `013-church-admin-member-scoping`.
+
+    `auth` owns identity and role state. This feature:
+    - removes the actor-only governance list row for non-super-admin church administrators (an empty
+      list is the safe cross-tenant boundary); other non-super-admin roles keep their existing
+      behavior;
+    - rejects **any** self-directed role or direct-permission change with a stable code
+      (`DEACON`/`ELDER` are the feature's explicit minimum, not the limit);
+    - exposes a service-token-guarded, read-only identity projection so `api-service` can
+      render a directory profile for a church administrator who has no linked member row;
+    - moves audit-log filtering into the repository query so a reviewer can identify legacy
+      self-assigned roles before pagination.
+
+    The internal endpoint is **not** routed through nginx. It requires the shared
+    `X-Internal-Service-Token` header and is only reachable on the private service network.
+servers:
+  - url: http://localhost:81
+    description: auth
+tags:
+  - name: UserGovernance
+  - name: InternalDirectory
+paths:
+  /api/v1/users:
+    get:
+      tags: [UserGovernance]
+      summary: List manageable users
+      operationId: listManagedUsers
+      description: |
+        Super admins receive every account. A non-super-admin **church administrator** receives an
+        empty list; other non-super-admin roles keep their existing list behavior. The previous
+        actor-only row is removed for church administrators because it exposed self role/status
+        actions in a management list. The caller's own profile remains available outside this
+        management surface.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Manageable users (possibly empty)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagedUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/users/{id}/roles/{role}:
+    post:
+      tags: [UserGovernance]
+      summary: Assign a role to a user
+      operationId: assignRole
+      description: |
+        Requires `ROLES:UPDATE`. Existing eligibility and super-admin safeguards remain.
+        If `id` is the caller's own user id, the request is rejected with
+        `403 SELF_ROLE_CHANGE_FORBIDDEN` for **every** role, before any role set change,
+        session cutoff, or success audit. `DEACON`/`ELDER` are the feature's explicit minimum,
+        not the final scope. An independent authorized actor may still assign a role to any
+        other user, including a church administrator.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/RoleName'
+      responses:
+        '200':
+          description: Role assigned (or already present)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [UserGovernance]
+      summary: Remove a role from a user
+      operationId: revokeRole
+      description: |
+        Requires `ROLES:UPDATE`. Same self-role rule as assignment: the caller cannot remove
+        **any** role from their own user id, rejected with `403 SELF_ROLE_CHANGE_FORBIDDEN`.
+        Existing root/last-super-admin safeguards remain unchanged for other roles.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/RoleName'
+      responses:
+        '200':
+          description: Role removed (or absent)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/users/{id}/permissions:
+    put:
+      tags: [UserGovernance]
+      summary: Replace a user's direct permission grants
+      operationId: setDirectPermissions
+      description: |
+        Requires `PERMISSIONS:UPDATE`. Replaces the user's direct grants and policy flag while
+        keeping the existing step-up requirement. If `id` is the caller's own user id, the
+        request is rejected with `403 SELF_ROLE_CHANGE_FORBIDDEN` before any grant, session
+        cutoff, or success audit, because self-granted permissions are the same escalation
+        class as self-granted roles (Constitution III/VIII).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetDirectPermissionsRequest'
+      responses:
+        '204':
+          description: Permissions updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/audit-logs:
+    get:
+      tags: [UserGovernance]
+      summary: Review role-assignment audit entries with query-level filters
+      operationId: listAuditLogs
+      description: |
+        Read-only. Requires the existing audit-read authority: `SETTINGS:READ` or
+        `ROLES:READ` (the controller also accepts the legacy `can_read_settings` /
+        `can_read_roles` aliases). Filters are applied in the repository query **before** `Pageable`;
+        filtering an already-fetched page in memory is prohibited by Constitution VIII.
+
+        To review legacy self-assigned roles, a reviewer queries
+        `action=USER_ROLE_ASSIGNED&actorUserId=<id>&targetUserId=<id>` or simply
+        `targetUserId=<id>` and inspects rows where actor and target are the same. A holder
+        with no matching row is unverified provenance, not a valid assignment by default.
+        The endpoint only reads; it never mutates a role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: actorUserId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: targetUserId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: correlationId
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Filtered audit page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Rate limited
+
+  /internal/v1/users/{userId}/directory-profile:
+    get:
+      tags: [InternalDirectory]
+      summary: Read the directory-safe identity fields for an account
+      operationId: getInternalDirectoryProfile
+      description: |
+        Service-to-service only. Requires `X-Internal-Service-Token`; a missing, blank, or
+        mismatched token is rejected and returns no identity data. The response contains only
+        the directory-safe fields below and is never exposed through nginx.
+
+        `api-service` calls this endpoint only after it has authorized the account's church
+        affiliation against the viewer's resolved scope and only when no linked member row
+        exists.
+      security:
+        - internalServiceToken: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Directory-safe identity fields
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalDirectoryProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    internalServiceToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Token
+
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    RoleName:
+      name: role
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [SUPER_ADMIN, CHURCH_ADMIN, PASTOR, ELDER, DEACON, TREASURER, MEMBER_BAPTISED, MEMBER_UNBAPTISED]
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 20
+
+  responses:
+    BadRequest:
+      description: Validation failure or unknown role
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Unauthorized:
+      description: Missing/invalid token or internal service token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    Forbidden:
+      description: >-
+        Not authorized, or a self-role denial (`SELF_ROLE_CHANGE_FORBIDDEN`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+    NotFound:
+      description: User or role not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+
+  schemas:
+    ManagedUserResponse:
+      type: object
+      required: [id, username, roles, status, permissions]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+        churchId:
+          type: string
+          nullable: true
+        permissions:
+          type: array
+          items:
+            type: string
+        credentialStatus:
+          type: string
+          nullable: true
+        credentialExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    SetDirectPermissionsRequest:
+      type: object
+      required: [permissions, policyEnabled, stepUpToken]
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+        policyEnabled:
+          type: boolean
+        stepUpToken:
+          type: string
+
+    AuditLogEntry:
+      type: object
+      required: [id, occurredAt, action, resourceType, outcome, correlationId]
+      properties:
+        id:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        actorUserId:
+          type: integer
+          format: int64
+          nullable: true
+        actorUsername:
+          type: string
+          nullable: true
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: string
+          nullable: true
+          description: For a role assignment this is the affected user id as a string.
+        outcome:
+          type: string
+          enum: [SUCCESS, DENIED, FAILURE]
+        reasonCode:
+          type: string
+          nullable: true
+        correlationId:
+          type: string
+        ipAddress:
+          type: string
+          nullable: true
+        userAgent:
+          type: string
+          nullable: true
+
+    AuditLogPage:
+      type: object
+      required: [content, totalElements, totalPages, size, number]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+
+    InternalDirectoryProfile:
+      type: object
+      description: >-
+        Minimal identity fields for directory display. Never includes roles, permissions,
+        credential state, account status, or church scope.
+      required: [userId, username]
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        fullName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phoneNumber:
+          type: string
+          nullable: true
+
+    ApiErrorResponse:
+      type: object
+      required: [timestamp, status, error, code, message, path, correlationId]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        code:
+          type: string
+          description: >-
+            Examples: `AUTHZ_FORBIDDEN`, `SELF_ROLE_CHANGE_FORBIDDEN`, `NOT_FOUND`,
+            `VALIDATION_ERROR`, `AUTH_UNAUTHORIZED`.
+        message:
+          type: string
+        path:
+          type: string
+        correlationId:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+          nullable: true

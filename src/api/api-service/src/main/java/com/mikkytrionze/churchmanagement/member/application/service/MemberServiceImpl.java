@@ -189,6 +189,12 @@ public class MemberServiceImpl implements MemberService {
             throw new IllegalStateException("Member transaction did not commit");
         }
 
+        // Provision the auth account before publishing the member-created event. The auth
+        // consumer links the member by looking the account up with a short bounded retry, so
+        // publishing first races a slow provisioning call and can drop the link permanently.
+        CredentialProvisioningClient.ProvisionResult result = credentialProvisioningClient
+                .provision(committed.member().getId(), username, roles);
+
         // Publish at least once after commit; a broker failure leaves the outbox row PENDING.
         try {
             memberEventOutbox.dispatch(committed.outbox().id());
@@ -196,9 +202,6 @@ public class MemberServiceImpl implements MemberService {
             log.warn("Member outbox dispatch deferred for member {}: {}",
                     committed.member().getId(), brokerFailure.getMessage());
         }
-
-        CredentialProvisioningClient.ProvisionResult result = credentialProvisioningClient
-                .provision(committed.member().getId(), username, roles);
 
         MemberCreateResponse response = MemberCreateResponse.from(committed.response());
         response.setCredentialStatus(result.credentialStatus());

@@ -22,6 +22,16 @@ public interface ElderRepository extends JpaRepository<Elder, Long> {
     @Query("SELECT e.member FROM Elder e WHERE e.church.id = :id")
     Page<Member> findAllByChurchId(@Param("id") Long id, Pageable pageable);
 
+    @Query("SELECT e.member FROM Elder e WHERE e.church.id IN :churchIds")
+    Page<Member> findAllByChurchIdIn(@Param("churchIds") Collection<Long> churchIds, Pageable pageable);
+
+    @Query("SELECT e FROM Elder e WHERE e.member.id = :memberId")
+    Optional<Elder> findByMemberId(@Param("memberId") Long memberId);
+
+    @Query("SELECT e.member FROM Elder e WHERE e.church.id IN :churchIds AND e.member.id = :memberId")
+    Optional<Member> findByChurchIdIn(@Param("churchIds") Collection<Long> churchIds,
+                                      @Param("memberId") Long memberId);
+
     @Query("SELECT e.member FROM Elder e WHERE e.church.id = :churchId AND e.member.id = :id")
     Optional<Member> findByChurchId(@Param("churchId") Long churchId, @Param("id") Long id);
 
@@ -38,6 +48,22 @@ public interface ElderRepository extends JpaRepository<Elder, Long> {
             ")")
     Page<Member> searchEligibleMembers(
             @Param("churchId") Long churchId,
+            @Param("query") String query,
+            Pageable pageable);
+
+    @Query("SELECT m FROM Member m " +
+            "WHERE m.church.id IN :churchIds " +
+            "AND (" +
+            "  LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))" +
+            ") " +
+            "AND m.id NOT IN (" +
+            "  SELECT e.member.id FROM Elder e WHERE e.church.id IN :churchIds" +
+            ")")
+    Page<Member> searchEligibleMembersInScope(
+            @Param("churchIds") Collection<Long> churchIds,
             @Param("query") String query,
             Pageable pageable);
 }

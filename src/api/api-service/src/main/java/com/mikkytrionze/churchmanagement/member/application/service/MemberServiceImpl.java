@@ -2,14 +2,22 @@ package com.mikkytrionze.churchmanagement.member.application.service;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
+import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.SubChurchAdminAssignment;
+import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.member.api.request.MemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
+import com.mikkytrionze.churchmanagement.member.api.response.AccountDirectoryResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.DirectoryChurch;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.MemberDirectoryResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.OneTimeCredential;
+import com.mikkytrionze.churchmanagement.member.application.mapper.MemberDirectoryMapper;
 import com.mikkytrionze.churchmanagement.member.application.mapper.MemberMapper;
 import com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient;
+import com.mikkytrionze.churchmanagement.member.infrastructure.directory.IdentityDirectoryClient;
 import com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
@@ -18,9 +26,11 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MemberReposito
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.audit.SecurityDenialAuditService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import com.mikkytrionze.role.application.dto.ERole;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
@@ -53,6 +63,11 @@ public class MemberServiceImpl implements MemberService {
     private final CredentialProvisioningClient credentialProvisioningClient;
     private final PhoneNumberNormalizer phoneNumberNormalizer;
     private final PlatformTransactionManager transactionManager;
+    private final SelfTargetGuard selfTargetGuard;
+    private final SecurityDenialAuditService denialAuditService;
+    private final IdentityDirectoryClient identityDirectoryClient;
+    private final UserChurchScopeRepository userChurchScopeRepository;
+    private final SubChurchAdminAssignmentRepository assignmentRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
@@ -61,8 +76,8 @@ public class MemberServiceImpl implements MemberService {
     public MemberResponse getById(Long id) {
         log.info("Getting Member by Id: {}", id);
 
-        securityUtils.assertChurchScope(findById(id,null).getChurch().getId());
         Member member = findById(id, null);
+        assertMemberInScope(member);
 
         return MemberMapper.toResponse(member);
     }
@@ -79,8 +94,10 @@ public class MemberServiceImpl implements MemberService {
     public void deleteMember(Long id) {
         log.info("Deleting Member with id: {}", id);
 
+        // A1 precedence: self-target is decided before any scope lookup or mutation.
+        selfTargetGuard.assertNotSelfMember(id);
         Member member = findById(id, null);
-        securityUtils.assertChurchScope(member.getChurch().getId());
+        assertMemberInScope(member);
 
         member.setDeleted(true);
 
@@ -238,12 +255,14 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional
     public MemberResponse updateMember(Long id, UpdateMemberRequest memberRequest) {
+        // A1 precedence: self-target is decided before the record load, scope, or any field change.
+        selfTargetGuard.assertNotSelfMember(id);
         Member savedMember = findById(id, null);
 
-        // Validate state and scope before any field is changed so rejected transitions
-        // cannot leave a partially mutated aggregate behind.
+        // Validate state before any field is changed so rejected transitions cannot leave a
+        // partially mutated aggregate behind.
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
-        securityUtils.assertChurchScope(savedMember.getChurch().getId());
+        assertMemberInScope(savedMember);
         if (memberRequest.getChurchId() != null) {
             securityUtils.assertChurchScope(memberRequest.getChurchId());
         }
@@ -298,9 +317,10 @@ public class MemberServiceImpl implements MemberService {
             if (scopedChurchIds.isEmpty()) {
                 return new PageImpl<Member>(List.of(), pageable, 0).map(MemberMapper::toResponse);
             }
+            Long excludeMemberId = managementSelfMemberId();
             members = baptised == null
-                    ? memberRepository.findAllByChurchIdIn(scopedChurchIds, pageable)
-                    : memberRepository.findAllByChurchIdInAndIsBaptised(scopedChurchIds, baptised, pageable);
+                    ? memberRepository.findAllByChurchIdInExcluding(scopedChurchIds, excludeMemberId, pageable)
+                    : memberRepository.findAllByChurchIdInAndIsBaptisedExcluding(scopedChurchIds, baptised, excludeMemberId, pageable);
         }
 
         return members.map(MemberMapper::toResponse);
@@ -316,19 +336,32 @@ public class MemberServiceImpl implements MemberService {
         log.info("Fetching members of church {} with page: {}, baptised: {}", churchId, pageable, baptised);
 
         securityUtils.assertChurchScope(churchId);
+        Long excludeMemberId = managementSelfMemberId();
         Page<Member> churchMembers = baptised == null
-                ? memberRepository.findAllByChurchId(churchId, pageable)
-                : memberRepository.findAllByChurchIdAndIsBaptised(churchId, baptised, pageable);
+                ? memberRepository.findAllByChurchIdExcluding(churchId, excludeMemberId, pageable)
+                : memberRepository.findAllByChurchIdAndIsBaptisedExcluding(churchId, baptised, excludeMemberId, pageable);
 
         return churchMembers.map(MemberMapper::toResponse);
     }
 
     @Override
+    @Deprecated(forRemoval = false)
     public MemberResponse getChurchMember(Long churchId, Long memberId) {
-        log.info("Getting church member with id: {} from church with id: {}", memberId, churchId);
+        log.info("Getting deprecated church member with id: {} from church with id: {}", memberId, churchId);
 
-        securityUtils.assertChurchScope(churchId);
-        Member member = findById(memberId, churchId);
+        // The deprecated route now matches GET /members/{id}: an out-of-scope church or member
+        // is the same non-disclosing 404 instead of the old 403 church-scope response.
+        if (!securityUtils.hasChurchScope(churchId, true)) {
+            throw new ResourceNotFoundException("Member", memberId);
+        }
+        if (memberId == null || memberId <= 0) {
+            throw new IllegalArgumentException("Id is required!");
+        }
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", memberId));
+        if (member.getChurch() == null || !churchId.equals(member.getChurch().getId())) {
+            throw new ResourceNotFoundException("Member", memberId);
+        }
 
         return MemberMapper.toResponse(member);
     }
@@ -374,12 +407,112 @@ public class MemberServiceImpl implements MemberService {
                     : memberRepository.searchAllByIsBaptised(effectiveQuery, baptised, pageable)
                             .map(MemberMapper::toResponse);
         }
-        Church church = securityUtils.getLoggedInUserChurch();
+        Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
+        if (scopedChurchIds.isEmpty()) {
+            return new PageImpl<Member>(List.of(), pageable, 0).map(MemberMapper::toResponse);
+        }
+        Long excludeMemberId = managementSelfMemberId();
 
         return baptised == null
-                ? memberRepository.findByChurchIdAndName(church.getId(), effectiveQuery, pageable).map(MemberMapper::toResponse)
-                : memberRepository.findByChurchIdAndNameAndIsBaptised(church.getId(), effectiveQuery, baptised, pageable)
+                ? memberRepository.searchByChurchIdInExcluding(scopedChurchIds, effectiveQuery, excludeMemberId, pageable)
+                        .map(MemberMapper::toResponse)
+                : memberRepository.searchByChurchIdInAndIsBaptisedExcluding(scopedChurchIds, effectiveQuery, baptised, excludeMemberId, pageable)
                         .map(MemberMapper::toResponse);
+    }
+
+    @Override
+    public MemberDirectoryResponse getDirectory(Long id) {
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException("Id is required!");
+        }
+        Member member = memberRepository.findWithChurchById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", id));
+        if (member.getChurch() == null || !isChurchVisible(member.getChurch().getId())) {
+            denyMemberScope(id);
+        }
+        return MemberDirectoryMapper.toResponse(member);
+    }
+
+    @Override
+    public AccountDirectoryResponse getDirectoryByUser(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("Id is required!");
+        }
+        List<Long> affiliationIds = affiliationChurchIds(userId);
+        if (affiliationIds.isEmpty()) {
+            denyMemberScope(userId);
+        }
+        Long authorizedChurchId = affiliationIds.stream()
+                .filter(this::isChurchVisible)
+                .findFirst()
+                .orElse(null);
+        if (authorizedChurchId == null) {
+            denyMemberScope(userId);
+        }
+        Church church = churchRepository.findById(authorizedChurchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
+        IdentityDirectoryClient.DirectoryIdentity identity = identityDirectoryClient.find(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
+        DirectoryChurch directoryChurch = DirectoryChurch.builder()
+                .id(church.getId())
+                .name(church.getName())
+                .address(church.getAddress())
+                .build();
+        return AccountDirectoryResponse.builder()
+                .userId(identity.userId())
+                .username(identity.username())
+                .fullName(identity.fullName())
+                .email(identity.email())
+                .phoneNumber(identity.phoneNumber())
+                .church(directoryChurch)
+                .readOnly(true)
+                .build();
+    }
+
+    /** Active assignment affiliation first, then explicit scopes, deterministically ordered. */
+    private List<Long> affiliationChurchIds(Long userId) {
+        List<Long> ids = new java.util.ArrayList<>();
+        assignmentRepository.findByAssigneeUserIdAndStatus(userId, SubChurchAdminAssignment.Status.ACTIVE)
+                .stream()
+                .filter(assignment -> assignment.getChurch() != null && assignment.getChurch().getId() != null)
+                .map(assignment -> assignment.getChurch().getId())
+                .sorted()
+                .forEach(ids::add);
+        userChurchScopeRepository.findByUserId(userId)
+                .stream()
+                .filter(scope -> scope.getChurch() != null && scope.getChurch().getId() != null)
+                .map(scope -> scope.getChurch().getId())
+                .filter(id -> !ids.contains(id))
+                .sorted()
+                .forEach(ids::add);
+        return ids;
+    }
+
+    private boolean isChurchVisible(Long churchId) {
+        if (churchId == null) return false;
+        if (securityUtils.isSuperAdmin()) return true;
+        return securityUtils.getScopedChurchIds().contains(churchId);
+    }
+
+    /** Self row is excluded only for a non-super-admin management viewer with a member row. */
+    private Long managementSelfMemberId() {
+        if (securityUtils.isSuperAdmin() || !securityUtils.isManagementViewer()) {
+            return null;
+        }
+        Member actor = securityUtils.getCurrentMemberOrNull();
+        return actor == null ? null : actor.getId();
+    }
+
+    private void assertMemberInScope(Member member) {
+        if (member.getChurch() == null || !securityUtils.hasChurchScope(member.getChurch().getId(), true)) {
+            denyMemberScope(member.getId());
+        }
+    }
+
+    private void denyMemberScope(Long memberId) {
+        denialAuditService.recordDenied("MEMBER_READ", "MEMBER",
+                memberId == null ? null : String.valueOf(memberId), "MEMBER_OUTSIDE_SCOPE");
+        throw new ResourceNotFoundException("Member", memberId);
     }
 
     private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest, BaptismRecord baptismRecord) {

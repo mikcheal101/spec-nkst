@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.elder.domain.service;
 
 import com.mikkytrionze.churchmanagement.elder.api.request.MakeElderRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
@@ -19,7 +20,7 @@ public interface ElderService {
      * @param pageable the pagination and sorting information
      * @return a {@link Page} of {@link MemberResponse} objects representing the elders
      */
-    Page<MemberResponse> getElders(Pageable pageable);
+    RoleHolderPage getElders(Pageable pageable);
 
     /**
      * Retrieves the details of a specific elder within a church by their unique identifier.

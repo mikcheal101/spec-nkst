@@ -187,5 +187,15 @@
       "MISMATCH": "La confirmación no coincide",
       "UNKNOWN": "La contraseña no cumple la política"
     }
-  }
+  },
+
+    "scoping": {
+      "noManagedChurches": "No tienes iglesias asignadas. Pide a un superadministrador que te conceda un ámbito de iglesia.",
+      "selfRoleForbidden": "No puedes cambiar tus propios roles ni permisos.",
+      "selfTargetForbidden": "No puedes realizar esta acción sobre tu propio registro.",
+      "readOnlyProfileHeading": "Perfil del administrador de iglesia",
+      "directoryUnavailable": "Los datos del directorio no están disponibles temporalmente. Inténtalo más tarde.",
+      "noAccessEmptyState": "No hay miembros visibles en tus iglesias administradas.",
+      "governanceUnavailable": "La lista de cuentas no está disponible para tu rol. Los datos del directorio de miembros siguen visibles."
+    }
 }

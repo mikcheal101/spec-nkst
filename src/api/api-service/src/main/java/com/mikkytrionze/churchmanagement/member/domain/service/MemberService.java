@@ -122,4 +122,10 @@ public interface MemberService {
 
     /** Church-scoped search with an explicit baptism-state filter. */
     Page<MemberResponse> searchMembers(String query, Pageable pageable, Boolean baptised);
+
+    /** Read-only directory projection for a member-record holder, gated by the caller's scope. */
+    com.mikkytrionze.churchmanagement.member.api.response.MemberDirectoryResponse getDirectory(Long id);
+
+    /** Read-only directory projection for an account with no member row, resolved by affiliation. */
+    com.mikkytrionze.churchmanagement.member.api.response.AccountDirectoryResponse getDirectoryByUser(Long userId);
 }

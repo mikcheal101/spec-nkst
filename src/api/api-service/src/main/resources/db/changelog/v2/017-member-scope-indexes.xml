@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Additive only: composite indexes for scoped member reads. No existing column is
+         removed or retyped and no data is migrated. The user_id column was historically created
+         by Hibernate; the first changeset reconciles it for a fresh Liquibase-first install. -->
+    <changeSet id="017-ensure-members-user-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <not>
+                    <columnExists tableName="members" columnName="user_id"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="members">
+            <column name="user_id" type="BIGINT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="members" columnName="user_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="017-idx-members-church-deleted" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="church_id"/>
+                <columnExists tableName="members" columnName="deleted"/>
+                <not>
+                    <indexExists tableName="members" indexName="idx_members_church_deleted"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="members" indexName="idx_members_church_deleted">
+            <column name="church_id"/>
+            <column name="deleted"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="members" indexName="idx_members_church_deleted"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="017-idx-members-church-user" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="church_id"/>
+                <columnExists tableName="members" columnName="user_id"/>
+                <not>
+                    <indexExists tableName="members" indexName="idx_members_church_user"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="members" indexName="idx_members_church_user">
+            <column name="church_id"/>
+            <column name="user_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="members" indexName="idx_members_church_user"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

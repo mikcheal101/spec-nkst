@@ -130,4 +130,25 @@
         </addColumn>
     </changeSet>
 
+    <!-- A dedicated index for the members.church_id foreign key. Historically MySQL used the
+         first scope index created later to support the FK, which made a rollback of that scope
+         index impossible. This index keeps the FK supported independently. -->
+    <changeSet id="1784332997124" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members" />
+                <columnExists tableName="members" columnName="church_id" />
+                <not>
+                    <indexExists tableName="members" indexName="idx_members_church" />
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="members" indexName="idx_members_church">
+            <column name="church_id" />
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="members" indexName="idx_members_church" />
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

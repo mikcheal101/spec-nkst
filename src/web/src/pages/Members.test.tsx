@@ -114,7 +114,7 @@ describe('Members', () => {
       isLoading: false,
     } as any)
     render(<Members />)
-    await waitFor(() => { expect(screen.getByText('No members found')).toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('scoping.noAccessEmptyState')).toBeInTheDocument() })
   })
 
   it('shows empty state with filters', async () => {
@@ -1088,7 +1088,7 @@ describe('Members', () => {
       isLoading: false,
     } as any)
     render(<Members />)
-    expect(screen.getByText('No members found')).toBeInTheDocument()
+    expect(screen.getByText('scoping.noAccessEmptyState')).toBeInTheDocument()
   })
 
   it('member without phone shows dash', async () => {
@@ -1324,5 +1324,59 @@ describe('Members', () => {
     await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })
     await user.click(screen.getByText('members.addMember'))
     expect(screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })).toBeInTheDocument()
+  })
+})
+
+describe('Members edit-mode church selection (FR-017)', () => {
+  const savedOutsideFirstPage = {
+    id: 7, firstName: 'Grace', lastName: 'Ade', middleName: '', emailAddress: 'grace@test.com',
+    tel: '08012345678', gender: 'Female', address: '7 Way', baptised: false, admin: false,
+    church: { id: 99, name: 'A1a' },
+  }
+
+  beforeEach(() => {
+    vi.mocked(usePeopleList).mockReturnValue({
+      data: { content: [savedOutsideFirstPage], totalPages: 1, totalElements: 1 },
+      isLoading: false,
+    } as any)
+    // The selector's first page does not include the saved A1a church.
+    vi.mocked(useChurchSearch).mockReturnValue({
+      churches: [{ id: 1, name: 'A', address: '1 A Way' }],
+      totalElements: 1, isLoading: false, isError: false, error: null,
+      hasNextPage: false, isFetchingNextPage: false,
+      fetchNextPage: vi.fn(), refetch: vi.fn(),
+    } as any)
+  })
+
+  it('keeps a saved church outside the first selector page selected and does not reassign on an unrelated save', async () => {
+    const user = userEvent.setup()
+    render(<Members />)
+    await waitFor(() => { expect(screen.getByText(/Grace/)).toBeInTheDocument() })
+
+    await user.click(document.querySelector('[data-tooltip="Edit"]') as HTMLButtonElement)
+    expect(screen.getByLabelText('members.churchSearch.selected: A1a')).toBeInTheDocument()
+
+    const lastName = document.querySelector('#member-last-name') as HTMLInputElement
+    fireEvent.change(lastName, { target: { value: 'Ade-Okafor' } })
+    fireEvent.submit(document.querySelector('form')!)
+
+    await waitFor(() => { expect(mockUpdateAsync).toHaveBeenCalled() })
+    expect(mockUpdateAsync).toHaveBeenCalledWith(expect.objectContaining({
+      id: 7,
+      data: expect.objectContaining({ churchId: 99, lastName: 'Ade-Okafor' }),
+    }))
+  })
+
+  it('blocks the save when the saved church is cleared', async () => {
+    const user = userEvent.setup()
+    render(<Members />)
+    await waitFor(() => { expect(screen.getByText(/Grace/)).toBeInTheDocument() })
+
+    await user.click(document.querySelector('[data-tooltip="Edit"]') as HTMLButtonElement)
+    await user.click(screen.getByLabelText('members.churchSearch.clear'))
+    fireEvent.submit(document.querySelector('form')!)
+
+    expect(mockUpdateAsync).not.toHaveBeenCalled()
+    expect(screen.getByText('members.churchRequired')).toBeInTheDocument()
   })
 })

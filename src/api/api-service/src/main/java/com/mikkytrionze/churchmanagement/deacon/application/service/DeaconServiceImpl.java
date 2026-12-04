@@ -10,6 +10,8 @@ import com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconReposito
 import com.mikkytrionze.churchmanagement.deacon.domain.service.DeaconService;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderResponse;
 import com.mikkytrionze.churchmanagement.member.application.mapper.MemberMapper;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
@@ -17,16 +19,25 @@ import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
+import com.mikkytrionze.churchmanagement.shared.audit.RoleAssignmentProvenanceService;
+import com.mikkytrionze.churchmanagement.shared.audit.SecurityDenialAuditService;
 import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -38,6 +49,9 @@ public class DeaconServiceImpl implements DeaconService {
     private final SecurityUtils securityUtils;
     private final ChurchRepository churchRepository;
     private final BaptismRecordService baptismRecordService;
+    private final SelfTargetGuard selfTargetGuard;
+    private final SecurityDenialAuditService denialAuditService;
+    private final RoleAssignmentProvenanceService provenanceService;
 
      private final DeaconEventPublisher deaconEventPublisher;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -45,42 +59,59 @@ public class DeaconServiceImpl implements DeaconService {
 
 
     @Override
-    public Page<MemberResponse> fetchDeacons(Pageable pageable) {
-        Church church = securityUtils.getLoggedInUserChurch();
+    public RoleHolderPage fetchDeacons(Pageable pageable) {
+        log.info("Fetching deacons for the caller's resolved scope");
 
-        log.info("Fetching church deacons for church: {}", church.getId());
+        Page<Member> deacons;
+        if (securityUtils.isSuperAdmin()) {
+            deacons = deaconRepository.findAll(pageable).map(Deacon::getMember);
+        } else {
+            Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
+            if (scopedChurchIds.isEmpty()) {
+                return toRoleHolderPage(new PageImpl<>(List.of(), pageable, 0));
+            }
+            deacons = deaconRepository.findAllByChurchIdIn(scopedChurchIds, pageable);
+        }
 
-        // 1. Fetch paginated deacons by church ID
-        Page<Member> deacons = deaconRepository.findAllByChurchId(church.getId(), pageable);
-
-        // 2. Map to DTO response
-        return deacons.map(MemberMapper::toResponse);
+        return toRoleHolderPage(deacons);
     }
 
     @Override
     public Page<MemberResponse> searchProspectiveDeacons(String query, Pageable pageable) {
-        Church church = securityUtils.getLoggedInUserChurch();
+        log.info("Searching prospective deacons for the caller's resolved scope with query: '{}'", query);
 
-        log.info("Searching prospective deacons in church: {} with query: '{}'", church.getId(), query);
+        Page<Member> prospectiveMembers;
+        if (securityUtils.isSuperAdmin()) {
+            prospectiveMembers = memberRepository.searchAll(query == null ? "" : query.trim(), pageable);
+        } else {
+            Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
+            if (scopedChurchIds.isEmpty()) {
+                return new PageImpl<>(List.of(), pageable, 0);
+            }
+            prospectiveMembers = deaconRepository.searchEligibleMembersInScope(scopedChurchIds, query, pageable);
+        }
 
-        // 2. Perform search at database level excluding existing deacons
-        Page<Member> prospectiveMembers = deaconRepository.searchEligibleMembers(church.getId(), query, pageable);
-
-        // 3. Map to DTO response
         return prospectiveMembers.map(MemberMapper::toResponse);
     }
 
     @Override
     public MemberResponse getDeacon(Long id) throws ResourceNotFoundException {
-        Church church = securityUtils.getLoggedInUserChurch();
+        log.info("Fetching deacon with ID: {}", id);
 
-        log.info("Fetching deacon with ID: {} for church: {}", id, church.getId());
+        Member deacon;
+        if (securityUtils.isSuperAdmin()) {
+            deacon = deaconRepository.findByMemberId(id)
+                    .map(Deacon::getMember)
+                    .orElseThrow(() -> new ResourceNotFoundException("Deacon not found!"));
+        } else {
+            Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
+            if (scopedChurchIds.isEmpty()) {
+                throw new ResourceNotFoundException("Deacon not found!");
+            }
+            deacon = deaconRepository.findByChurchIdIn(scopedChurchIds, id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Deacon not found!"));
+        }
 
-        // 1. Fetch the deacon member or throw exception
-        Member deacon = deaconRepository.findByChurchId(church.getId(), id)
-                .orElseThrow(() -> new ResourceNotFoundException("Deacon not found!"));
-
-        // 2. Return DTO version
         return MemberMapper.toResponse(deacon);
     }
 
@@ -91,15 +122,19 @@ public class DeaconServiceImpl implements DeaconService {
 
         // 1. Check if the member exists
         Member member = memberRepository.findById(makeDeaconRequest.getMemberId())
-                .orElseThrow(() -> new ResourceNotFoundException("Deacon", makeDecorRequestSafe(makeDeaconRequest)));
+                .orElseThrow(() -> new ResourceNotFoundException("Deacon", makeDeaconRequestSafe(makeDeaconRequest)));
 
-        // 2. Confirm if the member is already a deacon
+        // 2. Self-role precedence: deny before any duplicate check, save, outbox, or event.
+        selfTargetGuard.assertNotSelfRoleChange(member.getUserId(), "DEACON");
+        securityUtils.assertChurchScope(member.getChurch().getId());
+
+        // 3. Confirm if the member is already a deacon
         deaconRepository.findByChurchId(member.getChurch().getId(), member.getId())
                 .ifPresent(d -> {
                     throw new DuplicateResourceException("Member is already a deacon!");
                 });
 
-        // 3. Create and save the new Deacon record
+        // 4. Create and save the new Deacon record
         var newDeacon = Deacon.builder()
                 .member(member)
                 .church(member.getChurch())
@@ -107,8 +142,10 @@ public class DeaconServiceImpl implements DeaconService {
 
         var savedDeacon = deaconRepository.save(newDeacon);
         enqueueMember(savedDeacon.getMember());
+        provenanceService.recordAssigned(securityUtils.getCurrentUserIdOrNull(),
+                currentActorName(), savedDeacon.getMember().getUserId());
 
-        // 4. Publish event if your architecture requires syncing downstream services
+        // 5. Publish event if your architecture requires syncing downstream services
          deaconEventPublisher.publishDeaconCreated(DeaconCreatedEvent.builder()
                  .deaconId(savedDeacon.getId())
                  .memberId(savedDeacon.getMember().getId())
@@ -128,17 +165,41 @@ public class DeaconServiceImpl implements DeaconService {
         }
     }
 
+    private RoleHolderPage toRoleHolderPage(Page<? extends Member> page) {
+        List<MemberResponse> rows = page.getContent().stream().map(MemberMapper::toResponse).toList();
+        Map<String, String> provenance = provenanceService.provenanceFor(
+                rows.stream().map(MemberResponse::getUserId).toList());
+        List<RoleHolderResponse> content = rows.stream()
+                .map(row -> RoleHolderResponse.from(row, provenance.getOrDefault(
+                        String.valueOf(row.getUserId()), RoleAssignmentProvenanceService.UNVERIFIED)))
+                .toList();
+        return new RoleHolderPage(content, page.getPageable(), page.getTotalElements());
+    }
+
+    private String currentActorName() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication == null ? "unknown" : authentication.getName();
+    }
+
     @Transactional
     public MemberResponse updateDeacon(final Long id, final UpdateMemberRequest deaconRequest) throws ResourceNotFoundException {
-        // 1. Fetch the authenticated user to get the church
-        var authenticatedUserChurch = securityUtils.getLoggedInUserChurch();
-
-        // 2. Fetch the deacon
-        var deacon = deaconRepository.findByIdAndChurchId(id, authenticatedUserChurch.getId())
+        // 1. Load by id, not by a single-church lookup: a deacon may live in a second managed church.
+        var deacon = deaconRepository.findByMemberId(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Deacon", id));
 
-        // 3. Fetch the associated member.
+        // 2. A1 precedence: self-target is decided before the scope check.
         var member = deacon.getMember();
+        selfTargetGuard.assertNotSelfMember(member.getId());
+
+        // 3. Non-self targets must be in the caller's manageable scope; out-of-scope is a 404.
+        Long targetChurchId = deacon.getChurch() != null
+                ? deacon.getChurch().getId()
+                : (member.getChurch() != null ? member.getChurch().getId() : null);
+        if (targetChurchId == null || !securityUtils.hasChurchScope(targetChurchId, true)) {
+            denialAuditService.recordDenied("DEACON_UPDATE", "MEMBER",
+                    String.valueOf(member.getId()), "MEMBER_OUTSIDE_SCOPE");
+            throw new ResourceNotFoundException("Deacon", id);
+        }
 
         BaptismStateRules.assertValidState(deaconRequest.getIsBaptised(), deaconRequest);
         if (deaconRequest.getChurchId() != null) {
@@ -176,7 +237,7 @@ public class DeaconServiceImpl implements DeaconService {
         return MemberMapper.toResponse(updatedMember);
     }
 
-    private Long makeDecorRequestSafe(MakeDeaconRequest request) {
+    private Long makeDeaconRequestSafe(MakeDeaconRequest request) {
         return request != null ? request.getMemberId() : null;
     }
 

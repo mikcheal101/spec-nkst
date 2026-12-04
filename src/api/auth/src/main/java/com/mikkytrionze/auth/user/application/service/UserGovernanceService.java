@@ -52,16 +52,38 @@ public class UserGovernanceService {
     public List<ManagedUserResponse> listUsers() {
         return Timer.builder("governance.user.list.timer").register(meterRegistry).record(() -> {
             User actor = actor();
-            // A non-super-admin may only see itself: the governance list must never become a
-            // cross-tenant user directory for church-scoped operators.
-            List<User> visible = governanceService.isSuperAdmin(actor)
-                    ? userRepository.findAll()
-                    : List.of(actor);
+            // A non-super-admin church administrator gets no governance rows: the list must not
+            // expose self role/status actions, and the Admins page renders an explicit
+            // governance-unavailable state. Other non-super-admin roles keep the existing
+            // actor-only behavior.
+            List<User> visible;
+            if (governanceService.isSuperAdmin(actor)) {
+                visible = userRepository.findAll();
+            } else if (isChurchAdministrator(actor)) {
+                visible = List.of();
+            } else {
+                visible = List.of(actor);
+            }
             return visible.stream()
                     .sorted(Comparator.comparing(User::getId))
                     .map(this::toManagedUserResponse)
                     .toList();
         });
+    }
+
+    private boolean isChurchAdministrator(User user) {
+        return user != null && user.getRoles() != null && user.getRoles().stream()
+                .anyMatch(role -> role != null && role.getName() == ERole.CHURCH_ADMIN);
+    }
+
+    private void assertNotSelfRoleChange(User actor, User target, String operation) {
+        if (!sameUser(actor, target)) {
+            return;
+        }
+        auditLogService.record("USER_ROLE_CHANGE", "USER", String.valueOf(target.getId()), "DENIED",
+                "SELF_ROLE_CHANGE_FORBIDDEN", actor.getId(), actor.getUsername(), null, null, null, null);
+        throw new ApiException(HttpStatus.FORBIDDEN, "SELF_ROLE_CHANGE_FORBIDDEN",
+                "You cannot change your own roles or permissions for " + operation);
     }
 
     @Transactional(readOnly = true)
@@ -202,6 +224,7 @@ public class UserGovernanceService {
         Timer.builder("governance.user.assign_role.timer").register(meterRegistry).record(() -> {
             User actor = actor();
             User target = user(targetUserId);
+            assertNotSelfRoleChange(actor, target, "assign role");
             Role role = roleRepository.findByName(roleName).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "ROLE_INVALID", "Role not found"));
             if (roleName == ERole.SUPER_ADMIN) {
                 governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
@@ -219,6 +242,7 @@ public class UserGovernanceService {
         Timer.builder("governance.user.revoke_role.timer").register(meterRegistry).record(() -> {
             User actor = actor();
             User target = user(targetUserId);
+            assertNotSelfRoleChange(actor, target, "revoke role");
             governanceService.assertNotRootSuperAdminMutation(target, "demoted");
             assertActiveRootInvariant(target, target.isRootSuperAdmin());
             if (roleName == ERole.SUPER_ADMIN) {
@@ -253,6 +277,7 @@ public class UserGovernanceService {
         Timer.builder("governance.user.direct_permissions.timer").register(meterRegistry).record(() -> {
             User actor = actor();
             User target = user(targetUserId);
+            assertNotSelfRoleChange(actor, target, "set direct permissions");
             if (!policyEnabled) {
                 auditLogService.record("USER_DIRECT_PERMISSIONS", "USER", String.valueOf(target.getId()), "DENIED", "POLICY_DISABLED", actor.getId(), actor.getUsername(), null, null, null, null);
                 throw new ApiException(HttpStatus.FORBIDDEN, "DIRECT_PERMISSIONS_DISABLED", "Direct user permissions are disabled by policy");

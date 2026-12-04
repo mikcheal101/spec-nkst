@@ -24,6 +24,16 @@ public interface DeaconRepository extends JpaRepository<Deacon, Long> {
     @Query("SELECT d.member FROM Deacon d WHERE d.church.id = :id")
     Page<Member> findAllByChurchId(@Param("id") Long id, Pageable pageable);
 
+    @Query("SELECT d.member FROM Deacon d WHERE d.church.id IN :churchIds")
+    Page<Member> findAllByChurchIdIn(@Param("churchIds") Collection<Long> churchIds, Pageable pageable);
+
+    @Query("SELECT d FROM Deacon d WHERE d.member.id = :memberId")
+    Optional<Deacon> findByMemberId(@Param("memberId") Long memberId);
+
+    @Query("SELECT d.member FROM Deacon d WHERE d.church.id IN :churchIds AND d.member.id = :memberId")
+    Optional<Member> findByChurchIdIn(@Param("churchIds") Collection<Long> churchIds,
+                                      @Param("memberId") Long memberId);
+
     @Query("SELECT d.member FROM Deacon d WHERE d.church.id = :churchId AND d.member.id = :id")
     Optional<Member> findByChurchId(@Param("churchId") Long churchId, @Param("id") Long id);
 
@@ -40,6 +50,22 @@ public interface DeaconRepository extends JpaRepository<Deacon, Long> {
             ")")
     Page<Member> searchEligibleMembers(
             @Param("churchId") Long churchId,
+            @Param("query") String query,
+            Pageable pageable);
+
+    @Query("SELECT m FROM Member m " +
+            "WHERE m.church.id IN :churchIds " +
+            "AND (" +
+            "  LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))" +
+            ") " +
+            "AND m.id NOT IN (" +
+            "  SELECT d.member.id FROM Deacon d WHERE d.church.id IN :churchIds" +
+            ")")
+    Page<Member> searchEligibleMembersInScope(
+            @Param("churchIds") Collection<Long> churchIds,
             @Param("query") String query,
             Pageable pageable);
 }

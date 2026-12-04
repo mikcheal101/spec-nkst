@@ -252,5 +252,15 @@
       "MISMATCH": "Tabbatarwa ba ta dace ba",
       "UNKNOWN": "Kalmar ba ta cika ka’ida ba"
     }
-  }
+  },
+
+    "scoping": {
+      "noManagedChurches": "Ba a ba ku coci-coci da aka sanya muku. Nemi babban mai kula da tsarin ya ba ku ikon coci.",
+      "selfRoleForbidden": "Ba za ku iya canza matsayinku ko izininku ba.",
+      "selfTargetForbidden": "Ba za ku iya yin wannan aikin a kan rikodin ku ba.",
+      "readOnlyProfileHeading": "Bayanan mai kula da coci",
+      "directoryUnavailable": "Bayanan jagorar ba su samuwa a yanzu. Sake gwadawa daga baya.",
+      "noAccessEmptyState": "Babu wani memba da ake gani a cikin cocin da kuke kula da su.",
+      "governanceUnavailable": "Jerin asusu ba ya samuwa ga matsayinku. Ana ci gaba da nuna bayanan jagorar membobi."
+    }
 }

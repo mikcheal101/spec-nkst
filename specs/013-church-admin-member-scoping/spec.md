@@ -241,6 +241,8 @@ As a member or elder who has permission to view members, I want to open the deta
 - **Deacon Role / Elder Role**: Assignable roles that no user may grant, change, or remove on their own record.
 - **Member-Viewing Principal**: A member or elder holding permission to view member records, who may open a read-only church-administrator profile only for administrators within their existing member-visibility scope.
 - **Management Viewer**: A non-super-administrator caller who holds any authority a management row exposes (`MEMBERS:UPDATE`/`DELETE`, `DEACONS:CREATE`/`UPDATE`, `ELDERS:CREATE`/`UPDATE`, or `CHURCH:UPDATE`); only a management viewer is subject to self-exclusion from management lists.
+- **Directory Viewer**: A member-viewing principal (`MEMBERS:VIEW`) who opens the read-only directory projection for a church administrator; the projection carries identity, contact, and minimal church affiliation with `readOnly = true`, and never management, role, permission, credential, or account-status fields.
+- **Governance List**: The auth-service `listUsers` surface consumed by `Admins.tsx`; a super administrator sees every account, while a non-super-administrator church administrator receives no rows and the page renders the explicit governance-unavailable state.
 - **Role Assignment**: The relationship between a person and a deacon or elder role, with the assigning actor, target, scope, and effective state.
 
 ## Success Criteria *(mandatory)*

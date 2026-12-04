@@ -2,6 +2,8 @@ import { useState, useMemo, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { usePeopleList } from '../hooks/usePeople'
 import { useUsers, useAssignRole, useRevokeRole, useRegister } from '../hooks/useAuth'
+import { useAuth } from '../context/AuthContext'
+import { useTranslation } from 'react-i18next'
 import Skeleton from '../shared/components/Skeleton'
 import CredentialReveal from '../components/CredentialReveal'
 import type { ManagedUser } from '../services/api'
@@ -25,6 +27,12 @@ const IconClose = () => (
 )
 
 export default function Admins() {
+  const { t } = useTranslation()
+  const { user } = useAuth()
+  const isSuperAdmin = (user?.roles ?? []).some((role) =>
+    ['SUPER_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role))
+  const isChurchAdmin = (user?.roles ?? []).some((role) =>
+    ['CHURCH_ADMIN', 'ROLE_CHURCH_ADMIN'].includes(role))
   const [query, setQuery] = useState('')
   const [showCreate, setShowCreate] = useState<number | null>(null)
   const [newUsername, setNewUsername] = useState('')
@@ -41,6 +49,10 @@ export default function Admins() {
   const members = pageResponse?.content ?? []
 
   const { data: managedUsers = [], isLoading: usersLoading } = useUsers()
+  // The auth governance list intentionally returns nothing to a church-scoped
+  // administrator. That is not a licence to treat every member as accountless.
+  const governanceUnavailable = !usersLoading && !isSuperAdmin && isChurchAdmin
+    && managedUsers.length === 0
   const assignMut = useAssignRole()
   const revokeMut = useRevokeRole()
   const registerMut = useRegister()
@@ -152,6 +164,21 @@ export default function Admins() {
         )}
       </div>
 
+      {governanceUnavailable && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginBottom: '1rem', padding: '0.75rem 1rem',
+            border: '1px solid var(--color-border)', borderRadius: 8,
+            background: 'var(--color-surface)', color: 'var(--color-text-secondary)',
+            fontSize: '0.8125rem',
+          }}
+        >
+          {t('scoping.governanceUnavailable')}
+        </div>
+      )}
+
       {loading && (
         <Skeleton.Table rows={5} cols={5} />
       )}
@@ -193,11 +220,13 @@ export default function Admins() {
                   <td>{m.church?.name || '-'}</td>
                   <td>
                     <span className={`badge ${hasAccount ? 'badge-success' : 'badge-secondary'}`}>
-                      {hasAccount ? 'Yes' : 'No'}
+                      {governanceUnavailable ? 'Unavailable' : hasAccount ? 'Yes' : 'No'}
                     </span>
                   </td>
                   <td>
-                    {hasAccount ? (
+                    {governanceUnavailable ? (
+                      <span className="badge badge-secondary">Unavailable</span>
+                    ) : hasAccount ? (
                       <span className={`badge ${isAdmin ? 'badge-primary' : 'badge-secondary'}`}>
                         {isAdmin ? 'Church Admin' : 'Member'}
                       </span>
@@ -206,17 +235,20 @@ export default function Admins() {
                     )}
                   </td>
                   <td className="table-actions">
-                    {!hasAccount && (
+                    {governanceUnavailable ? (
+                      <span style={{ color: 'var(--color-text-muted)' }}>—</span>
+                    ) : null}
+                    {!governanceUnavailable && !hasAccount && (
                       <button className="btn btn-sm btn-outline" onClick={() => setShowCreate(m.id)}>
                         <IconUserPlus /> Create Account
                       </button>
                     )}
-                    {hasAccount && !isAdmin && (
+                    {!governanceUnavailable && hasAccount && !isAdmin && (
                       <button className="btn btn-sm btn-primary" onClick={() => handleAssign(m.id, m.userId!)} disabled={assignMut.isPending}>
                         Make Admin
                       </button>
                     )}
-                    {hasAccount && isAdmin && (
+                    {!governanceUnavailable && hasAccount && isAdmin && (
                       <button className="btn btn-sm btn-outline" style={{ color: 'var(--color-error)' }} onClick={() => handleRevoke(m.id, m.userId!)} disabled={revokeMut.isPending}>
                         Remove Admin
                       </button>

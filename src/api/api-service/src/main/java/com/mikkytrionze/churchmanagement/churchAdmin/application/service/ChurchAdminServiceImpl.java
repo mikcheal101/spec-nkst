@@ -7,6 +7,8 @@ import com.mikkytrionze.churchmanagement.churchAdmin.domain.service.ChurchAdminS
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,9 +23,14 @@ public class ChurchAdminServiceImpl implements ChurchAdminService {
     private final MemberRepository memberRepository;
     private final ChurchRepository churchRepository;
     private final ChurchAdminEventPublisher churchAdminEventPublisher;
+    private final SelfTargetGuard selfTargetGuard;
+    private final SecurityUtils securityUtils;
 
     @Override
     public Boolean setChurchAdmin(Long memberId) throws ResourceNotFoundException {
+
+        // A1 precedence: reject a self-target before any scope lookup or isAdmin change.
+        selfTargetGuard.assertNotSelfMember(memberId);
 
         // 1. Get the member.
         String exception = String.format("Member not found with id: %s",  memberId);
@@ -31,7 +38,10 @@ public class ChurchAdminServiceImpl implements ChurchAdminService {
                 .findById(memberId)
                 .orElseThrow(() -> new ResourceNotFoundException(exception));
 
-        // 2.a. Ensure that the church has no other admin.
+        // 2. The target church must be in the caller's managed scope (403 AUTHZ_FORBIDDEN).
+        securityUtils.assertChurchScope(newAdmin.getChurch().getId());
+
+        // 3.a. Ensure that the church has no other admin.
         Long churchId = newAdmin.getChurch().getId();
         this.memberRepository
                 .findByChurchIdAndIsAdminTrue(churchId)

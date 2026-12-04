@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useMemo, type FocusEvent as ReactFocusEvent, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import {
@@ -143,6 +143,7 @@ function SelectFilter({ value, onChange, options, placeholder }: {
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        aria-label={placeholder ?? 'Filter'}
         style={{
           padding: '0.375rem 1.75rem 0.375rem 0.625rem',
           fontSize: '0.75rem', fontWeight: 500,
@@ -178,18 +179,34 @@ function SelectFilter({ value, onChange, options, placeholder }: {
 export default function Members() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { hasPermission } = useAuth()
+  const { hasPermission, user } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const canCreate = hasPermission(['MEMBERS:CREATE'])
   const canUpdate = hasPermission(['MEMBERS:UPDATE'])
   const canDelete = hasPermission(['MEMBERS:DELETE'])
   const canMakeAdmin = hasPermission(['CHURCHES:UPDATE','CHURCH:UPDATE']) && hasPermission(['MEMBERS:UPDATE'])
 
-  const [query, setQuery] = useState('')
-  const [page, setPage] = useState(0)
-  const [position, setPosition] = useState('')
-  const [genderFilter, setGenderFilter] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [sort, setSort] = useState('')
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
+  const [page, setPage] = useState(() => {
+    const parsed = Number(searchParams.get('page') ?? '0')
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+  })
+  const [position, setPosition] = useState(() => searchParams.get('position') ?? '')
+  const [genderFilter, setGenderFilter] = useState(() => searchParams.get('gender') ?? '')
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '')
+  const [sort, setSort] = useState(() => searchParams.get('sort') ?? '')
+
+  // Keep list state in the URL so returning from a detail restores the same view.
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (query) next.set('q', query)
+    if (page > 0) next.set('page', String(page))
+    if (position) next.set('position', position)
+    if (genderFilter) next.set('gender', genderFilter)
+    if (statusFilter) next.set('status', statusFilter)
+    if (sort) next.set('sort', sort)
+    setSearchParams(next, { replace: true })
+  }, [query, page, position, genderFilter, statusFilter, sort, setSearchParams])
 
   const { data: pageResponse, isLoading, refetch } = usePeopleList({
     search: query || undefined,
@@ -514,6 +531,12 @@ export default function Members() {
     if (submitGuardRef.current) return
 
     if (editing) {
+      // FR-017: an edit must keep a church; clearing the selection blocks the save.
+      if (!form.churchId) {
+        setChurchError(t('members.churchRequired'))
+        document.getElementById(CHURCH_INPUT_ID)?.focus()
+        return
+      }
       submitGuardRef.current = true
       setSubmitting(true)
       try {
@@ -740,6 +763,7 @@ export default function Members() {
           />
           {query && (
             <button
+              aria-label="Clear search"
               style={{
                 position: 'absolute', right: '0.375rem', top: '50%',
                 transform: 'translateY(-50%)',
@@ -798,7 +822,11 @@ export default function Members() {
       )}
 
       {!isLoading && filtered.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}
+        >
           <div style={{
             width: 48, height: 48, borderRadius: '50%',
             background: 'var(--color-bg)', margin: '0 auto 0.75rem',
@@ -807,7 +835,9 @@ export default function Members() {
           }}>
             <IconUser />
           </div>
-          {hasAnyFilter ? 'No members match your filters' : 'No members found'}
+          {!hasAnyFilter && totalElements === 0
+            ? t('scoping.noAccessEmptyState')
+            : hasAnyFilter ? 'No members match your filters' : 'No members found'}
         </div>
       )}
 
@@ -831,6 +861,11 @@ export default function Members() {
                   const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')
                   const churchName = p.church?.name
                   const isAdmin = p.admin === true
+                  const isSelf = user?.userId !== undefined
+                    && p.userId !== undefined && String(p.userId) === String(user.userId)
+                  const canEditRow = canUpdate && !isSelf
+                  const canDeleteRow = canDelete && !isSelf
+                  const canMakeAdminRow = canMakeAdmin && !isSelf
                   const churchAlreadyHasAdmin = !isAdmin && !!p.church?.id && churchHasAdmin.get(p.church.id)
                   return (
                     <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/members/${p.id}`)}>
@@ -893,12 +928,12 @@ export default function Members() {
                           <button className="btn-icon" data-tooltip="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
                             <IconEye />
                           </button>
-                          {canUpdate && (
+                          {canEditRow && (
                             <button className="btn-icon" data-tooltip="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
                               <IconEdit />
                             </button>
                           )}
-                          {canMakeAdmin && p.church?.id && (
+                          {canMakeAdminRow && p.church?.id && (
                             <button
                               className="btn-icon"
                               data-tooltip={isAdmin ? 'Church admin' : 'Make admin'}
@@ -918,7 +953,7 @@ export default function Members() {
                               <IconShield filled={isAdmin} />
                             </button>
                           )}
-                          {canDelete && (
+                          {canDeleteRow && (
                             <button
                               className="btn-icon btn-icon-danger"
                               data-tooltip="Delete"
@@ -1049,7 +1084,7 @@ export default function Members() {
               </div>
               <button type="button" className="mf-close" onClick={requestClose} aria-label={t('common.close')}><IconClose /></button>
             </div>
-            <form className="mf-form" onSubmit={handleSubmit}>
+            <form className="mf-form" onSubmit={handleSubmit} noValidate>
               <div className="mf-body">
                 {formSummary && (
                   <div className="form-error" role="status" aria-live="polite" style={{ marginBottom: '0.75rem' }}>

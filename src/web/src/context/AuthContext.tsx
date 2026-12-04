@@ -10,6 +10,9 @@ import {
 
 interface User {
   username: string
+  /** Numeric identity claim (`uid`) used only for the self-action UX guard. */
+  userId?: number
+  fullName?: string
   churchId?: string
   phoneNumber?: string
   email?: string
@@ -45,6 +48,8 @@ function parseToken(token: string): User | null {
     const security = parseAccessTokenSecurityState(token)
     return {
       username: payload.sub || payload.username || '',
+      userId: typeof payload.uid === 'number' ? payload.uid : undefined,
+      fullName: payload.fullName || payload.name,
       churchId: payload.churchId,
       phoneNumber: payload.phoneNumber,
       permissions: payload.permissions ?? payload.authorities ?? [],

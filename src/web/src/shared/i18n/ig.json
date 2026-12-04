@@ -187,5 +187,15 @@
       "MISMATCH": "Nkwenye adabaghị",
       "UNKNOWN": "Paswọọdụ ezughị iwu"
     }
-  }
+  },
+
+    "scoping": {
+      "noManagedChurches": "Enyeghị gị ụka ọ bụla. Rịọ nnukwu onye nchịkwa ka o nye gị ikike ụka.",
+      "selfRoleForbidden": "Ị nweghị ike ịgbanwe ọrụ ma ọ bụ ikike gị.",
+      "selfTargetForbidden": "Ị nweghị ike ịme ihe a na ndekọ gị.",
+      "readOnlyProfileHeading": "Profaịlụ onye nchịkwa ụka",
+      "directoryUnavailable": "Ozi ndekọ adịghị ugbu a. Nwaa ọzọ ma emesịa.",
+      "noAccessEmptyState": "Ọ dịghị onye otu a na-ahụ n'ụka ndị ị na-elekọta.",
+      "governanceUnavailable": "Ndepụta akaụntụ adịghị maka ọrụ gị. A ka na-egosi ozi ndekọ ndị otu."
+    }
 }

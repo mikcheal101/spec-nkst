@@ -33,6 +33,39 @@ public class SecurityUtils {
         return auth.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
     }
 
+    /**
+     * True when a non-super-admin caller holds any action a management member row exposes.
+     * Such a caller gets their own member row excluded from management lists; a read-only
+     * viewer keeps the unchanged management rows (including the church administrator).
+     */
+    public boolean isManagementViewer() {
+        if (isSuperAdmin()) return false;
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        Set<String> authorities = auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(java.util.Objects::nonNull)
+                .map(a -> a.toUpperCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        if (authorities.contains("ROLE_CHURCH_ADMIN") || authorities.contains("CHURCH_ADMIN")) {
+            return true;
+        }
+        for (String canonical : MANAGEMENT_ACTIONS) {
+            String legacy = "CAN_" + canonical.substring(canonical.indexOf(':') + 1) + "_" + canonical.substring(0, canonical.indexOf(':'));
+            if (authorities.contains(canonical) || authorities.contains(legacy)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Set<String> MANAGEMENT_ACTIONS = Set.of(
+            "MEMBERS:UPDATE", "MEMBERS:DELETE",
+            "DEACONS:CREATE", "DEACONS:UPDATE",
+            "ELDERS:CREATE", "ELDERS:UPDATE",
+            "CHURCH:UPDATE");
+
+
     public Member getCurrentMemberOrNull() {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();

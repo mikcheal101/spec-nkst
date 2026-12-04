@@ -54,10 +54,22 @@ export default defineConfig({
   ],
   outputDir: 'test-results',
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], baseURL: baseURL, headless: true } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], baseURL: baseURL, headless: true } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], baseURL: baseURL, headless: true } },
-    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, baseURL: baseURL, headless: true } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
+    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
+    // The scoping journeys also run at tablet and mobile widths so the
+    // 1920/768/375 matrix is exercised by explicit projects.
+    {
+      name: 'chromium-tablet',
+      testMatch: '**/church-admin-member-scoping.spec.ts',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 }, baseURL: baseURL, headless: true },
+    },
+    {
+      name: 'chromium-mobile',
+      testMatch: '**/church-admin-member-scoping.spec.ts',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, baseURL: baseURL, headless: true },
+    },
   ],
   use: {
     baseURL: baseURL,

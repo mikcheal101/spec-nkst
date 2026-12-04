@@ -15,6 +15,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.mikkytrionze.churchmanagement.elder.api.request.MakeElderRequest;
 import com.mikkytrionze.churchmanagement.elder.domain.service.ElderService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,8 @@ class ElderControllerTest {
                 .firstName("John")
                 .lastName("Doe")
                 .build();
-        Page<MemberResponse> page = new PageImpl<>(List.of(response), PageRequest.of(0, 20), 1);
+        RoleHolderResponse row = RoleHolderResponse.from(response, "VERIFIED");
+        RoleHolderPage page = new RoleHolderPage(List.of(row), PageRequest.of(0, 20), 1);
 
         when(elderService.getElders(any(Pageable.class))).thenReturn(page);
 

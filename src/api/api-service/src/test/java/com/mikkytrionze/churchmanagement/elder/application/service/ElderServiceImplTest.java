@@ -16,14 +16,19 @@ import com.mikkytrionze.churchmanagement.elder.domain.gateway.ElderEventPublishe
 import com.mikkytrionze.churchmanagement.elder.domain.model.Elder;
 import com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.audit.RoleAssignmentProvenanceService;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -49,8 +54,21 @@ class ElderServiceImplTest {
     @Mock
     private ElderEventPublisher elderEventPublisher;
 
+    @Mock
+    private SelfTargetGuard selfTargetGuard;
+
+    @Mock
+    private RoleAssignmentProvenanceService provenanceService;
+
     @InjectMocks
     private ElderServiceImpl elderService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void scopedDefaults() {
+        org.mockito.Mockito.lenient().when(securityUtils.isSuperAdmin()).thenReturn(false);
+        org.mockito.Mockito.lenient().when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
+        org.mockito.Mockito.lenient().when(provenanceService.provenanceFor(any())).thenReturn(Map.of());
+    }
 
     private Church church(Long id) {
         return Church.builder()
@@ -83,15 +101,14 @@ class ElderServiceImplTest {
         Pageable pageable = PageRequest.of(0, 20);
         Page<Member> elders = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(elderRepository.findAllByChurchId(1L, pageable)).thenReturn(elders);
+        when(elderRepository.findAllByChurchIdIn(Set.of(1L), pageable)).thenReturn(elders);
 
-        Page<MemberResponse> result = elderService.getElders(pageable);
+        RoleHolderPage result = elderService.getElders(pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
         assertEquals(1L, result.getContent().getFirst().getId());
-        verify(elderRepository).findAllByChurchId(1L, pageable);
+        verify(elderRepository).findAllByChurchIdIn(Set.of(1L), pageable);
     }
 
     @Test
@@ -99,8 +116,7 @@ class ElderServiceImplTest {
         Church church = church(1L);
         Member member = member(1L, 100L);
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(elderRepository.findByChurchId(1L, 1L)).thenReturn(Optional.of(member));
+        when(elderRepository.findByChurchIdIn(Set.of(1L), 1L)).thenReturn(Optional.of(member));
 
         MemberResponse result = elderService.getElder(1L);
 
@@ -112,8 +128,7 @@ class ElderServiceImplTest {
     void shouldThrowResourceNotFoundExceptionWhenElderNotFound() {
         Church church = church(1L);
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(elderRepository.findByChurchId(1L, 99L)).thenReturn(Optional.empty());
+        when(elderRepository.findByChurchIdIn(Set.of(1L), 99L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
                 () -> elderService.getElder(99L));
@@ -175,14 +190,13 @@ class ElderServiceImplTest {
         Pageable pageable = PageRequest.of(0, 20);
         Page<Member> churchMembers = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(elderRepository.searchEligibleMembers(1L, "John", pageable)).thenReturn(churchMembers);
+        when(elderRepository.searchEligibleMembersInScope(Set.of(1L), "John", pageable)).thenReturn(churchMembers);
 
         Page<MemberResponse> result = elderService.searchEligibleMembersForElder("John", pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
         assertEquals("John", result.getContent().getFirst().getFirstName());
-        verify(elderRepository).searchEligibleMembers(1L, "John", pageable);
+        verify(elderRepository).searchEligibleMembersInScope(Set.of(1L), "John", pageable);
     }
 }

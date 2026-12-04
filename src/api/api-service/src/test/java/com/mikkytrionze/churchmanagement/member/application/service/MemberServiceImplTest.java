@@ -17,7 +17,9 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MemberReposito
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
 import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.audit.SecurityDenialAuditService;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
 import java.time.LocalDate;
 import java.util.List;
@@ -65,12 +67,31 @@ class MemberServiceImplTest {
     @Mock
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
+    @Mock
+    private SelfTargetGuard selfTargetGuard;
+
+    @Mock
+    private SecurityDenialAuditService denialAuditService;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.directory.IdentityDirectoryClient identityDirectoryClient;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository userChurchScopeRepository;
+
+    @Mock
+    private com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository assignmentRepository;
+
     @InjectMocks
     private MemberServiceImpl memberService;
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
         lenient().when(phoneNumberNormalizer.normalize(anyString())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(securityUtils.isSuperAdmin()).thenReturn(false);
+        lenient().when(securityUtils.isManagementViewer()).thenReturn(false);
+        lenient().when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
+        lenient().when(securityUtils.hasChurchScope(anyLong(), eq(true))).thenReturn(true);
         lenient().when(memberEventOutbox.enqueueMemberCreated(anyLong(), anyString(), anyList()))
                 .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(1L, "event-1"));
         lenient().when(credentialProvisioningClient.provision(anyLong(), anyString(), anyList()))
@@ -327,7 +348,7 @@ class MemberServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<Member> memberPage = new PageImpl<>(List.of(member));
 
-        when(memberRepository.findAllByChurchId(1L, pageable)).thenReturn(memberPage);
+        when(memberRepository.findAllByChurchIdExcluding(1L, null, pageable)).thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.getAllChurchMembers(1L, pageable);
 
@@ -353,7 +374,7 @@ class MemberServiceImplTest {
     }
 
     @Test
-    void shouldGetChurchMemberWithZeroChurchIdSkipsChurchCheck() {
+    void shouldNotFoundWhenDeprecatedChurchMemberChurchIdIsZero() {
         Church church = Church.builder().id(2L).name("Test Church").build();
         Member member = Member.builder()
                 .id(2L).firstName("Jane").church(church)
@@ -362,10 +383,7 @@ class MemberServiceImplTest {
 
         when(memberRepository.findById(2L)).thenReturn(Optional.of(member));
 
-        MemberResponse result = memberService.getChurchMember(0L, 2L);
-
-        assertNotNull(result);
-        assertEquals(2L, result.getId());
+        assertThrows(ResourceNotFoundException.class, () -> memberService.getChurchMember(0L, 2L));
     }
 
     @Test
@@ -606,8 +624,8 @@ class MemberServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<Member> memberPage = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(memberRepository.findByChurchIdAndName(1L, "John", pageable)).thenReturn(memberPage);
+        when(memberRepository.searchByChurchIdInExcluding(Set.of(1L), "John", null, pageable))
+                .thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.searchMembers("John", pageable);
 
@@ -628,13 +646,14 @@ class MemberServiceImplTest {
 
         when(securityUtils.isSuperAdmin()).thenReturn(false);
         when(securityUtils.getScopedChurchIds()).thenReturn(scopedIds);
-        when(memberRepository.findAllByChurchIdInAndIsBaptised(scopedIds, true, pageable)).thenReturn(memberPage);
+        when(memberRepository.findAllByChurchIdInAndIsBaptisedExcluding(scopedIds, true, null, pageable))
+                .thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.getAllMembers(pageable, true);
 
         assertEquals(1, result.getTotalElements());
         assertEquals("Baptised", result.getContent().get(0).getFirstName());
-        verify(memberRepository).findAllByChurchIdInAndIsBaptised(scopedIds, true, pageable);
+        verify(memberRepository).findAllByChurchIdInAndIsBaptisedExcluding(scopedIds, true, null, pageable);
         verify(memberRepository, never()).findAll(pageable);
     }
 
@@ -661,13 +680,14 @@ class MemberServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<Member> memberPage = new PageImpl<>(List.of(member));
 
-        when(memberRepository.findAllByChurchIdAndIsBaptised(1L, false, pageable)).thenReturn(memberPage);
+        when(memberRepository.findAllByChurchIdAndIsBaptisedExcluding(1L, false, null, pageable))
+                .thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.getAllChurchMembers(1L, pageable, false);
 
         assertEquals(1, result.getTotalElements());
         verify(securityUtils).assertChurchScope(1L);
-        verify(memberRepository).findAllByChurchIdAndIsBaptised(1L, false, pageable);
+        verify(memberRepository).findAllByChurchIdAndIsBaptisedExcluding(1L, false, null, pageable);
     }
 
     @Test
@@ -680,13 +700,14 @@ class MemberServiceImplTest {
         PageRequest pageable = PageRequest.of(0, 20);
         Page<Member> memberPage = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(memberRepository.findByChurchIdAndNameAndIsBaptised(1L, "John", true, pageable)).thenReturn(memberPage);
+        when(memberRepository.searchByChurchIdInAndIsBaptisedExcluding(Set.of(1L), "John", true, null, pageable))
+                .thenReturn(memberPage);
 
         Page<MemberResponse> result = memberService.searchMembers("John", pageable, true);
 
         assertEquals(1, result.getTotalElements());
-        verify(memberRepository).findByChurchIdAndNameAndIsBaptised(1L, "John", true, pageable);
+        verify(memberRepository).searchByChurchIdInAndIsBaptisedExcluding(
+                Set.of(1L), "John", true, null, pageable);
     }
 
     @Test
@@ -776,7 +797,6 @@ class MemberServiceImplTest {
                 .isBaptised(false).build();
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
-        doNothing().when(securityUtils).assertChurchScope(1L);
         doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(2L);
 
         assertThrows(AccessDeniedException.class, () -> memberService.updateMember(1L, request));
@@ -785,17 +805,17 @@ class MemberServiceImplTest {
     }
 
     @Test
-    void searchMembers_usesLoggedInChurchForScopedActor() {
-        Church church = Church.builder().id(7L).name("Scoped Church").build();
-        when(securityUtils.isSuperAdmin()).thenReturn(false);
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(memberRepository.findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class)))
-                .thenReturn(new PageImpl<Member>(List.of()));
+    void searchMembers_usesResolvedScopeInsteadOfASingleLoggedInChurch() {
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(7L));
+        when(memberRepository.searchByChurchIdInExcluding(eq(Set.of(7L)), eq("grace"), isNull(),
+                any(Pageable.class))).thenReturn(new PageImpl<Member>(List.of()));
 
         memberService.searchMembers("  grace  ", PageRequest.of(0, 10), null);
 
-        verify(memberRepository).findByChurchIdAndName(eq(7L), eq("grace"), any(Pageable.class));
+        verify(memberRepository).searchByChurchIdInExcluding(eq(Set.of(7L)), eq("grace"), isNull(),
+                any(Pageable.class));
         verify(memberRepository, never()).searchAll(anyString(), any(Pageable.class));
+        verify(securityUtils, never()).getLoggedInUserChurch();
     }
 
     @Test
@@ -819,10 +839,11 @@ class MemberServiceImplTest {
                 .build();
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
-        doThrow(new AccessDeniedException("Church scope denied")).when(securityUtils).assertChurchScope(1L);
+        when(securityUtils.hasChurchScope(1L, true)).thenReturn(false);
 
-        assertThrows(AccessDeniedException.class, () -> memberService.deleteMember(1L));
+        assertThrows(ResourceNotFoundException.class, () -> memberService.deleteMember(1L));
         assertFalse(existingMember.isDeleted());
+        verify(denialAuditService).recordDenied("MEMBER_READ", "MEMBER", "1", "MEMBER_OUTSIDE_SCOPE");
         verify(memberRepository, never()).save(any(Member.class));
     }
 }

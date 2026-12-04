@@ -858,6 +858,38 @@ export interface Person {
   admin?: boolean
 }
 
+/** Minimal church affiliation for the read-only directory projection. */
+export interface DirectoryChurch {
+  id: number
+  name: string
+  address?: string
+}
+
+/** Read-only member projection: no account, role, admin, or baptism fields. */
+export interface MemberDirectoryResponse {
+  id: number
+  firstName: string
+  middleName?: string
+  lastName: string
+  gender?: string
+  address?: string
+  tel?: string
+  emailAddress?: string
+  church?: DirectoryChurch
+  readOnly: true
+}
+
+/** Read-only account projection for an administrator with no member row. */
+export interface AccountDirectoryResponse {
+  userId: number
+  username: string
+  fullName?: string
+  email?: string
+  phoneNumber?: string
+  church?: DirectoryChurch
+  readOnly: true
+}
+
 /** Credential state reported by member creation and provisioning retry. */
 export type CredentialStatus = 'ISSUED' | 'PENDING' | 'FAILED'
 
@@ -958,6 +990,13 @@ export const peopleApi = {
   },
   get(id: string) {
     return request<Person>(`/api/v1/members/${id}`, {}, PEOPLE_API_BASE)
+  },
+  getDirectory(id: string | number) {
+    return request<MemberDirectoryResponse>(`/api/v1/members/${id}/directory`, {}, PEOPLE_API_BASE)
+  },
+  getDirectoryByUser(userId: string | number) {
+    return request<AccountDirectoryResponse>(
+      `/api/v1/members/directory/by-user/${userId}`, {}, PEOPLE_API_BASE)
   },
   create(data: Partial<Person>) {
     return request<MemberCreateResponse>('/api/v1/members', { method: 'POST', body: JSON.stringify(data) }, PEOPLE_API_BASE)

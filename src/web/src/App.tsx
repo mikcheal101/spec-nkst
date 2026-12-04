@@ -43,14 +43,17 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
  * SecurityGate is the outermost protected wrapper so gated sessions are redirected before any
  * permission check or page render. First-login and onboarding deliberately do not render Layout.
  */
-function Protected({ permission, children }: {
+function Protected({ permission, anyPermission, children }: {
   permission?: string | string[]
+  anyPermission?: string[]
   children: React.ReactNode
 }) {
   const content = <Layout>{children}</Layout>
   return (
     <SecurityGate>
-      {permission ? <PermissionRoute permission={permission}>{content}</PermissionRoute> : content}
+      {permission || anyPermission
+        ? <PermissionRoute permission={permission} anyPermission={anyPermission}>{content}</PermissionRoute>
+        : content}
     </SecurityGate>
   )
 }
@@ -69,7 +72,7 @@ export default function App() {
         <Route path="/onboarding" element={<OnboardingRoute><Onboarding /></OnboardingRoute>} />
         <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
         <Route path="/search" element={<Protected><SearchResults /></Protected>} />
-        <Route path="/members" element={<Protected permission="can_read_members"><Members /></Protected>} />
+        <Route path="/members" element={<Protected anyPermission={['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ']}><Members /></Protected>} />
         <Route path="/admins" element={<Protected permission={['can_update_church', 'can_update_member']}><Admins /></Protected>} />
         <Route path="/announcements" element={<Protected permission="can_read_announcements"><Announcements /></Protected>} />
         <Route path="/contributions" element={<Protected permission="can_read_contribution"><Contributions /></Protected>} />
@@ -81,7 +84,8 @@ export default function App() {
         <Route path="/elders/:id" element={<Protected permission="can_view_elders"><PersonDetail /></Protected>} />
         <Route path="/deacons" element={<Protected permission="can_read_deacons"><Deacons /></Protected>} />
         <Route path="/deacons/:id" element={<Protected permission="can_view_deacons"><PersonDetail /></Protected>} />
-        <Route path="/members/:id" element={<Protected permission="can_view_members"><PersonDetail /></Protected>} />
+        <Route path="/members/by-user/:userId" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
+        <Route path="/members/:id" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
         <Route path="/projects" element={<Protected permission="can_read_projects"><Projects /></Protected>} />
         <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />
         <Route path="/settings" element={<Protected permission="can_read_settings"><Settings /></Protected>} />

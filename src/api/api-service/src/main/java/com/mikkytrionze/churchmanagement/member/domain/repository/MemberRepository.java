@@ -38,10 +38,50 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     @Query("SELECT m FROM Member m WHERE m.church.id IN :churchIds")
     Page<Member> findAllByChurchIdIn(@Param("churchIds") Collection<Long> churchIds, Pageable pageable);
 
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+            """)
+    Page<Member> findAllByChurchIdInExcluding(@Param("churchIds") Collection<Long> churchIds,
+                                              @Param("excludeMemberId") Long excludeMemberId,
+                                              Pageable pageable);
+
     @Query("SELECT m FROM Member m WHERE m.church.id IN :churchIds AND m.isBaptised = :baptised")
     Page<Member> findAllByChurchIdInAndIsBaptised(@Param("churchIds") Collection<Long> churchIds,
                                                   @Param("baptised") boolean baptised,
                                                   Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND m.isBaptised = :baptised
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+            """)
+    Page<Member> findAllByChurchIdInAndIsBaptisedExcluding(@Param("churchIds") Collection<Long> churchIds,
+                                                           @Param("baptised") boolean baptised,
+                                                           @Param("excludeMemberId") Long excludeMemberId,
+                                                           Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id = :churchId
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+            """)
+    Page<Member> findAllByChurchIdExcluding(@Param("churchId") Long churchId,
+                                            @Param("excludeMemberId") Long excludeMemberId,
+                                            Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id = :churchId
+              AND m.isBaptised = :baptised
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+            """)
+    Page<Member> findAllByChurchIdAndIsBaptisedExcluding(@Param("churchId") Long churchId,
+                                                         @Param("baptised") boolean baptised,
+                                                         @Param("excludeMemberId") Long excludeMemberId,
+                                                         Pageable pageable);
 
     @Query("SELECT m FROM Member m WHERE m.church.id = :churchId AND m.isBaptised = :baptised")
     Page<Member> findAllByChurchIdAndIsBaptised(@Param("churchId") Long churchId,
@@ -119,6 +159,76 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     Page<Member> searchByChurchIdIn(@Param("churchIds") Collection<Long> churchIds,
                                     @Param("query") String query,
                                     Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND m.deleted = false
+              AND m.isBaptised = :baptised
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchByChurchIdInAndIsBaptised(@Param("churchIds") Collection<Long> churchIds,
+                                                 @Param("query") String query,
+                                                 @Param("baptised") boolean baptised,
+                                                 Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND m.deleted = false
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchByChurchIdInExcluding(@Param("churchIds") Collection<Long> churchIds,
+                                             @Param("query") String query,
+                                             @Param("excludeMemberId") Long excludeMemberId,
+                                             Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id IN :churchIds
+              AND m.deleted = false
+              AND m.isBaptised = :baptised
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchByChurchIdInAndIsBaptisedExcluding(@Param("churchIds") Collection<Long> churchIds,
+                                                          @Param("query") String query,
+                                                          @Param("baptised") boolean baptised,
+                                                          @Param("excludeMemberId") Long excludeMemberId,
+                                                          Pageable pageable);
+
+    @Query("""
+            SELECT m FROM Member m
+            WHERE m.church.id = :churchId
+              AND m.deleted = false
+              AND (:excludeMemberId IS NULL OR m.id <> :excludeMemberId)
+              AND (LOWER(CONCAT(m.firstName, ' ', COALESCE(m.middleName, ''), ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))
+                OR LOWER(m.emailAddress) LIKE LOWER(CONCAT('%', :query, '%')))
+            """)
+    Page<Member> searchByChurchIdExcluding(@Param("churchId") Long churchId,
+                                           @Param("query") String query,
+                                           @Param("excludeMemberId") Long excludeMemberId,
+                                           Pageable pageable);
 
     long countByChurchIdIn(Collection<Long> churchIds);
 

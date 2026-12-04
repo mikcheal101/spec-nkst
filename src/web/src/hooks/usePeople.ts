@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   peopleApi, pastorsApi, eldersApi, deaconsApi, pastorRolesApi,
   type Person, type PageResponse, type MemberCreateResponse, type CredentialStatusResponse,
+  type MemberDirectoryResponse, type AccountDirectoryResponse,
 } from '../services/api'
 import { unwrap } from './useApi'
 import { invalidateDashboardCounters, invalidateSearchQueries } from './queryInvalidation'
@@ -42,6 +43,23 @@ export function usePerson(id: string | number | undefined) {
     queryKey: ['person', id],
     queryFn: () => unwrap(peopleApi.get(String(id))),
     enabled: !!id,
+  })
+}
+
+/** Read-only member/account projections used when the viewer lacks MEMBERS:READ. */
+export function useMemberDirectory(id: string | number | undefined) {
+  return useQuery<MemberDirectoryResponse>({
+    queryKey: ['member-directory', id],
+    queryFn: () => unwrap(peopleApi.getDirectory(String(id))),
+    enabled: !!id,
+  })
+}
+
+export function useAccountDirectory(userId: string | number | undefined) {
+  return useQuery<AccountDirectoryResponse>({
+    queryKey: ['account-directory', userId],
+    queryFn: () => unwrap(peopleApi.getDirectoryByUser(String(userId))),
+    enabled: !!userId,
   })
 }
 

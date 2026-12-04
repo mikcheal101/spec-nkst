@@ -18,6 +18,7 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     user: { username: 'admin', permissions: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings'], churchId: '1', roles: ['ADMIN'] },
     login: vi.fn(), logout: vi.fn(), loading: false,
+    hasPermission: () => true,
   }),
   AuthProvider: ({ children }: any) => <>{children}</>,
 }))
@@ -34,6 +35,8 @@ vi.mock('../hooks/usePeople', () => ({
   useDeleteDeacon: vi.fn(),
   useDeleteElder: vi.fn(),
   useMakeChurchAdmin: vi.fn(),
+  useMemberDirectory: vi.fn(() => ({ data: undefined, isLoading: false, isError: false })),
+  useAccountDirectory: vi.fn(() => ({ data: undefined, isLoading: false, isError: false })),
 }))
 vi.mock('../hooks/useChurches', () => ({
   useAllChurches: vi.fn(() => ({

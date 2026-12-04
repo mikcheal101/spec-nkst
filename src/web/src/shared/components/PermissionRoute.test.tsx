@@ -126,3 +126,23 @@ describe('PermissionRoute', () => {
     expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/dashboard')
   })
 })
+
+describe('PermissionRoute anyPermission (OR)', () => {
+  it('renders children when the user holds any one of the listed permissions', () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: '1', permissions: ['MEMBERS:VIEW'] },
+      loading: false,
+    })
+    render(<PermissionRoute anyPermission={['MEMBERS:READ', 'MEMBERS:VIEW']}><div>child</div></PermissionRoute>)
+    expect(screen.getByText('child')).toBeInTheDocument()
+  })
+
+  it('redirects when the user holds none of the listed permissions', () => {
+    mockUseAuth.mockReturnValue({
+      user: { id: '1', permissions: ['MEMBERS:DELETE'] },
+      loading: false,
+    })
+    render(<PermissionRoute anyPermission={['MEMBERS:READ', 'MEMBERS:VIEW']}><div>child</div></PermissionRoute>)
+    expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/dashboard')
+  })
+})

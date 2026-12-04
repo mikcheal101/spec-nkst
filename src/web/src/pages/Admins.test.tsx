@@ -338,3 +338,28 @@ describe('Admins', () => {
     }
   })
 })
+
+describe('Admins governance degradation', () => {
+  it('shows the explicit governance-unavailable state instead of treating every member as accountless', () => {
+    mockAuthUser.mockReturnValue({
+      user: { username: 'church-admin', permissions: ['can_update_church'], churchId: '1', roles: ['CHURCH_ADMIN'] } as any,
+      login: vi.fn(), logout: vi.fn(), loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: () => true,
+    })
+    vi.mocked(useUsers).mockReturnValue({ data: [], isLoading: false } as any)
+
+    render(<Admins />)
+
+    expect(screen.getByText('scoping.governanceUnavailable')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /create account/i })).not.toBeInTheDocument()
+    expect(screen.getByText('John Doe')).toBeInTheDocument()
+
+    mockAuthUser.mockReturnValue({
+      user: { username: 'admin', permissions: ['can_update_church'], churchId: '1', roles: ['ADMIN'] } as any,
+      login: vi.fn(), logout: vi.fn(), loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: () => true,
+    })
+  })
+})

@@ -10,6 +10,8 @@ import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminE
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,12 @@ class ChurchAdminServiceImplTest {
 
     @Mock
     private ChurchAdminEventPublisher churchAdminEventPublisher;
+
+    @Mock
+    private SelfTargetGuard selfTargetGuard;
+
+    @Mock
+    private SecurityUtils securityUtils;
 
     @InjectMocks
     private ChurchAdminServiceImpl churchAdminService;

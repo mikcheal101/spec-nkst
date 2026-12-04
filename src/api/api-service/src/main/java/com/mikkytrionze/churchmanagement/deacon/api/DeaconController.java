@@ -4,6 +4,7 @@ import com.mikkytrionze.churchmanagement.deacon.api.request.MakeDeaconRequest;
 import com.mikkytrionze.churchmanagement.deacon.domain.service.DeaconService;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,11 +27,11 @@ public class DeaconController {
 
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'DEACONS', 'VIEW')")
-    public ResponseEntity<Page<MemberResponse>> getDeacons(Pageable pageable) {
+    public ResponseEntity<RoleHolderPage> getDeacons(Pageable pageable) {
         log.info("Fetching paginated list of deacons with page number: {} and size: {}",
                 pageable.getPageNumber(), pageable.getPageSize());
 
-        Page<MemberResponse> response = deaconService.fetchDeacons(pageable);
+        RoleHolderPage response = deaconService.fetchDeacons(pageable);
 
         log.info("Successfully retrieved {} deacons (Total elements: {})",
                 response.getNumberOfElements(), response.getTotalElements());

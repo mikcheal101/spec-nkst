@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { usePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin, useDeacon, useElder, useUpdateDeacon, useDeleteDeacon, useUpdateElder, useDeleteElder } from '../hooks/usePeople'
+import { usePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin, useDeacon, useElder, useUpdateDeacon, useDeleteDeacon, useUpdateElder, useDeleteElder, useMemberDirectory, useAccountDirectory } from '../hooks/usePeople'
 import { useAllChurches } from '../hooks/useChurches'
+import { useAuth } from '../context/AuthContext'
 import type { Person } from '../services/api'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
@@ -134,17 +136,29 @@ function StatusBadge({ active, label }: { active: boolean; label: string }) {
 }
 
 export default function PersonDetail() {
-  const { id } = useParams<{ id: string }>()
+  const { id, userId } = useParams<{ id: string; userId: string }>()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { hasPermission, user } = useAuth()
+  const { t: tReadOnly } = useTranslation()
 
   const isDeacon = pathname.startsWith('/deacons/')
   const isElder = pathname.startsWith('/elders/')
+  const isAccountDirectory = pathname.startsWith('/members/by-user/')
+  const isReadOnlyDirectory = !isDeacon && !isElder && !isAccountDirectory
+    && !hasPermission(['MEMBERS:READ'])
   const backPath = isDeacon ? '/deacons' : isElder ? '/elders' : '/members'
+  const goBack = () => {
+    if (window.history.length > 1) navigate(-1)
+    else navigate(backPath)
+  }
 
   const personFromDeacon = useDeacon(isDeacon ? id : undefined)
   const personFromElder = useElder(isElder ? id : undefined)
-  const personFromMember = usePerson(!isDeacon && !isElder ? id : undefined)
+  const personFromMember = usePerson(
+    !isDeacon && !isElder && !isAccountDirectory && !isReadOnlyDirectory ? id : undefined)
+  const memberDirectory = useMemberDirectory(isReadOnlyDirectory ? id : undefined)
+  const accountDirectory = useAccountDirectory(isAccountDirectory ? userId : undefined)
 
   const personResult = isDeacon ? personFromDeacon : isElder ? personFromElder : personFromMember
   const { data: person, isLoading } = personResult
@@ -155,7 +169,7 @@ export default function PersonDetail() {
   const deleteMut = isDeacon ? useDeleteDeacon() : isElder ? useDeleteElder() : useDeletePerson()
   const makeChurchAdminMut = useMakeChurchAdmin()
 
-  const { data: churchesData } = useAllChurches()
+  const { data: churchesData } = useAllChurches(200, !isReadOnlyDirectory && !isAccountDirectory)
   const churches = churchesData?.content ?? []
 
   const [deleteTarget, setDeleteTarget] = useState(false)
@@ -199,6 +213,77 @@ export default function PersonDetail() {
     )
   }
 
+  if (isReadOnlyDirectory || isAccountDirectory) {
+    const directoryLoading = isAccountDirectory
+      ? accountDirectory.isLoading
+      : memberDirectory.isLoading
+    const member = memberDirectory.data
+    const account = accountDirectory.data
+    const unavailable = isAccountDirectory
+      ? accountDirectory.isError
+      : memberDirectory.isError
+    if (directoryLoading) {
+      return (
+        <div style={{ maxWidth: 960, margin: '0 auto', padding: '1.5rem' }}>
+          <Skeleton.Card rows={4} />
+        </div>
+      )
+    }
+    if (unavailable || (!member && !account)) {
+      return (
+        <div style={{ maxWidth: 960, margin: '0 auto', padding: '2rem', textAlign: 'center' }}>
+          <h2 style={{ fontSize: '1rem', fontWeight: 600 }}>{tReadOnly('scoping.directoryUnavailable')}</h2>
+          <button className="btn btn-outline" onClick={goBack}>
+            <IconArrowLeft /> Back to Members
+          </button>
+        </div>
+      )
+    }
+    const displayName = account
+      ? (account.fullName || account.username)
+      : [member?.firstName, member?.middleName, member?.lastName].filter(Boolean).join(' ')
+    const church = account?.church ?? member?.church
+    const email = account?.email ?? member?.emailAddress
+    const phone = account?.phoneNumber ?? member?.tel
+    const gender = member?.gender
+    const address = member?.address
+    return (
+      <div style={{ maxWidth: 960, margin: '0 auto', padding: '1.5rem' }}>
+        <nav style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', marginBottom: '1.25rem', fontSize: '0.8125rem' }}>
+          <button
+            style={{ border: 'none', background: 'none', padding: 0, color: 'var(--color-primary)', fontSize: 'inherit', fontWeight: 500, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+            onClick={goBack}
+          >
+            <IconArrowLeft /> Members
+          </button>
+          <span style={{ color: 'var(--color-text-muted)' }}>/</span>
+          <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>{displayName}</span>
+        </nav>
+
+        <div style={{ borderRadius: 10, border: '1px solid var(--color-border)', marginBottom: '1.5rem', overflow: 'hidden' }}>
+          <div style={{ padding: '1.5rem', background: '#fff', borderBottom: '1px solid var(--color-border)' }}>
+            <h1 style={{ fontSize: '1.375rem', fontWeight: 700, margin: 0 }}>{displayName}</h1>
+            <p role="status" style={{ margin: '0.375rem 0 0', fontSize: '0.8125rem', color: 'var(--color-text-muted)' }}>
+              {tReadOnly('scoping.readOnlyProfileHeading')}
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', padding: '1rem 1.5rem' }}>
+            <Card icon={<IconUser />} title="Personal Information">
+              {account?.username && <Field label="Username" value={account.username} />}
+              {gender && <Field label="Gender" value={gender} />}
+              {address && <Field label="Address" value={address} />}
+            </Card>
+            <Card icon={<IconChurch />} title="Contact &amp; Affiliation">
+              <Field label="Email" value={email || <Muted text="Not provided" />} />
+              <Field label="Phone" value={phone || <Muted text="Not provided" />} />
+              <Field label="Church" value={church?.name || <Muted text="Not assigned" />} />
+            </Card>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (!person) {
     return (
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '2rem' }}>
@@ -217,7 +302,7 @@ export default function PersonDetail() {
           <p style={{ fontSize: '0.8125rem', color: 'var(--color-text-muted)', marginBottom: '1.25rem' }}>
             This member may have been removed or the link is incorrect.
           </p>
-          <button className="btn btn-outline" onClick={() => navigate(backPath)}>
+          <button className="btn btn-outline" onClick={goBack}>
             <IconArrowLeft /> Back to {isDeacon ? 'Deacons' : isElder ? 'Elders' : 'Members'}
           </button>
         </div>
@@ -225,6 +310,8 @@ export default function PersonDetail() {
     )
   }
 
+  const isSelf = user?.userId !== undefined && person.userId !== undefined
+    && String(person.userId) === String(user.userId)
   const baptised = person.baptised ?? person.isBaptised ?? false
   const initials = `${(person.firstName || '')[0] || ''}${(person.lastName || '')[0] || ''}`
   const fullName = [person.firstName, person.middleName, person.lastName].filter(Boolean).join(' ')
@@ -309,7 +396,7 @@ export default function PersonDetail() {
             fontWeight: 500, cursor: 'pointer',
             display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
           }}
-          onClick={() => navigate(backPath)}
+          onClick={goBack}
         >
           <IconArrowLeft /> {isDeacon ? 'Deacons' : isElder ? 'Elders' : 'Members'}
         </button>
@@ -585,7 +672,7 @@ export default function PersonDetail() {
                         </select>
                       </div>
                     </div>
-                    {!isDeacon && !isElder && editForm.churchId && (
+                    {!isDeacon && !isElder && !isSelf && editForm.churchId && (
                       <div className="mf-field full">
                         <button
                           type="button"

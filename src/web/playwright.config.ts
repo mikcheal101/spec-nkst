@@ -73,6 +73,15 @@ export default defineConfig({
   ],
   use: {
     baseURL: baseURL,
+    // Drive the app's reduced-motion mode for every project. Without it, the dialog's
+    // full-screen backdrop blur drops headless WebKit to ~1 fps in CI, so Playwright's
+    // rAF-based stability check burns seconds before it dispatches a click. This is an
+    // explicitly supported app mode, and it keeps UX timing assertions about the app
+    // instead of about the rasterizer.
+    //
+    // Playwright Test has no top-level `reducedMotion` shortcut (setting it there is
+    // silently ignored); forward the browser-context option explicitly.
+    contextOptions: { reducedMotion: 'reduce' },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

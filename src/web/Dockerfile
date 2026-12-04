@@ -2,8 +2,11 @@ FROM node:20-alpine AS build
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+# Copy the lockfile and use `npm ci` so the image builds the exact dependency graph
+# the repo tested. `npm install` without a lockfile resolved whatever npm published
+# latest (for example rollup@4.70.0) and broke the stack build on an upstream 404.
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
 RUN npm run build

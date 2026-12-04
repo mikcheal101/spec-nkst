@@ -395,6 +395,21 @@ instead of midway through a browser leg:
   `~/.cache/ms-playwright` on Linux runners. Edge is a system channel, so it is checked separately
   and installed when absent.
 
+The browser is deterministic; the page under test is deterministic too:
+
+- Every project runs with `contextOptions.reducedMotion = "reduce"`. Playwright Test has no
+  top-level `reducedMotion` shortcut (setting it is silently ignored), so it is forwarded as a
+  browser-context option. In reduced-motion mode the dialog drops its full-screen
+  `backdrop-filter` blur, which otherwise drops headless WebKit to ~1 fps in CI and makes
+  Playwright's two-frame stability check consume the whole UX timing budget.
+- The create-visibility assertion starts its clock when the `POST /api/v1/churches` response is
+  accepted, not before the save click, so Playwright actionability time is not charged as app
+  latency. The 2 s budget still covers confirmation, highlight, list render, and the name/address
+  searches.
+- `src/web/Dockerfile` installs with `npm ci` from the committed lockfile, so the compose stack
+  cannot resolve an unpublished transitive version. The previous `npm install` pulled
+  `rollup@4.70.0` and failed the stack build with a registry 404.
+
 This is a prerequisite-hardening change, not a gate relaxation: the release gate still runs
 Chromium, Firefox, WebKit, and Edge, and the pre-flight fails if any of the four cannot launch.
 It implements Constitution X ("Dev/test tooling MUST degrade gracefully when optional local

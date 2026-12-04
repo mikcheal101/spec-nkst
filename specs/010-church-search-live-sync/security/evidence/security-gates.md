@@ -143,6 +143,17 @@ optional local binaries … are absent"; explicitly configured executable paths 
 - A cache hit is an optimization only: the gate still launches all four browsers. The gate remains
   Chromium + Firefox + WebKit + Edge; the pre-flight cannot pass by skipping a browser.
 
+Render and build determinism (same gate):
+
+- Projects set `contextOptions: { reducedMotion: 'reduce' }`; Playwright Test ignores a top-level
+  `reducedMotion` key, so it must be forwarded through `contextOptions`. Reduced-motion mode also
+  removes the dialog's full-screen `backdrop-filter`, because that layer drops headless WebKit to
+  ~1 fps and makes Playwright's rAF stability check dominate the timing budgets.
+- The create-visibility assertion starts at the accepted `POST /api/v1/churches` response rather
+  than before the save click, so browser actionability time is not counted as application latency.
+- `src/web/Dockerfile` uses `npm ci` with `package-lock.json`; `npm install` without the lockfile
+  previously resolved `rollup@4.70.0` and failed the stack build with a registry 404.
+
 Local entry point: `cd src/web && npm run test:e2e:release-gate` (pre-flight plus the three specs on
 four browsers). The troubleshooting rows in `quickstart.md` §14 cover a failed pre-flight.
 

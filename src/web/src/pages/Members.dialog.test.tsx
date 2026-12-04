@@ -194,6 +194,9 @@ describe('Members add-member dialog shell', () => {
     expect(reduced).toContain('.mf-dialog')
     expect(reduced).toContain('animation: none !important')
     expect(reduced).toContain('transition: none !important')
+    // The backdrop blur is what collapses WebKit to ~1 fps in CI; keep it off in
+    // reduced-motion mode so the deterministic E2E gate measures the app.
+    expect(reduced).toContain('backdrop-filter: none !important')
   })
 
   it('locks body scrolling while open and restores the prior value on close or unmount', async () => {

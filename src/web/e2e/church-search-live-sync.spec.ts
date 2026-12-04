@@ -83,8 +83,23 @@ test.describe('US1 - church creation confirmation and immediate visibility', () 
     await openCreateForm(page)
     await fillChurchForm(page, name, address)
 
-    const responseAt = Date.now()
-    await page.getByRole('button', { name: /save/i }).click()
+    // Start the clock when the create request is accepted, not before the click.
+    // Playwright's click waits for two stable animation frames; that is framework
+    // overhead (seconds on a software-rendered WebKit runner), not app latency, and
+    // it must not be charged against the 2 s visibility budget.
+    const responseAtPromise = page
+      .waitForResponse((response) => {
+        const url = new URL(response.url())
+        return url.pathname === '/api/v1/churches' && response.request().method() === 'POST'
+      })
+      .then((response) => {
+        expect(response.status()).toBe(201)
+        return Date.now()
+      })
+    const [responseAt] = await Promise.all([
+      responseAtPromise,
+      page.getByRole('button', { name: /save/i }).click(),
+    ])
 
     await expect(page.getByText(new RegExp(`"${name}" created successfully`, 'i'))).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: /highlighted/i })).toContainText(name)

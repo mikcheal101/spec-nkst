@@ -61,8 +61,21 @@ public class Seeder {
     @Value("${auth.seed.rotation-output:/app/seed-output/super-admin-temporary-password.txt}")
     private String credentialOutputPath = "/app/seed-output/super-admin-temporary-password.txt";
 
+    /**
+     * Optional operator-supplied bootstrap password for the seeded root super-admin. When set,
+     * it replaces the generated one-time credential so a fresh install has a known credential
+     * and no plaintext has to be recovered from the pod. There is deliberately no default:
+     * leaving it blank keeps the generated, write-once behaviour.
+     */
+    @Value("${auth.seed.initial-password:}")
+    private String initialRootPassword = "";
+
     void setCredentialOutputPath(String credentialOutputPath) {
         this.credentialOutputPath = credentialOutputPath;
+    }
+
+    void setInitialRootPassword(String initialRootPassword) {
+        this.initialRootPassword = initialRootPassword;
     }
 
     @Bean
@@ -218,7 +231,10 @@ public class Seeder {
     private void applyGeneratedRootCredential(User user, CanonicalBaseline.UserSeed seed) {
         PasswordIdentity identity = new PasswordIdentity(seed.username(), seed.phoneNumber(),
                 seed.email(), seed.fullName());
-        TemporaryCredential credential = temporaryCredentialService.issue(identity);
+        boolean operatorSupplied = initialRootPassword != null && !initialRootPassword.isBlank();
+        TemporaryCredential credential = operatorSupplied
+                ? temporaryCredentialService.issueFixed(identity, initialRootPassword)
+                : temporaryCredentialService.issue(identity);
         user.setPassword(credential.hashedPassword());
         user.setMustChangePassword(true);
         user.setPasswordIssuedAt(credential.issuedAt());
@@ -227,7 +243,13 @@ public class Seeder {
         user.setProfileRequired(true);
         user.setProfileCompletedAt(null);
         user.setCredentialStateVersion(user.getCredentialStateVersion() + 1);
-        emitSeedCredential(credential.plaintext());
+        if (operatorSupplied) {
+            // The operator already holds this credential; do not create a second plaintext copy.
+            log.info("Applied the operator-supplied bootstrap credential for the root super-admin. "
+                    + "A password change is required at first sign-in.");
+        } else {
+            emitSeedCredential(credential.plaintext());
+        }
     }
 
     private void emitSeedCredential(String plaintext) {

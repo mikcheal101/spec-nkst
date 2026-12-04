@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 /**
  * Issues write-once temporary credentials. The plaintext exists only in the returned record;
@@ -28,7 +29,26 @@ public class TemporaryCredentialService {
     }
 
     public TemporaryCredential issue(PasswordIdentity identity) {
-        String plaintext = passwordPolicyService.generateTemporaryPassword(identity);
+        return issue(passwordPolicyService.generateTemporaryPassword(identity));
+    }
+
+    /**
+     * Issues a credential from an operator-supplied plaintext, used for the initial root
+     * super-admin bootstrap on a fresh install. Unlike a generated credential the plaintext is
+     * already known to the operator, so it is never written to the seed-output file. It still
+     * passes the same composition policy and remains a write-once temporary credential.
+     */
+    public TemporaryCredential issueFixed(PasswordIdentity identity, String plaintext) {
+        List<String> violations = passwordPolicyService.validate(plaintext, plaintext, null, identity);
+        if (!violations.isEmpty()) {
+            // Report the rule codes only; never echo the candidate password into logs.
+            throw new IllegalStateException(
+                    "Operator-supplied bootstrap credential does not satisfy the password policy: " + violations);
+        }
+        return issue(plaintext);
+    }
+
+    private TemporaryCredential issue(String plaintext) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(ttlDays, ChronoUnit.DAYS);
         return new TemporaryCredential(plaintext, passwordEncoder.encode(plaintext), issuedAt, expiresAt);

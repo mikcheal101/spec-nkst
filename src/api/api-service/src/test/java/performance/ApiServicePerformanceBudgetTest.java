@@ -45,6 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         // Keep background dispatchers from adding unrelated SQL to the request statistics mid-measurement.
         "search.outbox.poll-ms=3600000",
         "church-admin.outbox.dispatch-delay-ms=3600000",
+        "members.outbox.dispatch-delay-ms=3600000",
+        "members.provisioning-reconciliation.delay-ms=3600000",
         "spring.autoconfigure.exclude=net.ttddyy.observation.boot.autoconfigure.DataSourceObservationAutoConfiguration,org.springframework.boot.actuate.autoconfigure.observation.ObservationAutoConfiguration,org.springframework.boot.actuate.autoconfigure.observation.web.servlet.WebMvcObservationAutoConfiguration,org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration"
 })
 @AutoConfigureMockMvc

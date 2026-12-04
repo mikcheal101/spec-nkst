@@ -277,6 +277,65 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Resolve Playwright version and browser cache path
+        id: playwright
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src/web/package-lock.json').packages['node_modules/@playwright/test'].version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # PLAYWRIGHT_BROWSERS_PATH=0 means "store browsers inside node_modules",
+          # which cannot be restored independently of npm ci, so skip the cache.
+          if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = "0" ]; then
+            echo "cacheable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+            echo "cache-path=${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        if: steps.playwright.outputs.cacheable == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.playwright.outputs.cache-path }}
+          # OS + Playwright version + lockfile keeps the cache deterministic; a
+          # version bump or lockfile change downloads a matching browser set.
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}-${{ hashFiles('src/web/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}-
+            ${{ runner.os }}-playwright-
+
+      - name: Install web dependencies
+        run: |
+          cd src/web
+          npm ci
+
+      - name: Playwright pre-flight tooling self-test
+        run: |
+          cd src/web
+          npm run test:e2e:tooling
+
+      - name: Ensure Playwright browsers (pre-flight)
+        # Installs only missing browsers; on a cache hit it still reconciles OS
+        # dependencies with `playwright install-deps` because a fresh runner image
+        # does not carry the system libraries.
+        run: |
+          cd src/web
+          node scripts/playwright-browsers.mjs ensure
+
+      - name: Verify Playwright browsers (pre-flight, T105/T116/T118)
+        # Launch every release-gate browser once. This fails the job before the
+        # stack or the specs start if a binary or OS dependency is unusable.
+        run: |
+          cd src/web
+          node scripts/playwright-browsers.mjs verify
+
       - name: Start the stack
         run: |
           JWT_SECRET="$(openssl rand -hex 32)"
@@ -313,18 +372,6 @@ jobs:
             sleep 10
           done
           docker compose ps; docker compose logs --tail=200; exit 1
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: src/web/package-lock.json
-
-      - name: Install dependencies and browsers
-        run: |
-          cd src/web
-          npm ci
-          npx playwright install --with-deps chromium firefox webkit msedge
 
       - name: Provision E2E credentials
         env:

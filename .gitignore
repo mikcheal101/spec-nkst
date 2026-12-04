@@ -29,6 +29,10 @@ out/
 *.jar
 *.log
 
+# Python bytecode (deploy helper scripts)
+__pycache__/
+*.pyc
+
 # IDE / OS
 .idea/
 .vscode/

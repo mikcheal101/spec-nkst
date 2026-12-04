@@ -59,11 +59,13 @@ mysql:
     schedule: "0 * * * *"
     retentionDays: 30
     objectStorage:
+      region: eu-west-1
       bucket: s3://church-backups-staging
 
 restore:
   enabled: true
-  targetDatabase: church_api_db
+  # Drill target must never be an application database.
+  targetDatabase: church_restore_drill
 
 redis:
   persistence:

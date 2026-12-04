@@ -1,3 +1,4 @@
+{{- include "church-platform.validateIngress" . }}
 {{- if .Values.ingress.enabled }}
 {{- $fullname := include "church-platform.fullname" . -}}
 {{- $ns := include "church-platform.namespace" . -}}

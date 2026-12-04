@@ -16,6 +16,18 @@ spec:
     - Ingress
     - Egress
   ingress:
+{{- if .Values.ingress.gateway.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.gateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.gateway.podLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+{{- end }}
     # Only the ingress controller may reach the web tier from outside the release.
     - from:
         - namespaceSelector:
@@ -28,6 +40,18 @@ spec:
         - protocol: TCP
           port: 8080
   egress:
+{{- if and $.Values.mesh.enabled (eq $.Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
     - to:
         - namespaceSelector:
             matchLabels:

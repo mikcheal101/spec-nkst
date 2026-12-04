@@ -192,7 +192,8 @@ Do not add secrets to values files; only external secret-manager references belo
 | `deploy/scripts/verify-availability-sli.sh` | 30-day public availability SLI evidence. |
 | `deploy/scripts/verify-observability.sh` | ServiceMonitor target/auth wiring, data-service alert source, and Prometheus scrape/alert evidence. |
 | `deploy/scripts/validate-security.sh` | Manifest/image/secret scanning gate. |
-| `deploy/scripts/verify-deployment.sh` | Aggregates all 16 canonical checks into a verification record. |
+| `deploy/scripts/collect-promotion-evidence.sh` | Runs every owner verifier in promotion mode, writes one `<check>.result` per contract check, and builds the hash-bound (optionally HMAC-signed) `manifest.json`. |
+| `deploy/scripts/verify-deployment.sh` | Verifies the evidence manifest against the release and aggregates all 16 canonical checks into a verification record. Hand-written or unbound results are rejected. |
 
 A release is promotable only when every required check in the canonical verification contract
 is `pass`. See `kubernetes-runbook.md` for operator procedures.
@@ -262,18 +263,19 @@ Rules:
 
 ## Migration gate behavior (FR-031)
 
-`templates/mysql-migration-job.yaml` is a Helm hook (`post-install,pre-upgrade`) that runs
-before a dependent application rollout on upgrades. It waits for MySQL, creates any missing
-application databases idempotently, grants the application user access, and runs the
-configured additive/idempotent statements.
+`templates/mysql-migration-job.yaml` is a revision-scoped Kubernetes `Job` (not a Helm hook).
+It waits for MySQL, creates any missing application databases idempotently, grants the
+application user access, and runs the configured additive/idempotent statements. It records
+a marker row for `{{ .Release.Revision }}` in `schema_migration_gate`.
 
+- The `api-service` and `auth` Deployments gate their rollout on that marker: a
+  `wait-for-migration` init container blocks until the current revision's row exists.
 - Migration statements MUST be additive and idempotent. Destructive DDL is not permitted.
-- A failed migration fails the Helm release. With `--atomic`, the previous application
-  version keeps serving and existing data is not modified by the failed step.
+- A failed migration leaves the new pods in `Init` while the previous version keeps serving.
+  Helm does not wait for a plain Job, so `--atomic` alone does not roll the migration back;
+  the `migration-gate` verification check is what blocks promotion.
 - The `migration-gate` verification check records the Job log, gate status, and a
   data-integrity query. Promotion is blocked if this check does not pass.
-- On a fresh install, the database is created first (post-install) and the Job waits for it;
-  on upgrades, the pre-upgrade hook ordering guarantees migration-before-rollout.
 
 ## Public edge TLS baseline (FR-009, FR-010)
 

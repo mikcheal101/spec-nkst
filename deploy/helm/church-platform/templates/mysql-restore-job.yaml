@@ -124,14 +124,25 @@ spec:
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.restore.image) }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
           command:
-            - /bin/sh
+            - /bin/bash
             - -ec
             - |
-              set -eu
+              set -euo pipefail
               : "${MYSQL_RESTORE_USER:?MYSQL_RESTORE_USER is required}"
               : "${TARGET_DATABASE:?TARGET_DATABASE is required}"
               echo "restore-audit event=start actor=${AUDIT_ACTOR} target=${TARGET_DATABASE} source=${SOURCE_OBJECT} at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              # Prove the archive is intact before feeding it to mysql.
+              gzip -t /restore/dump.sql.gz
+              if [ -f /restore/SHA256SUMS ]; then
+                ( cd /restore && sha256sum -c SHA256SUMS )
+              fi
+              # Refuse to restore into a database that already holds application
+              # tables: "tables > 0" would then prove nothing.
+              existing="$(mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" -N \
+                -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${TARGET_DATABASE}' AND table_name <> 'schema_migration_gate';")"
+              test "${existing}" -eq 0
               gunzip -c /restore/dump.sql.gz \
+                | sed -E 's/DEFINER=`[^`]+`@`[^`]+` //g' \
                 | mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" "$TARGET_DATABASE"
               tables="$(mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u "$MYSQL_RESTORE_USER" -N \
                 -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${TARGET_DATABASE}';")"

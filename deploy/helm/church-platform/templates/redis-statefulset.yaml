@@ -23,6 +23,11 @@ spec:
         app.kubernetes.io/component: redis
       annotations:
         church-platform/encrypted-at-rest: {{ .Values.redis.persistence.encryptedAtRest | quote }}
+        {{- if .Values.redis.tls.enabled }}
+        # Redis reads its TLS keypair only at startup; cert-manager renewals
+        # must roll the pod or the old certificate is served until expiry.
+        secret.reloader.stakater.com/reload: {{ .Values.redis.tls.secretName | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "redis") }}
       automountServiceAccountToken: false

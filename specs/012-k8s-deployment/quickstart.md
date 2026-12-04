@@ -124,11 +124,12 @@ LOAD_COMMAND='<k6/hey 200 users, 100 req/s>' \
 ```
 
 **Expected**: Startup/readiness/liveness configured for every app workload; unready pods
-receive no traffic; the migration Job (`church-platform-mysql-migration`, hook
-`post-install,pre-upgrade`) runs before dependent rollout; a failed migration blocks promotion
-and leaves row counts unchanged; a bad release is rejected by `--atomic` with the previous
-revision serving; a rolling update at 200 concurrent users / 100 req/s has 0 failed requests;
-release ≤15m, rollback ≤5m, with elapsed evidence.
+receive no traffic; the revision-scoped migration Job (`church-platform-mysql-migration`)
+commits the `schema_migration_gate` marker that the api-service/auth `wait-for-migration`
+init containers require; a failed migration leaves the new pods in `Init` and blocks
+promotion; a bad release is rejected by `--atomic` with the previous revision serving; a
+rolling update at 200 concurrent users / 100 req/s has 0 failed requests; release ≤15m,
+rollback ≤5m, with elapsed evidence.
 
 ## 7. Backup, restore, and storage encryption (FR-028-FR-030, SC-008, SC-009)
 
@@ -158,10 +159,17 @@ PROMETHEUS_URL=https://prometheus.example.org \
 PROMETHEUS_URL=https://prometheus.example.org \
   deploy/scripts/verify-observability.sh --environment production --live --promotion
 
-deploy/scripts/verify-deployment.sh --environment production \
+# Run every owner verifier in promotion mode and build signed evidence.
+PROMOTION_MANIFEST_KEY='<key>' \
+  deploy/scripts/collect-promotion-evidence.sh --environment production \
+  --namespace church-platform --release church-platform --allow-cluster-mutation
+
+PROMOTION_MANIFEST_KEY='<key>' \
+  deploy/scripts/verify-deployment.sh --environment production \
+  --namespace church-platform \
   --results-dir specs/012-k8s-deployment/evidence/checks \
   --record specs/012-k8s-deployment/evidence/records/production-deployment-verification-record.md \
-  --approver "<operator>"
+  --approver "<operator>" --approval-ref "<change-ref>"
 ```
 
 Check correlation IDs across ingress → web → api-service → auth in logs/traces. Confirm every

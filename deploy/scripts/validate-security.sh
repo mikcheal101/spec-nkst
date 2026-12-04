@@ -2,6 +2,7 @@
 # Deployment security scan/checklist for rendered manifests and images
 # (FR-015, FR-020, FR-034).
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -82,7 +83,7 @@ done
 
 # 4. Data services must not be externally exposed.
 if grep -qE '^kind: Service$' "${RENDERED}"; then
-  if grep -qE 'type: (NodePort|LoadBalancer)' "${RENDERED}"; then
+  if grep -qE 'type: "?(NodePort|LoadBalancer)"?' "${RENDERED}"; then
     report "service-exposure" "NodePort/LoadBalancer Service found"
   fi
 fi
@@ -98,18 +99,28 @@ fi
 # 7. Image scan when a scanner is available.
 if [[ "${SKIP_IMAGE_SCAN}" != "true" ]]; then
   images="$(grep -oE 'image: [^[:space:]]+' "${RENDERED}" | awk '{print $2}' | sort -u)"
-  if [[ -n "${IMAGE_SCAN_CMD}" ]]; then
-    for image in ${images}; do
-      sh -c "${IMAGE_SCAN_CMD} '${image}'" >/dev/null 2>&1 \
+  if [[ -z "${images}" ]]; then
+    report "image-scan" "no images found in the rendered chart"
+  elif [[ -n "${IMAGE_SCAN_CMD}" ]]; then
+    while IFS= read -r image; do
+      [[ -n "${image}" ]] || continue
+      # Pass the image as a positional argument; never interpolate it into the
+      # command string (a values-file change must not become code execution).
+      if ! printf '%s' "${image}" | grep -qE '^[A-Za-z0-9._/:@-]+$'; then
+        report "image-scan" "invalid image reference in values: ${image}"
+        continue
+      fi
+      sh -c "${IMAGE_SCAN_CMD} \"\$1\"" _ "${image}" >/dev/null 2>&1 \
         || report "image-scan" "scanner rejected ${image}"
-    done
+    done <<<"${images}"
   elif command -v trivy >/dev/null 2>&1; then
-    for image in ${images}; do
+    while IFS= read -r image; do
+      [[ -n "${image}" ]] || continue
       trivy image --quiet --exit-code 1 --severity HIGH,CRITICAL "${image}" >/dev/null 2>&1 \
         || report "image-scan" "trivy found HIGH/CRITICAL in ${image}"
-    done
+    done <<<"${images}"
   else
-    log "no image scanner configured/installed; image scan recorded as not-run"
+    report "image-scan" "no image scanner configured; image scan is not-run (use --skip-image-scan only with a recorded exception)"
   fi
 fi
 

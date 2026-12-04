@@ -24,6 +24,7 @@ spec:
         {{- include "church-platform.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: auth
       annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-app.yaml") . | sha256sum }}
         {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
         sidecar.istio.io/inject: "true"
         {{- end }}
@@ -66,7 +67,7 @@ spec:
             - name: MYSQL_PORT
               value: {{ .Values.mysql.port | quote }}
             - name: MYSQL_DATABASE
-              value: {{ .Values.mysql.auth.database | quote }}
+              value: {{ .Values.mysql.gate.database | quote }}
             - name: MYSQL_USER
               value: {{ .Values.mysql.auth.username | quote }}
             - name: MIGRATION_REVISION
@@ -84,6 +85,11 @@ spec:
               cpu: 100m
               memory: 128Mi
           securityContext:
+            # mysql:8.0 has no image USER and defaults to uid 0. The pod sets
+            # runAsNonRoot, so pin the init container to the mysql uid/gid or
+            # kubelet rejects it with CreateContainerConfigError.
+            runAsUser: 999
+            runAsGroup: 999
             allowPrivilegeEscalation: false
             capabilities:
               drop:

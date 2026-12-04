@@ -7,6 +7,7 @@
 # records the exact status/error and, where configured, proves the target state
 # was unchanged.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -129,10 +130,20 @@ check_cross_church_denial() {
     return
   fi
   local before="" after="" body code
-  if [[ -n "${CROSS_CHURCH_STATE_CMD}" ]]; then before="$(eval "${CROSS_CHURCH_STATE_CMD}" 2>/dev/null || true)"; fi
+  if [[ -n "${CROSS_CHURCH_STATE_CMD}" ]]; then
+    if ! before="$(sh -c "${CROSS_CHURCH_STATE_CMD}" 2>&1)" || [[ -z "${before}" ]]; then
+      record "${name}" "fail" "HTTP 403/404 and target row unchanged" "state command failed; cannot prove zero side effects"
+      return
+    fi
+  fi
   body="$(mktemp "${TMPDIR:-/tmp}/authz-body.XXXXXX")"
   code="$(http_request GET "https://${api_authority}${CROSS_CHURCH_PATH}" "${CHURCH_A_TOKEN}" "${body}")"
-  if [[ -n "${CROSS_CHURCH_STATE_CMD}" ]]; then after="$(eval "${CROSS_CHURCH_STATE_CMD}" 2>/dev/null || true)"; fi
+  if [[ -n "${CROSS_CHURCH_STATE_CMD}" ]]; then
+    if ! after="$(sh -c "${CROSS_CHURCH_STATE_CMD}" 2>&1)" || [[ -z "${after}" ]]; then
+      record "${name}" "fail" "HTTP 403/404 and target row unchanged" "state command failed after the request"
+      rm -f "${body}"; return
+    fi
+  fi
   if [[ ( "${code}" == "403" || "${code}" == "404" ) && "${before}" == "${after}" ]] && ! grep -qiE '"churchId"[[:space:]]*:' "${body}"; then
     record "${name}" "pass" "HTTP 403/404 and target row unchanged" "status=${code} state_unchanged=${before:+yes}"
   else
@@ -152,10 +163,20 @@ check_privilege_escalation() {
     return
   fi
   local before="" after="" body code
-  if [[ -n "${RBAC_STATE_CMD}" ]]; then before="$(eval "${RBAC_STATE_CMD}" 2>/dev/null || true)"; fi
+  if [[ -n "${RBAC_STATE_CMD}" ]]; then
+    if ! before="$(sh -c "${RBAC_STATE_CMD}" 2>&1)" || [[ -z "${before}" ]]; then
+      record "${name}" "fail" "HTTP 401/403/404 and no permission record changed" "state command failed"
+      return
+    fi
+  fi
   body="$(mktemp "${TMPDIR:-/tmp}/authz-body.XXXXXX")"
   code="$(http_request "${ADMIN_PROBE_METHOD}" "https://${api_authority}${ADMIN_PROBE_PATH}" "${NON_ADMIN_TOKEN}" "${body}")"
-  if [[ -n "${RBAC_STATE_CMD}" ]]; then after="$(eval "${RBAC_STATE_CMD}" 2>/dev/null || true)"; fi
+  if [[ -n "${RBAC_STATE_CMD}" ]]; then
+    if ! after="$(sh -c "${RBAC_STATE_CMD}" 2>&1)" || [[ -z "${after}" ]]; then
+      record "${name}" "fail" "HTTP 401/403/404 and no permission record changed" "state command failed after the request"
+      rm -f "${body}"; return
+    fi
+  fi
   if [[ ( "${code}" == "401" || "${code}" == "403" || "${code}" == "404" ) && "${before}" == "${after}" ]]; then
     record "${name}" "pass" "HTTP 401/403/404 and no permission record changed" "status=${code}"
   else
@@ -215,14 +236,23 @@ check_service_account_least_privilege() {
   local failures=() component sa output
   for component in web api-service auth; do
     sa="system:serviceaccount:${NAMESPACE}:${RELEASE}-${component}"
-    output="$(kubectl auth can-i --list --as="${sa}" -n "${NAMESPACE}" 2>&1 || true)"
-    if printf '%s' "${output}" | grep -qE '^\s*\*\s|\[.*\*\s|cluster-admin'; then
+    if ! output="$(kubectl auth can-i --list --as="${sa}" -n "${NAMESPACE}" 2>&1)"; then
+      failures+=("${component}:list-failed")
+      continue
+    fi
+    if printf '%s' "${output}" | grep -qE '^[[:space:]]*\*|\*\.\*|\[\*\]|cluster-admin'; then
       failures+=("${component}:wildcard")
     fi
     if [[ "$(kubectl auth can-i create clusterrolebindings --as="${sa}" 2>/dev/null || true)" == "yes" ]]; then
       failures+=("${component}:clusterrolebinding")
     fi
   done
+  # A RoleBinding (not only a ClusterRoleBinding) can grant cluster-admin.
+  local rb
+  rb="$(kubectl get rolebindings -n "${NAMESPACE}" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.roleRef.name}{"\n"}{end}' 2>/dev/null || true)"
+  if printf '%s' "${rb}" | grep -qE '^.*[[:space:]]cluster-admin$'; then
+    failures+=("namespace:rolebinding-to-cluster-admin")
+  fi
   if [[ ${#failures[@]} -eq 0 ]]; then
     record "${name}" "pass" "no wildcard/cluster-admin RBAC for workload SAs" "web/api-service/auth least privilege"
   else
@@ -237,8 +267,10 @@ check_no_cluster_bindings() {
     return
   fi
   local matches
-  matches="$(kubectl get clusterrolebindings -o json 2>/dev/null \
-    | grep -Eo "${RELEASE}-(web|api-service|auth)" | sort -u | tr '\n' ' ' || true)"
+  if ! matches="$(kubectl get clusterrolebindings -o json 2>&1)"; then
+    record "${name}" "fail" "no ClusterRoleBinding grants to workload SAs" "cannot list ClusterRoleBindings" "${check:-internal-surface-exposure}"; return
+  fi
+  matches="$(printf '%s' "${matches}" | grep -Eo "${RELEASE}-(web|api-service|auth)" | sort -u | tr '\n' ' ' || true)"
   if [[ -z "${matches}" ]]; then
     record "${name}" "pass" "no ClusterRoleBinding grants to workload SAs" "none found"
   else
@@ -257,11 +289,17 @@ check_audit_evidence() {
     return
   fi
   local output
-  output="$(eval "${AUDIT_LOG_CMD}" 2>/dev/null || true)"
-  if [[ -n "${output}" ]]; then
-    record "${name}" "pass" "denial event present in audit log" "audit excerpt captured"
+  if ! output="$(sh -c "${AUDIT_LOG_CMD}" 2>&1)"; then
+    record "${name}" "fail" "denial event present in audit log" "audit command failed"
+    return
+  fi
+  # Require a structured denial event, not merely non-empty output.
+  if printf '%s' "${output}" | grep -qiE '(denied|forbidden|403)' \
+     && printf '%s' "${output}" | grep -qE '(correlation|request)[_-]?id|"status"|status_code' \
+     && printf '%s' "${output}" | grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2}T?[0-9]{2}:[0-9]{2}'; then
+    record "${name}" "pass" "denial event present in audit log" "structured denial event captured"
   else
-    record "${name}" "fail" "denial event present in audit log" "no matching audit event"
+    record "${name}" "fail" "denial event present in audit log" "no structured denial event (status+criterion+timestamp)"
   fi
 }
 
@@ -285,7 +323,7 @@ record = {
     "release": release,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -308,15 +346,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} check(s) failed; promotion is blocked"; fi
   log "all required authz checks passed"
 }

@@ -2,6 +2,7 @@
 # Redis cache-loss recovery and authoritative-data integrity verification
 # (FR-028, FR-032, SC-009).
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -106,24 +107,42 @@ check_cache_loss_recovery() {
   if [[ "${DRY_RUN}" == "true" || "${ALLOW_MUTATION}" != "true" ]]; then
     record "${name}" "skipped" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "mutation not allowed" "${check}"; return
   fi
-  local before after start elapsed dbsize http_code
+  local before after start elapsed dbsize http_code pod_before pod_after
   before="$(mysql_row_count)"
+  pod_before="$(kubectl get pods -n "${NAMESPACE}" -l "app.kubernetes.io/component=redis" -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null || true)"
+  if [[ -z "${before}" || -z "${pod_before}" ]]; then
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "baseline unavailable (mysql=${before:-?} redis_pod=${pod_before:-?})" "${check}"; return
+  fi
   start="$(date +%s)"
-  # Flush the rebuildable cache and restart the pod to prove cold recovery.
-  kubectl exec -n "${NAMESPACE}" "statefulset/${RELEASE}-redis" -- \
-    sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --tls --cacert /tls/ca.crt -h 127.0.0.1 -p "$REDIS_PORT" FLUSHALL' >/dev/null 2>&1 || true
-  kubectl delete pod -n "${NAMESPACE}" -l "app.kubernetes.io/component=redis" --wait=false >/dev/null 2>&1 || true
-  kubectl rollout status statefulset/"${RELEASE}-redis" -n "${NAMESPACE}" --timeout="${RECOVERY_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
-  kubectl rollout status deployment/"${RELEASE}-api-service" -n "${NAMESPACE}" --timeout="${RECOVERY_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
-  kubectl rollout status deployment/"${RELEASE}-auth" -n "${NAMESPACE}" --timeout="${RECOVERY_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
+  if ! kubectl exec -n "${NAMESPACE}" "statefulset/${RELEASE}-redis" -- \
+    sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --tls --cacert /tls/ca.crt -h 127.0.0.1 -p "$REDIS_PORT" FLUSHALL' >/dev/null 2>&1; then
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "FLUSHALL failed; cache loss not simulated" "${check}"; return
+  fi
+  dbsize="$(redis_dbsize)"
+  if [[ "${dbsize}" != "0" ]]; then
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "DBSIZE after flush is '${dbsize:-empty}', expected 0" "${check}"; return
+  fi
+  if ! kubectl delete pod -n "${NAMESPACE}" -l "app.kubernetes.io/component=redis" --wait=false >/dev/null 2>&1; then
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "redis pod delete failed" "${check}"; return
+  fi
+  if ! kubectl rollout status statefulset/"${RELEASE}-redis" -n "${NAMESPACE}" --timeout="${RECOVERY_BUDGET_SECONDS}s" >/dev/null 2>&1; then
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "redis rollout did not complete" "${check}"; return
+  fi
+  for deployment in api-service auth; do
+    if ! kubectl rollout status deployment/"${RELEASE}-${deployment}" -n "${NAMESPACE}" --timeout="${RECOVERY_BUDGET_SECONDS}s" >/dev/null 2>&1; then
+      record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "${deployment} rollout did not complete" "${check}"; return
+    fi
+  done
   elapsed="$(( $(date +%s) - start ))"
   after="$(mysql_row_count)"
+  pod_after="$(kubectl get pods -n "${NAMESPACE}" -l "app.kubernetes.io/component=redis" -o jsonpath='{.items[0].metadata.uid}' 2>/dev/null || true)"
   dbsize="$(redis_dbsize)"
-  http_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://${api_authority}/api/v1/auth/health" 2>/dev/null || true)"
-  if [[ -n "${before}" && "${before}" == "${after}" && "${elapsed}" -le "${RECOVERY_BUDGET_SECONDS}" && "${http_code}" =~ ^2|^3|^4 ]]; then
-    record "${name}" "pass" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "elapsed=${elapsed}s members=${after} redis_keys=${dbsize:-0} http=${http_code}" "${check}"
+  http_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://${api_authority}/actuator/health" 2>/dev/null || true)"
+  if [[ -n "${before}" && "${before}" == "${after}" && -n "${pod_after}" && "${pod_after}" != "${pod_before}" \
+        && "${elapsed}" -le "${RECOVERY_BUDGET_SECONDS}" && "${http_code}" =~ ^20[0-9]$ ]]; then
+    record "${name}" "pass" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "elapsed=${elapsed}s members=${after} redis_keys=${dbsize:-0} new_pod=true http=${http_code}" "${check}"
   else
-    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "elapsed=${elapsed}s before=${before:-?} after=${after:-?} http=${http_code}" "${check}"
+    record "${name}" "fail" "Redis loss recovered within ${RECOVERY_BUDGET_SECONDS}s with MySQL data intact" "elapsed=${elapsed}s before=${before:-?} after=${after:-?} new_pod=$([[ "${pod_after}" != "${pod_before}" ]] && echo true || echo false) http=${http_code:-none}" "${check}"
   fi
 }
 
@@ -159,7 +178,7 @@ record = {
     "release": release,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -179,15 +198,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} Redis recovery check(s) failed; promotion is blocked"; fi
   log "Redis recovery checks passed"
 }

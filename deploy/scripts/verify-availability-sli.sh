@@ -4,6 +4,7 @@
 # The source of record is an external synthetic probe (or equivalent edge
 # metric) evaluated over a rolling 30-day window at the public entry point.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -14,6 +15,7 @@ PROMETHEUS_URL="${PROMETHEUS_URL:-}"
 PROBE_JOB="${PROBE_JOB:-church-platform-public}"
 WINDOW="${WINDOW:-30d}"
 TARGET="${TARGET:-99.9}"
+PROBE_INTERVAL_SECONDS="${PROBE_INTERVAL_SECONDS:-60}"
 DRY_RUN="false"
 PROMOTION="false"
 EVIDENCE_DIR="${EVIDENCE_DIR:-${REPO_ROOT}/specs/012-k8s-deployment/evidence}"
@@ -52,6 +54,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ "${ENVIRONMENT}" == "production" ]]; then
+  [[ "${WINDOW}" == "30d" ]] || fail "production SLI must use a 30d window (got '${WINDOW}')"
+  python3 -c "raise SystemExit(0 if float('${TARGET}') >= 99.9 else 1)" \
+    || fail "production SLI target must be >= 99.9 (got '${TARGET}')"
+fi
+
 RESULTS_FILE="$(mktemp "${TMPDIR:-/tmp}/sli-results.XXXXXX")"
 trap 'rm -f "${RESULTS_FILE}"' EXIT
 sanitize() { printf '%s' "$1" | tr '\t\n\r' '   ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//' | cut -c1-600; }
@@ -75,7 +83,7 @@ check_sli() {
   if [[ -z "${PROMETHEUS_URL}" ]]; then
     record "${name}" "skipped" "ratio >= ${TARGET}% over ${WINDOW}" "PROMETHEUS_URL not set"; return
   fi
-  local response value
+  local response value samples expected
   response="$(prom_query "${query}" || true)"
   value="$(printf '%s' "${response}" | python3 -c 'import json,sys
 try:
@@ -83,14 +91,42 @@ try:
     print(d["data"]["result"][0]["value"][1])
 except Exception:
     pass' 2>/dev/null || true)"
+  samples="$(prom_query "count_over_time(probe_success{job=\"${PROBE_JOB}\"}[${WINDOW}])" | python3 -c 'import json,sys
+try:
+    d=json.load(sys.stdin)
+    print(d["data"]["result"][0]["value"][1])
+except Exception:
+    pass' 2>/dev/null || true)"
+  # A 30-day SLI is only meaningful if the window is actually covered. One
+  # successful sample must not read as 100%.
+  expected="$(python3 - "${WINDOW}" "${PROBE_INTERVAL_SECONDS}" <<'PY'
+import re, sys
+window, interval = sys.argv[1], float(sys.argv[2])
+match = re.fullmatch(r"(\d+)([smhdw])", window)
+if not match:
+    print("0"); raise SystemExit
+value, unit = int(match.group(1)), match.group(2)
+seconds = value * {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
+print(int(seconds / interval))
+PY
+)"
   if [[ -n "${value}" ]] && python3 - "${value}" "${TARGET}" <<'PY'
 import sys
 raise SystemExit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)
 PY
   then
-    record "${name}" "pass" "ratio >= ${TARGET}% over ${WINDOW}" "observed=${value}%"
+    if [[ -n "${samples}" && -n "${expected}" && "${expected}" -gt 0 ]] \
+       && python3 - "${samples}" "${expected}" <<'PY'
+import sys
+raise SystemExit(0 if float(sys.argv[1]) >= 0.9 * float(sys.argv[2]) else 1)
+PY
+    then
+      record "${name}" "pass" "ratio >= ${TARGET}% over ${WINDOW} with >=90% sample coverage" "observed=${value}% samples=${samples}/${expected}"
+    else
+      record "${name}" "fail" "ratio >= ${TARGET}% over ${WINDOW} with >=90% sample coverage" "observed=${value}% samples=${samples:-0}/${expected:-?} (insufficient coverage)"
+    fi
   else
-    record "${name}" "fail" "ratio >= ${TARGET}% over ${WINDOW}" "observed=${value:-no-data}%"
+    record "${name}" "fail" "ratio >= ${TARGET}% over ${WINDOW} with >=90% sample coverage" "observed=${value:-no-data}%"
   fi
 }
 
@@ -165,7 +201,7 @@ record = {
     "sourceOfRecord": f"external synthetic probe job {probe}",
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -184,15 +220,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} SLI check(s) failed; promotion is blocked"; fi
   log "availability SLI checks passed"
 }

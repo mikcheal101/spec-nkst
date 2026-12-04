@@ -5,6 +5,7 @@
 # Cluster-mutating checks are opt-in. Without --allow-cluster-mutation the
 # script records a skip and, in --promotion mode, blocks the gate.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -138,9 +139,12 @@ check_bad_release_atomic() {
   rc=$?
   set -e
   elapsed="$(( $(date +%s) - start ))"
-  image="$(kubectl get deployment "${RELEASE}-web" -n "${NAMESPACE}" \
-    -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
-  if [[ "${rc}" -ne 0 && "${image}" != *"${BAD_DIGEST}"* ]]; then
+  if ! image="$(kubectl get deployment "${RELEASE}-web" -n "${NAMESPACE}" \
+    -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)"; then
+    record "${name}" "fail" "bad release rejected and previous revision restored" "cannot read the web deployment image" "${check}"; return
+  fi
+  if [[ -n "${image}" && "${rc}" -ne 0 && "${image}" != *"${BAD_DIGEST}"* ]] \
+     && printf '%s' "${output}" | grep -qiE 'bad digest|rollback|failed'; then
     record "${name}" "pass" "bad release rejected and previous revision restored" "helm_exit=${rc} revision=${previous:-unknown} elapsed=${elapsed}s" "${check}"
   else
     record "${name}" "fail" "bad release rejected and previous revision restored" "helm_exit=${rc} image=${image}" "${check}"
@@ -153,7 +157,9 @@ check_migration_gate() {
     record "${name}" "skipped" "failed migration blocks promotion and leaves data unchanged" "mutation not allowed" "${check}"; return
   fi
   local before after output rc
-  before="$(mysql_row_hash)"
+  if ! before="$(mysql_row_hash)"; then
+    record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" "cannot hash row counts before the migration" "${check}"; return
+  fi
   cat >"${TMP_VALUES}" <<'EOF'
 mysql:
   migration:
@@ -165,7 +171,9 @@ EOF
     --values "${VALUES_FILE}" --values "${TMP_VALUES}" --atomic --timeout 5m 2>&1)"
   rc=$?
   set -e
-  after="$(mysql_row_hash)"
+  if ! after="$(mysql_row_hash)"; then
+    record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" "cannot hash row counts after the migration" "${check}"; return
+  fi
   if [[ "${rc}" -ne 0 && "${before}" == "${after}" ]]; then
     record "${name}" "pass" "failed migration blocks promotion and leaves data unchanged" "helm_exit=${rc} data_hash_unchanged=yes" "${check}"
   else
@@ -173,10 +181,19 @@ EOF
   fi
 }
 
+# Fails (non-zero, no output) when the query cannot run. Hash-of-empty is not
+# evidence: before/after would compare equal and the gate would pass.
 mysql_row_hash() {
-  kubectl exec -n "${NAMESPACE}" "statefulset/${RELEASE}-mysql" -- sh -c \
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -e "SELECT COUNT(*) FROM church_api_db.members; SELECT COUNT(*) FROM church_auth_db.users;"' 2>/dev/null \
-    | sha256sum | awk '{print $1}' || true
+  local rows
+  rows="$(kubectl exec -n "${NAMESPACE}" "statefulset/${RELEASE}-mysql" -- sh -c \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root -N -e "SELECT COUNT(*) FROM church_api_db.members; SELECT COUNT(*) FROM church_auth_db.users;"' 2>/dev/null)" \
+    || return 1
+  [[ -n "$(printf '%s' "${rows}" | tr -d '[:space:]')" ]] || return 1
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s' "${rows}" | sha256sum | awk '{print $1}'
+  else
+    printf '%s' "${rows}" | shasum -a 256 | awk '{print $1}'
+  fi
 }
 
 check_rollback_time() {
@@ -184,7 +201,7 @@ check_rollback_time() {
   if ! require_mutation; then
     record "${name}" "skipped" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "mutation not allowed" "${check}"; return
   fi
-  local previous start elapsed
+  local previous start elapsed original
   previous="$(helm history "${RELEASE}" -n "${NAMESPACE}" -o json 2>/dev/null \
     | python3 -c 'import json,sys
 try:
@@ -196,11 +213,15 @@ except Exception:
   if [[ -z "${previous}" ]]; then
     record "${name}" "skipped" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "no previous deployed revision" "${check}"; return
   fi
+  original="$(current_revision)"
   start="$(date +%s)"
   if helm rollback "${RELEASE}" "${previous}" -n "${NAMESPACE}" --wait --timeout "${ROLLBACK_BUDGET_SECONDS}s" >/dev/null 2>&1; then
     elapsed="$(( $(date +%s) - start ))"
+    # Do not leave the release on an older revision.
+    helm rollback "${RELEASE}" "${original}" -n "${NAMESPACE}" --wait --timeout "${ROLLBACK_BUDGET_SECONDS}s" >/dev/null 2>&1 \
+      || record "${name}" "fail" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "failed to roll forward to revision ${original}" "${check}"
     if [[ "${elapsed}" -le "${ROLLBACK_BUDGET_SECONDS}" ]]; then
-      record "${name}" "pass" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "revision=${previous} elapsed=${elapsed}s" "${check}"
+      record "${name}" "pass" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "from=${original} to=${previous} elapsed=${elapsed}s rolled_forward=true" "${check}"
     else
       record "${name}" "fail" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "elapsed=${elapsed}s" "${check}"
     fi
@@ -220,16 +241,23 @@ check_load_rollout() {
   sh -c "${LOAD_COMMAND}" >"${TMP_VALUES}.load" 2>&1 &
   load_pid=$!
   sleep 15
-  kubectl rollout restart deployment/"${RELEASE}-web" -n "${NAMESPACE}" >/dev/null 2>&1
-  kubectl rollout status deployment/"${RELEASE}-web" -n "${NAMESPACE}" --timeout="${ROLLOUT_BUDGET_SECONDS}s" >/dev/null 2>&1
+  if ! kubectl rollout restart deployment/"${RELEASE}-web" -n "${NAMESPACE}" >/dev/null 2>&1; then
+    kill "${load_pid}" >/dev/null 2>&1 || true
+    record "${name}" "fail" "0 failed requests at 200 users/100 req/s during rollout" "rollout restart failed" "${check}"; return
+  fi
+  if ! kubectl rollout status deployment/"${RELEASE}-web" -n "${NAMESPACE}" --timeout="${ROLLOUT_BUDGET_SECONDS}s" >/dev/null 2>&1; then
+    kill "${load_pid}" >/dev/null 2>&1 || true
+    record "${name}" "fail" "0 failed requests at 200 users/100 req/s during rollout" "rollout did not complete" "${check}"; return
+  fi
   wait "${load_pid}"
   rc=$?
   set -e
   elapsed="$(( $(date +%s) - start ))"
   load_out="$(cat "${TMP_VALUES}.load" 2>/dev/null || true)"
   if [[ "${rc}" -eq 0 && "${elapsed}" -le "${ROLLOUT_BUDGET_SECONDS}" ]] \
-    && ! printf '%s' "${load_out}" | grep -qiE '(failed|errors?)[^0-9]*[1-9][0-9]*'; then
-    record "${name}" "pass" "0 failed requests at 200 users/100 req/s during rollout" "elapsed=${elapsed}s" "${check}"
+     && printf '%s' "${load_out}" | grep -qiE '(failed|http_req_failed|errors?)[^0-9]*0([^0-9]|$)' \
+     && ! printf '%s' "${load_out}" | grep -qiE '(failed|http_req_failed|errors?)[^0-9]*[1-9][0-9]*'; then
+    record "${name}" "pass" "0 failed requests at 200 users/100 req/s during rollout" "elapsed=${elapsed}s $(printf '%s' "${load_out}" | tail -1)" "${check}"
   else
     record "${name}" "fail" "0 failed requests at 200 users/100 req/s during rollout" "rc=${rc} elapsed=${elapsed}s summary=$(printf '%s' "${load_out}" | tail -1)" "${check}"
   fi
@@ -256,7 +284,7 @@ record = {
     "release": release,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -278,15 +306,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} rollout check(s) failed; promotion is blocked"; fi
   log "rollout checks passed"
 }

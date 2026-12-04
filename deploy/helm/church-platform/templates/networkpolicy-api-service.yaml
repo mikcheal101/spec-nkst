@@ -16,6 +16,18 @@ spec:
     - Ingress
     - Egress
   ingress:
+{{- if .Values.ingress.gateway.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.gateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.gateway.podLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+{{- end }}
     # Public API traffic enters only through the edge. The gRPC port (7075) is
     # intentionally absent: no ingress, web, or monitoring allowance exists for
     # internal-only surfaces.
@@ -48,6 +60,18 @@ spec:
         - protocol: TCP
           port: {{ .Values.workloads.apiService.port }}
   egress:
+{{- if and $.Values.mesh.enabled (eq $.Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
     - to:
         - namespaceSelector:
             matchLabels:

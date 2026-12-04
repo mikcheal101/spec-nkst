@@ -2,6 +2,7 @@
 # Validate Helm rendering for every environment values file and enforce the
 # environment/security contract that cannot be expressed in templates alone.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -84,13 +85,25 @@ for env_name in ${ENVIRONMENTS}; do
   ns="$(namespace_for "${env_name}")"
   rendered="${WORK_DIR}/${env_name}.yaml"
 
+  # Production refuses placeholder digests. Render with synthetic, correctly
+  # formatted digests so the rest of the chart can be validated, then assert
+  # below that the real placeholder values are rejected.
+  render_args=()
+  if [[ "${env_name}" == "production" ]]; then
+    render_args=(
+      --set "images.web.digest=sha256:$(printf 'a%.0s' {1..64})"
+      --set "images.apiService.digest=sha256:$(printf 'b%.0s' {1..64})"
+      --set "images.auth.digest=sha256:$(printf 'c%.0s' {1..64})"
+    )
+  fi
+
   log "helm lint (${env_name})"
-  helm lint "${CHART_DIR}" --values "${values_file}" --strict >/dev/null
+  helm lint "${CHART_DIR}" --values "${values_file}" --strict ${render_args[@]+"${render_args[@]}"} >/dev/null
 
   log "helm template (${env_name})"
   helm template "${RELEASE}" "${CHART_DIR}" \
     --namespace "${ns}" \
-    --values "${values_file}" >"${rendered}"
+    --values "${values_file}" ${render_args[@]+"${render_args[@]}"} >"${rendered}"
 
   [[ -s "${rendered}" ]] || fail "empty render for ${env_name}"
 
@@ -128,7 +141,15 @@ for env_name in ${ENVIRONMENTS}; do
       || fail "production certificate alert must fire at >=14 days (336h)"
   fi
 
-  # 4. Optional schema validation when kubeconform is installed.
+  # 4. Placeholder digests must be rejected by the production guard.
+  if [[ "${env_name}" == "production" ]]; then
+    if helm template "${RELEASE}" "${CHART_DIR}" --namespace "${ns}" \
+      --values "${values_file}" >/dev/null 2>&1; then
+      fail "production render accepted placeholder image digests"
+    fi
+  fi
+
+  # 5. Optional schema validation when kubeconform is installed.
   if command -v kubeconform >/dev/null 2>&1; then
     log "kubeconform (${env_name})"
     kubeconform -strict -summary -ignore-missing-schemas "${rendered}" >/dev/null \

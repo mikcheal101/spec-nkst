@@ -24,6 +24,7 @@ spec:
         {{- include "church-platform.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: web
       annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-app.yaml") . | sha256sum }}
         checksum/web-nginx: {{ include (print $.Template.BasePath "/configmap-web-nginx.yaml") . | sha256sum }}
         {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
         sidecar.istio.io/inject: "true"

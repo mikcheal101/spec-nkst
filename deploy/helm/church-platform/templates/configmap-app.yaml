@@ -1,3 +1,4 @@
+{{- include "church-platform.validateSecretsMode" . -}}
 {{- include "church-platform.validateNoInlineSecrets" . -}}
 {{- $root := . -}}
 {{- $ns := include "church-platform.namespace" . -}}
@@ -89,7 +90,7 @@ data:
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
   MANAGEMENT_METRICS_TAGS_APPLICATION: "church-platform"
   MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
-  SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/church_auth_db?%s&serverTimezone=UTC" $mysqlHost .Values.mysql.port $sslParams | quote }}
+  SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/{{ .Values.mysql.authService.database }}?%s&serverTimezone=UTC" $mysqlHost .Values.mysql.port $sslParams | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.mysql.auth.username | quote }}
   SPRING_DATA_REDIS_HOST: {{ $redisHost | quote }}
   SPRING_DATA_REDIS_PORT: {{ .Values.redis.port | quote }}

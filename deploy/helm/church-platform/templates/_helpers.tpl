@@ -156,6 +156,46 @@ when an inline-secret escape hatch is introduced under `secrets`.
 {{/*
 Certificate expiry alert threshold in hours (>= 14 days / 336h).
 */}}
+{{/*
+Refuse to restore into a live application database.
+*/}}
+{{/*
+Ingress values that would render an invalid or downgraded edge.
+*/}}
+{{/*
+failClosed without an external secret store would deploy workloads that
+reference Secrets nobody creates; fail the render instead.
+*/}}
+{{- define "church-platform.validateSecretsMode" -}}
+{{- if and .Values.secrets.external.failClosed (not .Values.secrets.external.enabled) }}
+{{- fail "secrets.external.failClosed=true requires secrets.external.enabled=true" }}
+{{- end }}
+{{- end }}
+
+{{- define "church-platform.validateIngress" -}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.publicApiPaths) }}
+{{- fail "ingress.publicApiPaths must contain at least one path" }}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled (not .Values.ingress.tls.cipherSuites) }}
+{{- fail "ingress.tls.cipherSuites must not be empty" }}
+{{- end }}
+{{- if lt (float64 .Values.ingress.tls.preferredVersion) (float64 .Values.ingress.tls.minVersion) }}
+{{- fail "ingress.tls.preferredVersion must be >= minVersion" }}
+{{- end }}
+{{- end }}
+
+{{- define "church-platform.validateRestoreTarget" -}}
+{{- if and .Values.restore.enabled .Values.restore.targetDatabase (not .Values.restore.allowOverwriteLive) }}
+{{- $live := list .Values.mysql.auth.database }}
+{{- range .Values.mysql.auth.additionalDatabases }}
+{{- $live = append $live . }}
+{{- end }}
+{{- if has .Values.restore.targetDatabase $live }}
+{{- fail (printf "restore.targetDatabase %q is a live application database; set restore.allowOverwriteLive=true only for a deliberate overwrite" .Values.restore.targetDatabase) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
 {{- define "church-platform.certExpiryHours" -}}
 {{- mul (int .Values.observability.alerts.certificateExpiryDays) 24 }}
 {{- end }}
@@ -172,8 +212,8 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- if not .Values.mysql.tls.required }}
 {{- fail "production requires mysql.tls.required=true" }}
 {{- end }}
-{{- if not (has .Values.mysql.tls.sslMode (list "REQUIRED" "VERIFY_CA" "VERIFY_IDENTITY")) }}
-{{- fail "production requires mysql.tls.sslMode of REQUIRED, VERIFY_CA, or VERIFY_IDENTITY" }}
+{{- if ne .Values.mysql.tls.sslMode "REQUIRED" }}
+{{- fail "production supports mysql.tls.sslMode=REQUIRED only; VERIFY_CA/VERIFY_IDENTITY need a client truststore this chart does not provision" }}
 {{- end }}
 {{- if not (has .Values.ingress.tls.minVersion (list "1.2" "1.3")) }}
 {{- fail "production requires ingress.tls.minVersion of 1.2 or 1.3" }}
@@ -183,6 +223,43 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- end }}
 {{- if not .Values.redis.persistence.encryptedAtRest }}
 {{- fail "production requires redis.persistence.encryptedAtRest=true" }}
+{{- end }}
+{{- if not .Values.redis.tls.enabled }}
+{{- fail "production requires redis.tls.enabled=true" }}
+{{- end }}
+{{- if not .Values.redis.auth.enabled }}
+{{- fail "production requires redis.auth.enabled=true" }}
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+{{- fail "production requires networkPolicy.enabled=true" }}
+{{- end }}
+{{- if not .Values.serviceAccount.create }}
+{{- fail "production requires a dedicated ServiceAccount (serviceAccount.create=true)" }}
+{{- end }}
+{{- if .Values.serviceAccount.automountServiceAccountToken }}
+{{- fail "production requires serviceAccount.automountServiceAccountToken=false" }}
+{{- end }}
+{{- if not .Values.podSecurityContext.runAsNonRoot }}
+{{- fail "production requires podSecurityContext.runAsNonRoot=true" }}
+{{- end }}
+{{- if ne (default "" .Values.podSecurityContext.seccompProfile.type) "RuntimeDefault" }}
+{{- fail "production requires podSecurityContext.seccompProfile.type=RuntimeDefault" }}
+{{- end }}
+{{- if .Values.containerSecurityContext.allowPrivilegeEscalation }}
+{{- fail "production forbids containerSecurityContext.allowPrivilegeEscalation=true" }}
+{{- end }}
+{{- if .Values.containerSecurityContext.privileged }}
+{{- fail "production forbids privileged containers" }}
+{{- end }}
+{{- if not (has "ALL" .Values.containerSecurityContext.capabilities.drop) }}
+{{- fail "production requires containerSecurityContext.capabilities.drop to include ALL" }}
+{{- end }}
+{{- if and .Values.mesh.enabled (ne .Values.mesh.apiAuthMtlsMode "STRICT") }}
+{{- fail "production requires mesh.apiAuthMtlsMode=STRICT when the mesh is enabled" }}
+{{- end }}
+{{- $expectedNamespace := dict "dev" "church-platform-dev" "staging" "church-platform-staging" "production" "church-platform" }}
+{{- if ne .Values.environment.namespace (get $expectedNamespace .Values.environment.name) }}
+{{- fail (printf "production environment.namespace must be %s" (get $expectedNamespace .Values.environment.name)) }}
 {{- end }}
 {{- if not .Values.secrets.external.enabled }}
 {{- fail "production requires secrets.external.enabled=true" }}
@@ -196,12 +273,15 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- $missing := list }}
 {{- range $name := list "web" "apiService" "auth" }}
 {{- $img := index $.Values.images $name }}
-{{- if not $img.digest }}
+{{- if or (not $img.digest) (not (regexMatch "^sha256:[a-f0-9]{64}$" $img.digest)) }}
 {{- $missing = append $missing $name }}
+{{- end }}
+{{- if eq $img.digest "sha256:0000000000000000000000000000000000000000000000000000000000000000" }}
+{{- fail (printf "production image digest for %s is a placeholder" $name) }}
 {{- end }}
 {{- end }}
 {{- if $missing }}
-{{- fail (printf "production requires image digests for: %s" (join ", " $missing)) }}
+{{- fail (printf "production requires sha256 image digests for: %s" (join ", " $missing)) }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -43,6 +43,8 @@ spec:
               value: {{ .Values.mysql.port | quote }}
             - name: MYSQL_DATABASE
               value: {{ .Values.mysql.auth.database | quote }}
+            - name: GATE_DATABASE
+              value: {{ .Values.mysql.gate.database | quote }}
             - name: MYSQL_APP_USER
               value: {{ .Values.mysql.auth.username | quote }}
             - name: MYSQL_REVISION
@@ -99,15 +101,16 @@ spec:
               mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
                 -e "CREATE DATABASE IF NOT EXISTS \`$RESTORE_DATABASE\`;"
               restore_password_escaped="$(printf '%s' "$MYSQL_RESTORE_PASSWORD" | sed "s/'/''/g")"
-              printf "CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s'; ALTER USER '%s'@'%%' IDENTIFIED BY '%s'; GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES, LOCK TABLES, TRIGGER ON \`%s\`.* TO '%s'@'%%'; FLUSH PRIVILEGES;" \
+              printf "CREATE USER IF NOT EXISTS '%s'@'%%' IDENTIFIED BY '%s'; ALTER USER '%s'@'%%' IDENTIFIED BY '%s'; GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES, LOCK TABLES, TRIGGER, CREATE VIEW, SHOW VIEW, CREATE ROUTINE, ALTER ROUTINE, EXECUTE, EVENT ON \`%s\`.* TO '%s'@'%%'; FLUSH PRIVILEGES;" \
                 "$MYSQL_RESTORE_USER" "$restore_password_escaped" "$MYSQL_RESTORE_USER" "$restore_password_escaped" "$RESTORE_DATABASE" "$MYSQL_RESTORE_USER" \
                 | mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root
               {{- end }}
 
-              # Revision marker read by the api-service/auth rollout gate. Only a
-              # fully successful migration publishes the current revision.
+              # Revision marker read by the api-service/auth rollout gate. It
+              # lives in a separate schema so the runtime user can read but not
+              # forge the marker. Only a fully successful migration publishes it.
               mysql -h "$MYSQL_HOST" -P "$MYSQL_PORT" -u root \
-                -e "CREATE TABLE IF NOT EXISTS \`$MYSQL_DATABASE\`.schema_migration_gate (revision BIGINT NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP); INSERT INTO \`$MYSQL_DATABASE\`.schema_migration_gate (revision) VALUES ($MYSQL_REVISION) ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP;"
+                -e "CREATE DATABASE IF NOT EXISTS \`$GATE_DATABASE\`; CREATE TABLE IF NOT EXISTS \`$GATE_DATABASE\`.schema_migration_gate (revision BIGINT NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP); GRANT SELECT ON \`$GATE_DATABASE\`.schema_migration_gate TO '$MYSQL_APP_USER'@'%'; INSERT INTO \`$GATE_DATABASE\`.schema_migration_gate (revision) VALUES ($MYSQL_REVISION) ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP; FLUSH PRIVILEGES;"
 
               echo "migration gate completed successfully for revision ${MYSQL_REVISION}"
           resources:

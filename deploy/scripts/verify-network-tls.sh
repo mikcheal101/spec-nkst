@@ -7,6 +7,7 @@
 # public-tls, http-redirect, internal-mtls, dependency-connectivity, and
 # internal-surface-exposure results are all `pass`.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -129,94 +130,97 @@ require_tools() {
 }
 
 openssl_cert() {
-  openssl s_client -connect "${web_authority%%:*}:443" -servername "${web_authority%%:*}" \
+  local authority="$1"; shift
+  openssl s_client -connect "${authority%%:*}:443" -servername "${authority%%:*}" \
     -showcerts </dev/null 2>/dev/null | openssl x509 -noout "$@" 2>/dev/null
 }
 
+# Contract FR-010: both the web and API hosts must be checked, not just the web host.
 check_public_tls() {
-  local name="public-tls" check="public-tls"
-  if plan "openssl s_client -connect ${web_authority}:443 -servername ${web_authority} && curl https://${web_authority}/"; then
-    record "${name}" "skipped" "trusted cert, TLS 1.2+ on ${web_authority}" "dry-run" "${check}"; return
+  local authority="$1" name="$2" label="$3" check="public-tls"
+  if plan "openssl s_client -connect ${authority}:443 -servername ${authority} && curl https://${authority}/"; then
+    record "${name}" "skipped" "trusted cert, TLS 1.2+ on ${authority}" "dry-run" "${check}"; return
   fi
   local body status verify protocol expiry
-  body="$(curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}' "https://${web_authority}/" 2>&1 || true)"
+  body="$(curl -sS --connect-timeout 10 --max-time 20 -o /dev/null -w '%{http_code} %{ssl_verify_result}' "https://${authority}/" 2>&1 || true)"
   status="${body%% *}"; verify="${body##* }"
-  protocol="$(openssl s_client -connect "${web_authority%%:*}:443" -servername "${web_authority%%:*}" </dev/null 2>/dev/null \
+  protocol="$(openssl s_client -connect "${authority%%:*}:443" -servername "${authority%%:*}" </dev/null 2>/dev/null \
     | awk -F': *' '/^ *Protocol *:/{print $2; exit}')"
-  expiry="$(openssl_cert -checkend $((14 * 86400)) >/dev/null 2>&1 && echo "not-after>=14d" || echo "expires<14d")"
+  expiry="$(openssl_cert "${authority}" -checkend $((14 * 86400)) >/dev/null 2>&1 && echo "not-after>=14d" || echo "expires<14d")"
   if [[ "${verify}" == "0" && ( "${protocol}" == "TLSv1.2" || "${protocol}" == "TLSv1.3" ) && "${expiry}" == "not-after>=14d" ]]; then
-    record "${name}" "pass" "trusted cert, TLS 1.2+, >=14d validity" "http=${status} verify=${verify} protocol=${protocol} ${expiry}" "${check}"
+    record "${name}" "pass" "trusted cert, TLS 1.2+, >=14d validity on ${label}" "http=${status} verify=${verify} protocol=${protocol} ${expiry}" "${check}"
   else
-    record "${name}" "fail" "trusted cert, TLS 1.2+, >=14d validity" "http=${status} verify=${verify} protocol=${protocol} ${expiry}" "${check}"
+    record "${name}" "fail" "trusted cert, TLS 1.2+, >=14d validity on ${label}" "http=${status:-000} verify=${verify} protocol=${protocol:-none} ${expiry}" "${check}"
   fi
 }
 
 check_http_redirect() {
-  local name="http-redirect" check="http-redirect"
-  if plan "curl -sSI http://${web_authority}/"; then
-    record "${name}" "skipped" "301/308 to https" "dry-run" "${check}"; return
+  local authority="$1" name="$2" label="$3" check="http-redirect"
+  if plan "curl -sSI http://${authority}/"; then
+    record "${name}" "skipped" "301/308 to https on ${label}" "dry-run" "${check}"; return
   fi
   local headers code location
-  headers="$(curl -sSI "http://${web_authority}/" 2>&1 || true)"
+  headers="$(curl -sSI --connect-timeout 10 --max-time 20 "http://${authority}/" 2>&1 || true)"
   code="$(printf '%s' "${headers}" | awk 'NR==1{print $2}')"
   location="$(printf '%s\n' "${headers}" | awk 'tolower($1)=="location:"{print $2; exit}' | tr -d '\r')"
   if [[ ( "${code}" == "301" || "${code}" == "308" ) && "${location}" == https://* ]]; then
-    record "${name}" "pass" "301/308 to https" "status=${code} location=${location}" "${check}"
+    record "${name}" "pass" "301/308 to https on ${label}" "status=${code} location=${location}" "${check}"
   else
-    record "${name}" "fail" "301/308 to https" "status=${code} location=${location:-none}" "${check}"
+    record "${name}" "fail" "301/308 to https on ${label}" "status=${code:-none} location=${location:-none}" "${check}"
   fi
 }
 
 check_hsts() {
-  local name="hsts" check="public-tls"
-  if plan "curl -sSI https://${web_authority}/ | grep -i strict-transport-security"; then
-    record "${name}" "skipped" "HSTS max-age>=31536000" "dry-run" "${check}"; return
+  local authority="$1" name="$2" label="$3" check="public-tls"
+  if plan "curl -sSI https://${authority}/ | grep -i strict-transport-security"; then
+    record "${name}" "skipped" "HSTS max-age>=31536000 on ${label}" "dry-run" "${check}"; return
   fi
-  local header
-  header="$(curl -sSI "https://${web_authority}/" 2>/dev/null | awk 'tolower($1)=="strict-transport-security:"{print; exit}' | tr -d '\r')"
-  if printf '%s' "${header}" | grep -qiE 'max-age=[1-9][0-9]{6,}'; then
-    record "${name}" "pass" "HSTS max-age>=31536000" "${header}" "${check}"
+  local header max_age
+  header="$(curl -sSI --connect-timeout 10 --max-time 20 "https://${authority}/" 2>/dev/null \
+    | awk 'tolower($1)=="strict-transport-security:"{print; exit}' | tr -d '\r')"
+  max_age="$(printf '%s' "${header}" | sed -nE 's/.*max-age=([0-9]+).*/\1/p')"
+  if [[ -n "${max_age}" && "${max_age}" -ge 31536000 ]]; then
+    record "${name}" "pass" "HSTS max-age>=31536000 on ${label}" "max-age=${max_age}" "${check}"
   else
-    record "${name}" "fail" "HSTS max-age>=31536000" "${header:-missing}" "${check}"
+    record "${name}" "fail" "HSTS max-age>=31536000 on ${label}" "${header:-missing}" "${check}"
   fi
 }
 
+# A negative TLS probe only passes when the server actively rejected the
+# obsolete protocol/cipher. An unreachable host proves nothing and must fail.
 openssl_negative() {
-  local name="$1" expected="$2" check="$3" detail="$4"
-  shift 4
-  if plan "openssl s_client -connect ${web_authority}:443 -servername ${web_authority} ${detail}"; then
+  local authority="$1" name="$2" expected="$3" check="$4" detail="$5"
+  shift 5
+  if plan "openssl s_client -connect ${authority}:443 -servername ${authority} ${detail}"; then
     record "${name}" "skipped" "${expected}" "dry-run" "${check}"; return
   fi
-  local output
-  if output="$(openssl s_client -connect "${web_authority%%:*}:443" -servername "${web_authority%%:*}" "$@" </dev/null 2>&1)"; then
-    # A successful handshake with the obsolete protocol/cipher is a failure.
-    if printf '%s' "${output}" | grep -qE '^ *Protocol *: *TLSv1(\.[01])?$|^ *Protocol *: *SSLv3$|Cipher *:.*(3DES|RC4|NULL|EXPORT)'; then
-      record "${name}" "fail" "${expected}" "handshake succeeded" "${check}"
-    else
-      record "${name}" "pass" "${expected}" "handshake did not negotiate the obsolete option" "${check}"
-    fi
-  else
-    local reason
-    reason="$(printf '%s\n' "${output}" | grep -m1 -iE 'alert|error|no ciphers|handshake failure|unsupported protocol' || printf '%s' "${output}" | head -1)"
-    if printf '%s' "${output}" | grep -qiE 'unknown option|option .* not recognized|no ciphers available'; then
-      # The local OpenSSL cannot offer this option; this is not server evidence.
-      # Promotion stays blocked unless a scanner that can offer the protocol/cipher
-      # provides the negative result.
-      record "${name}" "skipped" "${expected}" "local client cannot test: ${reason}" "${check}"
-    else
-      record "${name}" "pass" "${expected}" "${reason:-handshake rejected}" "${check}"
-    fi
+  local output reason
+  if output="$(openssl s_client -connect "${authority%%:*}:443" -servername "${authority%%:*}" "$@" </dev/null 2>&1)"; then
+    record "${name}" "fail" "${expected}" "handshake succeeded with an obsolete option" "${check}"
+    return
   fi
+  if printf '%s' "${output}" | grep -qiE 'unknown option|option .* not recognized|no ciphers available'; then
+    record "${name}" "skipped" "${expected}" "local client cannot test: $(printf '%s' "${output}" | head -1)" "${check}"
+    return
+  fi
+  if printf '%s' "${output}" | grep -qiE 'connection refused|connection timed out|name or service not known|no route to host|connect:errno|network is unreachable'; then
+    reason="$(printf '%s' "${output}" | grep -mixE 'connection refused|connection timed out|name or service not known|no route to host|connect:errno|network is unreachable' | head -1)"
+    record "${name}" "fail" "${expected}" "host unreachable, cannot prove rejection: ${reason}" "${check}"
+    return
+  fi
+  reason="$(printf '%s' "${output}" | grep -m1 -iE 'alert|error|handshake failure|unsupported protocol|wrong version' || printf '%s' "${output}" | head -1)"
+  record "${name}" "pass" "${expected}" "${reason:-handshake rejected}" "${check}"
 }
 
 check_tls_baseline_negatives() {
-  openssl_negative "tls1.0-rejected" "TLS 1.0 handshake must fail" "public-tls" "-tls1" -tls1
-  openssl_negative "tls1.1-rejected" "TLS 1.1 handshake must fail" "public-tls" "-tls1_1" -tls1_1
-  openssl_negative "ssl3-rejected" "SSLv3 handshake must fail" "public-tls" "-ssl3" -ssl3
-  openssl_negative "weak-cipher-3des-rejected" "3DES suite must be rejected" "public-tls" "-cipher 3DES" -cipher 3DES
-  openssl_negative "weak-cipher-rc4-rejected" "RC4 suite must be rejected" "public-tls" "-cipher RC4" -cipher RC4
-  openssl_negative "weak-cipher-null-rejected" "NULL cipher suite must be rejected" "public-tls" "-cipher NULL" -cipher NULL
-  openssl_negative "weak-cipher-export-rejected" "EXPORT cipher suite must be rejected" "public-tls" "-cipher EXPORT" -cipher EXPORT
+  local authority="$1" suffix="$2"
+  openssl_negative "${authority}" "tls1.0-rejected${suffix}" "TLS 1.0 handshake must fail" "public-tls" "-tls1" -tls1
+  openssl_negative "${authority}" "tls1.1-rejected${suffix}" "TLS 1.1 handshake must fail" "public-tls" "-tls1_1" -tls1_1
+  openssl_negative "${authority}" "ssl3-rejected${suffix}" "SSLv3 handshake must fail" "public-tls" "-ssl3" -ssl3
+  openssl_negative "${authority}" "weak-cipher-3des-rejected${suffix}" "3DES suite must be rejected" "public-tls" "-cipher 3DES" -cipher 3DES
+  openssl_negative "${authority}" "weak-cipher-rc4-rejected${suffix}" "RC4 suite must be rejected" "public-tls" "-cipher RC4" -cipher RC4
+  openssl_negative "${authority}" "weak-cipher-null-rejected${suffix}" "NULL cipher suite must be rejected" "public-tls" "-cipher NULL" -cipher NULL
+  openssl_negative "${authority}" "weak-cipher-export-rejected${suffix}" "EXPORT cipher suite must be rejected" "public-tls" "-cipher EXPORT" -cipher EXPORT
 }
 
 check_internal_surface_exposure() {
@@ -284,16 +288,24 @@ check_certificate_renewal() {
   fi
 }
 
+# Probe pods carry the labels the chart's NetworkPolicies allow, so a failed
+# probe proves authentication/mTLS denial rather than a policy drop. Without
+# these labels every probe would be blocked by default-deny and pass for the
+# wrong reason.
 run_probe_pod() {
-  local name="$1" image="$2" command="$3"
-  kubectl run "${name}" -n "${NAMESPACE}" --rm -i --restart=Never --image="${image}" \
-    --command -- sh -c "${command}" 2>&1
+  local name="$1" image="$2" command="$3" overrides="${4:-}"
+  local args=(run "${name}" -n "${NAMESPACE}" --rm -i --restart=Never --image="${image}"
+    --labels "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api-service"
+    --command)
+  [[ -n "${overrides}" ]] && args+=(--overrides "${overrides}")
+  args+=(-- sh -c "${command}")
+  kubectl "${args[@]}" 2>&1
 }
 
 run_mtls_identity_probe() {
   local name="$1" pod custom auth_secret output
   pod="$(kubectl get pods -n "${NAMESPACE}" \
-    -l "app.kubernetes.io/part-of=church-platform,app.kubernetes.io/component=api-service" \
+    -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=api-service" \
     -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
   auth_secret="$(value_in_names auth)"
   if [[ -z "${pod}" || -z "${auth_secret}" ]]; then
@@ -327,12 +339,14 @@ check_internal_mtls() {
   fi
   local negative positive code neg_ok="false" pos_ok="false"
   negative="$(run_probe_pod "mtls-negative-$$" curlimages/curl:8.10.1 \
-    "curl -sS -o /dev/null -w '%{http_code}' --max-time 5 http://${RELEASE}-auth:81/internal/v1/credentials" 2>&1 || true)"
+    "curl -sS -o /dev/null -w 'http=%{http_code}' --max-time 5 http://${RELEASE}-auth:81/internal/v1/credentials" 2>&1 || true)"
   positive="$(run_mtls_identity_probe "mtls-positive-$$")"
   code="$(printf '%s\n' "${positive}" | grep -m1 -oE '[0-9]{3}' || true)"
-  if printf '%s' "${negative}" | grep -qE '000|401|403|reset|refused|handshake'; then neg_ok="true"; fi
+  # The probe pod is labelled so NetworkPolicy allows it. Any 2xx means the
+  # credential-bearing endpoint accepted a non-mesh caller: a failure.
+  if printf '%s' "${negative}" | grep -qE 'http=(000|401|403)'; then neg_ok="true"; fi
   case "${code}" in
-    200|204|400|405) pos_ok="true" ;;
+    200|204) pos_ok="true" ;;
   esac
   if [[ "${neg_ok}" == "true" && "${pos_ok}" == "true" ]]; then
     record "${name}" "pass" "${expected}" "positive http=${code}; negative=${negative}" "${check}"
@@ -347,11 +361,42 @@ check_plaintext_db_rejection() {
   if [[ "${ALLOW_CLUSTER_PROBES}" != "true" ]]; then
     record "${name}" "skipped" "${expected}" "cluster probes disabled" "${check}"; return
   fi
-  local output probe="db-plaintext-$$" observed rows_read
-  # The password travels via MYSQL_PWD, never as a process argument. The marker
-  # is printed only if the query actually executes, proving zero rows were read.
+  local output probe="db-plaintext-$$" observed rows_read db_secret overrides
+  db_secret="$(value_in_names db)"
+  if [[ -z "${db_secret}" ]]; then
+    record "${name}" "fail" "${expected}" "database secret name missing from values" "${check}"; return
+  fi
+  # Inject the real password from the Secret (never argv) so a wrong-password
+  # error cannot masquerade as a TLS rejection.
+  overrides="$(python3 - "${RELEASE}" "${db_secret}" <<'PY'
+import json, sys
+release, secret = sys.argv[1], sys.argv[2]
+q = chr(39)
+command = (
+    'export MYSQL_PWD="$DB_PASSWORD"; '
+    'mysql -h ' + release + '-mysql -P 3306 -u sa --ssl-mode=DISABLED -N '
+    '-e "SELECT ' + q + 'ROWS_READ' + q + '"; '
+    'printf "mysql_exit=%s" "$?"'
+)
+print(json.dumps({
+    "apiVersion": "v1",
+    "metadata": {"labels": {
+        "app.kubernetes.io/instance": release,
+        "app.kubernetes.io/component": "api-service",
+    }},
+    "spec": {"containers": [{
+        "name": "db-plaintext",
+        "image": "mysql:8.0",
+        "command": ["sh", "-c", command],
+        "env": [{"name": "DB_PASSWORD", "valueFrom": {
+            "secretKeyRef": {"name": secret, "key": "DB_PASSWORD"}}}],
+    }]},
+}))
+PY
+)"
   output="$(run_probe_pod "${probe}" mysql:8.0 \
-    "export MYSQL_PWD=\"\${MYSQL_APP_PASSWORD:-wrong}\"; mysql -h ${RELEASE}-mysql -P 3306 -u \"\${MYSQL_APP_USER:-sa}\" --ssl-mode=DISABLED -N -e \"SELECT 'ROWS_READ'\"; printf 'mysql_exit=%s' \"\$?\"" 2>&1 || true)"
+    "export MYSQL_PWD=\"\$DB_PASSWORD\"; mysql -h ${RELEASE}-mysql -P 3306 -u sa --ssl-mode=DISABLED -N -e \"SELECT 'ROWS_READ'\"; printf 'mysql_exit=%s' \"\$?\"" \
+    "${overrides}" 2>&1 || true)"
   observed="$(printf '%s\n' "${output}" | grep -m1 -oE 'ERROR 3159( \(HY000\))?' || true)"
   if printf '%s' "${output}" | grep -q 'ROWS_READ'; then rows_read="1"; else rows_read="0"; fi
   if [[ -n "${observed}" && "${rows_read}" == "0" ]]; then
@@ -381,7 +426,7 @@ record = {
     "release": release,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -393,10 +438,14 @@ PY
 main() {
   require_tools
   log "verifying ${RELEASE} (${ENVIRONMENT}) in ${NAMESPACE}: web=${web_authority} api=${api_authority}"
-  check_public_tls
-  check_http_redirect
-  check_hsts
-  check_tls_baseline_negatives
+  check_public_tls "${web_authority}" "public-tls" "web"
+  check_public_tls "${api_authority}" "public-tls-api" "api"
+  check_http_redirect "${web_authority}" "http-redirect" "web"
+  check_http_redirect "${api_authority}" "http-redirect-api" "api"
+  check_hsts "${web_authority}" "hsts" "web"
+  check_hsts "${api_authority}" "hsts-api" "api"
+  check_tls_baseline_negatives "${web_authority}" ""
+  check_tls_baseline_negatives "${api_authority}" "-api"
   check_internal_surface_exposure
   check_data_service_isolation
   check_certificate_renewal
@@ -406,15 +455,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then
     fail "${failures} check(s) failed; promotion is blocked"
   fi

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Clean-environment install/upgrade smoke check for the single Helm entry point.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -94,11 +95,16 @@ for workload in \
 done
 
 # Every application pod must be Ready (migration hook jobs are allowed to complete).
-not_ready="$(kubectl get pods --namespace "${NAMESPACE}" \
-  --selector='app.kubernetes.io/part-of=church-platform' \
+# Select on labels the pod templates actually carry. `app.kubernetes.io/part-of` only
+# exists on top-level objects, so selecting it matched zero pods and made this gate a
+# no-op. `app.kubernetes.io/component` selects the web/api-service/auth/broker pods.
+pod_states="$(kubectl get pods --namespace "${NAMESPACE}" \
+  --selector="app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component" \
   --field-selector=status.phase!=Succeeded \
-  -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' \
-  | awk '$2 != "True" {print $1}')"
+  -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}')"
+[[ -n "${pod_states}" ]] \
+  || fail "no application pods matched app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component in ${NAMESPACE}"
+not_ready="$(printf '%s\n' "${pod_states}" | awk 'NF && $2 != "True" {print $1}')"
 [[ -z "${not_ready}" ]] || fail "pods not Ready: ${not_ready}"
 
 # Data services must stay ClusterIP / headless.

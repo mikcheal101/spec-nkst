@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backup/restore readiness and encryption verification (FR-029, FR-030, SC-008).
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -112,14 +113,20 @@ check_backup_freshness() {
   fi
   local latest age
   if [[ -n "${BACKUP_LATEST_CMD}" ]]; then
-    latest="$(sh -c "${BACKUP_LATEST_CMD}" 2>/dev/null || true)"
+    if ! latest="$(sh -c "${BACKUP_LATEST_CMD}" 2>&1)"; then
+      record "${name}" "fail" "latest backup age <= ${RPO_SECONDS}s" "backup listing command failed" "${check}"; return
+    fi
   elif command -v aws >/dev/null 2>&1 && [[ -n "${BACKUP_BUCKET}" ]]; then
-    latest="$(aws s3api list-objects-v2 --bucket "${BACKUP_BUCKET}" --prefix "${BACKUP_PREFIX}/" \
-      --query 'reverse(sort_by(Contents,&LastModified))[0].[Key,LastModified]' --output text 2>/dev/null || true)"
+    if ! latest="$(aws s3api list-objects-v2 --bucket "${BACKUP_BUCKET}" --prefix "${BACKUP_PREFIX}/" \
+      --query 'reverse(sort_by(Contents,&LastModified))[0].[Key,LastModified]' --output text 2>&1)"; then
+      record "${name}" "fail" "latest backup age <= ${RPO_SECONDS}s" "AWS backup listing failed" "${check}"; return
+    fi
     latest="${latest##*$'\t'} ${latest%%$'\t'*}"
+  else
+    record "${name}" "skipped" "latest backup age <= ${RPO_SECONDS}s" "no backup listing source configured" "${check}"; return
   fi
-  if [[ -z "${latest}" ]]; then
-    record "${name}" "skipped" "latest backup age <= ${RPO_SECONDS}s" "no backup listing source configured"; return
+  if [[ -z "${latest}" || "${latest}" == "None" ]]; then
+    record "${name}" "fail" "latest backup age <= ${RPO_SECONDS}s" "backup listing returned no objects" "${check}"; return
   fi
   age="$(age_seconds "$(printf '%s' "${latest}" | awk '{print $1}')")"
   if [[ -n "${age}" && "${age}" -le "${RPO_SECONDS}" ]]; then
@@ -135,17 +142,19 @@ check_encryption() {
     record "${name}" "skipped" "AES-256 or KMS-managed encryption in transit and at rest" "dry-run" "${check}"; return
   fi
   local metadata=""
-  if [[ -n "${BACKUP_ENCRYPTION_CMD}" ]]; then
-    metadata="$(sh -c "${BACKUP_ENCRYPTION_CMD}" 2>/dev/null || true)"
+  if [[ -z "${BACKUP_ENCRYPTION_CMD}" ]]; then
+    record "${name}" "fail" "AES-256 or KMS-managed encryption in transit and at rest" "BACKUP_ENCRYPTION_CMD not configured; encryption is unproven" "${check}"; return
+  fi
+  if ! metadata="$(sh -c "${BACKUP_ENCRYPTION_CMD}" 2>&1)"; then
+    record "${name}" "fail" "AES-256 or KMS-managed encryption in transit and at rest" "encryption command failed" "${check}"; return
   fi
   local encrypted="no"
-  if printf '%s' "${metadata}" | grep -qiE 'AES256|aws:kms|KMS'; then encrypted="yes"; fi
-  if [[ -n "${KMS_KEY_ID}" ]]; then encrypted="yes"; fi
+  if printf '%s' "${metadata}" | grep -qiE 'AES256|aws:kms'; then encrypted="yes"; fi
   local tls_ok="unknown"
   if [[ -n "${BACKUP_ENDPOINT:-}" ]]; then
     case "${BACKUP_ENDPOINT}" in https://*) tls_ok="yes" ;; *) tls_ok="no" ;; esac
   fi
-  if [[ "${encrypted}" == "yes" && "${tls_ok}" != "no" ]]; then
+  if [[ "${encrypted}" == "yes" && "${tls_ok}" == "yes" ]]; then
     record "${name}" "pass" "AES-256 or KMS-managed encryption in transit and at rest" "at_rest=encrypted in_transit=${tls_ok}" "${check}"
   else
     record "${name}" "fail" "AES-256 or KMS-managed encryption in transit and at rest" "at_rest=${encrypted} in_transit=${tls_ok}" "${check}"
@@ -157,14 +166,18 @@ check_restore_drill() {
   if [[ "${DRY_RUN}" == "true" || -z "${RESTORE_RUN_CMD}" ]]; then
     record "${name}" "skipped" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "restore command not configured" "${check}"; return
   fi
-  local start elapsed
+  local start elapsed output rows
   start="$(date +%s)"
-  if sh -c "${RESTORE_RUN_CMD}" >/dev/null 2>&1; then
+  if output="$(sh -c "${RESTORE_RUN_CMD}" 2>&1)"; then
     elapsed="$(( $(date +%s) - start ))"
+    rows="$(printf '%s' "${output}" | grep -m1 -oE 'rows=[0-9]+' | cut -d= -f2 || true)"
+    if [[ -z "${rows}" || "${rows}" -le 0 ]]; then
+      record "${name}" "fail" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "restore did not report verified row counts" "${check}"; return
+    fi
     if [[ "${elapsed}" -le "${RTO_SECONDS}" ]]; then
-      record "${name}" "pass" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "elapsed=${elapsed}s" "${check}"
+      record "${name}" "pass" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "elapsed=${elapsed}s rows=${rows}" "${check}"
     else
-      record "${name}" "fail" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "elapsed=${elapsed}s" "${check}"
+      record "${name}" "fail" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "elapsed=${elapsed}s rows=${rows}" "${check}"
     fi
   else
     record "${name}" "fail" "clean-environment restore within ${RTO_SECONDS}s with verified rows" "restore command failed" "${check}"
@@ -177,14 +190,21 @@ check_restore_access() {
     record "${name}" "skipped" "authenticated, least-privilege, auditable restore access" "dry-run" "${check}"; return
   fi
   local access=""
-  if [[ -n "${RESTORE_ACCESS_CMD}" ]]; then access="$(sh -c "${RESTORE_ACCESS_CMD}" 2>/dev/null || true)"; fi
-  if [[ -z "${access}" ]]; then
+  if [[ -z "${RESTORE_ACCESS_CMD}" ]]; then
     record "${name}" "skipped" "authenticated, least-privilege, auditable restore access" "access command not configured" "${check}"; return
   fi
-  if printf '%s' "${access}" | grep -qiE 'wildcard|cluster-admin|\*'; then
-    record "${name}" "fail" "authenticated, least-privilege, auditable restore access" "privileged grant detected" "${check}"
+  if ! access="$(sh -c "${RESTORE_ACCESS_CMD}" 2>&1)"; then
+    record "${name}" "fail" "authenticated, least-privilege, auditable restore access" "access command failed" "${check}"; return
+  fi
+  # Require both a permitted operation and a denied one; "clean output" is not
+  # evidence of least privilege.
+  if printf '%s' "${access}" | grep -qiE 'wildcard|cluster-admin' \
+     || ! printf '%s' "${access}" | grep -qiE '(denied|deny|forbidden|revoked)='; then
+    record "${name}" "fail" "authenticated, least-privilege, auditable restore access" "no explicit deny/least-privilege evidence" "${check}"
+  elif ! printf '%s' "${access}" | grep -qiE '(allowed|authenticated|auth)='; then
+    record "${name}" "fail" "authenticated, least-privilege, auditable restore access" "no authenticated-access evidence" "${check}"
   else
-    record "${name}" "pass" "authenticated, least-privilege, auditable restore access" "access command clean" "${check}"
+    record "${name}" "pass" "authenticated, least-privilege, auditable restore access" "authenticated allow + explicit deny captured" "${check}"
   fi
 }
 
@@ -193,10 +213,15 @@ check_restore_audit() {
   if [[ "${DRY_RUN}" == "true" || -z "${RESTORE_AUDIT_CMD}" ]]; then
     record "${name}" "skipped" "restore access is auditable" "audit command not configured" "${check}"; return
   fi
-  if [[ -n "$(sh -c "${RESTORE_AUDIT_CMD}" 2>/dev/null || true)" ]]; then
-    record "${name}" "pass" "restore access is auditable" "audit excerpt captured" "${check}"
+  local audit
+  if ! audit="$(sh -c "${RESTORE_AUDIT_CMD}" 2>&1)"; then
+    record "${name}" "fail" "restore access is auditable" "audit command failed" "${check}"; return
+  fi
+  if printf '%s' "${audit}" | grep -qiE 'audit(_id|event|log)=|event_id=' \
+     && printf '%s' "${audit}" | grep -qE '[0-9]{4}-[0-9]{2}-[0-9]{2}T?[0-9]{2}:[0-9]{2}'; then
+    record "${name}" "pass" "restore access is auditable" "audit event with timestamp captured" "${check}"
   else
-    record "${name}" "fail" "restore access is auditable" "no audit evidence" "${check}"
+    record "${name}" "fail" "restore access is auditable" "no structured audit event/timestamp" "${check}"
   fi
 }
 
@@ -242,20 +267,27 @@ check_storage_encryption() {
   fi
   local encrypted_count
   encrypted_count="$(grep -c 'encryptedAtRest: true' "${VALUES_FILE}" 2>/dev/null || true)"
-  local cluster_ok="unknown"
-  if command -v kubectl >/dev/null 2>&1; then
-    cluster_ok="yes"
-    for component in mysql redis; do
-      local annotations
-      annotations="$(kubectl get pvc -n "${NAMESPACE}" -l "app.kubernetes.io/component=${component}" \
-        -o jsonpath='{range .items[*]}{.metadata.annotations.church-platform/encrypted-at-rest}{"\n"}{end}' 2>/dev/null || true)"
-      if [[ -n "${annotations}" ]] && printf '%s' "${annotations}" | grep -qv '^true$'; then cluster_ok="no"; fi
-    done
-  fi
-  if [[ "${encrypted_count}" -ge 2 && "${cluster_ok}" != "no" ]]; then
-    record "${name}" "pass" "MySQL/Redis PVCs encrypted at rest in production" "values_encrypted=${encrypted_count} cluster_annotations=${cluster_ok}" "${check}"
+  command -v kubectl >/dev/null 2>&1 || {
+    record "${name}" "fail" "MySQL/Redis PVCs encrypted at rest in production" "kubectl missing; PVC encryption unproven" "${check}"; return
+  }
+  local cluster_ok="yes" failures=() annotations count
+  for component in mysql redis; do
+    if ! annotations="$(kubectl get pvc -n "${NAMESPACE}" -l "app.kubernetes.io/component=${component}" \
+      -o jsonpath='{range .items[*]}{.metadata.annotations.church-platform/encrypted-at-rest}{"\n"}{end}' 2>&1)"; then
+      cluster_ok="no"; failures+=("${component}: pvc read failed"); continue
+    fi
+    count="$(printf '%s\n' "${annotations}" | grep -c . || true)"
+    if [[ "${count}" -lt 1 ]]; then
+      cluster_ok="no"; failures+=("${component}: no PVC found"); continue
+    fi
+    if printf '%s' "${annotations}" | grep -qv '^true$'; then
+      cluster_ok="no"; failures+=("${component}: annotation not true")
+    fi
+  done
+  if [[ "${encrypted_count}" -ge 2 && "${cluster_ok}" == "yes" && "${#failures[@]}" -eq 0 ]]; then
+    record "${name}" "pass" "MySQL/Redis PVCs encrypted at rest in production" "values_encrypted=${encrypted_count} cluster_annotations=true" "${check}"
   else
-    record "${name}" "fail" "MySQL/Redis PVCs encrypted at rest in production" "values_encrypted=${encrypted_count} cluster_annotations=${cluster_ok}" "${check}"
+    record "${name}" "fail" "MySQL/Redis PVCs encrypted at rest in production" "values_encrypted=${encrypted_count} cluster_annotations=${cluster_ok} ${failures[*]:-}" "${check}"
   fi
 }
 
@@ -280,7 +312,7 @@ record = {
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "evidenceRetentionMonths": 12,
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -303,15 +335,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} backup/restore check(s) failed; promotion is blocked"; fi
   log "backup/restore checks passed"
 }

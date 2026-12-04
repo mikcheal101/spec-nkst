@@ -55,6 +55,7 @@ mysql:
     schedule: "0 */4 * * *"
     retentionDays: 7
     objectStorage:
+      region: eu-west-1
       bucket: s3://church-backups-dev
   pdb:
     enabled: false

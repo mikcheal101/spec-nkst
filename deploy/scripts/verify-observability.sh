@@ -12,6 +12,7 @@
 # promtool checks run automatically when promtool is installed (including the
 # T067 rule unit test that test-fires ChurchPlatformDataServiceDown).
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -242,18 +243,21 @@ elif [[ -z "${PROMETHEUS_URL}" ]]; then
   record "data-service-metric-present" "skipped" "kube-state-metrics exposes mysql/redis readiness" "PROMETHEUS_URL not set"
   record "data-service-alert-loaded" "skipped" "ChurchPlatformDataServiceDown rule is loaded" "PROMETHEUS_URL not set"
 else
+  up_total="$(prom_query "count(up{namespace=\"${NAMESPACE}\",job=~\".*church-platform.*\"})" | prom_value)"
   up_count="$(prom_query "count(up{namespace=\"${NAMESPACE}\",job=~\".*church-platform.*\"} == 1)" | prom_value)"
-  if [[ -n "${up_count}" ]] && python3 -c "raise SystemExit(0 if float('${up_count}') > 0 else 1)"; then
-    record "prometheus-targets-up" "pass" "church-platform scrape targets are up" "up_targets=${up_count}"
+  if [[ -n "${up_total}" && -n "${up_count}" ]] \
+     && python3 -c "import sys; sys.exit(0 if float('${up_total}') >= 3 and float('${up_count}') == float('${up_total}') else 1)"; then
+    record "prometheus-targets-up" "pass" "all church-platform scrape targets are up" "up_targets=${up_count}/${up_total}"
   else
-    record "prometheus-targets-up" "fail" "church-platform scrape targets are up" "up_targets=${up_count:-no-data}"
+    record "prometheus-targets-up" "fail" "all church-platform scrape targets are up" "up_targets=${up_count:-no-data}/${up_total:-no-data} (expected >=3 and all up)"
   fi
 
-  ds_count="$(prom_query "count(kube_pod_status_ready{namespace=\"${NAMESPACE}\",condition=\"true\",pod=~\"${FULLNAME}-(mysql|redis)-[0-9]+\"})" | prom_value)"
-  if [[ -n "${ds_count}" ]] && python3 -c "raise SystemExit(0 if float('${ds_count}') > 0 else 1)"; then
-    record "data-service-metric-present" "pass" "kube-state-metrics exposes mysql/redis readiness" "series=${ds_count}"
+  ds_ready="$(prom_query "count(kube_pod_status_ready{namespace=\"${NAMESPACE}\",condition=\"true\",pod=~\"${FULLNAME}-(mysql|redis)-[0-9]+\"})" | prom_value)"
+  ds_total="$(prom_query "count(kube_pod_status_ready{namespace=\"${NAMESPACE}\",pod=~\"${FULLNAME}-(mysql|redis)-[0-9]+\"})" | prom_value)"
+  if [[ "${ds_ready:-0}" == "2" && "${ds_total:-0}" == "2" ]]; then
+    record "data-service-metric-present" "pass" "kube-state-metrics exposes mysql/redis readiness" "ready=${ds_ready}/${ds_total}"
   else
-    record "data-service-metric-present" "fail" "kube-state-metrics exposes mysql/redis readiness" "series=${ds_count:-no-data}"
+    record "data-service-metric-present" "fail" "kube-state-metrics exposes mysql/redis readiness" "ready=${ds_ready:-no-data}/${ds_total:-no-data} (expected 2/2)"
   fi
 
   loaded="$(curl -fsS "${PROMETHEUS_URL%/}/api/v1/rules?type=alert" 2>/dev/null \
@@ -293,7 +297,7 @@ record = {
     "namespace": namespace,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -302,17 +306,21 @@ print(out)
 PY
 }
 
+if [[ "${DRY_RUN}" == "true" ]]; then
+  log "dry run: planned checks only; nothing is promoted"
+  exit 0
+fi
+
 failures=0
 while IFS=$'\t' read -r name status _ _; do
   if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-  if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-    log "promotion gate: ${name} was skipped"
+  if [[ "${status}" == "skipped" ]]; then
+    log "not-run: ${name} was skipped; promotion requires every check to run"
     failures=$((failures + 1))
   fi
 done <"${RESULTS_FILE}"
 
-if [[ "${DRY_RUN}" != "true" ]]; then
-  log "evidence: $(write_evidence)"
-fi
+evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+log "evidence: ${evidence}"
 if [[ "${failures}" -gt 0 ]]; then fail "${failures} observability check(s) failed; promotion is blocked"; fi
 log "observability checks passed for ${ENVIRONMENT}"

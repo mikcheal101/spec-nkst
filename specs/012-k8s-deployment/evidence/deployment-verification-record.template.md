@@ -17,7 +17,17 @@ missing checks block promotion. Do not edit a historical record; create a new on
 | `approver` | `<operator identity>` |
 | `overallResult` | `pass` / `fail` |
 | `rollbackDecision` | `not-needed` / `rolled-back` / `deferred: <rationale>` |
+| `evidenceManifest` | `<path to checks/manifest.json>` |
+| `evidenceSigned` | `true` / `false` (production requires `true`) |
+| `helmRevision` | `<deployed Helm revision>` |
+| `kubeContext` | `<kube context of the verified cluster>` |
+| `clusterUid` | `<cluster identifier>` |
 | `evidenceLocation` | `<retained evidence path/URL>` |
+
+Evidence is produced only by `deploy/scripts/collect-promotion-evidence.sh`, which writes one
+`<check>.result` per contract check plus a hash-bound (and, with `PROMOTION_MANIFEST_KEY`,
+HMAC-signed) `manifest.json`. Hand-written or copied results are rejected by
+`deploy/scripts/verify-deployment.sh`.
 
 ## Required checks
 

@@ -19,6 +19,18 @@ spec:
   policyTypes:
     - Egress
   egress:
+{{- if and $.Values.mesh.enabled (eq $.Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
     - to:
         - namespaceSelector:
             matchLabels:

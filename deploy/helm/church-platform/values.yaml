@@ -143,6 +143,10 @@ ingress:
     className: ""
     listenerName: https
     sectionName: ""
+    # Gateway implementation identity, used by NetworkPolicy when enabled.
+    namespace: istio-system
+    podLabels:
+      app: istio-ingressgateway
 
 certificates:
   public:
@@ -276,9 +280,12 @@ mysql:
   port: 3306
   auth:
     database: church_api_db
+    username: sa
     additionalDatabases:
       - church_auth_db
-    username: sa
+  # Database used by the auth service (member credentials/sessions).
+  authService:
+    database: church_auth_db
   storage:
     size: 20Gi
     storageClass: ""
@@ -315,6 +322,10 @@ mysql:
   pdb:
     enabled: true
     minAvailable: 1
+  # Separate schema for the migration gate so the application user can only
+  # read it, never forge the revision marker.
+  gate:
+    database: church_control
   migration:
     enabled: true
     image:
@@ -370,6 +381,8 @@ restore:
   # Render the restore Job only when sourceObject/targetDatabase are provided
   # (clean-environment drill). Never runs automatically on a normal release.
   enabled: false
+  # Safety valve: refuse to restore over a live application database.
+  allowOverwriteLive: false
   image:
     repository: mysql
     tag: "8.0"
@@ -449,6 +462,9 @@ redis:
 mesh:
   enabled: true
   provider: istio
+  # Namespace of the Istio control plane; sidecars need egress to it for xDS
+  # configuration and certificates when NetworkPolicy default-deny is on.
+  controlPlaneNamespace: istio-system
   trustDomain: cluster.local
   # STRICT mTLS for the API -> Auth credential-bearing hop.
   apiAuthMtlsMode: STRICT

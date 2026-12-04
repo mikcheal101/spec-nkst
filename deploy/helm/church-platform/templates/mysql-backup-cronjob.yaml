@@ -9,6 +9,11 @@
 {{- if and .Values.mysql.backup.objectStorage.tlsRequired .Values.mysql.backup.objectStorage.endpoint (not (hasPrefix "https://" .Values.mysql.backup.objectStorage.endpoint)) }}
 {{- fail "mysql.backup.objectStorage.endpoint must use https when tlsRequired=true" }}
 {{- end }}
+{{- $sse := .Values.mysql.backup.objectStorage.encryption -}}
+{{- if not (has $sse (list "AES256" "aws:kms" "provider-managed")) }}
+{{- fail "mysql.backup.objectStorage.encryption must be AES256, aws:kms, or provider-managed" }}
+{{- end }}
+{{- if eq $sse "provider-managed" }}{{ $sse = "" }}{{ end }}
 {{- if not $existingClaim }}
 ---
 apiVersion: v1
@@ -70,10 +75,10 @@ spec:
               image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.backup.image) }}
               imagePullPolicy: {{ .Values.images.pullPolicy }}
               command:
-                - /bin/sh
+                - /bin/bash
                 - -ec
                 - |
-                  set -eu
+                  set -euo pipefail
                   mkdir -p /backup
                   : "${MYSQL_DATABASE:?MYSQL_DATABASE is required}"
                   for db in "$MYSQL_DATABASE" $ADDITIONAL_DATABASES; do
@@ -81,6 +86,10 @@ spec:
                     mysqldump --single-transaction --quick --routines --triggers --events \
                       --set-gtid-purged=OFF -h "$MYSQL_HOST" -P "$MYSQL_PORT" \
                       -u "$MYSQL_USER" "$db" | gzip -9 > "/backup/${db}.sql.gz"
+                    # pipefail catches mysqldump failures; these catch empty or
+                    # corrupt output that gzip alone would happily accept.
+                    test -s "/backup/${db}.sql.gz"
+                    gzip -t "/backup/${db}.sql.gz"
                   done
                   sha256sum /backup/*.sql.gz > /backup/SHA256SUMS
               env:
@@ -165,7 +174,7 @@ spec:
                 - name: S3_ENDPOINT
                   value: {{ .Values.mysql.backup.objectStorage.endpoint | quote }}
                 - name: SSE
-                  value: {{ .Values.mysql.backup.objectStorage.encryption | quote }}
+                  value: {{ $sse | quote }}
                 - name: SSE_KMS_KEY_ID
                   value: {{ .Values.mysql.backup.objectStorage.kmsKeyId | quote }}
                 - name: RETENTION_DAYS

@@ -8,7 +8,11 @@ metadata:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
+  {{- if le (int .Values.workloads.web.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
   minAvailable: {{ .Values.workloads.web.pdb.minAvailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}
@@ -25,7 +29,11 @@ metadata:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: api-service
 spec:
+  {{- if le (int .Values.workloads.apiService.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
   minAvailable: {{ .Values.workloads.apiService.pdb.minAvailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}
@@ -42,7 +50,11 @@ metadata:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: auth
 spec:
+  {{- if le (int .Values.workloads.auth.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
   minAvailable: {{ .Values.workloads.auth.pdb.minAvailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}
@@ -59,7 +71,8 @@ metadata:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: mysql
 spec:
-  minAvailable: {{ .Values.mysql.pdb.minAvailable }}
+  # Single-replica data service: minAvailable=1 would block every drain.
+  maxUnavailable: 1
   selector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}
@@ -76,7 +89,8 @@ metadata:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: redis
 spec:
-  minAvailable: {{ .Values.redis.pdb.minAvailable }}
+  # Single-replica data service: minAvailable=1 would block every drain.
+  maxUnavailable: 1
   selector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}

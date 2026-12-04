@@ -5,6 +5,7 @@
 # The script never prints a secret value. Scans report only the surface and a
 # match count, so evidence can be retained safely.
 set -euo pipefail
+umask 077
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -14,6 +15,7 @@ ENVIRONMENT="${ENVIRONMENT:-staging}"
 RELEASE="${RELEASE:-church-platform}"
 NAMESPACE="${NAMESPACE:-}"
 DRY_RUN="false"
+ALLOW_MUTATION="false"
 PROMOTION="false"
 EVIDENCE_DIR="${EVIDENCE_DIR:-${REPO_ROOT}/specs/012-k8s-deployment/evidence}"
 ROTATION_BUDGET_SECONDS="${ROTATION_BUDGET_SECONDS:-600}"
@@ -35,6 +37,7 @@ Usage: verify-secrets.sh [options]
   --evidence-dir PATH        evidence output directory
   --rotation-budget SECONDS  maximum recovery time (default: 600)
   --promotion                treat skipped checks as failures
+  --allow-cluster-mutation   permit force-sync and workload restarts
   --dry-run                  print planned checks without cluster access
   -h, --help                 show this help
 
@@ -57,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --evidence-dir) EVIDENCE_DIR="$2"; shift 2 ;;
     --rotation-budget) ROTATION_BUDGET_SECONDS="$2"; shift 2 ;;
     --promotion) PROMOTION="true"; shift ;;
+    --allow-cluster-mutation) ALLOW_MUTATION="true"; shift ;;
     --dry-run) DRY_RUN="true"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) fail "unknown argument: $1" ;;
@@ -179,7 +183,7 @@ scan_surfaces() {
     if command -v kubectl >/dev/null 2>&1; then
       scan_command_output "helm-release-manifest" helm get manifest "${RELEASE}" -n "${NAMESPACE}"
       scan_command_output "helm-release-values" helm get values "${RELEASE}" -n "${NAMESPACE}" -a
-      scan_command_output "pod-logs" kubectl logs -n "${NAMESPACE}" -l app.kubernetes.io/part-of=church-platform --all-containers --tail=2000
+      scan_command_output "pod-logs" kubectl logs -n "${NAMESPACE}" -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component" --all-containers --tail=2000
       scan_command_output "events" kubectl get events -n "${NAMESPACE}"
     fi
     # Client-visible responses (no token; must not leak secret material).
@@ -250,8 +254,20 @@ check_fail_closed_refs() {
 }
 
 image_ids() {
-  kubectl get pods -n "${NAMESPACE}" -l "app.kubernetes.io/part-of=church-platform,app.kubernetes.io/component=$1" \
+  kubectl get pods -n "${NAMESPACE}" -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=$1" \
     -o jsonpath='{range .items[*]}{range .status.containerStatuses[*]}{.imageID}{"\n"}{end}{end}' 2>/dev/null | sort -u
+}
+
+# Send a bearer token from a 0600 curl config file. Passing it via -H puts it
+# in the process table, which any local user can read.
+curl_with_bearer() {
+  local token="$1" url="$2" cfg code
+  cfg="$(mktemp "${TMPDIR:-/tmp}/curl-auth.XXXXXX")"
+  chmod 600 "${cfg}"
+  printf 'header = "Authorization: Bearer %s"\n' "${token}" >"${cfg}"
+  code="$(curl -sS -K "${cfg}" -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "${url}" 2>/dev/null || true)"
+  rm -f "${cfg}"
+  printf '%s' "${code}"
 }
 
 check_rotation() {
@@ -259,24 +275,44 @@ check_rotation() {
   if [[ "${DRY_RUN}" == "true" ]]; then
     record "${name}" "skipped" "rotated values in use, 0 image rebuilds, recovery <= ${ROTATION_BUDGET_SECONDS}s" "dry-run" "${check}"; return
   fi
+  if [[ "${ALLOW_MUTATION}" != "true" ]]; then
+    record "${name}" "skipped" "rotated values in use, 0 image rebuilds, recovery <= ${ROTATION_BUDGET_SECONDS}s" "cluster mutation not allowed" "${check}"; return
+  fi
   command -v kubectl >/dev/null 2>&1 || { record "${name}" "fail" "rotated values in use, 0 image rebuilds" "kubectl missing" "${check}"; return; }
-  local before after start elapsed
+  local before after start elapsed rv_before rv_after
   before="$( { image_ids api-service; image_ids auth; } 2>/dev/null || true)"
+  rv_before="$(kubectl get secret "${AUTH_SECRET}" -n "${NAMESPACE}" -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null || true)"
+  if [[ -z "${rv_before}" ]]; then
+    record "${name}" "fail" "rotated values in use, 0 image rebuilds" "cannot read the auth secret; rotation is unproven" "${check}"; return
+  fi
   start="$(date +%s)"
-  kubectl annotate externalsecret "${AUTH_SECRET}" -n "${NAMESPACE}" \
-    "church-platform/force-sync=$(date +%s)" --overwrite >/dev/null 2>&1 || true
+  if ! kubectl annotate externalsecret "${AUTH_SECRET}" -n "${NAMESPACE}" \
+    "force-sync=$(date +%s)" --overwrite >/dev/null 2>&1; then
+    record "${name}" "fail" "rotated values in use, 0 image rebuilds" "ExternalSecret force-sync failed" "${check}"; return
+  fi
   for _ in $(seq 1 60); do
     [[ "$(kubectl get externalsecret "${AUTH_SECRET}" -n "${NAMESPACE}" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)" == "True" ]] && break
     sleep 5
   done
-  kubectl rollout restart deployment/"${RELEASE}-api-service" -n "${NAMESPACE}" >/dev/null 2>&1 || true
-  kubectl rollout restart deployment/"${RELEASE}-auth" -n "${NAMESPACE}" >/dev/null 2>&1 || true
-  kubectl rollout status deployment/"${RELEASE}-api-service" -n "${NAMESPACE}" --timeout="${ROTATION_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
-  kubectl rollout status deployment/"${RELEASE}-auth" -n "${NAMESPACE}" --timeout="${ROTATION_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
+  rv_after="$(kubectl get secret "${AUTH_SECRET}" -n "${NAMESPACE}" -o jsonpath='{.metadata.resourceVersion}' 2>/dev/null || true)"
+  if [[ -z "${rv_after}" || "${rv_after}" == "${rv_before}" ]]; then
+    record "${name}" "fail" "rotated values in use, 0 image rebuilds" "secret resourceVersion did not change; no rotation occurred" "${check}"; return
+  fi
+  if ! kubectl rollout restart deployment/"${RELEASE}-api-service" -n "${NAMESPACE}" >/dev/null 2>&1; then
+    record "${name}" "fail" "rotated values in use, 0 image rebuilds" "api-service restart failed" "${check}"; return
+  fi
+  if ! kubectl rollout restart deployment/"${RELEASE}-auth" -n "${NAMESPACE}" >/dev/null 2>&1; then
+    record "${name}" "fail" "rotated values in use, 0 image rebuilds" "auth restart failed" "${check}"; return
+  fi
+  for deployment in api-service auth; do
+    if ! kubectl rollout status deployment/"${RELEASE}-${deployment}" -n "${NAMESPACE}" --timeout="${ROTATION_BUDGET_SECONDS}s" >/dev/null 2>&1; then
+      record "${name}" "fail" "rotated values in use, 0 image rebuilds" "${deployment} rollout did not complete" "${check}"; return
+    fi
+  done
   elapsed="$(( $(date +%s) - start ))"
   after="$( { image_ids api-service; image_ids auth; } 2>/dev/null || true)"
   if [[ -n "${before}" && "${before}" == "${after}" && "${elapsed}" -le "${ROTATION_BUDGET_SECONDS}" ]]; then
-    record "${name}" "pass" "rotated values in use, 0 image rebuilds, recovery <= ${ROTATION_BUDGET_SECONDS}s" "elapsed=${elapsed}s imageIds unchanged" "${check}"
+    record "${name}" "pass" "rotated values in use, 0 image rebuilds, recovery <= ${ROTATION_BUDGET_SECONDS}s" "elapsed=${elapsed}s resourceVersion_changed=yes imageIds unchanged" "${check}"
   else
     record "${name}" "fail" "rotated values in use, 0 image rebuilds, recovery <= ${ROTATION_BUDGET_SECONDS}s" "elapsed=${elapsed}s imageIds_changed=$([[ "${before}" == "${after}" ]] && echo no || echo yes)" "${check}"
   fi
@@ -289,14 +325,18 @@ check_revoked_key_rotation() {
   fi
   local start elapsed old_code new_code
   start="$(date +%s)"
-  sh -c "${ROTATE_JWT_CMD}" >/dev/null 2>&1 || true
+  if ! sh -c "${ROTATE_JWT_CMD}" >/dev/null 2>&1; then
+    record "${name}" "fail" "old key rejected 401, new key accepted 2xx, elapsed captured" "rotation command failed" "${check}"; return
+  fi
   kubectl annotate externalsecret "${AUTH_SECRET}" -n "${NAMESPACE}" \
-    "church-platform/force-sync=$(date +%s)" --overwrite >/dev/null 2>&1 || true
+    "force-sync=$(date +%s)" --overwrite >/dev/null 2>&1 || true
   sleep 10
   kubectl rollout restart deployment/"${RELEASE}-auth" -n "${NAMESPACE}" >/dev/null 2>&1 || true
-  kubectl rollout status deployment/"${RELEASE}-auth" -n "${NAMESPACE}" --timeout="${ROTATION_BUDGET_SECONDS}s" >/dev/null 2>&1 || true
-  old_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${OLD_TOKEN}" "${AUTH_PROBE_URL}" 2>/dev/null || true)"
-  new_code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${NEW_TOKEN}" "${AUTH_PROBE_URL}" 2>/dev/null || true)"
+  if ! kubectl rollout status deployment/"${RELEASE}-auth" -n "${NAMESPACE}" --timeout="${ROTATION_BUDGET_SECONDS}s" >/dev/null 2>&1; then
+    record "${name}" "fail" "old key rejected 401, new key accepted 2xx, elapsed captured" "auth rollout did not complete" "${check}"; return
+  fi
+  old_code="$(curl_with_bearer "${OLD_TOKEN}" "${AUTH_PROBE_URL}")"
+  new_code="$(curl_with_bearer "${NEW_TOKEN}" "${AUTH_PROBE_URL}")"
   elapsed="$(( $(date +%s) - start ))"
   if [[ "${old_code}" == "401" && "${new_code}" =~ ^2 && "${elapsed}" -le "${ROTATION_BUDGET_SECONDS}" ]]; then
     record "${name}" "pass" "old key rejected 401, new key accepted 2xx, elapsed captured" "old=${old_code} new=${new_code} elapsed=${elapsed}s" "${check}"
@@ -362,7 +402,7 @@ record = {
     "release": release,
     "executedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "checks": checks,
-    "overallResult": "fail" if any(c["status"] == "fail" for c in checks) else "pass",
+    "overallResult": "pass" if checks and all(c["status"] == "pass" for c in checks) else "fail",
 }
 with open(out, "w", encoding="utf-8") as handle:
     json.dump(record, handle, indent=2)
@@ -387,15 +427,19 @@ main() {
   local failures=0
   while IFS=$'\t' read -r name status _ _ _; do
     if [[ "${status}" == "fail" ]]; then failures=$((failures + 1)); fi
-    if [[ "${PROMOTION}" == "true" && "${status}" == "skipped" ]]; then
-      log "promotion gate: ${name} was skipped"
+    if [[ "${status}" == "skipped" ]]; then
+      log "not-run: ${name} was skipped; promotion requires every check to run"
       failures=$((failures + 1))
     fi
   done <"${RESULTS_FILE}"
 
-  if [[ "${DRY_RUN}" != "true" ]]; then
-    log "evidence: $(write_evidence)"
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "dry run: planned checks only; nothing is promoted"
+    return 0
   fi
+  local evidence
+  evidence="$(write_evidence)" || fail "failed to write evidence for ${ENVIRONMENT}/${NAMESPACE}"
+  log "evidence: ${evidence}"
   if [[ "${failures}" -gt 0 ]]; then fail "${failures} check(s) failed; promotion is blocked"; fi
   log "all required secret checks passed"
 }

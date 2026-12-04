@@ -19,11 +19,14 @@ RUN --mount=type=cache,target=/root/.m2 \
 FROM eclipse-temurin:21-jre AS runtime
 WORKDIR /app
 
-RUN groupadd -r app && useradd -r -g app app
+# Use an explicit numeric UID/GID. The chart sets runAsNonRoot, and the kubelet
+# cannot verify a named user such as "app" is non-root.
+RUN groupadd --gid 10001 app && \
+    useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY --from=build /build/api-service/target/*.jar app.jar
 RUN chown -R app:app /app
-USER app
+USER 10001:10001
 
 EXPOSE 82 7075
 

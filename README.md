@@ -13,6 +13,7 @@ Church management system branded for **Church Management System Church**.
 - API stack: `docker compose up -d`
 - Web: `cd src/web && npm install && npm run dev`
 - Mobile: `cd src/mobile && npm install && npm run start`
+- Full stack on local Kubernetes: [Local dev on Kubernetes (minikube)](#local-dev-on-kubernetes-minikube).
 
 ### Search, church confirmation, and dashboard counters
 
@@ -112,49 +113,293 @@ committed-safe template.
 
 ## Kubernetes deployment (Helm)
 
-The platform ships as one Helm release in `deploy/helm/church-platform/`. The full
+The platform ships as one Helm release in `deploy/helm/church-platform/`. Helm is the
+only supported deployment entry point; `kubectl` is for inspecting the result. The full
 runbook — prerequisites, secret-manager wiring, TLS/mTLS, backup and restore, and the
 promotion gate — is in [`docs/deployment/kubernetes.md`](docs/deployment/kubernetes.md).
 
-### Render and lint before installing
+### Pick an environment
+
+| Where you want to run | Values files | Namespace | Cluster needs |
+|---|---|---|---|
+| **Local workstation** (minikube/kind/Docker Desktop) | `values-dev.yaml` + `values-local.yaml` | `church-platform-dev` | Docker + minikube. No ingress, cert-manager, External Secrets Operator, Istio, or Prometheus Operator. |
+| **Shared dev cluster** | `values-dev.yaml` | `church-platform-dev` | Ingress controller, cert-manager, External Secrets Operator, Istio, Prometheus Operator. |
+| **Staging** | `values-staging.yaml` | `church-platform-staging` | Everything for dev, plus an off-cluster backup bucket and restore-drill target. |
+| **Production** | `values-production.yaml` | `church-platform` | Everything for staging, real digest-pinned images, and the promotion/evidence gate. |
+
+`values-dev.yaml` is the **shared dev cluster** profile: it still expects the platform
+add-ons and an External Secrets Operator store. A laptop normally has none of those, so
+always layer `values-local.yaml` on top of it for local runs.
+
+Before any install, render what will be applied:
 
 ```bash
-# Lint and render every environment (dev/staging/production).
+# Lint and render the dev/staging/production contracts together.
 deploy/scripts/validate-helm-render.sh
 
-# Render one environment locally to inspect the manifests.
+# Render the local profile on top of dev and inspect it.
 helm template church-platform deploy/helm/church-platform \
-  --namespace church-platform \
-  --values deploy/helm/church-platform/values-dev.yaml
+  --namespace church-platform-dev \
+  --values deploy/helm/church-platform/values-dev.yaml \
+  --values deploy/helm/church-platform/values-local.yaml > /tmp/church-local.yaml
 ```
 
-`validate-helm-render.sh` runs `helm lint`, renders each environment, and enforces the
-schema, digest, and production-safety checks.
+### Local dev on Kubernetes (minikube)
 
-### Install or upgrade
+This is the laptop path. It runs the real chart with the platform integrations switched
+off, so you do not need ingress, cert-manager, Istio, or External Secrets Operator.
+
+#### 1. Start a local cluster
 
 ```bash
+minikube start --cpus=4 --memory=8g
+kubectl config use-context minikube
+kubectl get nodes
+```
+
+Kubernetes 1.29+ is required by the chart. If you use `kind` or Docker Desktop Kubernetes
+instead, the rest of the steps are the same except for loading images (see step 3).
+
+#### 2. Build the three application images
+
+```bash
+docker compose build auth api-service web
+docker images | grep church-management
+```
+
+You should see `church-management-auth`, `church-management-api-service`, and
+`church-management-web`. The local values file points at those names with the `latest` tag.
+
+#### 3. Load the images into the cluster
+
+minikube does not share your host Docker image store:
+
+```bash
+minikube image load church-management-web:latest
+minikube image load church-management-api-service:latest
+minikube image load church-management-auth:latest
+```
+
+For `kind`, use `kind load docker-image <image>`. Re-run these commands after every rebuild.
+
+#### 4. Create the local namespace and the dev-named Secrets
+
+The local profile disables External Secrets Operator, so create the Secrets the chart
+expects once. These are **local-only** Secrets, not release-owned resources, so `kubectl`
+is the correct tool here. Do not copy this into a shared environment.
+
+```bash
+export NS=church-platform-dev
+kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+
+export DB_PASSWORD="$(openssl rand -base64 32)"
+export DB_ROOT_PASSWORD="$(openssl rand -base64 32)"
+export JWT_SECRET="$(openssl rand -base64 48)"
+export INTERNAL_AUTH_TOKEN="$(openssl rand -base64 48)"
+export AUTH_BACKFILL_LEGACY_ROOT_PASSWORD="$(openssl rand -base64 32)"
+export REDIS_PASSWORD="$(openssl rand -base64 32)"
+export METRICS_SCRAPE_TOKEN="$(openssl rand -base64 32)"
+
+kubectl -n "$NS" create secret generic church-db-credentials-dev \
+  --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+  --from-literal=DB_ROOT_PASSWORD="$DB_ROOT_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n "$NS" create secret generic church-auth-secrets-dev \
+  --from-literal=JWT_SECRET="$JWT_SECRET" \
+  --from-literal=INTERNAL_AUTH_TOKEN="$INTERNAL_AUTH_TOKEN" \
+  --from-literal=AUTH_BACKFILL_LEGACY_ROOT_PASSWORD="$AUTH_BACKFILL_LEGACY_ROOT_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n "$NS" create secret generic church-redis-credentials-dev \
+  --from-literal=REDIS_PASSWORD="$REDIS_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl -n "$NS" create secret generic church-metrics-credentials-dev \
+  --from-literal=METRICS_SCRAPE_TOKEN="$METRICS_SCRAPE_TOKEN" \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+The dev values use the `*-dev` Secret names. If you regenerate these values **after**
+MySQL has initialised, the existing MySQL data volume still has the old password and the
+apps will fail to connect. In that case delete the namespace (and its PVCs) and start
+again.
+
+#### 5. Install the release
+
+```bash
+helm upgrade --install church-platform deploy/helm/church-platform \
+  --namespace church-platform-dev \
+  --values deploy/helm/church-platform/values-dev.yaml \
+  --values deploy/helm/church-platform/values-local.yaml \
+  --atomic --timeout 20m
+```
+
+`values-local.yaml` disables ingress, cert-manager, the mesh, NetworkPolicies, the
+Prometheus Operator, and backups, and scales every workload to one replica. MySQL, Redis,
+and the migration Job still run in-cluster.
+
+#### 6. Wait for the rollout
+
+```bash
+kubectl -n church-platform-dev get pods
+kubectl -n church-platform-dev get jobs -l app.kubernetes.io/component=mysql-migration
+kubectl -n church-platform-dev logs -l app.kubernetes.io/component=mysql-migration --tail=100
+
+kubectl -n church-platform-dev rollout status deployment/church-platform-web
+kubectl -n church-platform-dev rollout status deployment/church-platform-api-service
+kubectl -n church-platform-dev rollout status deployment/church-platform-auth
+kubectl -n church-platform-dev rollout status statefulset/church-platform-mysql
+kubectl -n church-platform-dev rollout status statefulset/church-platform-redis
+```
+
+The migration Job name is revision-scoped, so do not wait on a fixed name. If the API or
+auth pods stay in `Init`, the migration Job has not written the current revision marker;
+check its logs first.
+
+#### 7. Open the app
+
+```bash
+kubectl -n church-platform-dev port-forward svc/church-platform-web 8080:8080
+```
+
+Open <http://localhost:8080>. The web container proxies `/api` to `auth` and `api-service`,
+so this one port-forward is enough. Keep the terminal open while you use the app.
+
+#### 8. Rebuild while developing
+
+```bash
+docker compose build web
+minikube image load church-management-web:latest
+kubectl -n church-platform-dev rollout restart deployment/church-platform-web
+```
+
+Use the same pattern for `auth` or `api-service`. If a rollout keeps using the previous
+image, load with a unique tag and upgrade with `--set images.web.tag=dev-<timestamp>`.
+
+#### 9. Tear down
+
+```bash
+helm uninstall church-platform -n church-platform-dev
+kubectl delete namespace church-platform-dev   # also deletes the MySQL/Redis PVCs
+minikube stop
+```
+
+#### Troubleshooting the local run
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `ErrImageNeverPull` / `ImagePullBackOff` | Image not present in the cluster | Run `minikube image load ...` again and `kubectl rollout restart`. |
+| API/auth pods stuck in `Init` | Migration Job failed or is still running | `kubectl -n church-platform-dev logs -l app.kubernetes.io/component=mysql-migration`. |
+| `CreateContainerConfigError` | A required Secret or key is missing | Check `kubectl -n church-platform-dev get secret` and the pod's `describe` output. |
+| Auth or API `CrashLoopBackOff` | Usually a bad DB/Redis credential or short `JWT_SECRET` | `kubectl -n church-platform-dev logs deployment/church-platform-auth`. |
+| Browser cannot reach the app | No ingress in the local profile | Run the `port-forward` in step 7. |
+| MySQL rejects the app after a secret change | The existing PVC still has the old password | Delete the namespace and reinstall. |
+
+### Shared dev cluster
+
+Use this when you are deploying to the team's real dev cluster, not your laptop. You only
+need `values-dev.yaml`; do **not** apply `values-local.yaml` there.
+
+Before installing, confirm the cluster has the dev dependencies and that an operator can
+create the external secret entries listed under `secrets.refs` in `values-dev.yaml`:
+
+```bash
+kubectl config use-context <dev-cluster-context>
+kubectl get crd externalsecrets.external-secrets.io certificates.cert-manager.io
+kubectl get pods -n ingress-nginx
+kubectl get pods -n istio-system
+```
+
+Publish `web`, `api-service`, and `auth` images to the registry and names the chart
+expects, or override them on the command line. Then install:
+
+```bash
+helm upgrade --install church-platform deploy/helm/church-platform \
+  --namespace church-platform-dev --create-namespace \
+  --values deploy/helm/church-platform/values-dev.yaml \
+  --atomic --timeout 15m
+```
+
+Typical overrides for a real dev cluster:
+
+```bash
+--set images.registry=ghcr.io/<your-org> \
+--set images.web.repository=<web-repo> \
+--set images.apiService.repository=<api-service-repo> \
+--set images.auth.repository=<auth-repo> \
+--set images.web.tag=<tag> \
+--set images.apiService.tag=<tag> \
+--set images.auth.tag=<tag> \
+--set ingress.webHost=app.dev.<your-domain> \
+--set ingress.apiHost=api.dev.<your-domain>
+```
+
+External Secrets Operator must sync every `ExternalSecret` before the workloads can start.
+Do not hand-create Kubernetes Secrets in this environment; create the remote entries and
+let the operator sync them.
+
+```bash
+kubectl -n church-platform-dev get externalsecret
+kubectl -n church-platform-dev wait --for=condition=Ready externalsecret --all --timeout=5m
+kubectl -n church-platform-dev get pods
+```
+
+Open the app at `ingress.webHost` once DNS and the dev certificate resolve. Until then,
+use `kubectl -n church-platform-dev port-forward svc/church-platform-web 8080:8080`.
+
+### Staging
+
+Staging mirrors production topology at reduced scale and is the first place to validate a
+release. It needs the same platform add-ons as the shared dev cluster, plus an off-cluster
+backup bucket and restore-drill database.
+
+```bash
+deploy/scripts/smoke-deploy.sh --environment staging --dry-run
+deploy/scripts/smoke-deploy.sh --environment staging \
+  --namespace church-platform-staging --release church-platform
+```
+
+`smoke-deploy.sh` installs with `values-staging.yaml`, waits for the rollouts, and runs the
+release smoke checks. For a manual install:
+
+```bash
+helm upgrade --install church-platform deploy/helm/church-platform \
+  --namespace church-platform-staging --create-namespace \
+  --values deploy/helm/church-platform/values-staging.yaml \
+  --atomic --timeout 15m
+```
+
+### Production
+
+Production pins immutable image digests. The digests in `values-production.yaml` are
+all-zero placeholders and are rejected by the chart/validation gate until you replace them
+with the digests of the images that passed the supply-chain checks. Production also requires
+external secret entries, the full platform stack, and the approval/evidence gate.
+
+```bash
+# Fails if digests are still placeholders or the environment contract is broken.
+deploy/scripts/validate-helm-render.sh
+deploy/scripts/validate-security.sh --environment production
+
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
   --atomic --timeout 15m
-
-kubectl rollout status deployment/church-platform-web --namespace church-platform
-kubectl rollout status deployment/church-platform-api-service --namespace church-platform
-kubectl rollout status deployment/church-platform-auth --namespace church-platform
 ```
 
-Use `values-staging.yaml` or `values-dev.yaml` for those environments. In-cluster MySQL,
-Redis, backups, and restore are chart-managed; external secrets come from External Secrets
-Operator, so the referenced remote keys must exist before install.
+A production release is not promotable just because Helm succeeded. Run the evidence
+collection and verification below before announcing the release.
 
 ### Roll back
 
 ```bash
-helm history church-platform --namespace church-platform
+helm history church-platform --namespace <namespace>
 helm rollback church-platform <previous-revision> \
-  --namespace church-platform --wait --timeout 5m
+  --namespace <namespace> --wait --timeout 5m
 ```
+
+Rollback does not rebuild images and does not rerun an already-applied additive migration.
 
 ### Verify a release
 

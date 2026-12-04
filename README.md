@@ -369,14 +369,42 @@ kubectl -n church-platform-dev rollout restart deployment/church-platform-auth
 
 #### 8. Rebuild while developing
 
+`kubectl apply` does not deploy code here. The pods run prebuilt images, so applying YAML
+never rebuilds a jar or bundle, and applying rendered chart output also fights Helm's
+ownership of the release. Rebuild the image, load it into the cluster, and roll the release
+through Helm:
+
 ```bash
-docker compose build web
-minikube image load church-management-web:latest
-kubectl -n church-platform-dev rollout restart deployment/church-platform-web
+SERVICE=auth                 # auth | api-service | web
+TAG=dev-$(date +%s)
+
+case "$SERVICE" in
+  auth)        VALUES_KEY=auth;       DEPLOY=church-platform-auth ;;
+  api-service) VALUES_KEY=apiService; DEPLOY=church-platform-api-service ;;
+  web)         VALUES_KEY=web;        DEPLOY=church-platform-web ;;
+esac
+
+docker compose build "$SERVICE"
+docker tag "church-management-$SERVICE:latest" "church-management-$SERVICE:$TAG"
+docker save "church-management-$SERVICE:$TAG" -o "/tmp/$SERVICE-$TAG.tar"
+# Load the tar rather than the `latest` tag: a reused tag can stay cached in the node and
+# the pod keeps running the previous image under imagePullPolicy: IfNotPresent.
+minikube image load "/tmp/$SERVICE-$TAG.tar"
+rm -f "/tmp/$SERVICE-$TAG.tar"
+
+helm upgrade church-platform deploy/helm/church-platform \
+  --namespace church-platform-dev \
+  --values deploy/helm/church-platform/values-dev.yaml \
+  --values deploy/helm/church-platform/values-local.yaml \
+  --set "images.$VALUES_KEY.tag=$TAG" \
+  --timeout 10m
+
+kubectl -n church-platform-dev rollout status "deployment/$DEPLOY"
 ```
 
-Use the same pattern for `auth` or `api-service`. If a rollout keeps using the previous
-image, load with a unique tag and upgrade with `--set images.web.tag=dev-<timestamp>`.
+Use `helm upgrade` rather than `kubectl set image` or a bare `rollout restart`: the upgrade
+runs a new migration Job for any new Liquibase changelog, while a restart silently skips
+migrations. A bare `kubectl apply -f` would also desync the Helm release state.
 
 #### 9. Tear down
 

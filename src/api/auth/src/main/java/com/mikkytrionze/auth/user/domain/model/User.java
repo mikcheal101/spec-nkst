@@ -76,6 +76,15 @@ public class User extends Identity {
     @Column(name = "permission_epoch", nullable = false)
     private long permissionEpoch = 0L;
 
+    /**
+     * The member this account was provisioned for. Auto-linking is only allowed when this proof
+     * matches the member id being linked; an existing account with no (or a different) proof
+     * must complete an explicit ownership-verification step instead of being silently attached
+     * by phone/email.
+     */
+    @Column(name = "provisioned_member_id")
+    private Long provisionedMemberId;
+
     @Column(name = "last_security_change_at")
     private Instant lastSecurityChangeAt;
 

@@ -46,6 +46,16 @@ public class MemberCreatedStrategy implements KafkaEventStrategy<MemberCreatedEv
                     "Account " + canonical + " not provisioned for member event " + eventId);
         }
 
+        // Never silently attach an existing account (for example an account-only super admin)
+        // to a member because the phone/email happens to match. Only an account that auth
+        // provisioned for this exact member may be auto-linked.
+        if (user.getProvisionedMemberId() == null
+                || !user.getProvisionedMemberId().equals(memberCreatedEvent.getMemberId())) {
+            log.error("Refusing to auto-link account {} to member {}: account was not provisioned for this member",
+                    user.getId(), memberCreatedEvent.getMemberId());
+            return;
+        }
+
         memberLinkService.link(memberCreatedEvent.getMemberId(), user.getId());
         // Separate local transaction only after the link operation succeeds.
         idempotencyService.markProcessed(eventId);

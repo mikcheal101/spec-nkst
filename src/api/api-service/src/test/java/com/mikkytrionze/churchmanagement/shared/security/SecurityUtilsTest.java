@@ -298,6 +298,26 @@ class SecurityUtilsTest {
     }
 
     @Test
+    void getCurrentUserIdOrNull_prefersVerifiedUidClaimOverTheMemberRow() {
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken("admin@x.com", null, List.of());
+        auth.setDetails(java.util.Map.of("uid", 99L));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        assertEquals(99L, securityUtils.getCurrentUserIdOrNull());
+        // A super admin has no member row; provenance must still resolve from the token alone.
+        verifyNoInteractions(memberRepository);
+    }
+
+    @Test
+    void getCurrentUserIdOrNull_fallsBackToTheLinkedMemberForLegacyTokens() {
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+
+        assertEquals(42L, securityUtils.getCurrentUserIdOrNull());
+    }
+
+    @Test
     void churchAdministratorWithoutAssignmentStillSeesNothing() {
         Church home = Church.builder().id(5L).name("Home").build();
         Member self = Member.builder().id(1L).userId(42L).church(home).build();

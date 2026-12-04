@@ -3,6 +3,7 @@ package com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
 import com.mikkytrionze.member.application.dto.MemberCreatedEvent;
+import com.mikkytrionze.member.application.dto.MemberDeletedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,7 @@ public class MemberEventOutbox {
 
     public static final int MAX_ATTEMPTS = 5;
     public static final String EVENT_TYPE = "member-created";
+    public static final String DELETED_EVENT_TYPE = "member-deleted";
 
     private final MemberOutboxRepository repository;
     private final MemberOutboxLease lease;
@@ -76,6 +78,49 @@ public class MemberEventOutbox {
         return new Enqueued(saved.getId(), eventId);
     }
 
+    /** Must be called inside the member transaction so a rollback leaves no row. */
+    public Enqueued enqueueMemberDeleted(Long memberId, Long userId, String username) {
+        if (memberId == null) {
+            throw new IllegalArgumentException("Member event requires a member id");
+        }
+        String eventId = UUID.randomUUID().toString();
+        MemberDeletedEvent event = MemberDeletedEvent.builder()
+                .eventId(eventId)
+                .memberId(memberId)
+                .userId(userId)
+                .username(username)
+                .build();
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (Exception serialization) {
+            throw new IllegalStateException("Unable to serialize member-deleted event", serialization);
+        }
+        MemberOutboxEvent saved = repository.saveAndFlush(MemberOutboxEvent.builder()
+                .eventId(eventId)
+                .eventType(DELETED_EVENT_TYPE)
+                .memberId(memberId)
+                .payload(payload)
+                .status(MemberOutboxEvent.Status.PENDING)
+                .attempts(0)
+                .createdAt(Instant.now())
+                .build());
+        return new Enqueued(saved.getId(), eventId);
+    }
+
+    /**
+     * Marks a row terminal without publishing. Used when provisioning proves the member has no
+     * account to link, so the retry relay must not deliver a member-created event later.
+     */
+    public void cancel(Long outboxId, String reason) {
+        if (outboxId == null) return;
+        repository.findById(outboxId).ifPresent(row -> {
+            row.setStatus(MemberOutboxEvent.Status.FAILED);
+            row.setLastError(reason == null ? "cancelled" : reason.substring(0, Math.min(reason.length(), 512)));
+            repository.save(row);
+        });
+    }
+
     public void dispatch(Long outboxId) {
         if (outboxId == null) return;
         Instant now = Instant.now();
@@ -95,8 +140,13 @@ public class MemberEventOutbox {
     private void dispatchClaimed(MemberOutboxEvent row) {
         int attempts = row.getAttempts() == null ? 0 : row.getAttempts();
         try {
-            MemberCreatedEvent event = objectMapper.readValue(row.getPayload(), MemberCreatedEvent.class);
-            eventPublisher.publishMemberCreated(event);
+            if (DELETED_EVENT_TYPE.equals(row.getEventType())) {
+                MemberDeletedEvent event = objectMapper.readValue(row.getPayload(), MemberDeletedEvent.class);
+                eventPublisher.publishMemberDeleted(event);
+            } else {
+                MemberCreatedEvent event = objectMapper.readValue(row.getPayload(), MemberCreatedEvent.class);
+                eventPublisher.publishMemberCreated(event);
+            }
             lease.finalize(row.getId(), workerId, MemberOutboxEvent.Status.SENT, attempts, null, Instant.now());
         } catch (Exception failure) {
             int nextAttempts = attempts + 1;

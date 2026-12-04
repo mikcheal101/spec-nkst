@@ -113,6 +113,7 @@ class AuthGovernanceIntegrationTest {
         // the governance permissions the endpoint requires.
         Set<Permission> superPerms = new HashSet<>();
         for (String k : List.of("MEMBERS:CREATE", "MEMBERS:READ", "MEMBERS:UPDATE",
+                "ROLES:UPDATE", "PERMISSIONS:UPDATE",
                 "SETTINGS:READ", "SETTINGS:UPDATE", "SETTINGS:CREATE")) {
             permissionRepository.findByKey(k).ifPresent(superPerms::add);
         }
@@ -155,9 +156,9 @@ class AuthGovernanceIntegrationTest {
     @Test @Order(1)
     void rootSuperAdmin_cannotBeDemotedOrDisabled_returns403AndAudit() throws Exception {
         mockMvc.perform(delete("/api/v1/users/{id}/roles/{role}", rootSuperAdmin.getId(), ERole.SUPER_ADMIN)
-                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Authorization", "Bearer " + superToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"stepUpToken\":\""+stepUpTokenFor(adminUser)+"\"}"))
+                        .content("{\"stepUpToken\":\""+stepUpTokenFor(secondarySuperAdmin)+"\"}"))
                 .andExpect(status().isForbidden());
         List<AuditLog> logs = auditLogRepository.findAll();
         // mutation blocked by governance service - at minimum no SUCCESS demotion; ensure root still super admin
@@ -167,16 +168,14 @@ class AuthGovernanceIntegrationTest {
     }
 
     @Test @Order(2)
-    void lastSuperAdminProtection_blocksDisablingLastActive() throws Exception {
-        // make secondary disabled so root is last active? root is immutable; test on secondary as last active by disabling root? can't. 
-        // Instead: create only one active super admin scenario.
+    void churchAdmin_cannotDisableAnotherAccount() throws Exception {
+        // Target authorization is enforced in the service, not just by the controller annotation:
+        // a church administrator holding ROLES:UPDATE/SETTINGS:UPDATE must not be able to
+        // suspend any other account, even when it is the last active super admin.
         secondarySuperAdmin.setAccountStatus(AccountStatus.DISABLED);
-        secondarySuperAdmin.getRoles().removeIf(r -> r.getName()==ERole.SUPER_ADMIN); // keep only root active super admin in effect? better use another user
+        secondarySuperAdmin.getRoles().removeIf(r -> r.getName()==ERole.SUPER_ADMIN);
         userRepository.save(secondarySuperAdmin);
         User lone = ensureUser("lone-sa", "Password123!", AccountStatus.ACTIVE, false, Set.of(ERole.SUPER_ADMIN), Set.of());
-        // disable root-sa? root is immutable but status change may be blocked; use lone as target and ensure it's the only active SA besides root? root counts as active SA. 
-        // set root to disabled in DB impossible via service, but for last-admin calc it counts by role+active. We'll simulate by making root account DISABLED directly in repo for test setup only.
-        // ensure only lone is active SUPER_ADMIN
         for (User u : userRepository.findAll()) {
             if (u.getId().equals(lone.getId())) continue;
             if (u.getRoles().stream().anyMatch(r -> r.getName()==ERole.SUPER_ADMIN)) {
@@ -190,7 +189,8 @@ class AuthGovernanceIntegrationTest {
                         .content("{\"status\":\"DISABLED\",\"stepUpToken\":\""+stepUpTokenFor(adminUser)+"\"}"))
                 .andReturn();
         assertEquals(403, last.getResponse().getStatus(), last.getResponse().getContentAsString());
-        assertTrue(last.getResponse().getContentAsString().contains("LAST_SUPER_ADMIN_PROTECTED"), last.getResponse().getContentAsString());
+        assertTrue(last.getResponse().getContentAsString().contains("AUTH_FORBIDDEN"), last.getResponse().getContentAsString());
+        assertEquals(AccountStatus.ACTIVE, userRepository.findById(lone.getId()).orElseThrow().getAccountStatus());
     }
 
     @Test @Order(3)
@@ -198,18 +198,18 @@ class AuthGovernanceIntegrationTest {
     void directPermissionPolicy_denyAndAllow_areAudited() throws Exception {
         // deny when policy disabled
         MvcResult deny = mockMvc.perform(put("/api/v1/users/{id}/permissions", normalUser.getId())
-                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Authorization", "Bearer " + superToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"permissions\":[\"ROLES:VIEW\"],\"policyEnabled\":false,\"stepUpToken\":\""+stepUpTokenFor(adminUser)+"\"}"))
+                        .content("{\"permissions\":[\"ROLES:VIEW\"],\"policyEnabled\":false,\"stepUpToken\":\""+stepUpTokenFor(secondarySuperAdmin)+"\"}"))
                 .andReturn();
         assertEquals(403, deny.getResponse().getStatus(), deny.getResponse().getContentAsString());
         assertTrue(deny.getResponse().getContentAsString().contains("DIRECT_PERMISSIONS_DISABLED"), deny.getResponse().getContentAsString());
 
         // allow when policy enabled
         mockMvc.perform(put("/api/v1/users/{id}/permissions", normalUser.getId())
-                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Authorization", "Bearer " + superToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"permissions\":[\"ROLES:VIEW\"],\"policyEnabled\":true,\"stepUpToken\":\""+stepUpTokenFor(adminUser)+"\"}"))
+                        .content("{\"permissions\":[\"ROLES:VIEW\"],\"policyEnabled\":true,\"stepUpToken\":\""+stepUpTokenFor(secondarySuperAdmin)+"\"}"))
                 .andExpect(status().isNoContent());
 
         User refreshed = userRepository.findById(normalUser.getId()).orElseThrow();

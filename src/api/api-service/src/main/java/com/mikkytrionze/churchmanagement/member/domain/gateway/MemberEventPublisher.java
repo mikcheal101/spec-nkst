@@ -1,6 +1,7 @@
 package com.mikkytrionze.churchmanagement.member.domain.gateway;
 
 import com.mikkytrionze.member.application.dto.MemberCreatedEvent;
+import com.mikkytrionze.member.application.dto.MemberDeletedEvent;
 
 /**
  * Gateway interface for publishing domain events related to members.
@@ -15,4 +16,11 @@ public interface MemberEventPublisher {
      * @param memberCreatedEvent the event object containing details of the newly created member
      */
     void publishMemberCreated(MemberCreatedEvent memberCreatedEvent);
+
+    /**
+     * Publishes an event that tells auth to offboard the account linked to a deleted member.
+     *
+     * @param memberDeletedEvent the deleted member and, when known, its linked user id
+     */
+    void publishMemberDeleted(MemberDeletedEvent memberDeletedEvent);
 }

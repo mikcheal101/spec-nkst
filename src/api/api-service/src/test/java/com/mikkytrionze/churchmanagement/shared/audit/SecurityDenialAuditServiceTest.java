@@ -72,6 +72,34 @@ class SecurityDenialAuditServiceTest {
     }
 
     @Test
+    void repeatedIdenticalDenialsWithinTheWindowWriteOnce() {
+        var authentication = new UsernamePasswordAuthenticationToken("admin-a", "n/a");
+        authentication.setDetails(Map.of("uid", 42L));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        service.recordDenied("MEMBER_READ", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE");
+        service.recordDenied("MEMBER_READ", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE");
+
+        verify(auditLogRepository, org.mockito.Mockito.times(1)).save(any(AuditLogEntity.class));
+    }
+
+    @Test
+    void differentActorOrResourceIsNotThrottled() {
+        var first = new UsernamePasswordAuthenticationToken("admin-a", "n/a");
+        first.setDetails(Map.of("uid", 42L));
+        SecurityContextHolder.getContext().setAuthentication(first);
+        service.recordDenied("MEMBER_READ", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE");
+        service.recordDenied("MEMBER_READ", "MEMBER", "8", "MEMBER_OUTSIDE_SCOPE");
+
+        var second = new UsernamePasswordAuthenticationToken("admin-b", "n/a");
+        second.setDetails(Map.of("uid", 43L));
+        SecurityContextHolder.getContext().setAuthentication(second);
+        service.recordDenied("MEMBER_READ", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE");
+
+        verify(auditLogRepository, org.mockito.Mockito.times(3)).save(any(AuditLogEntity.class));
+    }
+
+    @Test
     void fallsBackToUnknownActorAndGeneratedCorrelationWhenUnresolved() {
         service.recordDenied(null, null, null, "SELF_TARGET_FORBIDDEN");
 

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -156,6 +157,31 @@ class ElderServiceImplTest {
                         && event.getMemberId().equals(1L)
                         && event.getUserId().equals(100L)
                         && Boolean.TRUE.equals(event.getActivate())));
+    }
+
+    @Test
+    void shouldPublishElderCreatedOnlyAfterCommit() {
+        Church church = church(1L);
+        MakeElderRequest request = MakeElderRequest.builder().memberId(1L).build();
+        Member member = member(1L, 100L);
+        member.setChurch(church);
+        Elder savedElder = Elder.builder().id(10L).member(member).church(church).build();
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+        when(elderRepository.findByMemberId(1L)).thenReturn(Optional.empty());
+        when(elderRepository.save(any(Elder.class))).thenReturn(savedElder);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            elderService.makeElder(request);
+
+            verify(elderEventPublisher, never()).publishElderCreated(any());
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+
+            verify(elderEventPublisher).publishElderCreated(any());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

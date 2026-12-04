@@ -34,6 +34,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -82,7 +84,8 @@ public class DeaconServiceImpl implements DeaconService {
 
         Page<Member> prospectiveMembers;
         if (securityUtils.isSuperAdmin()) {
-            prospectiveMembers = memberRepository.searchAll(query == null ? "" : query.trim(), pageable);
+            prospectiveMembers = deaconRepository.searchEligibleMembersGlobal(
+                    query == null ? "" : query.trim(), pageable);
         } else {
             Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
             if (scopedChurchIds.isEmpty()) {
@@ -146,16 +149,32 @@ public class DeaconServiceImpl implements DeaconService {
         provenanceService.recordAssigned(securityUtils.getCurrentUserIdOrNull(),
                 currentActorName(), savedDeacon.getMember().getUserId());
 
-        // 5. Publish event if your architecture requires syncing downstream services
-         deaconEventPublisher.publishDeaconCreated(DeaconCreatedEvent.builder()
-                 .deaconId(savedDeacon.getId())
-                 .memberId(savedDeacon.getMember().getId())
-                 .userId(savedDeacon.getMember().getUserId())
-                 .activate(true)
-                 .build());
+        // 5. Publish only after commit: a rollback must never leave auth with a DEACON role that
+        // has no backing row. Accountless members still emit an event; auth defers the grant.
+        DeaconCreatedEvent createdEvent = DeaconCreatedEvent.builder()
+                .deaconId(savedDeacon.getId())
+                .memberId(savedDeacon.getMember().getId())
+                .userId(savedDeacon.getMember().getUserId())
+                .activate(true)
+                .build();
+        publishAfterCommit(() -> deaconEventPublisher.publishDeaconCreated(createdEvent));
 
         log.info("Member {} successfully promoted to deacon", member.getId());
         return true;
+    }
+
+    /** Runs the broker publish after the surrounding transaction commits, never before. */
+    private void publishAfterCommit(Runnable publish) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publish.run();
+                }
+            });
+        } else {
+            publish.run();
+        }
     }
 
     private void enqueueMember(Member member) {

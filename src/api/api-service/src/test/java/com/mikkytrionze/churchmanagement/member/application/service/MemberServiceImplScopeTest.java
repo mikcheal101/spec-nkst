@@ -60,6 +60,8 @@ class MemberServiceImplScopeTest {
     private com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScopeRepository userChurchScopeRepository;
     @Mock
     private com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository assignmentRepository;
+    @Mock
+    private com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox memberEventOutbox;
 
     @InjectMocks
     private MemberServiceImpl service;
@@ -71,6 +73,8 @@ class MemberServiceImplScopeTest {
     void defaults() {
         org.mockito.Mockito.lenient().when(securityUtils.isManagementViewer()).thenReturn(false);
         org.mockito.Mockito.lenient().when(securityUtils.hasChurchScope(anyLong(), eq(true))).thenReturn(true);
+        org.mockito.Mockito.lenient().when(memberEventOutbox.enqueueMemberDeleted(anyLong(), any(), any()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(10L, "deleted-event"));
     }
 
     @Test

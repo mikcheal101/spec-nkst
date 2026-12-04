@@ -149,6 +149,7 @@ class InternalCredentialControllerTest {
     void reportsAnExistingIssuedCredentialWithoutPlaintext() {
         User existing = User.builder().id(5L).username("0240000002").accountStatus(AccountStatus.ACTIVE)
                 .password("hash").passwordIssuedAt(NOW).temporaryPasswordExpiresAt(NOW.plusSeconds(60))
+                .provisionedMemberId(10L)
                 .build();
         when(userRepository.findByUsername("0240000002")).thenReturn(Optional.of(existing));
 
@@ -159,6 +160,24 @@ class InternalCredentialControllerTest {
         assertNull(response.getBody().temporaryPassword());
         assertTrue(response.getBody().replayed());
         verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
+    }
+
+    @Test
+    void refusesToSilentlyLinkAnExistingActiveAccountByPhone() {
+        User existing = User.builder().id(11L).username("0240000007").accountStatus(AccountStatus.ACTIVE)
+                .password("hash").passwordIssuedAt(NOW).temporaryPasswordExpiresAt(NOW.plusSeconds(60))
+                .roles(new java.util.HashSet<>())
+                .build();
+        when(userRepository.findByUsername("0240000007")).thenReturn(Optional.of(existing));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.provision(request("0240000007", List.of("MEMBER_UNBAPTISED"))));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("ACCOUNT_LINK_REQUIRES_VERIFICATION", ex.getCode());
+        verify(memberLinkService, never()).link(any(), any());
+        verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
+        assertTrue(existing.getRoles().isEmpty());
     }
 
     @Test
@@ -194,6 +213,21 @@ class InternalCredentialControllerTest {
         assertEquals("Temp!Passw0rd1", response.getBody().temporaryPassword());
         assertFalse(response.getBody().replayed());
         assertEquals(Set.of(role), existing.getRoles());
+    }
+
+    @Test
+    void refusesToRebindACredentiallessAccountProvisionedForAnotherMember() {
+        User existing = User.builder().id(12L).username("0240000008").accountStatus(AccountStatus.ACTIVE)
+                .password(null).passwordIssuedAt(null).provisionedMemberId(11L).build();
+        when(userRepository.findByUsername("0240000008")).thenReturn(Optional.of(existing));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.provision(request("0240000008", List.of("MEMBER_UNBAPTISED"))));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("ACCOUNT_LINK_REQUIRES_VERIFICATION", ex.getCode());
+        assertEquals(11L, existing.getProvisionedMemberId());
+        verify(credentialLifecycleService, never()).issue(any(), any(), any(), any());
     }
 
     @Test
@@ -266,7 +300,7 @@ class InternalCredentialControllerTest {
 
     @Test
     void relinkReturnsTheLinkOutcome() {
-        User existing = User.builder().id(7L).username("0240000009").build();
+        User existing = User.builder().id(7L).username("0240000009").provisionedMemberId(10L).build();
         when(userRepository.findByUsername("0240000009")).thenReturn(Optional.of(existing));
         when(memberLinkService.link(10L, 7L))
                 .thenReturn(new MemberLinkService.LinkResult(7L, 10L, true, false));

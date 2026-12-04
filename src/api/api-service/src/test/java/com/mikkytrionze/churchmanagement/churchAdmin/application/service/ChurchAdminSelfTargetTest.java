@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.church.domain.repository.ChurchRepository;
-import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.SelfTargetNotAllowedException;
@@ -29,7 +28,7 @@ class ChurchAdminSelfTargetTest {
     @Mock
     private ChurchRepository churchRepository;
     @Mock
-    private ChurchAdminEventPublisher churchAdminEventPublisher;
+    private ChurchAdminEventOutbox churchAdminEventOutbox;
     @Mock
     private SelfTargetGuard selfTargetGuard;
     @Mock
@@ -48,7 +47,9 @@ class ChurchAdminSelfTargetTest {
 
         verify(memberRepository, never()).findById(5L);
         verify(memberRepository, never()).save(org.mockito.ArgumentMatchers.any());
-        verify(churchAdminEventPublisher, never()).publishChurchAdminUpdated(org.mockito.ArgumentMatchers.any());
+        verify(churchAdminEventOutbox, never()).enqueueChurchAdminUpdated(
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -64,6 +65,8 @@ class ChurchAdminSelfTargetTest {
 
         org.assertj.core.api.Assertions.assertThat(target.isAdmin()).isFalse();
         verify(memberRepository, never()).save(org.mockito.ArgumentMatchers.any());
-        verify(churchAdminEventPublisher, never()).publishChurchAdminUpdated(org.mockito.ArgumentMatchers.any());
+        verify(churchAdminEventOutbox, never()).enqueueChurchAdminUpdated(
+                org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
     }
 }

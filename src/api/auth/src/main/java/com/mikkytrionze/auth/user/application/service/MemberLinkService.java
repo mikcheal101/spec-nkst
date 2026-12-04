@@ -32,9 +32,14 @@ public class MemberLinkService {
     private final MemberUserLinkRepository repository;
     private final UserEventPublisher userEventPublisher;
     private final PlatformTransactionManager transactionManager;
+    private final PendingRoleGrantService pendingRoleGrantService;
 
     public LinkResult link(Long memberId, Long userId) {
         if (repository.existsByMemberIdAndUserId(memberId, userId)) {
+            // A previous attempt may have committed the link and then failed before applying its
+            // deferred grants. Applying is idempotent and deletes each grant once, so a replay
+            // finishes the interrupted work instead of stranding the role forever.
+            pendingRoleGrantService.apply(memberId, userId);
             return new LinkResult(userId, memberId, true, true);
         }
         if (repository.existsByMemberIdAndUserIdNot(memberId, userId)) {
@@ -51,11 +56,16 @@ public class MemberLinkService {
             // A concurrent writer won the race. If it wrote the same pair this is an idempotent
             // replay; if it wrote a different pairing the caller must resolve the conflict.
             if (repository.existsByMemberIdAndUserId(memberId, userId)) {
+                pendingRoleGrantService.apply(memberId, userId);
                 return new LinkResult(userId, memberId, true, true);
             }
             throw new ApiException(HttpStatus.CONFLICT, "IDENTITY_CONFLICT",
                     "The member or user account is already linked");
         }
+        // A role granted while the member had no login is applied now, exactly once, before the
+        // link is announced. Successful application deletes the grant, so a later replay cannot
+        // re-add a role that an administrator has since removed.
+        pendingRoleGrantService.apply(memberId, userId);
         userEventPublisher.publishUserUpdatedEvent(UserUpdatedEvent.builder()
                 .memberId(memberId)
                 .userId(userId)

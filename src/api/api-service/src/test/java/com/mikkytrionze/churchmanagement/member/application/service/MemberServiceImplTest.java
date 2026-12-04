@@ -98,6 +98,8 @@ class MemberServiceImplTest {
         lenient().when(securityUtils.hasChurchScope(anyLong(), eq(true))).thenReturn(true);
         lenient().when(memberEventOutbox.enqueueMemberCreated(anyLong(), anyString(), anyList()))
                 .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(1L, "event-1"));
+        lenient().when(memberEventOutbox.enqueueMemberDeleted(anyLong(), any(), any()))
+                .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox.Enqueued(2L, "event-2"));
         lenient().when(credentialProvisioningClient.provision(anyLong(), anyString(), anyList()))
                 .thenReturn(new com.mikkytrionze.churchmanagement.member.infrastructure.credentials.CredentialProvisioningClient.ProvisionResult(
                         "ISSUED", "1234567890", "Temp!Passw0rd1", java.time.Instant.now().plusSeconds(3600), false, null));
@@ -269,11 +271,22 @@ class MemberServiceImplTest {
 
         when(memberRepository.findById(memberId)).thenReturn(Optional.of(member));
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var deacon = com.mikkytrionze.churchmanagement.deacon.domain.model.Deacon.builder()
+                .id(11L).member(member).church(church).build();
+        var elder = com.mikkytrionze.churchmanagement.elder.domain.model.Elder.builder()
+                .id(12L).member(member).church(church).build();
+        when(deaconRepository.findByMemberId(memberId)).thenReturn(Optional.of(deacon));
+        when(elderRepository.findByMemberId(memberId)).thenReturn(Optional.of(elder));
 
         memberService.deleteMember(memberId);
 
         assertTrue(member.isDeleted());
+        assertFalse(member.isAdmin());
         verify(memberRepository).save(member);
+        verify(deaconRepository).delete(deacon);
+        verify(elderRepository).delete(elder);
+        verify(memberEventOutbox).enqueueMemberDeleted(memberId, null, null);
+        verify(memberEventOutbox).dispatch(2L);
     }
 
     @Test

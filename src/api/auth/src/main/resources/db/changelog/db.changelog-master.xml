@@ -25,6 +25,8 @@
     <include file="v2/018-create-member-user-link.xml" relativeToChangelogFile="true"/>
     <include file="v2/019-alter-member-user-link-uniqueness.xml" relativeToChangelogFile="true"/>
     <include file="v2/020-audit-log-indexes.xml" relativeToChangelogFile="true"/>
+    <include file="v2/021-alter-users-provisioned-member-id.xml" relativeToChangelogFile="true"/>
+    <include file="v2/022-create-pending-role-grants.xml" relativeToChangelogFile="true"/>
 
     <include file="db/changelog/v2/009-seed-system-configurations.xml"/>
 </databaseChangeLog>

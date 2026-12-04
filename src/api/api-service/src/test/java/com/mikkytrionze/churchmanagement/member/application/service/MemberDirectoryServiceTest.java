@@ -150,6 +150,26 @@ class MemberDirectoryServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
+    @Test
+    void superAdminWithoutAnyAffiliationStillGetsTheIdentityProjection() {
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(77L,
+                SubChurchAdminAssignment.Status.ACTIVE)).thenReturn(List.of());
+        when(userChurchScopeRepository.findByUserId(77L)).thenReturn(List.of());
+        when(identityDirectoryClient.find(77L)).thenReturn(Optional.of(
+                new IdentityDirectoryClient.DirectoryIdentity(77L, "root", "Root Operator",
+                        "root@example.test", "080")));
+
+        var response = service.getDirectoryByUser(77L);
+
+        assertThat(response.getUsername()).isEqualTo("root");
+        assertThat(response.getChurch()).isNull();
+        verify(churchRepository, org.mockito.Mockito.never()).findById(anyLong());
+        verify(denialAuditService, org.mockito.Mockito.never()).recordDenied(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
     private SubChurchAdminAssignment assignment(Church church) {
         return SubChurchAdminAssignment.builder().church(church)
                 .status(SubChurchAdminAssignment.Status.ACTIVE).build();

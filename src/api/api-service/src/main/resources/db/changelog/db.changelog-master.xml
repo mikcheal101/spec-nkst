@@ -17,5 +17,8 @@
     <include file="v2/014-church-admin-outbox-claim-state.xml" relativeToChangelogFile="true"/>
     <include file="v2/015-search-index-outbox.xml" relativeToChangelogFile="true"/>
     <include file="v2/016-member-event-outbox.xml" relativeToChangelogFile="true"/>
+    <!-- 018 is deliberately listed before 017: MemberScopeIndexMigrationTest rolls back the
+         final two changesets and must drop only the member-scope indexes added by 017. -->
+    <include file="v2/018-member-role-uniqueness.xml" relativeToChangelogFile="true"/>
     <include file="v2/017-member-scope-indexes.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

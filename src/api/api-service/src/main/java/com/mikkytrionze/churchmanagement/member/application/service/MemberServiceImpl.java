@@ -40,6 +40,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -102,9 +104,46 @@ public class MemberServiceImpl implements MemberService {
         assertMemberWritable(member, "MEMBER_DELETE");
 
         member.setDeleted(true);
+        // A deleted member can never remain a church administrator; the role rows are removed
+        // below so the scoped deacon/elder lists stop returning them as well.
+        member.setAdmin(Boolean.FALSE);
 
         Member saved = memberRepository.save(member);
+        // Role rows are hard-deleted: a soft-deleted member must not keep a deacon/elder row that
+        // the scoped lists or auth role sync can still read.
+        deaconRepository.findByMemberId(saved.getId()).ifPresent(deaconRepository::delete);
+        elderRepository.findByMemberId(saved.getId()).ifPresent(elderRepository::delete);
         enqueueMemberDelete(saved);
+
+        // Offboarding is published after commit so auth never disables an account for a delete
+        // that rolled back. A broker failure leaves the row PENDING for the relay.
+        MemberEventOutbox.Enqueued deleted = memberEventOutbox.enqueueMemberDeleted(
+                saved.getId(), saved.getUserId(), saved.getTel());
+        dispatchAfterCommit(deleted.id());
+    }
+
+    private void dispatchAfterCommit(Long outboxId) {
+        if (outboxId == null) return;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        memberEventOutbox.dispatch(outboxId);
+                    } catch (RuntimeException brokerFailure) {
+                        log.warn("Member outbox dispatch deferred for event {}: {}",
+                                outboxId, brokerFailure.getMessage());
+                    }
+                }
+            });
+        } else {
+            try {
+                memberEventOutbox.dispatch(outboxId);
+            } catch (RuntimeException brokerFailure) {
+                log.warn("Member outbox dispatch deferred for event {}: {}", outboxId,
+                        brokerFailure.getMessage());
+            }
+        }
     }
 
     @Override
@@ -194,6 +233,14 @@ public class MemberServiceImpl implements MemberService {
         // publishing first races a slow provisioning call and can drop the link permanently.
         CredentialProvisioningClient.ProvisionResult result = credentialProvisioningClient
                 .provision(committed.member().getId(), username, roles);
+
+        if ("ACCOUNT_LINK_REQUIRES_VERIFICATION".equals(result.errorCode())) {
+            // Never auto-link an existing account by phone/email. Cancel the queued member-created
+            // event so the retry relay cannot attach the account later.
+            memberEventOutbox.cancel(committed.outbox().id(), "ACCOUNT_LINK_REQUIRES_VERIFICATION");
+            throw new ConflictException("ACCOUNT_LINK_REQUIRES_VERIFICATION",
+                    "An account already exists for this phone/email and requires ownership verification");
+        }
 
         // Publish at least once after commit; a broker failure leaves the outbox row PENDING.
         try {
@@ -449,25 +496,28 @@ public class MemberServiceImpl implements MemberService {
             throw new IllegalArgumentException("Id is required!");
         }
         List<Long> affiliationIds = affiliationChurchIds(userId);
-        if (affiliationIds.isEmpty()) {
-            denyMemberScope(userId, "MEMBER_READ");
-        }
         Long authorizedChurchId = affiliationIds.stream()
                 .filter(this::isChurchVisible)
                 .findFirst()
                 .orElse(null);
-        if (authorizedChurchId == null) {
+        // A super admin has no member row and often no church affiliation at all. Denying that
+        // account would make the account directory unusable for the exact operator who governs
+        // every church, so the identity projection is returned with an empty church instead.
+        if (authorizedChurchId == null && !securityUtils.isSuperAdmin()) {
             denyMemberScope(userId, "MEMBER_READ");
         }
-        Church church = churchRepository.findById(authorizedChurchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
+        DirectoryChurch directoryChurch = null;
+        if (authorizedChurchId != null) {
+            Church church = churchRepository.findById(authorizedChurchId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
+            directoryChurch = DirectoryChurch.builder()
+                    .id(church.getId())
+                    .name(church.getName())
+                    .address(church.getAddress())
+                    .build();
+        }
         IdentityDirectoryClient.DirectoryIdentity identity = identityDirectoryClient.find(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
-        DirectoryChurch directoryChurch = DirectoryChurch.builder()
-                .id(church.getId())
-                .name(church.getName())
-                .address(church.getAddress())
-                .build();
         return AccountDirectoryResponse.builder()
                 .userId(identity.userId())
                 .username(identity.username())

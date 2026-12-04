@@ -197,6 +197,31 @@ class DeaconServiceImplTest {
     }
 
     @Test
+    void shouldPublishDeaconCreatedOnlyAfterCommit() {
+        Church church = church(1L);
+        MakeDeaconRequest request = MakeDeaconRequest.builder().memberId(1L).build();
+        Member member = member(1L, 100L);
+        member.setChurch(church);
+        Deacon savedDeacon = Deacon.builder().id(10L).member(member).church(church).build();
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.empty());
+        when(deaconRepository.save(any(Deacon.class))).thenReturn(savedDeacon);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            deaconService.createDeacon(request);
+
+            verify(deaconEventPublisher, never()).publishDeaconCreated(any());
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+
+            verify(deaconEventPublisher).publishDeaconCreated(any());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void shouldThrowResourceNotFoundExceptionWhenMemberNotFoundForCreateDeacon() {
         MakeDeaconRequest request = MakeDeaconRequest.builder().memberId(1L).build();
 

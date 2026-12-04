@@ -2,6 +2,7 @@ package com.mikkytrionze.auth.service;
 
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.user.application.service.MemberLinkService;
+import com.mikkytrionze.auth.user.application.service.PendingRoleGrantService;
 import com.mikkytrionze.auth.user.domain.gateway.UserEventPublisher;
 import com.mikkytrionze.auth.user.domain.model.MemberUserLink;
 import com.mikkytrionze.auth.user.domain.repository.MemberUserLinkRepository;
@@ -36,13 +37,15 @@ class MemberLinkServiceTest {
     @Mock MemberUserLinkRepository repository;
     @Mock UserEventPublisher userEventPublisher;
     @Mock PlatformTransactionManager transactionManager;
+    @Mock PendingRoleGrantService pendingRoleGrantService;
     MemberLinkService service;
 
     @BeforeEach
     void setUp() {
         org.mockito.Mockito.lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(new SimpleTransactionStatus());
-        service = new MemberLinkService(repository, userEventPublisher, transactionManager);
+        service = new MemberLinkService(repository, userEventPublisher, transactionManager,
+                pendingRoleGrantService);
     }
 
     @Test
@@ -59,6 +62,7 @@ class MemberLinkServiceTest {
         assertEquals(20L, link.getValue().getUserId());
         assertNotNull(link.getValue().getLinkedAt());
         ArgumentCaptor<UserUpdatedEvent> event = ArgumentCaptor.forClass(UserUpdatedEvent.class);
+        verify(pendingRoleGrantService).apply(10L, 20L);
         verify(userEventPublisher).publishUserUpdatedEvent(event.capture());
         assertEquals(10L, event.getValue().getMemberId());
         assertEquals(20L, event.getValue().getUserId());
@@ -72,6 +76,8 @@ class MemberLinkServiceTest {
 
         assertTrue(result.replayed());
         verify(repository, never()).saveAndFlush(any());
+        // A replay still finishes grants left pending by an interrupted first attempt.
+        verify(pendingRoleGrantService).apply(10L, 20L);
         verify(userEventPublisher, never()).publishUserUpdatedEvent(any());
     }
 
@@ -111,6 +117,7 @@ class MemberLinkServiceTest {
         MemberLinkService.LinkResult result = service.link(10L, 20L);
 
         assertTrue(result.replayed());
+        verify(pendingRoleGrantService).apply(10L, 20L);
         verify(userEventPublisher, never()).publishUserUpdatedEvent(any());
     }
 

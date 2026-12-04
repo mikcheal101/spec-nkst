@@ -67,4 +67,19 @@ public interface DeaconRepository extends JpaRepository<Deacon, Long> {
             @Param("churchIds") Collection<Long> churchIds,
             @Param("query") String query,
             Pageable pageable);
+
+    /**
+     * Super-admin variant. The global search must apply the same role exclusion as the scoped
+     * variant, otherwise a current deacon is offered as "prospective" and promotion fails.
+     */
+    @Query("SELECT m FROM Member m " +
+            "WHERE m.deleted = false " +
+            "AND (" +
+            "  LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.middleName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "  LOWER(m.tel) LIKE LOWER(CONCAT('%', :query, '%'))" +
+            ") " +
+            "AND m.id NOT IN (SELECT d.member.id FROM Deacon d)")
+    Page<Member> searchEligibleMembersGlobal(@Param("query") String query, Pageable pageable);
 }

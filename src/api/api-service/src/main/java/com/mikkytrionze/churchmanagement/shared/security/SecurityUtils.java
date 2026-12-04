@@ -85,9 +85,35 @@ public class SecurityUtils {
         }
     }
 
+    /**
+     * The numeric account id from the verified JWT {@code uid} claim. This is the authoritative
+     * actor identity for provenance: global operators (super admins) have no member row, so
+     * resolving through {@code member.userId} would record {@code null} and mislabel their
+     * role assignments as unverified. Falls back to the linked member's user id when a legacy
+     * token has no {@code uid} claim.
+     */
     public Long getCurrentUserIdOrNull() {
+        Long uid = getCurrentUidOrNull();
+        if (uid != null) return uid;
         Member member = getCurrentMemberOrNull();
         return member == null ? null : member.getUserId();
+    }
+
+    /** Reads {@code uid} from the authentication details without touching the member table. */
+    public Long getCurrentUidOrNull() {
+        try {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth == null) return null;
+            Object details = auth.getDetails();
+            if (details instanceof Map<?, ?> map) {
+                Object uidObj = map.get("uid");
+                if (uidObj instanceof Number number) return number.longValue();
+                if (uidObj instanceof String text && !text.isBlank()) return Long.valueOf(text);
+            }
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     public boolean hasChurchScope(Long churchId) {

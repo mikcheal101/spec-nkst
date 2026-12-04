@@ -53,35 +53,32 @@ export default defineConfig({
     ['junit', { outputFile: 'test-results/junit.xml' }],
   ],
   outputDir: 'test-results',
+  // Reduced motion is an explicit opt-in per project, never a global default: an
+  // accessibility project added later must start with the user's real motion preference.
+  // The dialog's full-screen backdrop blur otherwise drops headless WebKit to ~1 fps and
+  // makes Playwright's rAF-based stability check consume the UX timing budget. Playwright
+  // Test has no top-level `reducedMotion` shortcut, so each project forwards it through
+  // a browser-context option.
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
-    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } } },
+    { name: 'edge', use: { ...devices['Desktop Edge'], ...edgeLaunchOptions, viewport: { width: 1920, height: 1080 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } } },
     // The scoping journeys also run at tablet and mobile widths so the
     // 1920/768/375 matrix is exercised by explicit projects.
     {
       name: 'chromium-tablet',
       testMatch: '**/church-admin-member-scoping.spec.ts',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 }, baseURL: baseURL, headless: true },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } },
     },
     {
       name: 'chromium-mobile',
       testMatch: '**/church-admin-member-scoping.spec.ts',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, baseURL: baseURL, headless: true },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, baseURL: baseURL, headless: true, contextOptions: { reducedMotion: 'reduce' } },
     },
   ],
   use: {
     baseURL: baseURL,
-    // Drive the app's reduced-motion mode for every project. Without it, the dialog's
-    // full-screen backdrop blur drops headless WebKit to ~1 fps in CI, so Playwright's
-    // rAF-based stability check burns seconds before it dispatches a click. This is an
-    // explicitly supported app mode, and it keeps UX timing assertions about the app
-    // instead of about the rasterizer.
-    //
-    // Playwright Test has no top-level `reducedMotion` shortcut (setting it there is
-    // silently ignored); forward the browser-context option explicitly.
-    contextOptions: { reducedMotion: 'reduce' },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',

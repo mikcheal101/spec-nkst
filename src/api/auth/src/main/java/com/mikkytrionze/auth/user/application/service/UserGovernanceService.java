@@ -100,6 +100,24 @@ public class UserGovernanceService {
                 "You cannot change your own roles or permissions for " + operation);
     }
 
+    /**
+     * Target authorization for every governance mutation. Hidden rows and controller
+     * {@code @PreAuthorize} expressions are not the control: a caller that reaches the service
+     * with a church-scoped token must not be able to mutate another account, suspend a super
+     * admin, or reactivate a security-disabled account. Only a super admin may govern a
+     * different account; the self paths are handled (and denied) by the self-* guards above.
+     */
+    private void assertCanGovernTarget(User actor, User target, String action) {
+        if (sameUser(actor, target)) return;
+        if (governanceService.isSuperAdmin(actor)) return;
+        auditLogService.record("USER_GOVERNANCE", "USER",
+                target == null ? null : String.valueOf(target.getId()), "DENIED",
+                "GOVERNANCE_TARGET_FORBIDDEN", actor == null ? null : actor.getId(),
+                actor == null ? null : actor.getUsername(), null, null, null, null);
+        throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN",
+                "Only Super Admin can manage another account");
+    }
+
     @Transactional(readOnly = true)
     public ManagedUserResponse getUser(Long targetUserId) {
         return Timer.builder("governance.user.view.timer").register(meterRegistry).record(() -> {
@@ -239,6 +257,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             assertNotSelfRoleChange(actor, target, "assign role");
+            assertCanGovernTarget(actor, target, "assign role");
             Role role = roleRepository.findByName(roleName).orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "ROLE_INVALID", "Role not found"));
             if (roleName == ERole.SUPER_ADMIN) {
                 governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
@@ -257,6 +276,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             assertNotSelfRoleChange(actor, target, "revoke role");
+            assertCanGovernTarget(actor, target, "revoke role");
             governanceService.assertNotRootSuperAdminMutation(target, "demoted");
             assertActiveRootInvariant(target, target.isRootSuperAdmin());
             if (roleName == ERole.SUPER_ADMIN) {
@@ -276,6 +296,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             assertNotSelfStatusChange(actor, target);
+            assertCanGovernTarget(actor, target, "change status");
             if (status != AccountStatus.ACTIVE) governanceService.assertNotRootSuperAdminMutation(target, "disabled/suspended");
             assertActiveRootInvariant(target, status != AccountStatus.ACTIVE);
             governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);
@@ -293,6 +314,7 @@ public class UserGovernanceService {
             User actor = actor();
             User target = user(targetUserId);
             assertNotSelfRoleChange(actor, target, "set direct permissions");
+            assertCanGovernTarget(actor, target, "set direct permissions");
             if (!policyEnabled) {
                 auditLogService.record("USER_DIRECT_PERMISSIONS", "USER", String.valueOf(target.getId()), "DENIED", "POLICY_DISABLED", actor.getId(), actor.getUsername(), null, null, null, null);
                 throw new ApiException(HttpStatus.FORBIDDEN, "DIRECT_PERMISSIONS_DISABLED", "Direct user permissions are disabled by policy");

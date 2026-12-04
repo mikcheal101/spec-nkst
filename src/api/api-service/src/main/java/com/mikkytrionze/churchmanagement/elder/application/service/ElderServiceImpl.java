@@ -25,6 +25,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -115,17 +117,33 @@ public class ElderServiceImpl implements ElderService {
         provenanceService.recordAssigned(securityUtils.getCurrentUserIdOrNull(),
                 currentActorName(), elder.getMember().getUserId());
 
-        // 5. Emit Kafka event to update the user service.
-        elderEventPublisher.publishElderCreated(ElderCreatedEvent.builder()
+        // 5. Emit Kafka only after commit: a rollback must never leave auth with an ELDER role
+        // that has no backing row. Accountless members still emit an event; auth defers the grant.
+        ElderCreatedEvent createdEvent = ElderCreatedEvent.builder()
                 .elderId(elder.getId())
                 .activate(Boolean.TRUE)
                 .userId(elder.getMember().getUserId())
                 .memberId(elder.getMember().getId())
-                .build());
+                .build();
+        publishAfterCommit(() -> elderEventPublisher.publishElderCreated(createdEvent));
 
         log.info("Member {} successfully promoted to elder", member.getId());
         return true;
 
+    }
+
+    /** Runs the broker publish after the surrounding transaction commits, never before. */
+    private void publishAfterCommit(Runnable publish) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publish.run();
+                }
+            });
+        } else {
+            publish.run();
+        }
     }
 
     private void enqueueMember(Member member) {
@@ -158,7 +176,8 @@ public class ElderServiceImpl implements ElderService {
 
         Page<Member> churchMembers;
         if (securityUtils.isSuperAdmin()) {
-            churchMembers = memberRepository.searchAll(query == null ? "" : query.trim(), pageable);
+            churchMembers = elderRepository.searchEligibleMembersGlobal(
+                    query == null ? "" : query.trim(), pageable);
         } else {
             Set<Long> scopedChurchIds = securityUtils.getScopedChurchIds();
             if (scopedChurchIds.isEmpty()) {

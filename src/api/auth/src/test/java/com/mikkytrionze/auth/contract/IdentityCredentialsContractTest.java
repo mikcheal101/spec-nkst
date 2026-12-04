@@ -725,6 +725,11 @@ class IdentityCredentialsContractTest {
                 404, "IDENTITY_NOT_FOUND", "/internal/v1/credentials/relink");
 
         createUserWithName(username, false, null);
+        // Relink only resumes an identity provisioned for this exact member; an unrelated
+        // pre-existing account needs out-of-band ownership verification.
+        User relinkAccount = userRepository.findByUsername(username).orElseThrow();
+        relinkAccount.setProvisionedMemberId(9001L);
+        userRepository.save(relinkAccount);
 
         mockMvc.perform(post("/internal/v1/credentials/relink")
                         .header(InternalServiceTokenFilter.HEADER, INTERNAL_TOKEN)

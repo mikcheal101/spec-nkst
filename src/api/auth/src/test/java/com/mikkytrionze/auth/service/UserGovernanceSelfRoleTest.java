@@ -139,6 +139,10 @@ class UserGovernanceSelfRoleTest {
 
     @Test
     void independentSuperAdminCanStillAssignAndRevoke() {
+        // The target-authorization guard is role-based: an independent (non-root) super admin
+        // must still be able to govern another account.
+        actor.setRoles(new HashSet<>(Set.of(Role.builder().id(3L).name(ERole.SUPER_ADMIN).build())));
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         User target = User.builder().id(2L).username("target").accountStatus(AccountStatus.ACTIVE)
                 .roles(new HashSet<>()).build();
         when(userRepository.findById(2L)).thenReturn(java.util.Optional.of(target));

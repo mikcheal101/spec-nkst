@@ -343,7 +343,7 @@ public class MemberServiceImpl implements MemberService {
 
         // Read path: use the same resolved scope as /members, including the read-only viewer's
         // own-church fallback. Write paths keep the stricter assertChurchScope check.
-        if (churchId == null || !securityUtils.getScopedChurchIds().contains(churchId)) {
+        if (!isChurchVisible(churchId)) {
             throw new org.springframework.security.access.AccessDeniedException("Church scope denied");
         }
         Long excludeMemberId = managementSelfMemberId();
@@ -361,7 +361,7 @@ public class MemberServiceImpl implements MemberService {
 
         // The deprecated route now matches GET /members/{id}: an out-of-scope church or member
         // is the same non-disclosing 404 instead of the old 403 church-scope response.
-        if (churchId == null || !securityUtils.getScopedChurchIds().contains(churchId)) {
+        if (!isChurchVisible(churchId)) {
             throw new ResourceNotFoundException("Member", memberId);
         }
         if (memberId == null || memberId <= 0) {
@@ -531,10 +531,9 @@ public class MemberServiceImpl implements MemberService {
         });
     }
 
-    /** Read path: includes the read-only viewer's own-church fallback. */
+    /** Read path: super-admin bypass plus the read-only viewer's own-church fallback. */
     private void assertMemberReadable(Member member, String action) {
-        if (member.getChurch() == null
-                || !securityUtils.getScopedChurchIds().contains(member.getChurch().getId())) {
+        if (member.getChurch() == null || !isChurchVisible(member.getChurch().getId())) {
             denyMemberScope(member.getId(), action);
         }
     }

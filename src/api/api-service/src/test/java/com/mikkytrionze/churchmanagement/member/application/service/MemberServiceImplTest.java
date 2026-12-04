@@ -134,6 +134,27 @@ class MemberServiceImplTest {
     }
 
     @Test
+    void shouldAllowSuperAdminToReadAMemberWithoutAnExplicitScope() {
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        Church church = Church.builder().id(99L).name("Global Church").build();
+        Member member = Member.builder()
+                .id(7L)
+                .firstName("Global")
+                .lastName("Admin")
+                .tel("08012345678")
+                .gender(Gender.MALE)
+                .church(church)
+                .build();
+
+        when(memberRepository.findById(7L)).thenReturn(Optional.of(member));
+
+        MemberResponse result = memberService.getById(7L);
+
+        assertNotNull(result);
+        assertEquals(7L, result.getId());
+    }
+
+    @Test
     void shouldThrowNotFoundExceptionWhenMemberNotFound() {
         when(memberRepository.findById(99L)).thenReturn(Optional.empty());
 

@@ -125,11 +125,12 @@ public class DeaconServiceImpl implements DeaconService {
                 .orElseThrow(() -> new ResourceNotFoundException("Deacon", makeDeaconRequestSafe(makeDeaconRequest)));
 
         // 2. Self-role precedence: deny before any duplicate check, save, outbox, or event.
-        selfTargetGuard.assertNotSelfRoleChange(member.getUserId(), "DEACON");
+        selfTargetGuard.assertNotSelfRoleChange(member.getUserId(), member.getId(), "DEACON");
         securityUtils.assertChurchScope(member.getChurch().getId());
 
-        // 3. Confirm if the member is already a deacon
-        deaconRepository.findByChurchId(member.getChurch().getId(), member.getId())
+        // 3. Confirm if the member is already a deacon in any church. The role belongs to the
+        // person, not the church row, so a member move must not allow a duplicate role.
+        deaconRepository.findByMemberId(member.getId())
                 .ifPresent(d -> {
                     throw new DuplicateResourceException("Member is already a deacon!");
                 });
@@ -192,9 +193,9 @@ public class DeaconServiceImpl implements DeaconService {
         selfTargetGuard.assertNotSelfMember(member.getId());
 
         // 3. Non-self targets must be in the caller's manageable scope; out-of-scope is a 404.
-        Long targetChurchId = deacon.getChurch() != null
-                ? deacon.getChurch().getId()
-                : (member.getChurch() != null ? member.getChurch().getId() : null);
+        // The member's current church is authoritative; the deacon row's copied church can be
+        // stale after a member move and must not widen the caller's scope.
+        Long targetChurchId = member.getChurch() != null ? member.getChurch().getId() : null;
         if (targetChurchId == null || !securityUtils.hasChurchScope(targetChurchId, true)) {
             denialAuditService.recordDenied("DEACON_UPDATE", "MEMBER",
                     String.valueOf(member.getId()), "MEMBER_OUTSIDE_SCOPE");
@@ -217,6 +218,10 @@ public class DeaconServiceImpl implements DeaconService {
             Church church = churchRepository.findById(deaconRequest.getChurchId())
                     .orElseThrow(() -> new ResourceNotFoundException("Church", deaconRequest.getChurchId()));
             member.setChurch(church);
+            // Keep the role row aligned with the authoritative member church so later scope
+            // checks and list queries cannot drift.
+            deacon.setChurch(church);
+            deaconRepository.save(deacon);
         }
 
         if (BaptismStateRules.isBaptised(deaconRequest.getIsBaptised())) {

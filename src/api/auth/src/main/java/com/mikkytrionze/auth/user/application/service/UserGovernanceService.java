@@ -76,6 +76,20 @@ public class UserGovernanceService {
                 .anyMatch(role -> role != null && role.getName() == ERole.CHURCH_ADMIN);
     }
 
+    /**
+     * Self-deactivation or self-suspension is a self-lockout path. It is rejected even though the
+     * governance list hides the actor's own row: hiding is usability, not the control.
+     */
+    private void assertNotSelfStatusChange(User actor, User target) {
+        if (!sameUser(actor, target)) {
+            return;
+        }
+        auditLogService.record("USER_STATUS_CHANGE", "USER", String.valueOf(target.getId()), "DENIED",
+                "SELF_STATUS_CHANGE_FORBIDDEN", actor.getId(), actor.getUsername(), null, null, null, null);
+        throw new ApiException(HttpStatus.FORBIDDEN, "SELF_STATUS_CHANGE_FORBIDDEN",
+                "You cannot change your own account status");
+    }
+
     private void assertNotSelfRoleChange(User actor, User target, String operation) {
         if (!sameUser(actor, target)) {
             return;
@@ -261,6 +275,7 @@ public class UserGovernanceService {
         Timer.builder("governance.user.status.timer").register(meterRegistry).record(() -> {
             User actor = actor();
             User target = user(targetUserId);
+            assertNotSelfStatusChange(actor, target);
             if (status != AccountStatus.ACTIVE) governanceService.assertNotRootSuperAdminMutation(target, "disabled/suspended");
             assertActiveRootInvariant(target, status != AccountStatus.ACTIVE);
             governanceService.assertStepUpRequiredForSecondarySuperAdmin(actor, target, stepUpToken, stepUpGuardService);

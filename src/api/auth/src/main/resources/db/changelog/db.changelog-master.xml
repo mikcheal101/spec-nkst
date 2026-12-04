@@ -24,6 +24,7 @@
     <include file="v2/017-create-credential-backfill-state.xml" relativeToChangelogFile="true"/>
     <include file="v2/018-create-member-user-link.xml" relativeToChangelogFile="true"/>
     <include file="v2/019-alter-member-user-link-uniqueness.xml" relativeToChangelogFile="true"/>
+    <include file="v2/020-audit-log-indexes.xml" relativeToChangelogFile="true"/>
 
     <include file="db/changelog/v2/009-seed-system-configurations.xml"/>
 </databaseChangeLog>

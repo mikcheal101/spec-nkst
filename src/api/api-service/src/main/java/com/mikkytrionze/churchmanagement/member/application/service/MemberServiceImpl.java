@@ -68,6 +68,8 @@ public class MemberServiceImpl implements MemberService {
     private final IdentityDirectoryClient identityDirectoryClient;
     private final UserChurchScopeRepository userChurchScopeRepository;
     private final SubChurchAdminAssignmentRepository assignmentRepository;
+    private final com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository deaconRepository;
+    private final com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository elderRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
@@ -77,7 +79,7 @@ public class MemberServiceImpl implements MemberService {
         log.info("Getting Member by Id: {}", id);
 
         Member member = findById(id, null);
-        assertMemberInScope(member);
+        assertMemberReadable(member, "MEMBER_READ");
 
         return MemberMapper.toResponse(member);
     }
@@ -97,7 +99,7 @@ public class MemberServiceImpl implements MemberService {
         // A1 precedence: self-target is decided before any scope lookup or mutation.
         selfTargetGuard.assertNotSelfMember(id);
         Member member = findById(id, null);
-        assertMemberInScope(member);
+        assertMemberWritable(member, "MEMBER_DELETE");
 
         member.setDeleted(true);
 
@@ -262,7 +264,7 @@ public class MemberServiceImpl implements MemberService {
         // Validate state before any field is changed so rejected transitions cannot leave a
         // partially mutated aggregate behind.
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
-        assertMemberInScope(savedMember);
+        assertMemberWritable(savedMember, "MEMBER_UPDATE");
         if (memberRequest.getChurchId() != null) {
             securityUtils.assertChurchScope(memberRequest.getChurchId());
         }
@@ -278,6 +280,7 @@ public class MemberServiceImpl implements MemberService {
             Church church = churchRepository.findById(memberRequest.getChurchId())
                     .orElseThrow(() -> new ResourceNotFoundException("Church", memberRequest.getChurchId()));
             savedMember.setChurch(church);
+            syncRoleRowsToMemberChurch(savedMember, church);
         }
 
         if (BaptismStateRules.isBaptised(memberRequest.getIsBaptised())) {
@@ -335,7 +338,11 @@ public class MemberServiceImpl implements MemberService {
     public Page<MemberResponse> getAllChurchMembers(Long churchId, Pageable pageable, Boolean baptised) {
         log.info("Fetching members of church {} with page: {}, baptised: {}", churchId, pageable, baptised);
 
-        securityUtils.assertChurchScope(churchId);
+        // Read path: use the same resolved scope as /members, including the read-only viewer's
+        // own-church fallback. Write paths keep the stricter assertChurchScope check.
+        if (churchId == null || !securityUtils.getScopedChurchIds().contains(churchId)) {
+            throw new org.springframework.security.access.AccessDeniedException("Church scope denied");
+        }
         Long excludeMemberId = managementSelfMemberId();
         Page<Member> churchMembers = baptised == null
                 ? memberRepository.findAllByChurchIdExcluding(churchId, excludeMemberId, pageable)
@@ -351,7 +358,7 @@ public class MemberServiceImpl implements MemberService {
 
         // The deprecated route now matches GET /members/{id}: an out-of-scope church or member
         // is the same non-disclosing 404 instead of the old 403 church-scope response.
-        if (!securityUtils.hasChurchScope(churchId, true)) {
+        if (churchId == null || !securityUtils.getScopedChurchIds().contains(churchId)) {
             throw new ResourceNotFoundException("Member", memberId);
         }
         if (memberId == null || memberId <= 0) {
@@ -428,7 +435,7 @@ public class MemberServiceImpl implements MemberService {
         Member member = memberRepository.findWithChurchById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Member", id));
         if (member.getChurch() == null || !isChurchVisible(member.getChurch().getId())) {
-            denyMemberScope(id);
+            denyMemberScope(id, "MEMBER_READ");
         }
         return MemberDirectoryMapper.toResponse(member);
     }
@@ -440,14 +447,14 @@ public class MemberServiceImpl implements MemberService {
         }
         List<Long> affiliationIds = affiliationChurchIds(userId);
         if (affiliationIds.isEmpty()) {
-            denyMemberScope(userId);
+            denyMemberScope(userId, "MEMBER_READ");
         }
         Long authorizedChurchId = affiliationIds.stream()
                 .filter(this::isChurchVisible)
                 .findFirst()
                 .orElse(null);
         if (authorizedChurchId == null) {
-            denyMemberScope(userId);
+            denyMemberScope(userId, "MEMBER_READ");
         }
         Church church = churchRepository.findById(authorizedChurchId)
                 .orElseThrow(() -> new ResourceNotFoundException("Member", userId));
@@ -503,14 +510,41 @@ public class MemberServiceImpl implements MemberService {
         return actor == null ? null : actor.getId();
     }
 
-    private void assertMemberInScope(Member member) {
-        if (member.getChurch() == null || !securityUtils.hasChurchScope(member.getChurch().getId(), true)) {
-            denyMemberScope(member.getId());
+    /**
+     * The member's church is authoritative for scope. Keep the deacon/elder copies aligned when
+     * a member moves so a later list, detail, or update cannot use a stale church.
+     */
+    private void syncRoleRowsToMemberChurch(Member member, Church church) {
+        if (member == null || member.getId() == null || church == null) {
+            return;
+        }
+        deaconRepository.findByMemberId(member.getId()).ifPresent(deacon -> {
+            deacon.setChurch(church);
+            deaconRepository.save(deacon);
+        });
+        elderRepository.findByMemberId(member.getId()).ifPresent(elder -> {
+            elder.setChurch(church);
+            elderRepository.save(elder);
+        });
+    }
+
+    /** Read path: includes the read-only viewer's own-church fallback. */
+    private void assertMemberReadable(Member member, String action) {
+        if (member.getChurch() == null
+                || !securityUtils.getScopedChurchIds().contains(member.getChurch().getId())) {
+            denyMemberScope(member.getId(), action);
         }
     }
 
-    private void denyMemberScope(Long memberId) {
-        denialAuditService.recordDenied("MEMBER_READ", "MEMBER",
+    /** Write path: requires an explicit/administered scope, never the read-only fallback. */
+    private void assertMemberWritable(Member member, String action) {
+        if (member.getChurch() == null || !securityUtils.hasChurchScope(member.getChurch().getId(), true)) {
+            denyMemberScope(member.getId(), action);
+        }
+    }
+
+    private void denyMemberScope(Long memberId, String action) {
+        denialAuditService.recordDenied(action, "MEMBER",
                 memberId == null ? null : String.valueOf(memberId), "MEMBER_OUTSIDE_SCOPE");
         throw new ResourceNotFoundException("Member", memberId);
     }

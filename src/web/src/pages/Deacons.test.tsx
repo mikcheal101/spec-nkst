@@ -44,8 +44,8 @@ const mockRefetch = vi.fn()
 const mockDeleteAsync = vi.fn().mockResolvedValue(undefined)
 const mockCreateAsync = vi.fn().mockResolvedValue(undefined)
 const deaconsData = [
-  { id: 1, firstName: 'Deacon John', lastName: 'Doe', emailAddress: 'deacon@test.com', tel: '1111111', gender: 'male', address: '123 St' },
-  { id: 2, firstName: 'Deacon Jane', lastName: 'Smith', emailAddress: 'deaconj@test.com', tel: '2222222', gender: 'female', address: '456 Ave' },
+  { id: 1, userId: 100, roleAuditProvenance: 'VERIFIED', firstName: 'Deacon John', lastName: 'Doe', emailAddress: 'deacon@test.com', tel: '1111111', gender: 'male', address: '123 St' },
+  { id: 2, userId: 101, roleAuditProvenance: 'UNVERIFIED', firstName: 'Deacon Jane', lastName: 'Smith', emailAddress: 'deaconj@test.com', tel: '2222222', gender: 'female', address: '456 Ave' },
 ]
 
 vi.mock('../hooks/usePeople', () => ({
@@ -548,6 +548,13 @@ describe('Deacons', () => {
     render(<Deacons />)
     expect(screen.getByText('Deacons')).toBeInTheDocument()
     expect(screen.queryByText('Add Deacon')).not.toBeInTheDocument()
+  })
+
+  it('shows the linked user id and role assignment provenance', async () => {
+    render(<Deacons />)
+    expect(await screen.findByText('100')).toBeInTheDocument()
+    expect(screen.getByText('Verified')).toBeInTheDocument()
+    expect(screen.getByText('Unverified')).toBeInTheDocument()
   })
 
   it('search modal displays results with null fields', async () => {

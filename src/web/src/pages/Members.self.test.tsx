@@ -33,6 +33,7 @@ vi.mock('../hooks/usePeople', () => ({
   useRetryMemberCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('../hooks/useChurches', () => ({
+  useChurches: () => ({ data: { totalElements: 1 } }),
   useChurch: () => ({ data: null, isLoading: false }),
   useChurchSearch: () => ({
     churches: [], totalElements: 0, isLoading: false, isError: false,

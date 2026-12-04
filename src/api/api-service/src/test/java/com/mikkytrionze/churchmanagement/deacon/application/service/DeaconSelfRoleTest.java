@@ -71,7 +71,7 @@ class DeaconSelfRoleTest {
     void selfDeaconCreationIsDeniedBeforeSaveOrEvent() {
         when(memberRepository.findById(7L)).thenReturn(Optional.of(target));
         org.mockito.Mockito.doThrow(new SelfRoleChangeNotAllowedException("DEACON"))
-                .when(selfTargetGuard).assertNotSelfRoleChange(100L, "DEACON");
+                .when(selfTargetGuard).assertNotSelfRoleChange(100L, 7L, "DEACON");
 
         assertThatThrownBy(() -> service.createDeacon(MakeDeaconRequest.builder().memberId(7L).build()))
                 .isInstanceOf(SelfRoleChangeNotAllowedException.class);
@@ -79,6 +79,19 @@ class DeaconSelfRoleTest {
         verify(deaconRepository, never()).save(any());
         verify(deaconEventPublisher, never()).publishDeaconCreated(any());
         verify(provenanceService, never()).recordAssigned(any(), any(), any());
+    }
+
+    @Test
+    void accountlessMemberCanBePromotedByAnotherActor() {
+        Member accountless = Member.builder().id(7L).church(church).build();
+        when(memberRepository.findById(7L)).thenReturn(Optional.of(accountless));
+        when(deaconRepository.findByMemberId(7L)).thenReturn(Optional.empty());
+        when(deaconRepository.save(any(Deacon.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.createDeacon(MakeDeaconRequest.builder().memberId(7L).build())).isTrue();
+
+        verify(deaconRepository).save(any(Deacon.class));
+        verify(provenanceService).recordAssigned(any(), any(), org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test
@@ -97,7 +110,7 @@ class DeaconSelfRoleTest {
     @Test
     void independentInScopeMemberCanStillBeMadeDeacon() {
         when(memberRepository.findById(7L)).thenReturn(Optional.of(target));
-        when(deaconRepository.findByChurchId(1L, 7L)).thenReturn(Optional.empty());
+        when(deaconRepository.findByMemberId(7L)).thenReturn(Optional.empty());
         when(deaconRepository.save(any(Deacon.class))).thenAnswer(inv -> {
             Deacon d = inv.getArgument(0);
             d.setId(11L);

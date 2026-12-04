@@ -47,7 +47,7 @@ class ElderSelfRoleConcurrencyTest {
                 .church(Church.builder().id(1L).build()).build();
         when(memberRepository.findById(9L)).thenReturn(Optional.of(actor));
         org.mockito.Mockito.doThrow(new SelfRoleChangeNotAllowedException("ELDER"))
-                .when(selfTargetGuard).assertNotSelfRoleChange(200L, "ELDER");
+                .when(selfTargetGuard).assertNotSelfRoleChange(200L, 9L, "ELDER");
 
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);

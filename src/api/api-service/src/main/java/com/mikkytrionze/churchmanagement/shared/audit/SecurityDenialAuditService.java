@@ -6,8 +6,9 @@ import org.slf4j.MDC;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Map;
@@ -29,30 +30,36 @@ public class SecurityDenialAuditService {
     public static final String OUTCOME_DENIED = "DENIED";
 
     private final AuditLogRepository auditLogRepository;
+    private final PlatformTransactionManager transactionManager;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordDenied(String action, String resourceType, String resourceId, String reasonCode) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
-            Actor actor = currentActor();
-            String correlationId = MDC.get("correlationId");
-            if (correlationId == null || correlationId.isBlank()) {
-                correlationId = UUID.randomUUID().toString();
-            }
-            auditLogRepository.save(AuditLogEntity.builder()
-                    .id(UUID.randomUUID().toString())
-                    .occurredAt(Instant.now())
-                    .actorUserId(actor.userId())
-                    .actorUsername(actor.username())
-                    .action(action == null || action.isBlank() ? "SECURITY_DENIED" : action)
-                    .resourceType(resourceType == null || resourceType.isBlank() ? "UNKNOWN" : resourceType)
-                    .resourceId(resourceId)
-                    .outcome(OUTCOME_DENIED)
-                    .reasonCode(reasonCode)
-                    .correlationId(correlationId)
-                    .build());
+            // The commit happens inside this template, so a flush/commit failure is caught here
+            // and can never replace the caller's denial exception with a 500.
+            template.executeWithoutResult(status -> {
+                Actor actor = currentActor();
+                String correlationId = MDC.get("correlationId");
+                if (correlationId == null || correlationId.isBlank()) {
+                    correlationId = UUID.randomUUID().toString();
+                }
+                auditLogRepository.save(AuditLogEntity.builder()
+                        .id(UUID.randomUUID().toString())
+                        .occurredAt(Instant.now())
+                        .actorUserId(actor.userId())
+                        .actorUsername(actor.username())
+                        .action(action == null || action.isBlank() ? "SECURITY_DENIED" : action)
+                        .resourceType(resourceType == null || resourceType.isBlank() ? "UNKNOWN" : resourceType)
+                        .resourceId(resourceId)
+                        .outcome(OUTCOME_DENIED)
+                        .reasonCode(reasonCode)
+                        .correlationId(correlationId)
+                        .build());
+            });
         } catch (RuntimeException auditFailure) {
             // The denial decision stands even when the audit store is unavailable.
-            log.warn("Security denial audit could not be persisted: code={}", reasonCode);
+            log.warn("Security denial audit could not be persisted: code={}", reasonCode, auditFailure);
         }
     }
 

@@ -259,6 +259,7 @@
       "selfRoleForbidden": "Vous ne pouvez pas modifier vos propres rôles ni permissions.",
       "selfTargetForbidden": "Vous ne pouvez pas effectuer cette action sur votre propre fiche.",
       "readOnlyProfileHeading": "Profil de l'administrateur d'église",
+      "readOnlyMemberHeading": "Profil de membre en lecture seule",
       "directoryUnavailable": "Les informations de l'annuaire sont temporairement indisponibles. Réessayez plus tard.",
       "noAccessEmptyState": "Aucun membre n'est visible dans vos églises gérées.",
       "governanceUnavailable": "La liste des comptes n'est pas disponible pour votre rôle. Les informations de l'annuaire des membres restent visibles."

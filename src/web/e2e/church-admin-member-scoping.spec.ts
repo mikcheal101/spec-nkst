@@ -177,6 +177,11 @@ async function mockScopedBackend(page: Page, state: BackendState = {}, permissio
       })
       return
     }
+    if (path === '/api/v1/users') {
+      // The real auth governance list returns no rows to a church administrator.
+      await fulfillJson(route, { data: [] })
+      return
+    }
     await fulfillJson(route, { data: null })
   })
 }
@@ -221,7 +226,7 @@ for (const viewport of VIEWPORTS) {
 
     test('an empty managed scope shows the explicit no-access empty state', async ({ page }) => {
       await authenticate(page)
-      await mockScopedBackend(page, { members: [], totalElements: 0 })
+      await mockScopedBackend(page, { members: [], churches: [], totalElements: 0 })
       await page.goto('/members')
 
       await expect(page.getByText('No members are visible in your managed churches.')).toBeVisible()
@@ -266,7 +271,7 @@ test.describe('Read-only directory profile', () => {
     await mockScopedBackend(page, {}, VIEW_ONLY_PERMISSIONS)
     await page.goto('/members/1')
 
-    await expect(page.getByText('Church administrator profile')).toBeVisible()
+    await expect(page.getByText('Read-only member profile')).toBeVisible()
     await expect(page.getByText(/Ada/).first()).toBeVisible()
     await expect(page.getByText('A', { exact: true }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^edit$/i })).toHaveCount(0)
@@ -305,6 +310,22 @@ test.describe('US3 self-role denial', () => {
   })
 })
 
+
+test.describe('US4 governance availability', () => {
+  test('a real-shaped church-admin token (authorities, no roles claim) shows the unavailable state', async ({ page }) => {
+    await authenticate(page, {
+      permissions: undefined,
+      roles: undefined,
+      authorities: ['ROLE_CHURCH_ADMIN', ...ADMIN_PERMISSIONS],
+    })
+    await mockScopedBackend(page)
+    await page.goto('/admins')
+
+    await expect(page.getByText(/governance list is unavailable/i)).toBeVisible()
+    await expect(page.getByRole('button', { name: /create account/i })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /make admin/i })).toHaveCount(0)
+  })
+})
 
 test.describe('US2 out-of-scope create denial', () => {
   test('a direct create with an unmanaged churchId is denied and creates nothing', async ({ page }) => {

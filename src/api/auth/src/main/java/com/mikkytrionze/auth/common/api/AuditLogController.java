@@ -27,6 +27,7 @@ public class AuditLogController {
         rateLimitService.check("audit:list:" + request.getRemoteAddr(), 60, 1);
         return repo.search(blankToNull(action), blankToNull(actor), actorUserId,
                 targetUserId == null ? null : String.valueOf(targetUserId),
+                targetUserId == null ? null : "USER",
                 blankToNull(correlationId), pageable);
     }
 

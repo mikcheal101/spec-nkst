@@ -116,6 +116,16 @@ public class SecurityUtils {
      */
     public Set<Long> getScopedChurchIds() {
         Set<Long> roots = administeredChurchIds(getCurrentUserIdOrNull());
+        if (roots.isEmpty() && !isChurchAdministrator()) {
+            // Read-only viewers (elder, deacon, pastor, treasurer) hold MEMBERS:VIEW but rarely
+            // have an explicit scope row. Their own member church is their natural member
+            // visibility scope. A church administrator without an assignment still sees nothing:
+            // "no assignment" means no access for administration.
+            Member self = getCurrentMemberOrNull();
+            if (self != null && self.getChurch() != null && self.getChurch().getId() != null) {
+                roots = Set.of(self.getChurch().getId());
+            }
+        }
         if (roots.isEmpty()) return Set.of();
 
         Set<Long> scopedIds = new HashSet<>(roots);
@@ -168,6 +178,17 @@ public class SecurityUtils {
      * the assignee manages the assigned sub-church and every descendant beneath it. They are
      * unioned with explicit {@code user_church_scopes} grants, never subtracted from them.
      */
+    /** True when the caller holds the church-administrator role, regardless of assignment. */
+    private boolean isChurchAdministrator() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        return auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(java.util.Objects::nonNull)
+                .map(a -> a.toUpperCase(java.util.Locale.ROOT))
+                .anyMatch(a -> a.equals("ROLE_CHURCH_ADMIN") || a.equals("CHURCH_ADMIN"));
+    }
+
     private Set<Long> administeredChurchIds(Long userId) {
         Set<Long> churchIds = new HashSet<>();
         if (userId == null) return churchIds;

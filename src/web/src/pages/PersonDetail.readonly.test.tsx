@@ -66,7 +66,7 @@ describe('PersonDetail read-only directory', () => {
   it('renders identity and affiliation without management controls or a church fetch', () => {
     render(<PersonDetail />)
 
-    expect(screen.getByText('scoping.readOnlyProfileHeading')).toBeInTheDocument()
+    expect(screen.getByText('scoping.readOnlyMemberHeading')).toBeInTheDocument()
     expect(screen.getAllByText('Ada Obi').length).toBeGreaterThan(0)
     expect(screen.getByText('A1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument()

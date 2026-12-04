@@ -60,7 +60,7 @@ class ElderSelfRoleTest {
     void selfElderCreationIsDeniedBeforeSaveOrEvent() {
         when(memberRepository.findById(7L)).thenReturn(Optional.of(target));
         org.mockito.Mockito.doThrow(new SelfRoleChangeNotAllowedException("ELDER"))
-                .when(selfTargetGuard).assertNotSelfRoleChange(100L, "ELDER");
+                .when(selfTargetGuard).assertNotSelfRoleChange(100L, 7L, "ELDER");
 
         assertThatThrownBy(() -> service.makeElder(MakeElderRequest.builder().memberId(7L).build()))
                 .isInstanceOf(SelfRoleChangeNotAllowedException.class);
@@ -86,7 +86,7 @@ class ElderSelfRoleTest {
     @Test
     void independentInScopeMemberCanStillBeMadeElder() {
         when(memberRepository.findById(7L)).thenReturn(Optional.of(target));
-        when(elderRepository.findByChurchId(1L, 7L)).thenReturn(Optional.empty());
+        when(elderRepository.findByMemberId(7L)).thenReturn(Optional.empty());
         when(elderRepository.save(any(Elder.class))).thenAnswer(inv -> {
             Elder e = inv.getArgument(0);
             e.setId(11L);

@@ -145,7 +145,7 @@ class ElderServiceImplTest {
         Elder savedElder = Elder.builder().id(10L).member(member).church(church).build();
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(elderRepository.findByChurchId(1L, 1L)).thenReturn(Optional.empty());
+        when(elderRepository.findByMemberId(1L)).thenReturn(Optional.empty());
         when(elderRepository.save(any(Elder.class))).thenReturn(savedElder);
 
         Boolean result = elderService.makeElder(request);
@@ -178,7 +178,7 @@ class ElderServiceImplTest {
         member.setChurch(church);
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(elderRepository.findByChurchId(1L, 1L)).thenReturn(Optional.of(member));
+        when(elderRepository.findByMemberId(1L)).thenReturn(Optional.of(Elder.builder().id(1L).member(member).church(church).build()));
 
         assertThrows(DuplicateResourceException.class, () -> elderService.makeElder(request));
     }

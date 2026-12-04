@@ -194,6 +194,7 @@
       "selfRoleForbidden": "No puedes cambiar tus propios roles ni permisos.",
       "selfTargetForbidden": "No puedes realizar esta acción sobre tu propio registro.",
       "readOnlyProfileHeading": "Perfil del administrador de iglesia",
+      "readOnlyMemberHeading": "Perfil de miembro de solo lectura",
       "directoryUnavailable": "Los datos del directorio no están disponibles temporalmente. Inténtalo más tarde.",
       "noAccessEmptyState": "No hay miembros visibles en tus iglesias administradas.",
       "governanceUnavailable": "La lista de cuentas no está disponible para tu rol. Los datos del directorio de miembros siguen visibles."

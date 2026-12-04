@@ -117,7 +117,7 @@ class RoleAssignmentProvenanceServiceTest {
     void searchMapsBlankFiltersToNullAndTargetToResourceIdBeforePagination() {
         Pageable pageable = PageRequest.of(0, 20);
         Page<AuditLogEntity> expected = new PageImpl<>(List.of(), pageable, 0);
-        when(auditLogRepository.search(isNull(), isNull(), isNull(), isNull(), any())).thenReturn(expected);
+        when(auditLogRepository.search(isNull(), isNull(), isNull(), isNull(), isNull(), any())).thenReturn(expected);
 
         assertThat(service.search("  ", null, null, " ", pageable)).isSameAs(expected);
     }
@@ -126,7 +126,7 @@ class RoleAssignmentProvenanceServiceTest {
     void searchPassesTrimmedFiltersAndTheTargetResourceId() {
         Pageable pageable = PageRequest.of(0, 20);
         Page<AuditLogEntity> expected = new PageImpl<>(List.of(), pageable, 0);
-        when(auditLogRepository.search("USER_ROLE_ASSIGNED", 7L, "9", "corr-9", pageable))
+        when(auditLogRepository.search("USER_ROLE_ASSIGNED", 7L, "9", "USER", "corr-9", pageable))
                 .thenReturn(expected);
 
         assertThat(service.search(" USER_ROLE_ASSIGNED ", 7L, 9L, " corr-9 ", pageable)).isSameAs(expected);

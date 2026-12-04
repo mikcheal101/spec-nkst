@@ -264,7 +264,9 @@ export default function PersonDetail() {
           <div style={{ padding: '1.5rem', background: '#fff', borderBottom: '1px solid var(--color-border)' }}>
             <h1 style={{ fontSize: '1.375rem', fontWeight: 700, margin: 0 }}>{displayName}</h1>
             <p role="status" style={{ margin: '0.375rem 0 0', fontSize: '0.8125rem', color: 'var(--color-text-muted)' }}>
-              {tReadOnly('scoping.readOnlyProfileHeading')}
+              {isAccountDirectory
+                ? tReadOnly('scoping.readOnlyProfileHeading')
+                : tReadOnly('scoping.readOnlyMemberHeading')}
             </p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', padding: '1rem 1.5rem' }}>

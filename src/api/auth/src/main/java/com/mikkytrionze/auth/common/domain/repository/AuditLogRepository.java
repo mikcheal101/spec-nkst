@@ -19,12 +19,14 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, String> {
               AND (:actorUsername IS NULL OR LOWER(a.actorUsername) = LOWER(:actorUsername))
               AND (:actorUserId IS NULL OR a.actorUserId = :actorUserId)
               AND (:targetUserId IS NULL OR a.resourceId = :targetUserId)
+              AND (:targetResourceType IS NULL OR a.resourceType = :targetResourceType)
               AND (:correlationId IS NULL OR a.correlationId = :correlationId)
             """)
     Page<AuditLog> search(@Param("action") String action,
                           @Param("actorUsername") String actorUsername,
                           @Param("actorUserId") Long actorUserId,
                           @Param("targetUserId") String targetUserId,
+                          @Param("targetResourceType") String targetResourceType,
                           @Param("correlationId") String correlationId,
                           Pageable pageable);
 }

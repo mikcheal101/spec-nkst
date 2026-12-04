@@ -89,6 +89,7 @@ public class RoleAssignmentProvenanceService {
                 blankToNull(action),
                 actorUserId,
                 targetUserId == null ? null : String.valueOf(targetUserId),
+                targetUserId == null ? null : "USER",
                 blankToNull(correlationId),
                 pageable);
     }

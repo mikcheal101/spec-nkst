@@ -59,6 +59,7 @@ const churches = [
 ]
 
 vi.mock('../hooks/useChurches', () => ({
+  useChurches: () => ({ data: { totalElements: 1 } }),
   useAllChurches: () => ({ data: { content: churches, totalElements: churches.length } }),
   useChurch: mockUseChurch,
   useChurchSearch: () => ({

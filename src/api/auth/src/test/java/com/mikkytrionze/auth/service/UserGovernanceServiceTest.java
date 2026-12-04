@@ -107,6 +107,23 @@ class UserGovernanceServiceTest {
     }
 
     @Test
+    void setAccountStatus_deniesSelfStatusChangeAndAudits() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
+        User actor = actor();
+        User self = User.builder().id(1L).username("actor")
+                .accountStatus(AccountStatus.ACTIVE).roles(new HashSet<>()).build();
+        when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(self));
+
+        ApiException ex = assertThrows(ApiException.class, () -> service.setAccountStatus(1L, AccountStatus.DISABLED, null));
+        assertEquals("SELF_STATUS_CHANGE_FORBIDDEN", ex.getCode());
+        verify(auditLogService).record(eq("USER_STATUS_CHANGE"), eq("USER"), eq("1"), eq("DENIED"),
+                eq("SELF_STATUS_CHANGE_FORBIDDEN"), eq(1L), eq("actor"), any(), any(), any(), any());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
     void setDirectPermissions_deniesWhenPolicyDisabledAndAudits() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(false, AccountStatus.ACTIVE, Set.of());

@@ -42,6 +42,10 @@ class MemberServiceImplTest {
 
     @Mock
     private MemberRepository memberRepository;
+    @Mock
+    private com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository deaconRepository;
+    @Mock
+    private com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository elderRepository;
 
     @Mock
     private BaptismRecordService baptismRecordService;
@@ -381,8 +385,6 @@ class MemberServiceImplTest {
                 .tel("0987654321").gender(Gender.FEMALE)
                 .build();
 
-        when(memberRepository.findById(2L)).thenReturn(Optional.of(member));
-
         assertThrows(ResourceNotFoundException.class, () -> memberService.getChurchMember(0L, 2L));
     }
 
@@ -480,6 +482,12 @@ class MemberServiceImplTest {
                 .churchId(2L)
                 .build();
 
+        var deacon = com.mikkytrionze.churchmanagement.deacon.domain.model.Deacon.builder()
+                .id(11L).member(existingMember).church(oldChurch).build();
+        var elder = com.mikkytrionze.churchmanagement.elder.domain.model.Elder.builder()
+                .id(12L).member(existingMember).church(oldChurch).build();
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.of(deacon));
+        when(elderRepository.findByMemberId(1L)).thenReturn(Optional.of(elder));
         when(memberRepository.findById(1L)).thenReturn(Optional.of(existingMember));
         when(churchRepository.findById(2L)).thenReturn(Optional.of(newChurch));
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -487,6 +495,10 @@ class MemberServiceImplTest {
         MemberResponse result = memberService.updateMember(1L, updateRequest);
 
         assertNotNull(result);
+        assertEquals(2L, deacon.getChurch().getId());
+        assertEquals(2L, elder.getChurch().getId());
+        verify(deaconRepository).save(deacon);
+        verify(elderRepository).save(elder);
     }
 
     @Test
@@ -686,7 +698,7 @@ class MemberServiceImplTest {
         Page<MemberResponse> result = memberService.getAllChurchMembers(1L, pageable, false);
 
         assertEquals(1, result.getTotalElements());
-        verify(securityUtils).assertChurchScope(1L);
+        verify(securityUtils).getScopedChurchIds();
         verify(memberRepository).findAllByChurchIdAndIsBaptisedExcluding(1L, false, null, pageable);
     }
 
@@ -843,7 +855,7 @@ class MemberServiceImplTest {
 
         assertThrows(ResourceNotFoundException.class, () -> memberService.deleteMember(1L));
         assertFalse(existingMember.isDeleted());
-        verify(denialAuditService).recordDenied("MEMBER_READ", "MEMBER", "1", "MEMBER_OUTSIDE_SCOPE");
+        verify(denialAuditService).recordDenied("MEMBER_DELETE", "MEMBER", "1", "MEMBER_OUTSIDE_SCOPE");
         verify(memberRepository, never()).save(any(Member.class));
     }
 }

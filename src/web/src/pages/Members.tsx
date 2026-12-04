@@ -6,7 +6,7 @@ import {
   usePeopleList, useCreatePerson, useUpdatePerson, useDeletePerson, useMakeChurchAdmin,
   useRetryMemberCredential,
 } from '../hooks/usePeople'
-import { useChurch } from '../hooks/useChurches'
+import { useChurch, useChurches } from '../hooks/useChurches'
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
@@ -207,6 +207,11 @@ export default function Members() {
     if (sort) next.set('sort', sort)
     setSearchParams(next, { replace: true })
   }, [query, page, position, genderFilter, statusFilter, sort, setSearchParams])
+
+  // A single-church probe distinguishes "no members in my managed scope" from "I have no
+  // managed scope at all". The members response itself cannot express that distinction.
+  const { data: scopeProbe } = useChurches(0, 1)
+  const hasNoManagedScope = !!scopeProbe && scopeProbe.totalElements === 0
 
   const { data: pageResponse, isLoading, refetch } = usePeopleList({
     search: query || undefined,
@@ -835,7 +840,7 @@ export default function Members() {
           }}>
             <IconUser />
           </div>
-          {!hasAnyFilter && totalElements === 0
+          {!hasAnyFilter && totalElements === 0 && hasNoManagedScope
             ? t('scoping.noAccessEmptyState')
             : hasAnyFilter ? 'No members match your filters' : 'No members found'}
         </div>

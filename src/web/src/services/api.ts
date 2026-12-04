@@ -557,7 +557,12 @@ export const authApi = {
   },
 
   getMyPermissions() {
-    return request<string[] | { permissions: string[] }>('/api/v1/me/permissions', {}, AUTH_API_BASE)
+    return request<string[] | {
+      permissions?: string[]
+      roles?: string[]
+      userId?: string | number
+      permissionEpoch?: number
+    }>('/api/v1/me/permissions', {}, AUTH_API_BASE)
   },
 }
 
@@ -856,6 +861,8 @@ export interface Person {
   email?: string
   phoneNumber?: string
   admin?: boolean
+  /** Role-holder provenance from the deacon/elder list: VERIFIED or UNVERIFIED. */
+  roleAuditProvenance?: string
 }
 
 /** Minimal church affiliation for the read-only directory projection. */
@@ -1038,6 +1045,8 @@ interface PastorResponse {
 
 interface ElderResponse {
   id: number
+  userId?: number
+  roleAuditProvenance?: string
   firstName: string
   middleName?: string
   lastName: string
@@ -1050,6 +1059,8 @@ interface ElderResponse {
 
 export interface DeaconResponse {
   id: number
+  userId?: number
+  roleAuditProvenance?: string
   firstName: string
   middleName?: string
   lastName: string
@@ -1088,7 +1099,8 @@ function mapPastorToPerson(p: PastorResponse): Person {
 function mapElderToPerson(p: ElderResponse): Person {
   return {
     id: p.id,
-    userId: '',
+    userId: p.userId != null ? String(p.userId) : '',
+    roleAuditProvenance: p.roleAuditProvenance,
     firstName: p.firstName, middleName: p.middleName, lastName: p.lastName,
     dateOfBirth: '', address: '',
     gender: p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : (p.gender || ''),
@@ -1105,7 +1117,8 @@ function mapElderToPerson(p: ElderResponse): Person {
 export function mapDeaconToPerson(p: DeaconResponse): Person {
   return {
     id: p.id,
-    userId: '',
+    userId: p.userId != null ? String(p.userId) : '',
+    roleAuditProvenance: p.roleAuditProvenance,
     firstName: p.firstName, middleName: p.middleName, lastName: p.lastName,
     dateOfBirth: '', address: '',
     gender: p.gender === 'M' ? 'Male' : p.gender === 'F' ? 'Female' : (p.gender || ''),

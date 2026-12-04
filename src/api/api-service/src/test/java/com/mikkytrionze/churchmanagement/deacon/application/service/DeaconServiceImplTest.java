@@ -183,7 +183,7 @@ class DeaconServiceImplTest {
         Deacon savedDeacon = Deacon.builder().id(10L).member(member).church(church).build();
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(deaconRepository.findByChurchId(1L, 1L)).thenReturn(Optional.empty());
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.empty());
         when(deaconRepository.save(any(Deacon.class))).thenReturn(savedDeacon);
 
         Boolean result = deaconService.createDeacon(request);
@@ -216,7 +216,7 @@ class DeaconServiceImplTest {
         member.setChurch(church);
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(deaconRepository.findByChurchId(1L, 1L)).thenReturn(Optional.of(member));
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.of(Deacon.builder().id(1L).member(member).church(church).build()));
 
         assertThrows(DuplicateResourceException.class, () -> deaconService.createDeacon(request));
     }
@@ -329,8 +329,32 @@ class DeaconServiceImplTest {
 
         assertNotNull(result);
         assertEquals(2L, result.getChurch().getId());
+        assertEquals(2L, deacon.getChurch().getId());
         verify(churchRepository).findById(2L);
+        verify(deaconRepository).save(deacon);
         verify(baptismRecordService, never()).update(any(), any());
+    }
+
+    @Test
+    void updateDeaconDeniesWhenTheMemberMovedOutOfScopeEvenIfTheDeaconChurchIsStale() {
+        Long id = 1L;
+        Church staleChurch = church(1L);
+        Church movedChurch = church(9L);
+        Member member = member(id, 100L);
+        member.setChurch(movedChurch);
+        Deacon deacon = Deacon.builder().id(id).member(member).church(staleChurch).build();
+
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .lastName("Doe").firstName("John").gender("MALE").isBaptised(false).build();
+
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
+        when(securityUtils.hasChurchScope(9L, true)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> deaconService.updateDeacon(id, request));
+
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(deaconRepository, never()).save(any(Deacon.class));
+        verify(denialAuditService).recordDenied("DEACON_UPDATE", "MEMBER", "1", "MEMBER_OUTSIDE_SCOPE");
     }
 
     @Test

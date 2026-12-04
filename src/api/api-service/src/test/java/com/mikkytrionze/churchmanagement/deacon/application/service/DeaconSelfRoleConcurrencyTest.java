@@ -51,7 +51,7 @@ class DeaconSelfRoleConcurrencyTest {
                 .church(Church.builder().id(1L).build()).build();
         when(memberRepository.findById(7L)).thenReturn(Optional.of(actor));
         org.mockito.Mockito.doThrow(new SelfRoleChangeNotAllowedException("DEACON"))
-                .when(selfTargetGuard).assertNotSelfRoleChange(100L, "DEACON");
+                .when(selfTargetGuard).assertNotSelfRoleChange(100L, 7L, "DEACON");
 
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);

@@ -3,11 +3,13 @@ package com.mikkytrionze.churchmanagement.shared.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -17,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.MDC;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 @ExtendWith(MockitoExtension.class)
 class SecurityDenialAuditServiceTest {
@@ -24,8 +28,19 @@ class SecurityDenialAuditServiceTest {
     @Mock
     private AuditLogRepository auditLogRepository;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
+    @Mock
+    private TransactionStatus transactionStatus;
+
     @InjectMocks
     private SecurityDenialAuditService service;
+
+    @BeforeEach
+    void openTransaction() {
+        when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
+    }
 
     @AfterEach
     void clearContext() {
@@ -75,6 +90,15 @@ class SecurityDenialAuditServiceTest {
                 .thenThrow(new IllegalStateException("database unavailable"));
 
         assertThatCode(() -> service.recordDenied("MEMBER_READ", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void commitFailureNeverMasksTheCallersDenial() {
+        doThrow(new IllegalStateException("commit failed"))
+                .when(transactionManager).commit(any(TransactionStatus.class));
+
+        assertThatCode(() -> service.recordDenied("MEMBER_DELETE", "MEMBER", "7", "MEMBER_OUTSIDE_SCOPE"))
                 .doesNotThrowAnyException();
     }
 }

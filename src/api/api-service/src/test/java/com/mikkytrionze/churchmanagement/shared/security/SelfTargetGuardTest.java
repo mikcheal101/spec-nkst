@@ -134,12 +134,26 @@ class SelfTargetGuardTest {
     }
 
     @Test
-    void aNullTargetUserIdIsNotASelfTargetButRoleNullTargetDenies() {
+    void aNullTargetUserIdIsNotASelfTargetForRoleChanges() {
         when(securityUtils.isSuperAdmin()).thenReturn(false);
         when(securityUtils.getCurrentUserIdOrNull()).thenReturn(100L);
+        when(securityUtils.getCurrentMemberOrNull()).thenReturn(Member.builder().id(5L).build());
 
         assertThatCode(() -> guard.assertNotSelfMemberUser(null)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> guard.assertNotSelfRoleChange(null, "deacon"))
+        // An accountless member is eligible: its missing user id is not "self".
+        assertThatCode(() -> guard.assertNotSelfRoleChange(null, 6L, "deacon"))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> guard.assertNotSelfRoleChange(null, "deacon"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void selfIsDeniedByMemberIdWhenTheTargetHasNoLinkedUser() {
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getCurrentUserIdOrNull()).thenReturn(100L);
+        when(securityUtils.getCurrentMemberOrNull()).thenReturn(Member.builder().id(5L).build());
+
+        assertThatThrownBy(() -> guard.assertNotSelfRoleChange(null, 5L, "ELDER"))
                 .isInstanceOf(SelfRoleChangeNotAllowedException.class);
     }
 

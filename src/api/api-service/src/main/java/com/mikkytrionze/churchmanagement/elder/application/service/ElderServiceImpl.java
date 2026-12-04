@@ -94,11 +94,12 @@ public class ElderServiceImpl implements ElderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Elder", makeElderRequest.getMemberId()));
 
         // 2. Self-role precedence: deny before duplicate check, save, outbox, or event.
-        selfTargetGuard.assertNotSelfRoleChange(member.getUserId(), "ELDER");
+        selfTargetGuard.assertNotSelfRoleChange(member.getUserId(), member.getId(), "ELDER");
         securityUtils.assertChurchScope(member.getChurch().getId());
 
-        // 3. Confirm if the member is already an elder
-        elderRepository.findByChurchId(member.getChurch().getId(), member.getId())
+        // 3. Confirm if the member is already an elder in any church. The role belongs to the
+        // person, not the church row, so a member move must not allow a duplicate role.
+        elderRepository.findByMemberId(member.getId())
                 .ifPresent(e -> {
                     throw new DuplicateResourceException("Member is already an elder!");
                 });

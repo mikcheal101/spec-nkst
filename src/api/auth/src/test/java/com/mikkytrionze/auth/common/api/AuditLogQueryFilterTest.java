@@ -36,35 +36,35 @@ class AuditLogQueryFilterTest {
     void everyFilterIsForwardedToTheQueryBeforePagination() {
         Page<AuditLog> page = new PageImpl<>(List.of(AuditLog.builder().id("1").build()), pageable, 1);
         when(repository.search(eq("USER_ROLE_ASSIGNED"), eq("admin-a"), eq(100L), eq("7"),
-                eq("corr-1"), eq(pageable))).thenReturn(page);
+                eq("USER"), eq("corr-1"), eq(pageable))).thenReturn(page);
 
         Page<AuditLog> result = controller.list(" USER_ROLE_ASSIGNED ", " admin-a ", 100L, 7L,
                 " corr-1 ", pageable, new MockHttpServletRequest());
 
         assertThat(result.getTotalElements()).isEqualTo(1);
-        verify(repository).search("USER_ROLE_ASSIGNED", "admin-a", 100L, "7", "corr-1", pageable);
+        verify(repository).search("USER_ROLE_ASSIGNED", "admin-a", 100L, "7", "USER", "corr-1", pageable);
     }
 
     @Test
     void blankFiltersBecomeNullInsteadOfEmptyStrings() {
-        when(repository.search(isNull(), isNull(), isNull(), isNull(), isNull(), eq(pageable)))
+        when(repository.search(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of()));
 
         controller.list("  ", "", null, null, "  ", pageable, new MockHttpServletRequest());
 
-        verify(repository).search(null, null, null, null, null, pageable);
+        verify(repository).search(null, null, null, null, null, null, pageable);
     }
 
     @Test
     void actorUserIdIsForwardedAsAQueryLevelFilter() {
         Page<AuditLog> page = new PageImpl<>(List.of(AuditLog.builder().id("1").build()), pageable, 1);
-        when(repository.search(isNull(), isNull(), eq(100L), isNull(), isNull(), eq(pageable)))
+        when(repository.search(isNull(), isNull(), eq(100L), isNull(), isNull(), isNull(), eq(pageable)))
                 .thenReturn(page);
 
         Page<AuditLog> result = controller.list(null, null, 100L, null, null, pageable,
                 new MockHttpServletRequest());
 
         assertThat(result.getTotalElements()).isEqualTo(1);
-        verify(repository).search(null, null, 100L, null, null, pageable);
+        verify(repository).search(null, null, 100L, null, null, null, pageable);
     }
 }

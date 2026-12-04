@@ -41,6 +41,10 @@ class MemberServiceImplScopeTest {
     @Mock
     private MemberRepository memberRepository;
     @Mock
+    private com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository deaconRepository;
+    @Mock
+    private com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository elderRepository;
+    @Mock
     private BaptismRecordService baptismRecordService;
     @Mock
     private ChurchRepository churchRepository;
@@ -126,7 +130,7 @@ class MemberServiceImplScopeTest {
         Church church = Church.builder().id(9L).build();
         Member member = Member.builder().id(4L).church(church).build();
         when(memberRepository.findById(4L)).thenReturn(Optional.of(member));
-        when(securityUtils.hasChurchScope(9L, true)).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
 
         assertThatThrownBy(() -> service.getById(4L))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -150,6 +154,8 @@ class MemberServiceImplScopeTest {
         assertThat(member.isDeleted()).isFalse();
         assertThat(member.getFirstName()).isNotEqualTo("New");
         verify(memberRepository, never()).save(any(Member.class));
+        verify(denialAuditService).recordDenied("MEMBER_UPDATE", "MEMBER", "4", "MEMBER_OUTSIDE_SCOPE");
+        verify(denialAuditService).recordDenied("MEMBER_DELETE", "MEMBER", "4", "MEMBER_OUTSIDE_SCOPE");
     }
 
     @Test
@@ -175,7 +181,7 @@ class MemberServiceImplScopeTest {
         when(memberRepository.findById(404L)).thenReturn(Optional.empty());
         when(memberRepository.findById(405L)).thenReturn(Optional.of(
                 Member.builder().id(405L).church(Church.builder().id(9L).build()).build()));
-        when(securityUtils.hasChurchScope(9L, true)).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
 
         assertThatThrownBy(() -> service.getById(404L))
                 .isInstanceOf(ResourceNotFoundException.class);

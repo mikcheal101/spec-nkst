@@ -87,6 +87,11 @@ describe('api more wrappers', () => {
     await api.auditApi.listEvents()
     await api.deaconsApi.search('q')
     expect(api.mapDeaconToPerson({ id:1, firstName:'A', lastName:'B', gender: undefined } as any).gender).toBe('')
+    const holder = api.mapDeaconToPerson({
+      id: 2, userId: 77, roleAuditProvenance: 'VERIFIED', firstName: 'C', lastName: 'D',
+    } as any)
+    expect(holder.userId).toBe('77')
+    expect(holder.roleAuditProvenance).toBe('VERIFIED')
   })
 
   it('covers refreshAccessToken catch and queue 204 branch', async () => {

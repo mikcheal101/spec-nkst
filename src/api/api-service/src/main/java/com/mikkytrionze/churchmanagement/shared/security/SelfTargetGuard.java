@@ -60,8 +60,13 @@ public class SelfTargetGuard {
      * Denies a self-directed {@code DEACON}/{@code ELDER} creation. Auth governance applies the
      * same rule to every role and direct-permission mutation; this api-service guard covers the
      * role-creation paths it owns.
+     *
+     * <p>A null target user id means the target member has no linked login yet. That is not a
+     * self-target: accountless members are eligible for these roles. The guard therefore resolves
+     * the actor's member row as well and only fails closed when the actor itself cannot be
+     * resolved.</p>
      */
-    public void assertNotSelfRoleChange(Long targetUserId, String roleName) {
+    public void assertNotSelfRoleChange(Long targetUserId, Long targetMemberId, String roleName) {
         if (roleName == null
                 || !SELF_ROLE_SCOPED_ROLES.contains(roleName.trim().toUpperCase(Locale.ROOT))) {
             return;
@@ -70,12 +75,22 @@ public class SelfTargetGuard {
             return;
         }
         Long actorUserId = securityUtils.getCurrentUserIdOrNull();
-        if (actorUserId == null) {
-            denyRole(targetUserId, "an unresolved actor");
+        Member actor = securityUtils.getCurrentMemberOrNull();
+        Long actorMemberId = actor == null ? null : actor.getId();
+        if (actorUserId == null && actorMemberId == null) {
+            denyRole(targetUserId != null ? targetUserId : targetMemberId, "an unresolved actor");
         }
-        if (targetUserId == null || targetUserId.equals(actorUserId)) {
+        if (targetUserId != null && targetUserId.equals(actorUserId)) {
             denyRole(targetUserId, roleName);
         }
+        if (targetMemberId != null && targetMemberId.equals(actorMemberId)) {
+            denyRole(targetMemberId, roleName);
+        }
+    }
+
+    /** Resolves self by the linked user id only; use the member-id overload for accountless members. */
+    public void assertNotSelfRoleChange(Long targetUserId, String roleName) {
+        assertNotSelfRoleChange(targetUserId, null, roleName);
     }
 
     private void denyMember(Long memberId, String operation) {

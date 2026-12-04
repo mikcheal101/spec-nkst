@@ -113,6 +113,27 @@ describe('parseToken variations', () => {
     expect(result.current.user!.roles).toEqual([])
   })
 
+  it('derives roles from ROLE_ authorities when the token has no roles claim', () => {
+    localStorage.setItem('accessToken', makeToken({
+      sub: 'u',
+      authorities: ['ROLE_CHURCH_ADMIN', 'MEMBERS:VIEW'],
+    }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    expect(result.current.user!.roles).toContain('CHURCH_ADMIN')
+  })
+
+  it('applies roles and userId from the effective-permissions endpoint', async () => {
+    localStorage.setItem('accessToken', makeToken({ sub: 'u', authorities: ['MEMBERS:VIEW'] }))
+    mockGetMyPermissions.mockResolvedValueOnce({
+      data: { permissions: ['MEMBERS:VIEW'], roles: ['CHURCH_ADMIN'], userId: '42' },
+    })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(result.current.user?.roles).toContain('CHURCH_ADMIN'))
+    expect(result.current.user?.userId).toBe(42)
+  })
+
   it('parses phoneNumber from token', () => {
     localStorage.setItem('accessToken', makeToken({ sub: 'u', phoneNumber: '080123', permissions: [], roles: [] }))
     const { result } = renderHook(() => useAuth(), { wrapper })

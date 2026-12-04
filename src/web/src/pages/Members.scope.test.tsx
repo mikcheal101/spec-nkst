@@ -10,7 +10,9 @@ vi.mock('react-router-dom', async () => {
 })
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../hooks/usePeople', () => ({ usePeopleList: () => ({ data: { content: [], totalPages: 0, totalElements: 0 }, isLoading: false }), useCreatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useUpdatePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useDeletePerson: () => ({ mutateAsync: vi.fn(), isPending: false }), useMakeChurchAdmin: () => ({ mutateAsync: vi.fn(), isPending: false }), useRetryMemberCredential: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
+let scopeChurchCount = 1
 vi.mock('../hooks/useChurches', () => ({
+  useChurches: () => ({ data: { totalElements: scopeChurchCount } }),
   useAllChurches: () => ({ data: { content: [{ id: 1, name: 'Scoped Church' }] } }),
   useChurch: () => ({ data: null, isLoading: false }),
   useChurchSearch: () => ({
@@ -45,5 +47,22 @@ describe('Members scope/permission UX', () => {
     render(<Members />)
     await waitFor(() => expect(screen.getByText('members.title')).toBeInTheDocument())
     expect(screen.queryByText('members.addMember')).not.toBeInTheDocument()
+  })
+
+  it('shows a neutral empty state when the scope has churches but no members', async () => {
+    scopeChurchCount = 1
+    authState.user.permissions = ['MEMBERS:READ']
+    render(<Members />)
+    await waitFor(() => expect(screen.getByText('No members found')).toBeInTheDocument())
+    expect(screen.queryByText('scoping.noAccessEmptyState')).not.toBeInTheDocument()
+  })
+
+  it('shows the no-access state only when the scope has no churches', async () => {
+    scopeChurchCount = 0
+    authState.user.permissions = ['MEMBERS:READ']
+    render(<Members />)
+    await waitFor(() => expect(screen.getByText('scoping.noAccessEmptyState')).toBeInTheDocument())
+    expect(screen.queryByText('No members found')).not.toBeInTheDocument()
+    scopeChurchCount = 1
   })
 })

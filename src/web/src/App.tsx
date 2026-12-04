@@ -73,7 +73,7 @@ export default function App() {
         <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
         <Route path="/search" element={<Protected><SearchResults /></Protected>} />
         <Route path="/members" element={<Protected anyPermission={['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ']}><Members /></Protected>} />
-        <Route path="/admins" element={<Protected permission={['can_update_church', 'can_update_member']}><Admins /></Protected>} />
+        <Route path="/admins" element={<Protected anyPermission={['MEMBERS:UPDATE', 'CHURCH:UPDATE', 'CHURCHES:UPDATE', 'can_update_members', 'can_update_church']}><Admins /></Protected>} />
         <Route path="/announcements" element={<Protected permission="can_read_announcements"><Announcements /></Protected>} />
         <Route path="/contributions" element={<Protected permission="can_read_contribution"><Contributions /></Protected>} />
         <Route path="/churches" element={<Protected permission="can_read_church"><Churches /></Protected>} />

@@ -33,6 +33,10 @@ class MemberServiceImplSelfExclusionTest {
     @Mock
     private MemberRepository memberRepository;
     @Mock
+    private com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository deaconRepository;
+    @Mock
+    private com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository elderRepository;
+    @Mock
     private BaptismRecordService baptismRecordService;
     @Mock
     private ChurchRepository churchRepository;

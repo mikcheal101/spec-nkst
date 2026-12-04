@@ -1,0 +1,112 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "church-platform.fullname" . }}-api-service
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-service
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api-service
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+{{- if .Values.ingress.gateway.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.gateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.gateway.podLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+{{- end }}
+    # Public API traffic enters only through the edge. The gRPC port (7075) is
+    # intentionally absent: no ingress, web, or monitoring allowance exists for
+    # internal-only surfaces.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: web
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.monitoringPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.apiService.port }}
+  egress:
+{{- if and $.Values.mesh.enabled (eq $.Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Credential-bearing internal hop to auth (mTLS + service identity + token).
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: auth
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auth.port }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: mysql
+      ports:
+        - protocol: TCP
+          port: {{ .Values.mysql.port }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: redis
+      ports:
+        - protocol: TCP
+          port: {{ .Values.redis.port }}
+{{- end }}

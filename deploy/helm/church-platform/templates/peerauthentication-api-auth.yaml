@@ -1,0 +1,25 @@
+{{- if and .Values.mesh.enabled (eq .Values.mesh.provider "istio") }}
+{{- /*
+STRICT mTLS is scoped to the credential-bearing workloads, not the whole
+namespace. A namespace-wide policy also rejects ingress-nginx, Prometheus
+scraping and kubelet TCP probes, which are outside the mesh.
+*/}}
+{{- range $component := list "api-service" "auth" }}
+---
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "church-platform.fullname" $ }}-{{ $component }}-strict-mtls
+  namespace: {{ include "church-platform.namespace" $ }}
+  labels:
+    {{- include "church-platform.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: mesh-policy
+spec:
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  mtls:
+    mode: {{ $.Values.mesh.apiAuthMtlsMode }}
+{{- end }}
+{{- end }}

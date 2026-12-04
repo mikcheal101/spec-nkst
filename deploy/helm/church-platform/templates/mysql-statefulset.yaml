@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "church-platform.fullname" . }}-mysql
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+spec:
+  serviceName: {{ include "church-platform.mysqlServiceName" . }}
+  replicas: 1
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mysql
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: mysql
+      annotations:
+        church-platform/encrypted-at-rest: {{ .Values.mysql.storage.encryptedAtRest | quote }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "mysql") }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: mysql
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- if .Values.mysql.tls.required }}
+          args:
+            # Refuse plaintext clients even if the connector is misconfigured.
+            - --require-secure-transport=ON
+            - --tls-version=TLSv1.2,TLSv1.3
+            {{- if .Values.mysql.tls.caSecretName }}
+            - --ssl-ca=/etc/mysql-tls/ca.crt
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: mysql
+              containerPort: {{ .Values.mysql.port }}
+              protocol: TCP
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.auth.database | quote }}
+            - name: MYSQL_USER
+              value: {{ .Values.mysql.auth.username | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "church-platform.dbSecretName" . }}
+                  key: DB_PASSWORD
+            - name: MYSQL_ROOT_HOST
+              value: "%"
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - MYSQL_PWD="$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" --silent
+            failureThreshold: {{ .Values.mysql.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.mysql.probes.startup.periodSeconds }}
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - MYSQL_PWD="$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" --silent
+            periodSeconds: {{ .Values.mysql.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.mysql.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.mysql.probes.readiness.failureThreshold }}
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - MYSQL_PWD="$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u"$MYSQL_USER" --silent
+            initialDelaySeconds: {{ .Values.mysql.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mysql.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.mysql.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.mysql.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            {{- if .Values.mysql.tls.caSecretName }}
+            - name: mysql-tls
+              mountPath: /etc/mysql-tls
+              readOnly: true
+            {{- end }}
+      {{- if .Values.mysql.tls.caSecretName }}
+      volumes:
+        - name: mysql-tls
+          secret:
+            secretName: {{ .Values.mysql.tls.caSecretName }}
+      {{- end }}
+      {{- with (default .Values.scheduling.nodeSelector .Values.mysql.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.mysql.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.mysql.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.mysql.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "church-platform.selectorLabels" . | nindent 10 }}
+          app.kubernetes.io/component: mysql
+        annotations:
+          church-platform/encrypted-at-rest: {{ .Values.mysql.storage.encryptedAtRest | quote }}
+      spec:
+        accessModes:
+          - {{ .Values.mysql.storage.accessMode }}
+        {{- if .Values.mysql.storage.storageClass }}
+        storageClassName: {{ .Values.mysql.storage.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mysql.storage.size }}

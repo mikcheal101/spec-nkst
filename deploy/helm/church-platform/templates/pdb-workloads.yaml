@@ -1,0 +1,98 @@
+{{- if .Values.workloads.web.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "church-platform.fullname" . }}-web
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  {{- if le (int .Values.workloads.web.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
+  minAvailable: {{ .Values.workloads.web.pdb.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+{{- end }}
+{{- if .Values.workloads.apiService.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "church-platform.fullname" . }}-api-service
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-service
+spec:
+  {{- if le (int .Values.workloads.apiService.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
+  minAvailable: {{ .Values.workloads.apiService.pdb.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api-service
+{{- end }}
+{{- if .Values.workloads.auth.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "church-platform.fullname" . }}-auth
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: auth
+spec:
+  {{- if le (int .Values.workloads.auth.replicas) 1 }}
+  maxUnavailable: 1
+  {{- else }}
+  minAvailable: {{ .Values.workloads.auth.pdb.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: auth
+{{- end }}
+{{- if .Values.mysql.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "church-platform.fullname" . }}-mysql
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mysql
+spec:
+  # Single-replica data service: minAvailable=1 would block every drain.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: mysql
+{{- end }}
+{{- if .Values.redis.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "church-platform.fullname" . }}-redis
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  # Single-replica data service: minAvailable=1 would block every drain.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: redis
+{{- end }}

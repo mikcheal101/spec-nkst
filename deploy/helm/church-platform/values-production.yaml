@@ -1,0 +1,209 @@
+# Production environment overrides.
+# Production refuses floating tags, plaintext DB transport, and unencrypted storage.
+environment:
+  name: production
+  clusterId: prod-cluster-1
+  namespace: church-platform
+  region: eu-west-1
+
+images:
+  registry: ghcr.io/example
+  pullPolicy: IfNotPresent
+  # Digests are mandatory in production and are enforced by values.schema.json
+  # plus deploy/scripts/validate-helm-render.sh. Replace at release time.
+  web:
+    repository: nkst/web
+    tag: "1.0.0"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  apiService:
+    repository: nkst/api-service
+    tag: "1.0.0"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  auth:
+    repository: nkst/auth
+    tag: "1.0.0"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+ingress:
+  enabled: true
+  className: nginx
+  webHost: app.example.org
+  apiHost: api.example.org
+  tls:
+    enabled: true
+    issuerRef: letsencrypt-prod
+    secretName: public-tls
+    hstsEnabled: true
+    redirectHttpToHttps: true
+    minVersion: "1.2"
+
+certificates:
+  public:
+    enabled: true
+    duration: 2160h
+    renewBefore: 720h
+
+secrets:
+  external:
+    enabled: true
+    failClosed: true
+    secretStoreRef: church-secret-store-prod
+    refreshInterval: 15m
+  names:
+    db: church-db-credentials
+    auth: church-auth-secrets
+    backup: church-backup-credentials
+    redis: church-redis-credentials
+    metrics: church-metrics-credentials
+  refs:
+    dbPassword: church/prod/db/password
+    dbRootPassword: church/prod/db/root-password
+    dbRestorePassword: church/prod/db/restore-password
+    redisPassword: church/prod/redis/password
+    metricsScrapeToken: church/prod/metrics/scrape-token
+    jwtSecret: church/prod/auth/jwt-secret
+    internalAuthToken: church/prod/internal/auth-token
+    authBackfillLegacyRootPassword: church/prod/auth/legacy-root-password
+    backupObjectStore: church/prod/backup/object-store
+    backupEncryptionKey: church/prod/backup/encryption-key
+
+# Non-secret production configuration only. Secrets stay under `secrets.refs`
+# and are synced by External Secrets Operator; see the allow-list in values.yaml.
+config:
+  logLevel: INFO
+  corsAllowedOrigins: "https://app.example.org"
+  announcementServiceEnabled: false
+  featureFlags:
+    memberSelfService: true
+    membersProvisioningReconciliation: true
+  tracing:
+    enabled: true
+
+workloads:
+  web:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+  apiService:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 1Gi
+  auth:
+    replicas: 3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 1Gi
+
+mysql:
+  image:
+    repository: mysql
+    tag: "8.0"
+  storage:
+    size: 100Gi
+    storageClass: encrypted-gp3
+    snapshotClass: encrypted-gp3-snapshot
+    encryptedAtRest: true
+  tls:
+    required: true
+    # REQUIRED rejects plaintext while accepting the cluster-managed server cert.
+    # Switch to VERIFY_IDENTITY once a CA/truststore Secret is provisioned and
+    # referenced by mysql.tls.caSecretName.
+    sslMode: REQUIRED
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      cpu: "4"
+      memory: 8Gi
+  backup:
+    enabled: true
+    schedule: "0 * * * *"
+    retentionDays: 35
+    rpoSeconds: 3600
+    drillIntervalDays: 90
+    evidenceRetentionMonths: 12
+    objectStorage:
+      bucket: s3://church-backups-prod
+      region: eu-west-1
+      prefix: mysql
+      encryption: AES256
+      tlsRequired: true
+    scratch:
+      size: 20Gi
+      storageClass: encrypted-gp3
+    pdb:
+      enabled: true
+      minAvailable: 1
+
+redis:
+  persistence:
+    size: 20Gi
+    storageClass: encrypted-gp3
+    snapshotClass: encrypted-gp3-snapshot
+    encryptedAtRest: true
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+networkPolicy:
+  enabled: true
+
+scheduling:
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/part-of: church-platform
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/part-of: church-platform
+
+observability:
+  metrics:
+    enabled: true
+  logs:
+    structured: true
+  tracing:
+    enabled: true
+  serviceMonitor:
+    enabled: true
+  alerts:
+    enabled: true
+    certificateExpiryDays: 14
+    availabilityTarget: "99.9"
+    availabilityWindow: 30d
+    owner: platform-engineering
+    severity: critical
+    routing: pagerduty-platform
+  retention:
+    evidenceMonths: 12
+  backup:
+    evidenceRetentionMonths: 12
+
+verification:
+  promotionGate:
+    nonBypassable: true
+    requireApproval: true

@@ -1,0 +1,81 @@
+# Staging environment overrides.
+# Mirrors production topology at reduced scale so rollout/rollback and restore drills are meaningful.
+environment:
+  name: staging
+  clusterId: staging-cluster
+  namespace: church-platform-staging
+  region: eu-west-1
+
+images:
+  registry: ghcr.io/example
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  webHost: app.staging.example.org
+  apiHost: api.staging.example.org
+  tls:
+    enabled: true
+    issuerRef: letsencrypt-staging
+    secretName: public-tls-staging
+
+secrets:
+  external:
+    secretStoreRef: church-secret-store-staging
+  names:
+    db: church-db-credentials-staging
+    auth: church-auth-secrets-staging
+    backup: church-backup-credentials-staging
+    redis: church-redis-credentials-staging
+    metrics: church-metrics-credentials-staging
+  refs:
+    dbPassword: church/staging/db/password
+    dbRootPassword: church/staging/db/root-password
+    dbRestorePassword: church/staging/db/restore-password
+    redisPassword: church/staging/redis/password
+    metricsScrapeToken: church/staging/metrics/scrape-token
+    jwtSecret: church/staging/auth/jwt-secret
+    internalAuthToken: church/staging/internal/auth-token
+    authBackfillLegacyRootPassword: church/staging/auth/legacy-root-password
+    backupObjectStore: church/staging/backup/object-store
+    backupEncryptionKey: church/staging/backup/encryption-key
+
+workloads:
+  web:
+    replicas: 2
+  apiService:
+    replicas: 2
+  auth:
+    replicas: 2
+
+mysql:
+  storage:
+    size: 20Gi
+    encryptedAtRest: true
+  tls:
+    required: true
+    sslMode: REQUIRED
+  backup:
+    schedule: "0 * * * *"
+    retentionDays: 30
+    objectStorage:
+      region: eu-west-1
+      bucket: s3://church-backups-staging
+
+restore:
+  enabled: true
+  # Drill target must never be an application database.
+  targetDatabase: church_restore_drill
+
+redis:
+  persistence:
+    size: 5Gi
+    encryptedAtRest: true
+
+observability:
+  alerts:
+    certificateExpiryDays: 14
+
+verification:
+  promotionGate:
+    requireApproval: true

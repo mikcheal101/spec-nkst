@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "church-platform.apiServiceName" . }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api-service
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "church-platform.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: api-service
+  ports:
+    - name: http
+      port: {{ .Values.workloads.apiService.port }}
+      targetPort: http
+      protocol: TCP
+    # Internal-only gRPC surface. NetworkPolicy and ingress never expose this port.
+    - name: grpc
+      port: {{ .Values.workloads.apiService.grpcPort }}
+      targetPort: grpc
+      protocol: TCP

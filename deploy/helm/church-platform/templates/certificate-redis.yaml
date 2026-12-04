@@ -1,0 +1,32 @@
+{{- if and .Values.redis.enabled .Values.redis.tls.enabled .Values.redis.tls.createCertificate }}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- $svc := include "church-platform.redisServiceName" . -}}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "church-platform.fullname" . }}-redis-tls
+  namespace: {{ $ns }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: redis
+spec:
+  secretName: {{ required "redis.tls.secretName is required" .Values.redis.tls.secretName }}
+  duration: {{ .Values.redis.tls.duration }}
+  renewBefore: {{ .Values.redis.tls.renewBefore }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - {{ $svc | quote }}
+    - {{ printf "%s.%s.svc" $svc $ns | quote }}
+    - {{ printf "%s.%s.svc.cluster.local" $svc $ns | quote }}
+  ipAddresses:
+    # Local probes connect over the loopback interface; the SAN keeps hostname
+    # verification enabled instead of disabling certificate checks.
+    - 127.0.0.1
+  issuerRef:
+    name: {{ required "redis.tls.issuerRef is required when redis.tls.createCertificate=true" .Values.redis.tls.issuerRef }}
+    kind: {{ .Values.redis.tls.issuerKind }}
+    group: cert-manager.io
+{{- end }}

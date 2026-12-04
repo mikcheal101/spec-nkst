@@ -1,0 +1,10 @@
+{{- include "church-platform.validateProduction" . }}
+Release {{ .Release.Name }} ({{ .Chart.Name }}-{{ .Chart.Version }}) deployed to namespace {{ include "church-platform.namespace" . }}.
+
+Environment: {{ .Values.environment.name }}
+Public web host: {{ .Values.ingress.webHost }}
+Public API host: {{ .Values.ingress.apiHost }}
+
+Before promoting this release, complete the Deployment Verification Record defined in
+specs/012-k8s-deployment/contracts/deployment-verification-contract.md. Promotion is
+forbidden unless all 16 required checks pass.

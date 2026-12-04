@@ -1,13 +1,12 @@
 <!--
 Sync Impact Report
-- Version change: 3.1.0 → 3.1.1
+- Version change: 3.1.1 → 3.1.2
 - Modified principles:
-  - III. Zero-Trust Security, Credential Lifecycle & RBAC Enforcement: TLS scope clarified — local Docker Compose is a non-deployment dev/test environment using synthetic credentials; deployed TLS verification is owned by the deployment specification, and a deferred verification must name a reserved follow-up spec ID (for example `TBD-K8S-DEPLOY`) in plan/spec/tasks/deployment docs.
-  - VII. Scoped Web UX/QA Automation & Negative Security Tests: registration is required only where self-registration exists; this platform has no public sign-up route and provisions accounts administratively.
-- Added sections: none (Constitution Exception Register already exists from 3.1.0)
+  - III. Zero-Trust Security, Credential Lifecycle & RBAC Enforcement: clarified deployment-time TLS policy expectations (modern TLS only, obsolete protocol/weak cipher rejection), production data-at-rest encryption requirement, and non-bypassable promotion gates for required quality/security checks.
+  - XI. Adversarial Threat Modeling & Zero-Vulnerability Engineering: negative-test evidence must record exact denial/failure status or error code and assert zero unauthorized side effects for every touched security/control surface.
+- Added sections: none
 - Removed sections: none
-- Prior amendment (3.0.0 → 3.1.0): rate-limit wording, WCAG 2.1 AA, Constitution Exception Register
-- Affected artifacts reviewed: feature 011 spec/plan/tasks/quickstart, /speckit.analyze, /speckit.plan, /speckit.implement gate checklists
+- Templates/commands reviewed: .specify/templates/plan-template.md, tasks-template.md, spec-template.md, checklist-template.md, commands/*.md (no runtime contradictions found; templates remain generic)
 - Follow-up TODOs: CE-011-01 (Tailwind migration) expires 2027-06-30
 -->
 # church-management-system Constitution
@@ -17,9 +16,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.1.1 |
+| **Constitution Version** | 3.1.2 |
 | **Ratified** | 2026-11-29 |
-| **Last Amended** | 2026-12-02 |
+| **Last Amended** | 2026-12-03 |
 
 ---
 
@@ -98,9 +97,11 @@ Secrets, credentials, private keys, tokens, and sensitive connection strings MUS
 
 Secret scanning MUST cover all configuration formats, including `.properties`, `.yml`/`.yaml`, compose files, scripts (Bash, PowerShell, Python), and any other tracked config format. Scans MUST inspect file contents directly, MUST run independently of `.git` presence, and MUST NOT rely on repository metadata to locate candidate files.
 
-Sensitive data in transit MUST use TLS. Local Docker Compose is a non-deployment development/test environment using synthetic credentials only; TLS is mandatory in deployed environments, and verification of deployed TLS is owned by the deployment specification (for example, the Kubernetes manifests). When deployed TLS verification is deferred, the deferral MUST name a reserved follow-up spec ID (for example, `TBD-K8S-DEPLOY`) in the plan, spec, tasks, and deployment documentation so the outstanding control remains auditable until that spec verifies it. Sensitive data at rest MUST be protected according to data classification and platform capabilities.
+Sensitive data in transit MUST use TLS. Local Docker Compose is a non-deployment development/test environment using synthetic credentials only; TLS is mandatory in deployed environments, and verification of deployed TLS is owned by the deployment specification (for example, the Kubernetes manifests). When deployed TLS verification is deferred, the deferral MUST name a reserved follow-up spec ID (for example, `TBD-K8S-DEPLOY`) in the plan, spec, tasks, and deployment documentation so the outstanding control remains auditable until that spec verifies it. Deployed public and credential-bearing internal transport MUST use modern TLS configuration, reject obsolete protocol versions and weak cipher suites, and provide auditable verification evidence.
 
-Input validation, output encoding/serialization safety, secure defaults, and dependency vulnerability management MUST be applied to all exposed surfaces. Security review is mandatory for auth/RBAC, data access, cryptography, file handling, external integrations, and infrastructure-facing changes.
+Sensitive data at rest MUST be protected according to data classification and platform capabilities; production authoritative data stores and their persistent volumes/backups MUST be encrypted at rest, with encryption configuration and verification evidence captured in deployment/release artifacts.
+
+Input validation, output encoding/serialization safety, secure defaults, and dependency vulnerability management MUST be applied to all exposed surfaces. Security review is mandatory for auth/RBAC, data access, cryptography, file handling, external integrations, and infrastructure-facing changes. Production promotion gates for required quality/security checks MUST be non-bypassable: an artifact that fails a required gate MUST NOT be manually deployed/promoted without a time-bound, approved exception recorded with owner, rationale, risk assessment, expiry date, and remediation plan.
 
 **Rationale**: Zero-trust RBAC, fail-closed scope derivation, credential lifecycle controls, and complete secret scanning protect users and data from cross-tenant access, stolen credentials, and leaked secrets in distributed deployments.
 
@@ -334,7 +335,7 @@ Every feature, endpoint, query, UI flow, and configuration change MUST be engine
 
 The target is zero known, unremediated CRITICAL or HIGH vulnerabilities. Any identified vulnerability or missing negative test MUST block completion and merge unless formally risk-accepted with owner, rationale, and expiry date. Risk acceptance MUST NOT substitute for a required negative test on an auth/RBAC/scoping change without explicit approval recorded in the PR.
 
-Security regression tests MUST assert exact denial status/error codes, exact scoped result totals/content, and zero unauthorized side effects. Threat-model notes, negative-test evidence, and risk-acceptance records MUST be included in the PR and retained as reviewable artifacts.
+Security regression tests MUST assert exact denial status/error codes, exact scoped result totals/content, and zero unauthorized side effects. Every negative security/control test evidence artifact MUST record the expected and observed exact denial/failure status or error code and explicitly confirm zero unauthorized side effects (no state change, no data leak, no privilege widening, no unauthorized network exposure). Threat-model notes, negative-test evidence, and risk-acceptance records MUST be included in the PR and retained as reviewable artifacts.
 
 **Rationale**: Defensive engineering that starts from the attacker's perspective finds authorization gaps, credential weaknesses, and race conditions before release. Blocking completion on unresolved vulnerabilities or missing negative tests keeps the zero-vulnerability target enforceable.
 
@@ -467,4 +468,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 3.1.1 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-02
+**Version**: 3.1.2 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-03

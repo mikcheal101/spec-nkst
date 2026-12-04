@@ -1,0 +1,44 @@
+{{- if .Values.observability.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "church-platform.fullname" . }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: observability
+    prometheus: {{ .Values.observability.serviceMonitor.prometheusLabel }}
+    {{- with .Values.observability.serviceMonitor.additionalLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ include "church-platform.namespace" . }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: church-platform
+    # Only the services that actually expose /actuator/prometheus. The web tier is
+    # deliberately excluded: nginx serves the SPA and returns 404 for actuator paths.
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values:
+          - api-service
+          - auth
+  endpoints:
+    - port: http
+      path: {{ .Values.observability.metrics.path }}
+      scheme: http
+      interval: {{ .Values.observability.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.observability.serviceMonitor.scrapeTimeout }}
+      honorLabels: true
+      # Actuator is authenticated. The scrape credential is a dedicated bearer token
+      # synced from the external secret store and accepted only on the metrics path.
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "church-platform.metricsSecretName" . }}
+          key: {{ required "observability.serviceMonitor.scrapeTokenSecretKey is required" .Values.observability.serviceMonitor.scrapeTokenSecretKey }}
+          optional: false
+{{- end }}

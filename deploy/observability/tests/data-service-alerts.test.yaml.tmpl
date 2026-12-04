@@ -1,0 +1,79 @@
+# Prometheus rule unit test for the data-service availability alert (T067).
+#
+# The verify-observability.sh script substitutes __NAMESPACE__ and __FULLNAME__
+# from the rendered chart, then runs `promtool test rules` against the rendered
+# PrometheusRule. The alert must fire from a real kube-state-metrics series
+# (kube_pod_status_ready) and must stay quiet when both data services are ready
+# or when no matching series exists.
+rule_files:
+  - ./prometheus-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: mysql-not-ready-fires
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-mysql-0",condition="true"}'
+        values: '0x12'
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-redis-0",condition="true"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChurchPlatformDataServiceDown
+        exp_alerts:
+          - exp_labels:
+              namespace: "__NAMESPACE__"
+              pod: "__FULLNAME__-mysql-0"
+              severity: critical
+              owner: platform-engineering
+              routing: pagerduty-platform
+              runbook_url: https://runbooks.example.org/church-platform
+            exp_annotations:
+              summary: "MySQL or Redis is unavailable"
+              description: "Data-service pod __FULLNAME__-mysql-0 has been not ready for 5m."
+              threshold: "kube_pod_status_ready == 0 for 5m"
+              metric_source: "kube-state-metrics"
+              runbook_url: https://runbooks.example.org/church-platform
+  - name: redis-not-ready-fires
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-mysql-0",condition="true"}'
+        values: '1x12'
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-redis-0",condition="true"}'
+        values: '0x12'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChurchPlatformDataServiceDown
+        exp_alerts:
+          - exp_labels:
+              namespace: "__NAMESPACE__"
+              pod: "__FULLNAME__-redis-0"
+              severity: critical
+              owner: platform-engineering
+              routing: pagerduty-platform
+              runbook_url: https://runbooks.example.org/church-platform
+            exp_annotations:
+              summary: "MySQL or Redis is unavailable"
+              description: "Data-service pod __FULLNAME__-redis-0 has been not ready for 5m."
+              threshold: "kube_pod_status_ready == 0 for 5m"
+              metric_source: "kube-state-metrics"
+              runbook_url: https://runbooks.example.org/church-platform
+  - name: ready-data-services-stay-quiet
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-mysql-0",condition="true"}'
+        values: '1x12'
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="__FULLNAME__-redis-0",condition="true"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChurchPlatformDataServiceDown
+        exp_alerts: []
+  - name: unrelated-pod-does-not-false-fire
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_ready{namespace="__NAMESPACE__",pod="unrelated-0",condition="true"}'
+        values: '0x12'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChurchPlatformDataServiceDown
+        exp_alerts: []

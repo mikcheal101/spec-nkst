@@ -1,0 +1,123 @@
+# Helm Values Contract: church-platform
+
+# This contract defines required environment values. It is a design contract for
+# planning/tasks; implementation may split into values.schema.json and values files.
+
+environment:
+  name: production            # dev | staging | production
+  namespace: church-platform
+
+images:
+  registry: ghcr.io/example
+  pullPolicy: IfNotPresent
+  web:
+    repository: nkst/web
+    tag: "1.0.0"              # immutable version; production MUST NOT use floating tags
+    digest: ""                # preferred in production
+  apiService:
+    repository: nkst/api-service
+    tag: "1.0.0"
+    digest: ""
+  auth:
+    repository: nkst/auth
+    tag: "1.0.0"
+    digest: ""
+
+ingress:
+  enabled: true
+  className: nginx            # or gateway controller class
+  webHost: app.example.org
+  apiHost: api.example.org
+  tls:
+    enabled: true
+    issuerRef: letsencrypt-prod
+    secretName: public-tls
+    hstsEnabled: true
+    redirectHttpToHttps: true
+
+secrets:
+  external:
+    enabled: true
+    secretStoreRef: church-secret-store
+    refreshInterval: 1h
+  refs:
+    dbPassword: church/db/password
+    dbRootPassword: church/db/root-password
+    jwtSecret: church/auth/jwt-secret
+    internalAuthToken: church/internal/auth-token
+    authBackfillLegacyRootPassword: church/auth/legacy-root-password
+    backupObjectStore: church/backup/object-store
+
+workloads:
+  web:
+    replicas: 2
+    resources:
+      requests: { cpu: 100m, memory: 128Mi }
+      limits:   { cpu: 500m, memory: 512Mi }
+  apiService:
+    replicas: 2
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits:   { cpu: 1000m, memory: 1Gi }
+  auth:
+    replicas: 2
+    resources:
+      requests: { cpu: 250m, memory: 512Mi }
+      limits:   { cpu: 1000m, memory: 1Gi }
+
+mysql:
+  enabled: true
+  architecture: standalone     # first release single cluster/region
+  image: mysql:8.0
+  storage:
+    size: 20Gi
+    storageClass: ""
+  backup:
+    enabled: true
+    schedule: "0 */1 * * *"   # RPO <= 1h
+    objectStorage:
+      bucket: s3://church-backups-prod
+      endpoint: ""
+      region: ""
+      prefix: mysql
+    retentionDays: 30
+
+redis:
+  enabled: true
+  image: redis:7-alpine
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+
+observability:
+  metrics:
+    enabled: true
+  logs:
+    structured: true
+  tracing:
+    enabled: true
+  alerts:
+    certificateExpiryDays: 14
+
+verification:
+  # Canonical required checks are owned by
+  # specs/012-k8s-deployment/contracts/deployment-verification-contract.md (D1).
+  # This list MUST mirror the canonical contract; drift is a release-gate failure.
+  requiredChecks:
+    - public-tls
+    - http-redirect
+    - internal-mtls
+    - dependency-connectivity
+    - probe-behavior
+    - secret-sourcing
+    - secret-rotation
+    - backup-restore-readiness
+    - migration-gate
+    - authz-boundaries
+    - promotion-gate
+    - storage-encryption
+    - availability-sli
+    - observability-alerting
+    - internal-surface-exposure
+    - rollout-timing

@@ -39,6 +39,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
+        // The scrape credential is not a user JWT; its filter already authenticated the
+        // exact /actuator/prometheus path. Never re-validate that bearer value as a JWT.
+        if (Boolean.TRUE.equals(request.getAttribute(MetricsScrapeAuthFilter.AUTHENTICATED_ATTRIBUTE))) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         String correlationId = request.getHeader("X-Correlation-ID");
         if (correlationId == null || correlationId.isBlank()) correlationId = UUID.randomUUID().toString();
         MDC.put("correlationId", correlationId);

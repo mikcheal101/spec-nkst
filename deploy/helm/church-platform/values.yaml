@@ -1,0 +1,584 @@
+# Default values for the church-platform chart.
+# Environment-specific differences live only in values-<env>.yaml; do not fork templates.
+# Secrets are NEVER set here or in any values file. They are referenced by external
+# secret-manager paths under `secrets.refs` and synced by External Secrets Operator.
+
+nameOverride: ""
+fullnameOverride: ""
+
+environment:
+  # dev | staging | production
+  name: dev
+  clusterId: ""
+  namespace: church-platform
+  region: ""
+  # Prefer `helm --create-namespace`. Set true only when the release must own its Namespace.
+  createNamespace: false
+
+images:
+  registry: ghcr.io/example
+  pullPolicy: IfNotPresent
+  # Production MUST pin a digest. A non-empty digest takes precedence over tag.
+  web:
+    repository: nkst/web
+    tag: "1.0.0"
+    digest: ""
+  apiService:
+    repository: nkst/api-service
+    tag: "1.0.0"
+    digest: ""
+  auth:
+    repository: nkst/auth
+    tag: "1.0.0"
+    digest: ""
+
+imagePullSecrets: []
+#  - name: registry-credentials
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+  # Per-workload cloud/SPIFFE identity bindings. Global annotations apply to all
+  # service accounts; component annotations are merged on top.
+  components:
+    web:
+      annotations: {}
+    apiService:
+      annotations: {}
+    auth:
+      annotations: {}
+    mysql:
+      annotations: {}
+    redis:
+      annotations: {}
+    mysql-migration:
+      annotations: {}
+    mysql-backup:
+      annotations: {}
+    mysql-restore:
+      annotations: {}
+
+# Non-secret runtime configuration shared by application workloads.
+#
+# ConfigMap-allowed keys ONLY: non-secret hostnames/URLs, ports, log levels,
+# feature flags, correlation header name, tracing toggles, and resource tuning.
+# NEVER place credentials, signing keys, object-store secrets, or TLS private
+# material here. Those belong in `secrets.refs` and
+# are synced by External Secrets Operator. `church-platform.validateNoInlineSecrets`
+# fails the render if a secret-shaped key appears in this map.
+config:
+  springProfiles: ""
+  logLevel: INFO
+  corsAllowedOrigins: ""
+  apiServiceUrl: ""
+  authServiceUrl: ""
+  announcementServiceEnabled: false
+  announcementServiceUrl: ""
+  kafkaBootstrapServers: ""
+  elasticsearchUrl: ""
+  featureFlags:
+    memberSelfService: true
+    membersProvisioningReconciliation: true
+  tracing:
+    enabled: true
+    otlpEndpoint: ""
+  correlationIdHeader: X-Correlation-ID
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+scheduling:
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  webHost: app.example.org
+  apiHost: api.example.org
+  pathType: Prefix
+  # Only approved public API prefixes are routed. Internal-only api-service
+  # surfaces are never listed here (contract: network-policy-contract.md I1).
+  publicApiPaths:
+    - /api
+  tls:
+    enabled: true
+    issuerRef: letsencrypt-prod
+    issuerKind: ClusterIssuer
+    secretName: public-tls
+    hstsEnabled: true
+    hstsMaxAgeSeconds: 31536000
+    hstsIncludeSubDomains: true
+    hstsPreload: false
+    redirectHttpToHttps: true
+    minVersion: "1.2"
+    preferredVersion: "1.3"
+    # Explicitly rejected: SSLv3, TLS 1.0, TLS 1.1 and NULL/EXPORT/RC4/3DES ciphers.
+    cipherSuites: "ECDHE-ECDSA-AES128-GCM-SHA256,ECDHE-RSA-AES128-GCM-SHA256,ECDHE-ECDSA-AES256-GCM-SHA384,ECDHE-RSA-AES256-GCM-SHA384,ECDHE-ECDSA-CHACHA20-POLY1305,ECDHE-RSA-CHACHA20-POLY1305"
+    # Render server-level ssl_protocols/ssl_ciphers (and the internal-surface deny
+    # locations) through the nginx server-snippet annotation. The ingress
+    # controller must allow snippet annotations; otherwise mirror these values in
+    # the controller ConfigMap (documented in docs/deployment/kubernetes.md).
+    useServerSnippet: true
+    # Deny actuator/internal management paths at the public edge even though the
+    # API ingress only routes the approved prefixes (contract I1).
+    denyInternalPaths: true
+    internalPathPattern: "^/(actuator|internal|api/v1/internal)(/|$)"
+  gateway:
+    enabled: false
+    className: ""
+    listenerName: https
+    sectionName: ""
+    # Gateway implementation identity, used by NetworkPolicy when enabled.
+    namespace: istio-system
+    podLabels:
+      app: istio-ingressgateway
+
+certificates:
+  public:
+    enabled: true
+    duration: 2160h
+    renewBefore: 360h
+    privateKeyAlgorithm: ECDSA
+    privateKeySize: 256
+
+secrets:
+  external:
+    enabled: true
+    # Set to false only for local, non-production dry runs that never leave the workstation.
+    failClosed: true
+    secretStoreRef: church-secret-store
+    secretStoreKind: ClusterSecretStore
+    refreshInterval: 1h
+  names:
+    db: church-db-credentials
+    auth: church-auth-secrets
+    backup: church-backup-credentials
+    redis: church-redis-credentials
+    metrics: church-metrics-credentials
+  refs:
+    dbPassword: church/db/password
+    dbRootPassword: church/db/root-password
+    dbRestorePassword: church/db/restore-password
+    redisPassword: church/redis/password
+    metricsScrapeToken: church/metrics/scrape-token
+    jwtSecret: church/auth/jwt-secret
+    internalAuthToken: church/internal/auth-token
+    authBackfillLegacyRootPassword: church/auth/legacy-root-password
+    backupObjectStore: church/backup/object-store
+    backupEncryptionKey: church/backup/encryption-key
+
+workloads:
+  web:
+    replicas: 2
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    probes:
+      startup:
+        failureThreshold: 30
+        periodSeconds: 5
+      readiness:
+        initialDelaySeconds: 5
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      liveness:
+        initialDelaySeconds: 20
+        periodSeconds: 15
+        timeoutSeconds: 3
+        failureThreshold: 3
+    pdb:
+      enabled: true
+      minAvailable: 1
+    podAnnotations: {}
+  apiService:
+    replicas: 2
+    port: 82
+    grpcPort: 7075
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+    probes:
+      startup:
+        failureThreshold: 40
+        periodSeconds: 5
+      readiness:
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      liveness:
+        initialDelaySeconds: 40
+        periodSeconds: 15
+        timeoutSeconds: 3
+        failureThreshold: 4
+    pdb:
+      enabled: true
+      minAvailable: 1
+    podAnnotations: {}
+  auth:
+    replicas: 2
+    port: 81
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+    probes:
+      startup:
+        failureThreshold: 40
+        periodSeconds: 5
+      readiness:
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      liveness:
+        initialDelaySeconds: 40
+        periodSeconds: 15
+        timeoutSeconds: 3
+        failureThreshold: 4
+    pdb:
+      enabled: true
+      minAvailable: 1
+    podAnnotations: {}
+
+mysql:
+  enabled: true
+  architecture: standalone
+  image:
+    repository: mysql
+    tag: "8.0"
+    digest: ""
+    # Third-party image: do not inherit the application registry prefix.
+    registry: ""
+  port: 3306
+  auth:
+    database: church_api_db
+    username: sa
+    additionalDatabases:
+      - church_auth_db
+  # Database used by the auth service (member credentials/sessions).
+  authService:
+    database: church_auth_db
+  storage:
+    size: 20Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    # Production requires encrypted-at-rest volumes. Empty = cluster default class.
+    encryptedAtRest: false
+    snapshotClass: ""
+  probes:
+    startup:
+      failureThreshold: 30
+      periodSeconds: 10
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 6
+    liveness:
+      initialDelaySeconds: 60
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 6
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # Production connections must use TLS. The chart renders the JDBC sslMode
+  # requirement into the shared ConfigMap.
+  tls:
+    required: false
+    sslMode: REQUIRED
+    caSecretName: ""
+  pdb:
+    enabled: true
+    minAvailable: 1
+  # Separate schema for the migration gate so the application user can only
+  # read it, never forge the revision marker.
+  gate:
+    database: church_control
+  migration:
+    enabled: true
+    image:
+      repository: mysql
+      tag: "8.0"
+      digest: ""
+      registry: ""
+    backoffLimit: 1
+    ttlSecondsAfterFinished: 86400
+    # Additive, idempotent SQL only. Never destructive.
+    statements: []
+  backup:
+    enabled: true
+    schedule: "0 * * * *"
+    retentionDays: 30
+    image:
+      repository: mysql
+      tag: "8.0"
+      digest: ""
+      registry: ""
+    # Uploader runs as a second container so the dump image stays minimal.
+    uploadImage:
+      repository: amazon/aws-cli
+      tag: "2"
+      digest: ""
+      registry: ""
+    activeDeadlineSeconds: 3600
+    backoffLimit: 1
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 3
+    objectStorage:
+      bucket: s3://church-backups-dev
+      endpoint: ""
+      region: ""
+      prefix: mysql
+      encryption: AES256
+      # Optional customer-managed KMS key for SSE-KMS. Empty = SSE-S3 AES256.
+      kmsKeyId: ""
+      tlsRequired: true
+    scratch:
+      # Leave empty to let the chart create a dedicated scratch PVC.
+      existingClaim: ""
+      size: 5Gi
+      storageClass: ""
+    pdb:
+      enabled: false
+    # RPO/RTO and drill evidence expectations (SC-008).
+    rpoSeconds: 3600
+    drillIntervalDays: 90
+    evidenceRetentionMonths: 12
+
+restore:
+  # Render the restore Job only when sourceObject/targetDatabase are provided
+  # (clean-environment drill). Never runs automatically on a normal release.
+  enabled: false
+  # Safety valve: refuse to restore over a live application database.
+  allowOverwriteLive: false
+  image:
+    repository: mysql
+    tag: "8.0"
+    digest: ""
+    registry: ""
+  downloadImage:
+    repository: amazon/aws-cli
+    tag: "2"
+    digest: ""
+    registry: ""
+  sourceObject: ""
+  targetDatabase: ""
+  cleanupAfter: true
+  rtoSeconds: 7200
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  # Restore access is authenticated, least-privilege, and auditable. The
+  # migration Job provisions this account with privileges on targetDatabase
+  # only; the restore Job never authenticates as root.
+  serviceAccountName: ""
+  username: church_restore
+  auditLogEnabled: true
+  auditActor: church-platform-restore
+  leastPrivilege: true
+
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7-alpine
+    digest: ""
+    registry: ""
+  port: 6379
+  # Redis never listens on a plaintext port. Clients authenticate with the
+  # password synced from the external secret store and verify the server cert.
+  tls:
+    enabled: true
+    createCertificate: true
+    secretName: redis-tls
+    issuerRef: internal-ca
+    issuerKind: ClusterIssuer
+    duration: 2160h
+    renewBefore: 360h
+  auth:
+    enabled: true
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    encryptedAtRest: false
+    snapshotClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  probes:
+    startup:
+      failureThreshold: 30
+      periodSeconds: 5
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    liveness:
+      initialDelaySeconds: 20
+      periodSeconds: 15
+      timeoutSeconds: 3
+      failureThreshold: 4
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+mesh:
+  enabled: true
+  provider: istio
+  # Namespace of the Istio control plane; sidecars need egress to it for xDS
+  # configuration and certificates when NetworkPolicy default-deny is on.
+  controlPlaneNamespace: istio-system
+  trustDomain: cluster.local
+  # STRICT mTLS for the API -> Auth credential-bearing hop.
+  apiAuthMtlsMode: STRICT
+  # Request sidecars for the application workloads so web/api/auth speak mTLS to
+  # each other. Platform injection must also be enabled for the namespace.
+  injectSidecar: true
+  # Workload identities allowed to call the auth service on its application port.
+  allowedAuthCallers:
+    - web
+    - api-service
+  # The platform Prometheus identity, when metrics are scraped through the mesh.
+  # Set to "" when metrics scraping happens outside the mesh.
+  monitoringPrincipal: cluster.local/ns/monitoring/sa/prometheus
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  ingressPodLabels:
+    app.kubernetes.io/name: ingress-nginx
+  monitoringNamespace: monitoring
+  monitoringPodLabels:
+    app.kubernetes.io/name: prometheus
+  dnsNamespace: kube-system
+  dnsPodLabels:
+    k8s-app: kube-dns
+  # Pods allowed to reach MySQL. Migration/backup/restore run as Jobs in this
+  # namespace and are selected by their component label.
+  mysqlClients:
+    - api-service
+    - auth
+    - mysql-migration
+    - mysql-backup
+    - mysql-restore
+  # Pods allowed to reach Redis.
+  redisClients:
+    - api-service
+    - auth
+
+observability:
+  metrics:
+    enabled: true
+    path: /actuator/prometheus
+    port: http
+    # Optional annotation-based scraping for clusters without the Prometheus
+    # Operator. ServiceMonitor is the source of record when enabled.
+    podAnnotations: false
+  logs:
+    structured: true
+    format: json
+  tracing:
+    enabled: true
+    backend: otlp
+    serviceNamespace: church-platform
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+    # Prometheus Operator label used by the platform's selector.
+    prometheusLabel: platform
+    # Authenticated actuator metrics: the ServiceMonitor presents this bearer token to
+    # api-service/auth. The matching credential is synced from the external secret store.
+    scrapeTokenSecretKey: METRICS_SCRAPE_TOKEN
+    additionalLabels: {}
+  sli:
+    # External synthetic probe/edge metric that is the source of record.
+    probeJob: church-platform-public
+    target: "99.9"
+    window: 30d
+    recordingRule: church_platform:availability:ratio30d
+  alerts:
+    enabled: true
+    certificateExpiryDays: 14
+    # cert-manager exposes certmanager_certificate_expiration_timestamp_seconds.
+    certificateExpiryMetric: certmanager_certificate_expiration_timestamp_seconds
+    availabilityTarget: "99.9"
+    availabilityWindow: 30d
+    owner: platform-engineering
+    severity: critical
+    routing: pagerduty-platform
+    runbookUrl: https://runbooks.example.org/church-platform
+    thresholds:
+      availabilityRatio: 0.999
+      errorRate: 0.01
+      latencyP95Seconds: 1
+      probeRestartCount: 3
+      certExpirySeconds: 1209600
+    additionalLabels: {}
+
+verification:
+  # Canonical owner: specs/012-k8s-deployment/contracts/deployment-verification-contract.md (D1).
+  # This list MUST mirror the 16 canonical checks; drift is a release-gate failure.
+  contractPath: specs/012-k8s-deployment/contracts/deployment-verification-contract.md
+  recordTemplatePath: specs/012-k8s-deployment/evidence/deployment-verification-record.template.md
+  requiredChecks:
+    - public-tls
+    - http-redirect
+    - internal-mtls
+    - dependency-connectivity
+    - probe-behavior
+    - secret-sourcing
+    - secret-rotation
+    - backup-restore-readiness
+    - migration-gate
+    - authz-boundaries
+    - promotion-gate
+    - storage-encryption
+    - availability-sli
+    - observability-alerting
+    - internal-surface-exposure
+    - rollout-timing
+  promotionGate:
+    nonBypassable: true
+    requireApproval: true
+  load:
+    concurrentUsers: 200
+    requestsPerSecond: 100
+    maxFailedRequests: 0

@@ -33,7 +33,9 @@ public class SecurityConfig {
     private CorsProperties corsProperties;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity, JwtAuthFilter jwtAuthFilter, com.mikkytrionze.churchmanagement.shared.security.RateLimitFilter rateLimitFilter) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity, JwtAuthFilter jwtAuthFilter,
+                                                   com.mikkytrionze.churchmanagement.shared.security.RateLimitFilter rateLimitFilter,
+                                                   com.mikkytrionze.churchmanagement.shared.security.MetricsScrapeAuthFilter metricsScrapeAuthFilter) throws Exception {
         return httpSecurity
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
@@ -44,6 +46,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(metricsScrapeAuthFilter, JwtAuthFilter.class)
                 .build();
     }
 

@@ -314,4 +314,67 @@ class InternalCredentialControllerTest {
         assertTrue(response.getBody().linked());
         assertFalse(response.getBody().replayed());
     }
+
+    @Test
+    void completesACredentiallessAccountWhenTheRequestHasNoMemberId() {
+        User existing = User.builder().id(14L).username("legacy").accountStatus(AccountStatus.ACTIVE)
+                .password(null).passwordIssuedAt(null).build();
+        when(userRepository.findByUsername("legacy")).thenReturn(Optional.of(existing));
+        when(credentialLifecycleService.issue(eq(existing), eq(null), eq("internal"),
+                eq("MEMBER_CREATED"))).thenReturn(credential());
+
+        ResponseEntity<InternalProvisionResponse> response = controller.provision(
+                new InternalProvisionRequest(null, "legacy", List.of()));
+
+        assertNotNull(response.getBody());
+        assertNull(existing.getProvisionedMemberId());
+        assertFalse(response.getBody().replayed());
+    }
+
+    @Test
+    void resumesAnInterruptedProvisioningForTheSameLinkedMember() {
+        User existing = User.builder().id(15L).username("0240000008").accountStatus(AccountStatus.ACTIVE)
+                .password(null).passwordIssuedAt(null).provisionedMemberId(11L).build();
+        when(userRepository.findByUsername("0240000008")).thenReturn(Optional.of(existing));
+        when(memberUserLinkRepository.existsByUserIdAndMemberId(15L, 10L)).thenReturn(true);
+        when(credentialLifecycleService.issue(eq(existing), eq(null), eq("internal"),
+                eq("MEMBER_CREATED"))).thenReturn(credential());
+
+        ResponseEntity<InternalProvisionResponse> response = controller.provision(
+                request("0240000008", List.of()));
+
+        assertNotNull(response.getBody());
+        assertEquals(10L, existing.getProvisionedMemberId());
+        assertFalse(response.getBody().replayed());
+    }
+
+    @Test
+    void bindsAnExistingIssuedAccountAlreadyLinkedToTheSameMember() {
+        User existing = User.builder().id(16L).username("0240000010").accountStatus(AccountStatus.ACTIVE)
+                .password("hash").passwordIssuedAt(NOW).temporaryPasswordExpiresAt(NOW.plusSeconds(60))
+                .build();
+        when(userRepository.findByUsername("0240000010")).thenReturn(Optional.of(existing));
+        when(memberUserLinkRepository.existsByUserIdAndMemberId(16L, 10L)).thenReturn(true);
+
+        ResponseEntity<InternalProvisionResponse> response = controller.provision(
+                request("0240000010", List.of("MEMBER_UNBAPTISED")));
+
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().replayed());
+        assertEquals(10L, existing.getProvisionedMemberId());
+        verify(userRepository).save(existing);
+    }
+
+    @Test
+    void relinkRejectsANullMemberId() {
+        User existing = User.builder().id(7L).username("0240000009").provisionedMemberId(10L).build();
+        when(userRepository.findByUsername("0240000009")).thenReturn(Optional.of(existing));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> controller.relink(new InternalRelinkRequest(null, "0240000009")));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("ACCOUNT_LINK_REQUIRES_VERIFICATION", ex.getCode());
+        verify(memberLinkService, never()).link(any(), any());
+    }
 }

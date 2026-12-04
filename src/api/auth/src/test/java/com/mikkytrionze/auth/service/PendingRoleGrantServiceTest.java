@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.auth.roles.domain.model.Role;
@@ -18,6 +19,7 @@ import com.mikkytrionze.role.application.dto.ERole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -118,5 +120,87 @@ class PendingRoleGrantServiceTest {
 
         assertTrue(service.apply(10L, 6L).isEmpty());
         verify(userRepository, never()).findById(any());
+    }
+
+    @Test
+    void deferIgnoresMissingIdentifiers() {
+        service.defer(null, ERole.DEACON);
+        service.defer(10L, null);
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void applyIgnoresMissingIdentifiers() {
+        assertTrue(service.apply(null, 6L).isEmpty());
+        assertTrue(service.apply(10L, null).isEmpty());
+
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void applyInitializesTheRoleSetWhenTheUserHasNone() {
+        PendingRoleGrant deaconGrant = grant("DEACON");
+        Role deacon = Role.builder().id(1L).name(ERole.DEACON).build();
+        User user = User.builder().id(6L).username("linked").build();
+        user.setRoles(null);
+        when(repository.findByMemberId(10L)).thenReturn(List.of(deaconGrant));
+        when(userRepository.findById(6L)).thenReturn(Optional.of(user));
+        when(roleService.findByName(ERole.DEACON)).thenReturn(Optional.of(deacon));
+
+        assertEquals(List.of(ERole.DEACON), service.apply(10L, 6L));
+
+        assertEquals(Set.of(deacon), user.getRoles());
+        verify(userRepository).save(user);
+        verify(repository).deleteAll(List.of(deaconGrant));
+    }
+
+    @Test
+    void applySkipsARoleTheUserAlreadyHas() {
+        PendingRoleGrant deaconGrant = grant("DEACON");
+        Role deacon = Role.builder().id(1L).name(ERole.DEACON).build();
+        User user = User.builder().id(6L).username("linked")
+                .roles(new java.util.HashSet<>(Set.of(deacon))).build();
+        when(repository.findByMemberId(10L)).thenReturn(List.of(deaconGrant));
+        when(userRepository.findById(6L)).thenReturn(Optional.of(user));
+        when(roleService.findByName(ERole.DEACON)).thenReturn(Optional.of(deacon));
+
+        assertEquals(List.of(ERole.DEACON), service.apply(10L, 6L));
+
+        assertEquals(Set.of(deacon), user.getRoles());
+        verify(repository).deleteAll(List.of(deaconGrant));
+    }
+
+    @Test
+    void applyToleratesNullAndIdlessExistingRoles() {
+        PendingRoleGrant deaconGrant = grant("DEACON");
+        Role deacon = Role.builder().id(1L).name(ERole.DEACON).build();
+        Set<Role> existing = new java.util.HashSet<>();
+        existing.add(null);
+        existing.add(Role.builder().id(null).name(ERole.ELDER).build());
+        existing.add(Role.builder().id(99L).name(ERole.ELDER).build());
+        User user = User.builder().id(6L).username("linked").roles(existing).build();
+        when(repository.findByMemberId(10L)).thenReturn(List.of(deaconGrant));
+        when(userRepository.findById(6L)).thenReturn(Optional.of(user));
+        when(roleService.findByName(ERole.DEACON)).thenReturn(Optional.of(deacon));
+
+        assertEquals(List.of(ERole.DEACON), service.apply(10L, 6L));
+
+        assertTrue(user.getRoles().contains(deacon));
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void applyLeavesEveryGrantPendingWhenNoRoleIsConfigured() {
+        PendingRoleGrant deaconGrant = grant("DEACON");
+        User user = User.builder().id(6L).username("linked").build();
+        when(repository.findByMemberId(10L)).thenReturn(List.of(deaconGrant));
+        when(userRepository.findById(6L)).thenReturn(Optional.of(user));
+        when(roleService.findByName(ERole.DEACON)).thenReturn(Optional.empty());
+
+        assertTrue(service.apply(10L, 6L).isEmpty());
+
+        verify(userRepository, never()).save(any(User.class));
+        verify(repository, never()).deleteAll(any());
     }
 }

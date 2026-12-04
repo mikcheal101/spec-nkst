@@ -11,6 +11,7 @@ import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
+import com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxDispatcher;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -71,6 +72,14 @@ class ApiServicePerformanceBudgetTest {
     @Autowired MockMvc mockMvc; @Autowired JwtUtil jwtUtil; @Autowired ChurchRepository churchRepository;
     @Autowired MemberRepository memberRepository; @Autowired UserChurchScopeRepository scopeRepository; @Autowired EntityManagerFactory emf;
     @MockitoBean MemberEventPublisher memberEventPublisher;
+    /*
+     * Search indexing is deliberately asynchronous: after each committed mutation the dispatcher
+     * hands a batch to a daemon thread that shares this EntityManagerFactory. Disabling the
+     * scheduled poller is not enough because the after-commit listener still runs on that thread,
+     * so one sample can randomly absorb its SQL statements. Replacing the bean keeps the measured
+     * budget on the governed request path.
+     */
+    @MockitoBean SearchOutboxDispatcher searchOutboxDispatcher;
 
     Church church; String token;
     record Report(double p50,double p95,long maxMs,double avgQueries,long maxQueries){}

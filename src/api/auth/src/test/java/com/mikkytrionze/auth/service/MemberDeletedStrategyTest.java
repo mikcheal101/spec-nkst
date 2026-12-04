@@ -19,7 +19,6 @@ import com.mikkytrionze.auth.user.domain.repository.MemberUserLinkRepository;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
 import com.mikkytrionze.member.application.dto.MemberDeletedEvent;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

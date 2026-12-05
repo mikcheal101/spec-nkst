@@ -61,6 +61,7 @@ public class InternalCredentialController {
                     .accountStatus(AccountStatus.ACTIVE)
                     .rootSuperAdmin(false)
                     .permissionEpoch(0L)
+                    .provisionedMemberId(request.memberId())
                     .roles(new HashSet<>(resolveRoles(request.roles())))
                     .permissions(new HashSet<>())
                     .build();
@@ -81,15 +82,42 @@ public class InternalCredentialController {
                     "The canonical username is already linked to another member");
         }
 
+        boolean provisionedForThisMember = request.memberId() != null
+                && request.memberId().equals(existing.getProvisionedMemberId());
+        boolean alreadyLinkedToThisMember = memberUserLinkRepository
+                .existsByUserIdAndMemberId(existing.getId(), request.memberId());
         boolean hasIssuedCredential = existing.getPassword() != null && !existing.getPassword().isBlank()
                 && existing.getPasswordIssuedAt() != null;
+
+        // A credential-less placeholder that belongs to a different member must not be rebound
+        // silently either; only the same member may resume an interrupted provisioning.
+        if (existing.getProvisionedMemberId() != null
+                && !existing.getProvisionedMemberId().equals(request.memberId())
+                && !alreadyLinkedToThisMember) {
+            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRES_VERIFICATION",
+                    "An account already exists for this username and requires ownership verification");
+        }
+
+        if (hasIssuedCredential && !provisionedForThisMember && !alreadyLinkedToThisMember) {
+            // Never silently attach an existing account (notably an account-only super admin)
+            // to a new member by phone/email. Ownership must be verified out of band.
+            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRES_VERIFICATION",
+                    "An account already exists for this username and requires ownership verification");
+        }
+
         if (hasIssuedCredential) {
+            if (alreadyLinkedToThisMember && existing.getProvisionedMemberId() == null) {
+                existing.setProvisionedMemberId(request.memberId());
+                userRepository.save(existing);
+            }
             // Repeat or rotated/expired credential: report authoritative status without plaintext.
             return ResponseEntity.ok(new InternalProvisionResponse(existing.getId(), existing.getUsername(),
                     null, existing.getTemporaryPasswordExpiresAt(), "ISSUED", true));
         }
 
-        // Existing credential-less (legacy/interrupted) account: complete it once.
+        // Existing credential-less (legacy/interrupted) account: complete it once. This is the
+        // interrupted-provisioning path for the same member, so bind the proof before issuing.
+        existing.setProvisionedMemberId(request.memberId());
         existing.setRoles(new HashSet<>(resolveRoles(request.roles())));
         TemporaryCredential credential = credentialLifecycleService.issue(existing, null,
                 "internal", "MEMBER_CREATED");
@@ -103,6 +131,14 @@ public class InternalCredentialController {
         User user = userRepository.findByUsername(canonical)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "IDENTITY_NOT_FOUND",
                         "No account exists for the canonical username yet"));
+        boolean linkedToThisMember = memberUserLinkRepository.existsByUserIdAndMemberId(
+                user.getId(), request.memberId());
+        boolean provisionedForThisMember = request.memberId() != null
+                && request.memberId().equals(user.getProvisionedMemberId());
+        if (!linkedToThisMember && !provisionedForThisMember) {
+            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRES_VERIFICATION",
+                    "An account already exists for this username and requires ownership verification");
+        }
         MemberLinkService.LinkResult result = memberLinkService.link(request.memberId(), user.getId());
         return ResponseEntity.ok(new InternalRelinkResponse(result.userId(), result.memberId(),
                 result.linked(), result.replayed()));

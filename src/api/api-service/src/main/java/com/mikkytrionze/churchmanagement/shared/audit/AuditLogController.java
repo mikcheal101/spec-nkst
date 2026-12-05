@@ -10,11 +10,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/audit-logs")
 @RequiredArgsConstructor
 public class AuditLogController {
-    private final AuditLogRepository repo;
+    private final RoleAssignmentProvenanceService provenanceService;
+
     @GetMapping
     @PreAuthorize("@perm.has(authentication,'SETTINGS','READ') or @perm.has(authentication,'ROLES','READ')")
-    public Page<AuditLogEntity> list(@RequestParam(required=false) String action, Pageable pageable) {
-        if (action != null && !action.isBlank()) return repo.findByActionContainingIgnoreCase(action, pageable);
-        return repo.findAll(pageable);
+    public Page<AuditLogEntity> list(@RequestParam(required = false) String action,
+                                     @RequestParam(required = false) Long actorUserId,
+                                     @RequestParam(required = false) Long targetUserId,
+                                     @RequestParam(required = false) String correlationId,
+                                     Pageable pageable) {
+        return provenanceService.search(action, actorUserId, targetUserId, correlationId, pageable);
     }
 }

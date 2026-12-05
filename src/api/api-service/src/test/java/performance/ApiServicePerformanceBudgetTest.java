@@ -11,6 +11,7 @@ import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
+import com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxDispatcher;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
@@ -45,6 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         // Keep background dispatchers from adding unrelated SQL to the request statistics mid-measurement.
         "search.outbox.poll-ms=3600000",
         "church-admin.outbox.dispatch-delay-ms=3600000",
+        "members.outbox.dispatch-delay-ms=3600000",
+        "members.provisioning-reconciliation.delay-ms=3600000",
         "spring.autoconfigure.exclude=net.ttddyy.observation.boot.autoconfigure.DataSourceObservationAutoConfiguration,org.springframework.boot.actuate.autoconfigure.observation.ObservationAutoConfiguration,org.springframework.boot.actuate.autoconfigure.observation.web.servlet.WebMvcObservationAutoConfiguration,org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration"
 })
 @AutoConfigureMockMvc
@@ -69,6 +72,14 @@ class ApiServicePerformanceBudgetTest {
     @Autowired MockMvc mockMvc; @Autowired JwtUtil jwtUtil; @Autowired ChurchRepository churchRepository;
     @Autowired MemberRepository memberRepository; @Autowired UserChurchScopeRepository scopeRepository; @Autowired EntityManagerFactory emf;
     @MockitoBean MemberEventPublisher memberEventPublisher;
+    /*
+     * Search indexing is deliberately asynchronous: after each committed mutation the dispatcher
+     * hands a batch to a daemon thread that shares this EntityManagerFactory. Disabling the
+     * scheduled poller is not enough because the after-commit listener still runs on that thread,
+     * so one sample can randomly absorb its SQL statements. Replacing the bean keeps the measured
+     * budget on the governed request path.
+     */
+    @MockitoBean SearchOutboxDispatcher searchOutboxDispatcher;
 
     Church church; String token;
     record Report(double p50,double p95,long maxMs,double avgQueries,long maxQueries){}

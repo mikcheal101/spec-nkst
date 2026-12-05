@@ -66,6 +66,7 @@ class UserGovernanceServiceTest {
     void assignRole_superAdminRequiresStepUpAndCutsOff() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         Role superRole = Role.builder().id(10L).name(ERole.SUPER_ADMIN).build();
         when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
@@ -83,6 +84,7 @@ class UserGovernanceServiceTest {
     void revokeRole_blocksRootSuperAdminMutation() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(true, AccountStatus.ACTIVE, Set.of(Role.builder().name(ERole.SUPER_ADMIN).build()));
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
         doThrow(new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ROOT_SUPER_ADMIN_IMMUTABLE", "x"))
@@ -97,6 +99,7 @@ class UserGovernanceServiceTest {
     void setAccountStatus_blocksLastSuperAdminProtection() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(false, AccountStatus.ACTIVE, Set.of(Role.builder().name(ERole.SUPER_ADMIN).build()));
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
         doThrow(new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "LAST_SUPER_ADMIN_PROTECTED", "x"))
@@ -107,9 +110,27 @@ class UserGovernanceServiceTest {
     }
 
     @Test
+    void setAccountStatus_deniesSelfStatusChangeAndAudits() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
+        User actor = actor();
+        User self = User.builder().id(1L).username("actor")
+                .accountStatus(AccountStatus.ACTIVE).roles(new HashSet<>()).build();
+        when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(self));
+
+        ApiException ex = assertThrows(ApiException.class, () -> service.setAccountStatus(1L, AccountStatus.DISABLED, null));
+        assertEquals("SELF_STATUS_CHANGE_FORBIDDEN", ex.getCode());
+        verify(auditLogService).record(eq("USER_STATUS_CHANGE"), eq("USER"), eq("1"), eq("DENIED"),
+                eq("SELF_STATUS_CHANGE_FORBIDDEN"), eq(1L), eq("actor"), any(), any(), any(), any());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
     void setDirectPermissions_deniesWhenPolicyDisabledAndAudits() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
 
@@ -124,6 +145,7 @@ class UserGovernanceServiceTest {
     void setDirectPermissions_allowsWhenPolicyEnabledAndCutsOff() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("actor","n"));
         User actor = actor(); User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(governanceService.isSuperAdmin(actor)).thenReturn(true);
         Permission p = Permission.builder().id(5L).key("USERS:VIEW").name("CAN_VIEW_USERS").build();
         when(userRepository.findByUsername("actor")).thenReturn(Optional.of(actor));
         when(userRepository.findById(2L)).thenReturn(Optional.of(target));
@@ -307,6 +329,54 @@ class UserGovernanceServiceTest {
 
         assertEquals(403, ex.getStatus().value());
         assertEquals("AUTH_FORBIDDEN", ex.getCode());
+    }
+
+    @Test
+    void setAccountStatus_churchAdminCannotSuspendAnotherAccount() {
+        authenticateActor();
+        User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.setAccountStatus(2L, AccountStatus.SUSPENDED, "tok"));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(auditLogService).record(eq("USER_GOVERNANCE"), eq("USER"), eq("2"), eq("DENIED"),
+                eq("GOVERNANCE_TARGET_FORBIDDEN"), eq(1L), eq("actor"), any(), any(), any(), any());
+        verify(auditLogService, never()).record(eq("USER_STATUS_CHANGED"), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void setAccountStatus_churchAdminCannotReactivateAnotherAccount() {
+        authenticateActor();
+        User target = target(false, AccountStatus.DISABLED, Set.of());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.setAccountStatus(2L, AccountStatus.ACTIVE, "tok"));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void assignRole_churchAdminCannotMutateAnotherAccount() {
+        authenticateActor();
+        User target = target(false, AccountStatus.ACTIVE, Set.of());
+        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.assignRole(2L, ERole.PASTOR, null));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(roleRepository, never()).findByName(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test

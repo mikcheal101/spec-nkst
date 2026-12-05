@@ -25,7 +25,7 @@ const navItems: NavItem[] = [
   { to: '/elders', icon: '👴', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: '🤝', labelKey: 'nav.deacons', permission: 'can_read_deacons' },
   { to: '/members', icon: '👥', labelKey: 'nav.members', permission: 'can_read_members' },
-  { to: '/admins', icon: '🛡️', labelKey: 'nav.admins', permission: ['can_update_church', 'can_update_member'] },
+  { to: '/admins', icon: '🛡️', labelKey: 'nav.admins', permission: ['MEMBERS:UPDATE', 'CHURCH:UPDATE', 'CHURCHES:UPDATE', 'can_update_members', 'can_update_church'] },
   { to: '/projects', icon: '📋', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: '💰', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: '📢', labelKey: 'nav.announcements', permission: 'can_read_announcements' },
@@ -60,7 +60,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               if (!item.permission) return true
               const perms = Array.isArray(item.permission) ? item.permission : [item.permission]
               const userPerms = (user?.permissions ?? []).map((p) => p.toLowerCase())
-              return perms.every((p) => userPerms.includes(p.toLowerCase()))
+              return perms.some((p) => userPerms.includes(p.toLowerCase()))
             })
             .map((item) => (
             <NavLink

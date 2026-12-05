@@ -78,6 +78,22 @@ describe('Layout', () => {
     expect(screen.queryByText('nav.settings')).not.toBeInTheDocument()
   })
 
+  it('shows the admins nav when any governance permission is granted', () => {
+    const saved = { ...mockAuthData.user }
+    mockAuthData.user = { ...saved, permissions: ['CHURCH:UPDATE'] }
+    renderLayout()
+    expect(screen.getByText('nav.admins')).toBeInTheDocument()
+    mockAuthData.user = saved
+  })
+
+  it('hides the admins nav when no governance permission is granted', () => {
+    const saved = { ...mockAuthData.user }
+    mockAuthData.user = { ...saved, permissions: ['MEMBERS:READ'] }
+    renderLayout()
+    expect(screen.queryByText('nav.admins')).not.toBeInTheDocument()
+    mockAuthData.user = saved
+  })
+
   it('renders logout button', () => {
     renderLayout()
     expect(screen.getByText('auth.logout')).toBeInTheDocument()

@@ -67,7 +67,10 @@ public class UserGovernanceController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAuthority('MEMBERS:UPDATE') or hasAuthority('can_update_members') or hasAuthority('SETTINGS:UPDATE') or hasAuthority('can_update_settings')")
+    // Status changes are super-admin governance, not member administration: a CHURCH_ADMIN
+    // holds MEMBERS:UPDATE but must never suspend/reactivate another account. The service also
+    // re-checks the target role so the endpoint cannot be widened by a permission change alone.
+    @PreAuthorize("hasAuthority('ROLES:UPDATE') or hasAuthority('can_update_roles') or hasAuthority('SETTINGS:UPDATE') or hasAuthority('can_update_settings')")
     public ResponseEntity<Void> setStatus(@PathVariable Long id, @RequestBody Map<String,String> body) {
         AccountStatus status = AccountStatus.valueOf(body.get("status"));
         userGovernanceService.setAccountStatus(id, status, body.get("stepUpToken"));

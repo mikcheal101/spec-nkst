@@ -22,6 +22,7 @@ import com.mikkytrionze.member.application.dto.MemberCreatedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -53,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -182,6 +184,16 @@ class MemberProvisioningTransactionTest {
 
         assertThat(response.getCredentialStatus()).isEqualTo("ISSUED");
         verify(credentialProvisioningClient).provision(eq(response.getId()), eq(CANONICAL), anyList());
+    }
+
+    @Test
+    void authAccountExistsBeforeTheMemberCreatedEventIsPublished() {
+        MemberCreateResponse response = memberService.saveMember(request("08012345678"));
+
+        InOrder order = inOrder(credentialProvisioningClient, memberEventPublisher);
+        order.verify(credentialProvisioningClient)
+                .provision(eq(response.getId()), eq(CANONICAL), anyList());
+        order.verify(memberEventPublisher).publishMemberCreated(any(MemberCreatedEvent.class));
     }
 
     @Test

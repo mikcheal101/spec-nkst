@@ -80,6 +80,7 @@ vi.mock('../hooks/usePeople', () => ({
 }))
 
 vi.mock('../hooks/useChurches', () => ({
+  useChurches: () => ({ data: { totalElements: 1 } }),
   useChurchSearch: vi.fn(() => ({
     churches: [{ id: 1, name: 'Test Church', address: '1 Test Way' }],
     totalElements: 1,

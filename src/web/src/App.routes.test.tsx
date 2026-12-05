@@ -1,0 +1,91 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
+}))
+vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }))
+
+let mockUser: any = null
+vi.mock('./context/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser, loading: false, login: vi.fn(), logout: vi.fn() }),
+  AuthProvider: ({ children }: any) => <>{children}</>,
+}))
+vi.mock('./hooks/useAuth', () => ({
+  useLogin: vi.fn(() => ({ mutateAsync: vi.fn() })),
+  useLogout: vi.fn(() => ({ mutateAsync: vi.fn() })),
+}))
+vi.mock('./pages/Dashboard', () => ({ default: () => <div data-testid="dashboard" /> }))
+vi.mock('./pages/Members', () => ({ default: () => <div data-testid="members" /> }))
+vi.mock('./pages/PersonDetail', () => ({ default: () => <div data-testid="person-detail" /> }))
+vi.mock('./pages/Pastors', () => ({ default: () => <div /> }))
+vi.mock('./pages/PastorDetail', () => ({ default: () => <div /> }))
+vi.mock('./pages/Elders', () => ({ default: () => <div /> }))
+vi.mock('./pages/Deacons', () => ({ default: () => <div /> }))
+vi.mock('./pages/Announcements', () => ({ default: () => <div /> }))
+vi.mock('./pages/Contributions', () => ({ default: () => <div /> }))
+vi.mock('./pages/Projects', () => ({ default: () => <div /> }))
+vi.mock('./pages/Churches', () => ({ default: () => <div /> }))
+vi.mock('./pages/ChurchDetail', () => ({ default: () => <div /> }))
+vi.mock('./pages/Notifications', () => ({ default: () => <div /> }))
+vi.mock('./pages/Settings', () => ({ default: () => <div /> }))
+vi.mock('./pages/Profile', () => ({ default: () => <div /> }))
+vi.mock('./pages/Admins', () => ({ default: () => <div /> }))
+vi.mock('./pages/Login', () => ({ default: () => <div data-testid="login" /> }))
+vi.mock('./pages/ForgotPassword', () => ({ default: () => <div /> }))
+vi.mock('./pages/ResetPassword', () => ({ default: () => <div /> }))
+vi.mock('./components/Layout', () => ({ default: ({ children }: any) => <div>{children}</div> }))
+vi.mock('./shared/components/LanguageSwitcher', () => ({ default: () => <div /> }))
+vi.mock('./components/SecurityGate', () => ({ default: ({ children }: any) => <>{children}</> }))
+vi.mock('./pages/Onboarding', () => ({
+  default: () => <div />,
+  OnboardingRoute: ({ children }: any) => <>{children}</>,
+}))
+vi.mock('./App.css', () => ({}))
+
+import App from './App'
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  )
+}
+
+afterEach(() => {
+  mockUser = null
+})
+
+describe('013 route guards (/members)', () => {
+  it('reaches /members with only the named MEMBERS:VIEW permission', () => {
+    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'] }
+    renderAt('/members')
+    expect(screen.getByTestId('members')).toBeInTheDocument()
+  })
+
+  it('reaches /members with only MEMBERS:READ and does not regress management users', () => {
+    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'] }
+    renderAt('/members')
+    expect(screen.getByTestId('members')).toBeInTheDocument()
+  })
+
+  it('reaches /members with the legacy can_view_members alias alone', () => {
+    mockUser = { username: 'legacy', permissions: ['can_view_members'] }
+    renderAt('/members')
+    expect(screen.getByTestId('members')).toBeInTheDocument()
+  })
+
+  it('keeps /members/:id on MEMBERS:VIEW and denies a READ-only user', () => {
+    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'] }
+    renderAt('/members/1')
+    expect(screen.queryByTestId('person-detail')).not.toBeInTheDocument()
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+  })
+
+  it('allows /members/:id for a MEMBERS:VIEW viewer', () => {
+    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'] }
+    renderAt('/members/1')
+    expect(screen.getByTestId('person-detail')).toBeInTheDocument()
+  })
+})

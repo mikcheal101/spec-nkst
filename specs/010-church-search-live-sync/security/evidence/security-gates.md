@@ -1,7 +1,7 @@
 # Security & Evidence Gates — `010-church-search-live-sync`
 
 **Feature**: `010-church-search-live-sync` | **Tasks**: T109–T117
-**Last updated**: 2026-12-02
+**Last updated**: 2026-12-04
 **CI source of truth**: `.github/workflows/security.yml`
 **Verified CI run**: https://github.com/mikcheal101/spec-nkst/actions/runs/46799236676 — 9/9 checks passed on head `a616574` (Playwright 33m11s; all other gates under 6m)
 
@@ -125,6 +125,37 @@ listbox, so they no longer depend on demo fixtures being present in the CI datab
   446 ms suggestions / 183 ms results; Firefox 472 ms / 230 ms; WebKit 564 ms / 272 ms;
   Edge 450 ms / 196 ms. Pooled p50/p95: 443/554 ms suggestions, 168/240 ms results. Files:
   `src/web/e2e/evidence/search-latency-<browser>.json`.
+
+### Deterministic browser pre-flight policy (T105/T116/T118)
+
+Browser availability is a **prerequisite** of this gate, not part of it, and the prerequisite is
+now made deterministic under Constitution X ("Dev/test tooling MUST degrade gracefully when
+optional local binaries … are absent"; explicitly configured executable paths are honored):
+
+- `src/web/scripts/playwright-browsers.mjs ensure` resolves the expected browser locations through
+  `playwright install --dry-run` (so `PLAYWRIGHT_BROWSERS_PATH` is honored), installs only what is
+  missing, reconciles OS packages with `playwright install-deps` on Linux cache hits, and launches
+  every browser once.
+- `… verify` repeats the launch check without installing. The CI job runs the tooling self-test,
+  `ensure`, and `verify` before the stack starts and before the T105/T116/T118 spec step.
+- The CI cache key is `{runner.os}-playwright-{playwright version}-{package-lock hash}` and covers
+  `~/.cache/ms-playwright` on Linux. Edge is a system channel and is checked/installed separately.
+- A cache hit is an optimization only: the gate still launches all four browsers. The gate remains
+  Chromium + Firefox + WebKit + Edge; the pre-flight cannot pass by skipping a browser.
+
+Render and build determinism (same gate):
+
+- Projects set `contextOptions: { reducedMotion: 'reduce' }`; Playwright Test ignores a top-level
+  `reducedMotion` key, so it must be forwarded through `contextOptions`. Reduced-motion mode also
+  removes the dialog's full-screen `backdrop-filter`, because that layer drops headless WebKit to
+  ~1 fps and makes Playwright's rAF stability check dominate the timing budgets.
+- The create-visibility assertion starts at the accepted `POST /api/v1/churches` response rather
+  than before the save click, so browser actionability time is not counted as application latency.
+- `src/web/Dockerfile` uses `npm ci` with `package-lock.json`; `npm install` without the lockfile
+  previously resolved `rollup@4.70.0` and failed the stack build with a registry 404.
+
+Local entry point: `cd src/web && npm run test:e2e:release-gate` (pre-flight plus the three specs on
+four browsers). The troubleshooting rows in `quickstart.md` §14 cover a failed pre-flight.
 
 ## Time-bound exceptions
 

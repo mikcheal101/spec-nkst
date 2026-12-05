@@ -76,6 +76,22 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied", request, null);
     }
 
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.SelfTargetNotAllowedException.class)
+    public ResponseEntity<ErrorResponse> handleSelfTarget(
+            com.mikkytrionze.churchmanagement.shared.exception.SelfTargetNotAllowedException ex,
+            HttpServletRequest request) {
+        log.warn("Self-target denied: code={}, correlationId={}", ex.getCode(), MDC.get("correlationId"));
+        return build(HttpStatus.FORBIDDEN, ex.getCode(), ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.SelfRoleChangeNotAllowedException.class)
+    public ResponseEntity<ErrorResponse> handleSelfRoleChange(
+            com.mikkytrionze.churchmanagement.shared.exception.SelfRoleChangeNotAllowedException ex,
+            HttpServletRequest request) {
+        log.warn("Self-role change denied: code={}, correlationId={}", ex.getCode(), MDC.get("correlationId"));
+        return build(HttpStatus.FORBIDDEN, ex.getCode(), ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required", request, null);

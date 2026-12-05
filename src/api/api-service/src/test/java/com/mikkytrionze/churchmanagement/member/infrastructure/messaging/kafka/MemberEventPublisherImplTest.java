@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.member.application.dto.MemberCreatedEvent;
+import com.mikkytrionze.member.application.dto.MemberDeletedEvent;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ class MemberEventPublisherImplTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(publisher, "memberCreatedTopic", "member-created-topic");
+        ReflectionTestUtils.setField(publisher, "memberDeletedTopic", "member-deleted-topic");
     }
 
     @Test
@@ -43,6 +45,19 @@ class MemberEventPublisherImplTest {
         publisher.publishMemberCreated(event);
 
         verify(kafkaTemplate).send("member-created-topic", "1", event);
+    }
+
+    @Test
+    void shouldPublishMemberDeletedEvent() {
+        MemberDeletedEvent event = MemberDeletedEvent.builder()
+                .eventId("evt-delete-1")
+                .memberId(9L)
+                .userId(4L)
+                .build();
+
+        publisher.publishMemberDeleted(event);
+
+        verify(kafkaTemplate).send("member-deleted-topic", "9", event);
     }
 
     @Test

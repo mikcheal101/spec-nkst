@@ -23,7 +23,7 @@ describe('playwright.config Edge resilience', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     const config = (await import('./playwright.config')).default as PlaywrightConfig
-    expect(config.projects?.map((project) => project.name)).toEqual(['chromium', 'firefox', 'webkit', 'edge'])
+    expect(config.projects?.map((project) => project.name)).toEqual(['chromium', 'firefox', 'webkit', 'edge', 'chromium-tablet', 'chromium-mobile'])
     const edge = config.projects?.find((project) => project.name === 'edge')
     expect(edge?.use?.channel).toBe('msedge')
   })

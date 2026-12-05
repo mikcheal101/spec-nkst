@@ -10,6 +10,9 @@ import {
 
 interface User {
   username: string
+  /** Numeric identity claim (`uid`) used only for the self-action UX guard. */
+  userId?: number
+  fullName?: string
   churchId?: string
   phoneNumber?: string
   email?: string
@@ -43,12 +46,28 @@ function parseToken(token: string): User | null {
   try {
     const payload = JSON.parse(atob(token.split('.')[1]))
     const security = parseAccessTokenSecurityState(token)
+    const permissions = Array.isArray(payload.permissions)
+      ? payload.permissions
+      : Array.isArray(payload.authorities) ? payload.authorities : []
+    // The access token carries role names as ROLE_* authorities, not as a `roles` claim.
+    // Derive them so role-gated UI (for example the Admins governance state) works before
+    // `/me/permissions` resolves.
+    const explicitRoles = Array.isArray(payload.roles)
+      ? payload.roles
+      : payload.role ? [payload.role] : []
+    const roles = explicitRoles.length > 0
+      ? explicitRoles
+      : permissions
+        .filter((value: unknown): value is string => typeof value === 'string' && /^ROLE_/i.test(value))
+        .map((value: string) => value.replace(/^ROLE_/i, ''))
     return {
       username: payload.sub || payload.username || '',
+      userId: typeof payload.uid === 'number' ? payload.uid : undefined,
+      fullName: payload.fullName || payload.name,
       churchId: payload.churchId,
       phoneNumber: payload.phoneNumber,
-      permissions: payload.permissions ?? payload.authorities ?? [],
-      roles: payload.roles ?? (payload.role ? [payload.role] : []),
+      permissions,
+      roles,
       securityState: security.state ?? undefined,
       mustChangePassword: security.state?.mustChangePassword === true,
       onboardingRequired: security.state?.onboardingRequired === true,
@@ -89,11 +108,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await authApi.getMyPermissions()
       if (res.data) {
-        const p = normalizePermissions((res.data as any).permissions || (res.data as any))
-        setUser((prev) => prev ? { ...prev, permissions: p } : prev)
+        const body = res.data as { permissions?: string[]; roles?: string[]; userId?: string | number } | string[]
+        const rawPermissions = Array.isArray(body)
+          ? body
+          : (Array.isArray(body.permissions) ? body.permissions : [])
+        const p = normalizePermissions(rawPermissions)
+        const roles = !Array.isArray(body) && Array.isArray(body.roles) ? body.roles : undefined
+        const userId = !Array.isArray(body) && body.userId != null ? Number(body.userId) : undefined
+        setUser((prev) => prev ? {
+          ...prev,
+          permissions: p,
+          ...(roles ? { roles } : {}),
+          ...(userId !== undefined && Number.isFinite(userId) ? { userId } : {}),
+        } : prev)
       }
     } catch {
-      // keep JWT-derived permissions
+      // keep JWT-derived permissions and roles
     }
   }, [])
 

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!--
+      Proof that an account was provisioned for a specific member. Auto-linking is allowed only
+      when this column matches the member event, so an existing account-only user can never be
+      attached to a church member just because the phone/email matches.
+
+      Backfill existing one-to-one links so already-onboarded members keep working.
+    -->
+    <changeSet id="021-alter-users-provisioned-member-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="users" columnName="provisioned_member_id"/></not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="provisioned_member_id" type="BIGINT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="users" columnName="provisioned_member_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="021-backfill-users-provisioned-member-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="member_user_links"/>
+            <columnExists tableName="users" columnName="provisioned_member_id"/>
+        </preConditions>
+        <sql>
+            UPDATE users u
+            JOIN member_user_links l ON l.user_id = u.id
+            SET u.provisioned_member_id = l.member_id
+            WHERE u.provisioned_member_id IS NULL
+        </sql>
+        <rollback>
+            <sql>UPDATE users SET provisioned_member_id = NULL</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

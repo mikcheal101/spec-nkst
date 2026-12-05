@@ -3,6 +3,7 @@ package com.mikkytrionze.churchmanagement.deacon.domain.service;
 import com.mikkytrionze.churchmanagement.deacon.api.request.MakeDeaconRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
@@ -20,7 +21,7 @@ public interface DeaconService {
      * @param pageable the pagination and sorting information
      * @return a {@link Page} of {@link MemberResponse} objects representing the deacons
      */
-    Page<MemberResponse> fetchDeacons(Pageable pageable);
+    RoleHolderPage fetchDeacons(Pageable pageable);
 
     /**
      * Searches for regular members who are eligible to be promoted or considered

@@ -142,6 +142,7 @@ export default function Elders() {
               <thead>
                 <tr>
                   <th>Elder</th>
+                  <th>User ID</th>
                   <th>Phone</th>
                   <th>Email</th>
                   <th>Gender</th>
@@ -169,6 +170,17 @@ export default function Elders() {
                             {p.emailAddress && <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{p.emailAddress}</div>}
                           </div>
                         </div>
+                      </td>
+                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>
+                        <div>{p.userId || '—'}</div>
+                        {p.roleAuditProvenance && (
+                          <span
+                            className={`badge ${p.roleAuditProvenance === 'VERIFIED' ? 'badge-success' : 'badge-secondary'}`}
+                            title="Whether an independent actor recorded this role assignment in the audit trail"
+                          >
+                            {p.roleAuditProvenance === 'VERIFIED' ? 'Verified' : 'Unverified'}
+                          </span>
+                        )}
                       </td>
                       <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.tel || '—'}</td>
                       <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.emailAddress || '—'}</td>

@@ -36,6 +36,22 @@ public class MemberController {
         return ResponseEntity.ok(memberResponse);
     }
 
+    /** Read-only directory projection: requires VIEW, never READ, and mounts no mutation. */
+    @GetMapping("/{id}/directory")
+    @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
+    public ResponseEntity<com.mikkytrionze.churchmanagement.member.api.response.MemberDirectoryResponse> getMemberDirectory(
+            @PathVariable("id") Long id) {
+        return ResponseEntity.ok(memberService.getDirectory(id));
+    }
+
+    /** Read-only directory projection for an administrator account with no member row. */
+    @GetMapping("/directory/by-user/{userId}")
+    @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
+    public ResponseEntity<com.mikkytrionze.churchmanagement.member.api.response.AccountDirectoryResponse> getAccountDirectory(
+            @PathVariable("userId") Long userId) {
+        return ResponseEntity.ok(memberService.getDirectoryByUser(userId));
+    }
+
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'VIEW')")
     public ResponseEntity<Page<MemberResponse>> getMembers(
@@ -61,10 +77,11 @@ public class MemberController {
         return ResponseEntity.ok(page);
     }
 
+    @Deprecated(forRemoval = false)
     @GetMapping("/church-members/{churchId}/{memberId}")
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'READ')")
     public ResponseEntity<MemberResponse> getChurchMember(@PathVariable("churchId") Long churchId, @PathVariable("memberId") Long memberId) {
-        log.info("Getting church member: {} from church: {}", memberId, churchId);
+        log.info("Getting church member: {} from church: {} (deprecated in favour of /members/{id})", memberId, churchId);
 
         MemberResponse member = memberService.getChurchMember(churchId, memberId);
 

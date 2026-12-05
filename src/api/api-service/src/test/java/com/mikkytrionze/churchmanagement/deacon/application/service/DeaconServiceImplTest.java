@@ -21,6 +21,7 @@ import com.mikkytrionze.churchmanagement.deacon.domain.model.Deacon;
 import com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
@@ -28,10 +29,14 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MemberReposito
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
 import com.mikkytrionze.churchmanagement.shared.exception.DuplicateResourceException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.audit.RoleAssignmentProvenanceService;
+import com.mikkytrionze.churchmanagement.shared.audit.SecurityDenialAuditService;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
+import com.mikkytrionze.churchmanagement.shared.security.SelfTargetGuard;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -64,10 +69,27 @@ class DeaconServiceImplTest {
     private DeaconEventPublisher deaconEventPublisher;
 
     @Mock
+    private SelfTargetGuard selfTargetGuard;
+
+    @Mock
+    private SecurityDenialAuditService denialAuditService;
+
+    @Mock
+    private RoleAssignmentProvenanceService provenanceService;
+
+    @Mock
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
 
     @InjectMocks
     private DeaconServiceImpl deaconService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void scopedDefaults() {
+        org.mockito.Mockito.lenient().when(securityUtils.isSuperAdmin()).thenReturn(false);
+        org.mockito.Mockito.lenient().when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(1L));
+        org.mockito.Mockito.lenient().when(securityUtils.hasChurchScope(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.eq(true))).thenReturn(true);
+    }
 
     private Church church(Long id) {
         return Church.builder()
@@ -100,15 +122,14 @@ class DeaconServiceImplTest {
         Pageable pageable = PageRequest.of(0, 20);
         Page<Member> deacons = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findAllByChurchId(1L, pageable)).thenReturn(deacons);
+        when(deaconRepository.findAllByChurchIdIn(Set.of(1L), pageable)).thenReturn(deacons);
 
-        Page<MemberResponse> result = deaconService.fetchDeacons(pageable);
+        RoleHolderPage result = deaconService.fetchDeacons(pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
         assertEquals(1L, result.getContent().getFirst().getId());
-        verify(deaconRepository).findAllByChurchId(1L, pageable);
+        verify(deaconRepository).findAllByChurchIdIn(Set.of(1L), pageable);
     }
 
     @Test
@@ -118,15 +139,14 @@ class DeaconServiceImplTest {
         Pageable pageable = PageRequest.of(0, 20);
         Page<Member> prospectiveMembers = new PageImpl<>(List.of(member));
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.searchEligibleMembers(1L, "John", pageable)).thenReturn(prospectiveMembers);
+        when(deaconRepository.searchEligibleMembersInScope(Set.of(1L), "John", pageable)).thenReturn(prospectiveMembers);
 
         Page<MemberResponse> result = deaconService.searchProspectiveDeacons("John", pageable);
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
         assertEquals("John", result.getContent().getFirst().getFirstName());
-        verify(deaconRepository).searchEligibleMembers(1L, "John", pageable);
+        verify(deaconRepository).searchEligibleMembersInScope(Set.of(1L), "John", pageable);
     }
 
     @Test
@@ -134,8 +154,7 @@ class DeaconServiceImplTest {
         Church church = church(1L);
         Member member = member(1L, 100L);
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByChurchId(1L, 1L)).thenReturn(Optional.of(member));
+        when(deaconRepository.findByChurchIdIn(Set.of(1L), 1L)).thenReturn(Optional.of(member));
 
         MemberResponse result = deaconService.getDeacon(1L);
 
@@ -147,8 +166,7 @@ class DeaconServiceImplTest {
     void shouldThrowResourceNotFoundExceptionWhenDeaconNotFound() {
         Church church = church(1L);
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByChurchId(1L, 99L)).thenReturn(Optional.empty());
+        when(deaconRepository.findByChurchIdIn(Set.of(1L), 99L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
                 () -> deaconService.getDeacon(99L));
@@ -165,7 +183,7 @@ class DeaconServiceImplTest {
         Deacon savedDeacon = Deacon.builder().id(10L).member(member).church(church).build();
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(deaconRepository.findByChurchId(1L, 1L)).thenReturn(Optional.empty());
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.empty());
         when(deaconRepository.save(any(Deacon.class))).thenReturn(savedDeacon);
 
         Boolean result = deaconService.createDeacon(request);
@@ -176,6 +194,31 @@ class DeaconServiceImplTest {
                         && event.getMemberId().equals(1L)
                         && event.getUserId().equals(100L)
                         && Boolean.TRUE.equals(event.getActivate())));
+    }
+
+    @Test
+    void shouldPublishDeaconCreatedOnlyAfterCommit() {
+        Church church = church(1L);
+        MakeDeaconRequest request = MakeDeaconRequest.builder().memberId(1L).build();
+        Member member = member(1L, 100L);
+        member.setChurch(church);
+        Deacon savedDeacon = Deacon.builder().id(10L).member(member).church(church).build();
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.empty());
+        when(deaconRepository.save(any(Deacon.class))).thenReturn(savedDeacon);
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            deaconService.createDeacon(request);
+
+            verify(deaconEventPublisher, never()).publishDeaconCreated(any());
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+
+            verify(deaconEventPublisher).publishDeaconCreated(any());
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -198,7 +241,7 @@ class DeaconServiceImplTest {
         member.setChurch(church);
 
         when(memberRepository.findById(1L)).thenReturn(Optional.of(member));
-        when(deaconRepository.findByChurchId(1L, 1L)).thenReturn(Optional.of(member));
+        when(deaconRepository.findByMemberId(1L)).thenReturn(Optional.of(Deacon.builder().id(1L).member(member).church(church).build()));
 
         assertThrows(DuplicateResourceException.class, () -> deaconService.createDeacon(request));
     }
@@ -237,8 +280,7 @@ class DeaconServiceImplTest {
                 .dateOfBaptism(LocalDate.of(2021, 5, 5))
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
         when(churchRepository.findById(2L)).thenReturn(Optional.of(newChurch));
         when(baptismRecordService.update(eq(7L), any(BaptismRecord.class)))
                 .thenAnswer(invocation -> invocation.getArgument(1));
@@ -276,8 +318,7 @@ class DeaconServiceImplTest {
                 .isBaptised(false)
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         MemberResponse result = deaconService.updateDeacon(id, request);
@@ -305,8 +346,7 @@ class DeaconServiceImplTest {
                 .isBaptised(false)
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
         when(churchRepository.findById(2L)).thenReturn(Optional.of(newChurch));
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -314,8 +354,32 @@ class DeaconServiceImplTest {
 
         assertNotNull(result);
         assertEquals(2L, result.getChurch().getId());
+        assertEquals(2L, deacon.getChurch().getId());
         verify(churchRepository).findById(2L);
+        verify(deaconRepository).save(deacon);
         verify(baptismRecordService, never()).update(any(), any());
+    }
+
+    @Test
+    void updateDeaconDeniesWhenTheMemberMovedOutOfScopeEvenIfTheDeaconChurchIsStale() {
+        Long id = 1L;
+        Church staleChurch = church(1L);
+        Church movedChurch = church(9L);
+        Member member = member(id, 100L);
+        member.setChurch(movedChurch);
+        Deacon deacon = Deacon.builder().id(id).member(member).church(staleChurch).build();
+
+        UpdateMemberRequest request = UpdateMemberRequest.builder()
+                .lastName("Doe").firstName("John").gender("MALE").isBaptised(false).build();
+
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
+        when(securityUtils.hasChurchScope(9L, true)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> deaconService.updateDeacon(id, request));
+
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(deaconRepository, never()).save(any(Deacon.class));
+        verify(denialAuditService).recordDenied("DEACON_UPDATE", "MEMBER", "1", "MEMBER_OUTSIDE_SCOPE");
     }
 
     @Test
@@ -328,8 +392,7 @@ class DeaconServiceImplTest {
                 .gender("MALE")
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.empty());
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
                 () -> deaconService.updateDeacon(id, request));
@@ -353,8 +416,7 @@ class DeaconServiceImplTest {
                 .isBaptised(false)
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
         when(churchRepository.findById(9L)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
@@ -392,8 +454,7 @@ class DeaconServiceImplTest {
                 .address("Addr")
                 .build();
 
-        when(securityUtils.getLoggedInUserChurch()).thenReturn(church);
-        when(deaconRepository.findByIdAndChurchId(id, 1L)).thenReturn(Optional.of(deacon));
+        when(deaconRepository.findByMemberId(id)).thenReturn(Optional.of(deacon));
         when(baptismRecordService.save(any(BaptismRecord.class))).thenReturn(savedRecord);
         when(memberRepository.save(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

@@ -3,6 +3,7 @@ package com.mikkytrionze.auth.service;
 import com.mikkytrionze.auth.common.application.strategy.impl.DeaconKafkaStrategy;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.service.RoleService;
+import com.mikkytrionze.auth.user.application.service.PendingRoleGrantService;
 import com.mikkytrionze.auth.user.application.service.UserService;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.service.UserLookupService;
@@ -33,6 +34,9 @@ class DeaconKafkaStrategyTest {
 
     @Mock
     private RoleService roleService;
+
+    @Mock
+    private PendingRoleGrantService pendingRoleGrantService;
 
     @InjectMocks
     private DeaconKafkaStrategy deaconKafkaStrategy;
@@ -84,6 +88,28 @@ class DeaconKafkaStrategyTest {
 
         deaconKafkaStrategy.process(event);
 
+        verify(userService, never()).updateObject(any());
+    }
+
+    @Test
+    void process_accountlessMember_defersRoleGrantInsteadOfThrowing() {
+        DeaconCreatedEvent event = DeaconCreatedEvent.builder()
+                .userId(null).memberId(55L).activate(true).build();
+
+        deaconKafkaStrategy.process(event);
+
+        verify(pendingRoleGrantService).defer(55L, ERole.DEACON);
+        verify(userService, never()).updateObject(any());
+    }
+
+    @Test
+    void process_accountlessNonActivatingEvent_doesNotDeferAGrant() {
+        DeaconCreatedEvent event = DeaconCreatedEvent.builder()
+                .userId(null).memberId(55L).activate(false).build();
+
+        deaconKafkaStrategy.process(event);
+
+        verify(pendingRoleGrantService, never()).defer(any(), any());
         verify(userService, never()).updateObject(any());
     }
 

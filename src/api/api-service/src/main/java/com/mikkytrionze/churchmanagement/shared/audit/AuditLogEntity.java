@@ -5,7 +5,13 @@ import lombok.*;
 import java.time.Instant;
 
 @Getter @Setter @Builder @NoArgsConstructor @AllArgsConstructor
-@Entity @Table(name = "audit_log")
+@Entity
+@Table(name = "audit_log", indexes = {
+        @Index(name = "idx_audit_log_action_resource", columnList = "action,resource_id"),
+        @Index(name = "idx_audit_log_actor_user", columnList = "actor_user_id"),
+        @Index(name = "idx_audit_log_correlation", columnList = "correlation_id"),
+        @Index(name = "idx_audit_log_occurred_at", columnList = "occurred_at")
+})
 public class AuditLogEntity {
     @Id @Column(length = 36)
     private String id;

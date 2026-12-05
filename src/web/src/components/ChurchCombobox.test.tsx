@@ -230,11 +230,10 @@ describe('ChurchCombobox result states', () => {
 
     fireEvent.focus(screen.getByRole('combobox'))
 
-    expect(screen.getByText('members.churchSearch.noResults')).toBeInTheDocument()
-    expect(screen.getByText('members.churchSearch.noResultsHint')).toBeInTheDocument()
+    expect(screen.getByText('scoping.noManagedChurches')).toBeInTheDocument()
     expect(screen.getByText('members.churchSearch.total:0')).toBeInTheDocument()
     const status = screen.getByRole('status')
-    expect(status).toHaveTextContent('members.churchSearch.noResults')
+    expect(status).toHaveTextContent('scoping.noManagedChurches')
     expect(status).toHaveAttribute('aria-live', 'polite')
     expect(screen.queryByText('members.churchSearch.endOfResults')).not.toBeInTheDocument()
   })
@@ -309,5 +308,25 @@ describe('ChurchCombobox result states', () => {
       expect.objectContaining({ enabled: false }),
     )
     expect(screen.getByRole('combobox')).toBeDisabled()
+  })
+})
+
+describe('ChurchCombobox empty scope vs no results', () => {
+  it('shows the no-managed-churches message only for an empty unqueried scope', () => {
+    mockUseChurchSearch.mockReturnValue(searchState({ churches: [], totalElements: 0 }))
+    renderCombobox()
+    fireEvent.focus(screen.getByRole('combobox'))
+    expect(screen.getByText('scoping.noManagedChurches')).toBeInTheDocument()
+    expect(screen.queryByText('members.churchSearch.noResults')).not.toBeInTheDocument()
+  })
+
+  it('shows the no-results message (not the no-managed message) when a query matches nothing', () => {
+    mockUseChurchSearch.mockReturnValue(searchState({ churches: [], totalElements: 0 }))
+    renderCombobox()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'zzz' } })
+    fireEvent.focus(input)
+    expect(screen.getByText('members.churchSearch.noResults')).toBeInTheDocument()
+    expect(screen.queryByText('scoping.noManagedChurches')).not.toBeInTheDocument()
   })
 })

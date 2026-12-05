@@ -214,7 +214,7 @@ class GovernanceScopeLifecycleIntegrationTest {
     }
 
     @Test
-    void baptismTransition_outsideChurchScope_isForbiddenAndDoesNotMutate() throws Exception {
+    void baptismTransition_outsideChurchScope_isNotFoundAndDoesNotMutate() throws Exception {
         long uid = 107L;
         Member target = member(108L, parent, false);
         member(uid, sub, false);
@@ -226,7 +226,8 @@ class GovernanceScopeLifecycleIntegrationTest {
 
         mockMvc.perform(put("/api/v1/members/{id}", target.getId()).header("Authorization", "Bearer " + tok)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isForbidden());
+                // 013 / FR-041: an out-of-scope member id is a non-disclosing 404, not 403.
+                .andExpect(status().isNotFound());
 
         Member after = memberRepository.findById(target.getId()).orElseThrow();
         assertFalse(after.isBaptised());

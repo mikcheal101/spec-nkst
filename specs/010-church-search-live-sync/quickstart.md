@@ -375,6 +375,55 @@ passed in CI on head `a616574` (run
 - User-visible church creation timing is validated in the Chromium functional spec: create,
   confirmation/highlight, and a name/address search complete within the 2 s acceptance window.
 
+#### Deterministic browser pre-flight (Constitution X)
+
+`src/web/scripts/playwright-browsers.mjs` makes the browser prerequisite explicit and
+deterministic, so a missing binary or OS library fails the gate before the stack or the specs run
+instead of midway through a browser leg:
+
+- `ensure` resolves the expected install locations with `playwright install --dry-run`, installs
+  only the browsers that are absent (`chromium`, `firefox`, `webkit`, plus the system `msedge`
+  channel), and then launches each one once. On Linux it always reconciles OS packages with
+  `playwright install-deps`, including on a cache hit, because a restored browser cache does not
+  restore runner libraries.
+- `verify` performs the launch check alone and never installs anything. The CI job runs both
+  steps before `Start the stack` and before the T105/T116/T118 spec step.
+- `PLAYWRIGHT_BROWSERS_PATH` is honored end to end: the script delegates location resolution to
+  Playwright, and the CI cache uses that path. `PLAYWRIGHT_BROWSERS_PATH=0` disables the browser
+  cache because browsers would live inside `node_modules`.
+- The CI cache key is `{runner.os}-playwright-{playwright version}-{package-lock hash}` and caches
+  `~/.cache/ms-playwright` on Linux runners. Edge is a system channel, so it is checked separately
+  and installed when absent.
+
+The browser is deterministic; the page under test is deterministic too:
+
+- Every project runs with `contextOptions.reducedMotion = "reduce"`. Playwright Test has no
+  top-level `reducedMotion` shortcut (setting it is silently ignored), so it is forwarded as a
+  browser-context option. In reduced-motion mode the dialog drops its full-screen
+  `backdrop-filter` blur, which otherwise drops headless WebKit to ~1 fps in CI and makes
+  Playwright's two-frame stability check consume the whole UX timing budget.
+- The create-visibility assertion starts its clock when the `POST /api/v1/churches` response is
+  accepted, not before the save click, so Playwright actionability time is not charged as app
+  latency. The 2 s budget still covers confirmation, highlight, list render, and the name/address
+  searches.
+- `src/web/Dockerfile` installs with `npm ci` from the committed lockfile, so the compose stack
+  cannot resolve an unpublished transitive version. The previous `npm install` pulled
+  `rollup@4.70.0` and failed the stack build with a registry 404.
+
+This is a prerequisite-hardening change, not a gate relaxation: the release gate still runs
+Chromium, Firefox, WebKit, and Edge, and the pre-flight fails if any of the four cannot launch.
+It implements Constitution X ("Dev/test tooling MUST degrade gracefully when optional local
+binaries … are absent") together with the Constitution VII four-browser E2E requirement.
+
+Local equivalent:
+
+```bash
+cd src/web
+npm run e2e:preflight          # ensure + launch-verify every release-gate browser
+npm run e2e:browsers:verify    # pre-flight only; fails fast with an actionable message
+npm run test:e2e:release-gate  # pre-flight + the three 010 release-gate specs on four browsers
+```
+
 Coverage expectations:
 
 - Unit: query normalization, type/permission mapping, outbox transitions, version guard, breaker states, dashboard availability.
@@ -396,3 +445,5 @@ Coverage expectations:
 | Dashboard contributions/projects show unavailable | Expected without a configured aggregate provider; configure the provider or accept the explicit unavailable state |
 | Mapping conflict on startup | Do not mutate existing mappings; bump the physical index version and run the reindex |
 | Outbox grows without draining | Dispatcher enabled, scheduled worker running, `claimed_at` leases expiring, Elasticsearch reachable |
+| Playwright gate fails before the specs start | `cd src/web && npm run e2e:browsers` (installs missing `chromium`/`firefox`/`webkit`/`msedge`, honoring `PLAYWRIGHT_BROWSERS_PATH`) then `npm run e2e:browsers:verify` |
+| Browser cache restored but launching fails | Runner OS libraries are missing; `npx playwright install-deps chromium firefox webkit` (the pre-flight does this automatically on Linux cache hits) |

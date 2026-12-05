@@ -6,6 +6,11 @@ environment:
   namespace: church-platform-staging
   region: eu-west-1
 
+config:
+  # Browser Origin allowed through the web ingress. Empty here would be passed
+  # to the services as an empty CORS list and every browser POST would get 403.
+  corsAllowedOrigins: "https://app.staging.example.org"
+
 images:
   registry: ghcr.io/example
   pullPolicy: IfNotPresent

@@ -1,0 +1,1079 @@
+openapi: 3.0.3
+info:
+  title: Church Admin Member Scoping API
+  version: 1.0.0
+  description: |
+    Contracts for scoped member visibility, management-list self-exclusion, self-target
+    denial, and read-only church-administrator directory access.
+
+    Scope is always derived server-side from the authenticated principal using the union of
+    explicit `user_church_scopes` and active `SubChurchAdminAssignment` roots plus every
+    descendant church. Client-supplied church, user, or scope identifiers never widen it.
+
+    Two detail surfaces exist:
+    - `GET /api/v1/members/{id}` remains the management detail (`MEMBERS:READ`, full
+      `MemberResponse`).
+    - `GET /api/v1/members/{id}/directory` is the read-only directory projection
+      (`MEMBERS:VIEW`, safe subset, no role/account/credential fields).
+
+    For member-by-id reads and mutations, a record that exists outside the caller's scope
+    returns the same `404 NOT_FOUND` shape as a record that does not exist.
+
+    The church selector contract (`GET /api/v1/churches`) is unchanged from
+    `011-member-onboarding-hardening`; it is documented here because the add-member selector's
+    scoping guarantees depend on it.
+servers:
+  - url: http://localhost:82
+    description: api-service
+tags:
+  - name: Members
+  - name: MemberDirectory
+  - name: Churches
+  - name: Roles
+paths:
+  /api/v1/members:
+    get:
+      tags: [Members]
+      summary: List members within the caller's managed scope
+      operationId: listScopedMembers
+      description: |
+        Returns only members whose church is in the caller's resolved scope. The scope is
+        applied in SQL before counting and pagination, so `totalElements` never includes an
+        out-of-scope member.
+
+        For a non-super-admin who holds any authority that a management row exposes
+        (`MEMBERS:UPDATE`/`DELETE`, `DEACONS:CREATE`/`UPDATE`, `ELDERS:CREATE`/`UPDATE`, or
+        `CHURCH:UPDATE`), the caller's own member row is excluded at the SQL level and the
+        total matches the manageable set. A read-only `MEMBERS:VIEW` caller (for example an
+        elder) receives the existing management `MemberResponse` rows; the dedicated
+        read-only projection is only `GET /api/v1/members/{id}/directory`.
+
+        A caller with no resolved scope receives an empty page with `totalElements: 0`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: baptised
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/members/search:
+    get:
+      tags: [Members]
+      summary: Search members within the caller's managed scope
+      operationId: searchScopedMembers
+      description: |
+        Matches the existing name/phone/email rules but applies the resolved scope and the
+        conditional self-exclusion predicate before counting and pagination. A search request
+        can never return a member from an unmanaged church, regardless of query, page, or sort.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+        - name: baptised
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped search page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/members/church-members/{churchId}:
+    get:
+      tags: [Members]
+      summary: List members of a managed church with the same conditional self-exclusion
+      operationId: listChurchMembersScoped
+      description: |
+        Requires `MEMBERS:VIEW`. The target church must be in the caller's resolved scope;
+        an out-of-scope church keeps the existing `403 AUTHZ_FORBIDDEN` because the resource
+        being addressed is the church, not a member record.
+
+        When the caller is a non-super-admin management viewer, the caller's own member row is
+        excluded in SQL here too, so the church-filtered list, its page contents, and
+        `totalElements` agree with the main scoped list. A read-only viewer sees the full
+        church member list through the unchanged management projection.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: churchId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: baptised
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped church member page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/members/church-members/{churchId}/{memberId}:
+    get:
+      tags: [Members]
+      summary: Deprecated church-scoped member detail
+      operationId: getChurchMemberDeprecated
+      deprecated: true
+      description: |
+        Deprecated. Use `GET /api/v1/members/{id}`, which resolves scope from the member's
+        church. Retained for one release for existing callers. The route requires
+        `MEMBERS:READ` and returns the management `MemberResponse`. An out-of-scope church or
+        member returns the same `404 NOT_FOUND` shape as a nonexistent record; the previous
+        `403 AUTHZ_FORBIDDEN` for an out-of-scope church is retired so the deprecated route
+        does not disclose existence differently from its replacement.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: churchId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: memberId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Deprecated management detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/members/{id}:
+    get:
+      tags: [Members]
+      summary: Get the management detail for an in-scope member
+      operationId: getManagedMember
+      description: |
+        Requires `MEMBERS:READ`. Returns the full `MemberResponse` for an in-scope member.
+        A missing member and an out-of-scope member return the same `404 NOT_FOUND` response
+        so the caller cannot probe for existence.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: Management detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Members]
+      summary: Update an in-scope member
+      operationId: updateManagedMember
+      description: |
+        Requires `MEMBERS:UPDATE`. Rejects the caller's own member id with
+        `403 SELF_TARGET_FORBIDDEN` and no field change. A missing or out-of-scope member
+        returns the same `404 NOT_FOUND`. Changing the member's church requires scope over
+        both the current and target church.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRequest'
+      responses:
+        '200':
+          description: Updated member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Members]
+      summary: Soft-delete an in-scope member
+      operationId: deleteManagedMember
+      description: |
+        Requires `MEMBERS:DELETE`. Rejects the caller's own member id with
+        `403 SELF_TARGET_FORBIDDEN` and no soft delete. Missing/out-of-scope both return
+        `404 NOT_FOUND`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '204':
+          description: Soft-deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/members/{id}/directory:
+    get:
+      tags: [MemberDirectory]
+      summary: Get the read-only directory view of an in-scope member
+      operationId: getMemberDirectory
+      description: |
+        Requires `MEMBERS:VIEW`. Returns only identifying and church-affiliation fields. No
+        `userId`, `isAdmin`/`userType`, role, permission, credential, or account-administration
+        data is included. The response always carries `readOnly: true`.
+
+        A missing member, an out-of-scope member, or a member whose church cannot be resolved
+        returns the same `404 NOT_FOUND` response.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: Read-only directory profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberDirectoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/members/directory/by-user/{userId}:
+    get:
+      tags: [MemberDirectory]
+      summary: Get a read-only directory view for an administrator account without a member row
+      operationId: getAdministratorDirectoryByUser
+      description: |
+        Requires `MEMBERS:VIEW`. Supports church-administrator accounts that have no linked
+        member record. The account's church affiliation is resolved from an active
+        sub-church assignment or an explicit user-church scope, and at least one affiliation
+        church must be in the caller's resolved scope. Safe identity fields are read from
+        `auth` over a service-token-guarded internal endpoint.
+
+        No affiliation, an out-of-scope affiliation, a missing account, or an unavailable
+        identity lookup all return the same `404 NOT_FOUND` response.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Read-only administrator directory profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountDirectoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/church-admin/{id}:
+    put:
+      tags: [Roles]
+      summary: Make an in-scope member a church administrator
+      operationId: makeChurchAdmin
+      description: |
+        Requires `CHURCH:UPDATE`. The caller's own member id is rejected first with
+        `403 SELF_TARGET_FORBIDDEN` before any `isAdmin` change or church-admin event is emitted.
+        For a non-self target, the member's church must be in the caller's scope; an out-of-scope
+        church returns `403 AUTHZ_FORBIDDEN`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: Promotion result
+          content:
+            application/json:
+              schema:
+                type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/deacons:
+    get:
+      tags: [Roles]
+      summary: List deacons within the caller's managed scope
+      operationId: listScopedDeacons
+      description: |
+        Requires `DEACONS:VIEW`. The scope is the same managed scope as member lists
+        (FR-046), applied before counting and pagination. `roleAuditProvenance` is
+        `UNVERIFIED` when the api-service `USER_ROLE_ASSIGNED` audit trail has no row proving an
+        independent assignment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped deacon page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleHolderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Roles]
+      summary: Promote a member to deacon
+      operationId: makeDeacon
+      description: |
+        Requires `DEACONS:CREATE`. Rejects a request whose target member is the caller's own
+        member record with `403 SELF_ROLE_CHANGE_FORBIDDEN`; no deacon row is created, no
+        search event is enqueued, and no role event is published.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MakeRoleRequest'
+      responses:
+        '201':
+          description: Deacon created
+          content:
+            application/json:
+              schema:
+                type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/deacons/search:
+    get:
+      tags: [Roles]
+      summary: Search prospective deacons within the caller's managed scope
+      operationId: searchProspectiveDeacons
+      description: |
+        Requires `DEACONS:VIEW`. Returns members eligible to become deacons — members who are
+        not already deacons — within the same managed scope as member lists (FR-046), applied
+        before counting and pagination. Because these rows are not role holders, the response
+        remains `MemberPage`; `roleAuditProvenance` does not apply.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped prospective-deacon page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/deacons/{id}:
+    get:
+      tags: [Roles]
+      summary: Get a deacon within the caller's managed scope
+      operationId: getScopedDeacon
+      description: |
+        Requires `DEACONS:READ`. Returns the management `MemberResponse`. An out-of-scope or
+        missing deacon returns the identical `404 NOT_FOUND` (FR-046 / SC-015).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: In-scope deacon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Roles]
+      summary: Update a deacon within the caller's managed scope
+      operationId: updateScopedDeacon
+      description: |
+        Requires `DEACONS:UPDATE`. Rejects a self-targeted update with
+        `403 SELF_TARGET_FORBIDDEN` before any field change. A non-self deacon record outside the
+        caller's managed scope returns the same `404 NOT_FOUND` as a missing record (FR-001 /
+        FR-046).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRequest'
+      responses:
+        '200':
+          description: Updated deacon
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/elders:
+    get:
+      tags: [Roles]
+      summary: List elders within the caller's managed scope
+      operationId: listScopedElders
+      description: |
+        Requires `ELDERS:VIEW`. The scope is the same managed scope as member lists
+        (FR-046), applied before counting and pagination. `roleAuditProvenance` is
+        `UNVERIFIED` when the api-service `USER_ROLE_ASSIGNED` audit trail has no row proving an
+        independent assignment.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped elder page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleHolderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Roles]
+      summary: Promote a member to elder
+      operationId: makeElder
+      description: |
+        Requires `ELDERS:CREATE` or `ELDERS:UPDATE`. Rejects a request whose target member is
+        the caller's own member record with `403 SELF_ROLE_CHANGE_FORBIDDEN`; no elder row is
+        created, no search event is enqueued, and no role event is published.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MakeRoleRequest'
+      responses:
+        '201':
+          description: Elder created
+          content:
+            application/json:
+              schema:
+                type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/elders/search:
+    get:
+      tags: [Roles]
+      summary: Search members eligible to become elders within the caller's managed scope
+      operationId: searchEligibleMembersForElder
+      description: |
+        Requires `ELDERS:VIEW`. Returns members eligible to become elders — members who are not
+        already elders — within the same managed scope as member lists (FR-046), applied before
+        counting and pagination. Because these rows are not role holders, the response remains
+        `MemberPage`; `roleAuditProvenance` does not apply.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped eligible-elder page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/elders/{id}:
+    get:
+      tags: [Roles]
+      summary: Get an elder within the caller's managed scope
+      operationId: getScopedElder
+      description: |
+        Requires `ELDERS:READ`. Returns the management `MemberResponse`. An out-of-scope or
+        missing elder returns the identical `404 NOT_FOUND` (FR-046 / SC-015).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '200':
+          description: In-scope elder
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/churches:
+    get:
+      tags: [Churches]
+      summary: Search the caller's manageable churches for the add-member selector
+      operationId: searchSelectableChurches
+      description: |
+        Requires `CHURCH:VIEW` (church administrators receive this implicitly for the church
+        resource). Returns only churches in the caller's resolved scope. The managed set is
+        every assigned church plus all descendant sub-churches; no unmanaged church is
+        returned through search or paging. An empty scope returns an empty page.
+
+        The selector's `ChurchCombobox` consumes this endpoint through `useChurchSearch`,
+        pages until `last`, keeps the selected church outside the result set, and never
+        presents a capped list as complete.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: Scoped church page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChurchPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    MemberId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 10
+    Sort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Validation failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid, revoked, or stale access token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: >-
+        Not authorized for the resource, or a self-target/self-role denial. Denial codes
+        include `AUTHZ_FORBIDDEN`, `SELF_TARGET_FORBIDDEN`, and
+        `SELF_ROLE_CHANGE_FORBIDDEN`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: >-
+        The record does not exist, or it exists outside the caller's scope, or its affiliation
+        cannot be resolved. The response is intentionally identical in all cases.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Duplicate or conflicting state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    MemberPage:
+      type: object
+      required: [content, totalElements, totalPages, size, number]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberResponse'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+
+    RoleAuditProvenance:
+      type: string
+      enum: [VERIFIED, UNVERIFIED]
+      description: >-
+        `VERIFIED` when the api-service `USER_ROLE_ASSIGNED` audit trail records an independent
+        actor (`actor_user_id != resource_id`) for the holder; `UNVERIFIED` when no provenance row
+        exists. Legacy self-assigned roles are surfaced, never deleted or rewritten. Provenance is
+        read locally from the api-service audit trail; no auth cross-service join is performed.
+
+    RoleHolderResponse:
+      allOf:
+        - $ref: '#/components/schemas/MemberResponse'
+        - type: object
+          required: [roleAuditProvenance]
+          properties:
+            roleAuditProvenance:
+              $ref: '#/components/schemas/RoleAuditProvenance'
+
+    RoleHolderPage:
+      type: object
+      required: [content, totalElements, totalPages, size, number]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleHolderResponse'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+
+    MemberResponse:
+      type: object
+      description: Existing management projection. Unchanged by this feature.
+      required: [id, firstName, lastName]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+        firstName:
+          type: string
+        middleName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+        gender:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        tel:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+          nullable: true
+        isAdmin:
+          type: boolean
+        isBaptised:
+          type: boolean
+        church:
+          $ref: '#/components/schemas/ChurchSummary'
+        baptismRecord:
+          type: object
+          nullable: true
+
+    MemberDirectoryResponse:
+      type: object
+      description: >-
+        Read-only directory projection. Role, account, permission, credential, and
+        administration fields are deliberately absent.
+      required: [id, firstName, lastName, readOnly]
+      properties:
+        id:
+          type: integer
+          format: int64
+        firstName:
+          type: string
+        middleName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+        gender:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        tel:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+          nullable: true
+        church:
+          $ref: '#/components/schemas/DirectoryChurch'
+        readOnly:
+          type: boolean
+          enum: [true]
+
+    AccountDirectoryResponse:
+      type: object
+      description: >-
+        Read-only directory projection for an administrator account without a member row.
+      required: [userId, readOnly]
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        fullName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        phoneNumber:
+          type: string
+          nullable: true
+        church:
+          $ref: '#/components/schemas/DirectoryChurch'
+        readOnly:
+          type: boolean
+          enum: [true]
+
+    DirectoryChurch:
+      type: object
+      description: >-
+        Minimal church shape for read-only directory projections. Deliberately omits
+        management fields such as `parentChurchName` that belong to the selector contract.
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+          nullable: true
+
+    ChurchSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        address:
+          type: string
+          nullable: true
+        parentChurchName:
+          type: string
+          nullable: true
+
+    ChurchPage:
+      type: object
+      required: [content, totalElements, totalPages, size, number]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChurchSummary'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+        first:
+          type: boolean
+        last:
+          type: boolean
+        empty:
+          type: boolean
+
+    UpdateMemberRequest:
+      type: object
+      required: [firstName, lastName, gender, isBaptised]
+      properties:
+        firstName:
+          type: string
+        middleName:
+          type: string
+          nullable: true
+        lastName:
+          type: string
+        gender:
+          type: string
+        address:
+          type: string
+          nullable: true
+        emailAddress:
+          type: string
+          nullable: true
+        tel:
+          type: string
+          nullable: true
+        isBaptised:
+          type: boolean
+        churchId:
+          type: integer
+          format: int64
+          nullable: true
+        serialNumber:
+          type: integer
+          format: int64
+          nullable: true
+        dateOfBaptism:
+          type: string
+          format: date
+          nullable: true
+        worshipCenter:
+          type: string
+          nullable: true
+        bibleVerse:
+          type: string
+          nullable: true
+        baptisedBy:
+          type: string
+          nullable: true
+        remark:
+          type: string
+          nullable: true
+
+    MakeRoleRequest:
+      type: object
+      required: [memberId]
+      properties:
+        memberId:
+          type: integer
+          format: int64
+
+    ErrorResponse:
+      type: object
+      required: [timestamp, status, error, code, message, path, correlationId]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        code:
+          type: string
+          description: >-
+            Stable machine code, for example `NOT_FOUND`, `AUTHZ_FORBIDDEN`,
+            `SELF_TARGET_FORBIDDEN`, `SELF_ROLE_CHANGE_FORBIDDEN`, or `VALIDATION_ERROR`.
+        message:
+          type: string
+        path:
+          type: string
+        correlationId:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+          nullable: true

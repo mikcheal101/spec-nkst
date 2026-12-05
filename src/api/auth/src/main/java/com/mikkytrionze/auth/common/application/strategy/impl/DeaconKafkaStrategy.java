@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import com.mikkytrionze.auth.common.application.strategy.KafkaEventStrategy;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.service.RoleService;
+import com.mikkytrionze.auth.user.application.service.PendingRoleGrantService;
 import com.mikkytrionze.auth.user.application.service.UserService;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.service.UserLookupService;
@@ -21,15 +22,25 @@ public class DeaconKafkaStrategy implements KafkaEventStrategy<DeaconCreatedEven
     private final UserService userService;
     private final UserLookupService userLookupService;
     private final RoleService roleService;
+    private final PendingRoleGrantService pendingRoleGrantService;
 
     @Override
     public void process(DeaconCreatedEvent event) {
-        log.info("Processing elder created event: {}", event);
+        log.info("Processing deacon created event: {}", event);
 
         User user = userLookupService.findByUserId(event.getUserId());
-        
+
         if (user == null) {
-            log.warn("User with memberId {} not found!", event.getUserId());
+            // The member may have no linked login yet. Persist a grant only when the event is
+            // activating; a non-activating event must never create a deferred role.
+            if (Boolean.TRUE.equals(event.getActivate())) {
+                pendingRoleGrantService.defer(event.getMemberId(), ERole.DEACON);
+                log.warn("Deferred DEACON grant for accountless memberId {} (userId {})",
+                        event.getMemberId(), event.getUserId());
+            } else {
+                log.info("Ignoring non-activating DEACON event for accountless memberId {}",
+                        event.getMemberId());
+            }
             return;
         }
 

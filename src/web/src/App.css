@@ -2990,6 +2990,13 @@ select.mf-input {
     animation: none !important;
     transition: none !important;
   }
+  /* A full-screen backdrop blur is the most expensive layer on a software
+     rasterizer. WebKit in headless CI drops to ~1 fps with it, which makes
+     Playwright's stability check (two animation frames) dominate UX timing
+     budgets. Reduced-motion mode uses the flat scrim instead. */
+  .mf-overlay {
+    backdrop-filter: none !important;
+  }
   .mf-overlay *,
   .mf-dialog * {
     animation: none !important;

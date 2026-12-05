@@ -56,6 +56,13 @@ const requiredKeys = [
   'members.churchSearch.total',
   'members.churchSearch.selected',
   'members.churchSearch.clear',
+  'scoping.noManagedChurches',
+  'scoping.selfRoleForbidden',
+  'scoping.selfTargetForbidden',
+  'scoping.readOnlyProfileHeading',
+  'scoping.directoryUnavailable',
+  'scoping.noAccessEmptyState',
+  'scoping.governanceUnavailable',
 ]
 
 function valueAt(source: unknown, key: string): unknown {

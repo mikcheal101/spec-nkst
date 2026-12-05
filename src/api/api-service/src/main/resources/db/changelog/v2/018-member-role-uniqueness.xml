@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- A member can be at most one deacon and at most one elder. Hibernate created these
+         unique indexes implicitly under generated names, so a Liquibase-first install could
+         accept duplicate role rows. The sqlCheck skips installation when an existing unique
+         index already covers the column (for example a Hibernate-generated UK name). -->
+
+    <changeSet id="018-deacons-member-id-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="deacons"/>
+                <columnExists tableName="deacons" columnName="member_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(*) FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'deacons'
+                      AND column_name = 'member_id'
+                      AND non_unique = 0
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="deacons" columnNames="member_id"
+                             constraintName="uk_deacons_member_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="deacons" constraintName="uk_deacons_member_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="018-elders-member-id-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="elders"/>
+                <columnExists tableName="elders" columnName="member_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(*) FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'elders'
+                      AND column_name = 'member_id'
+                      AND non_unique = 0
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="elders" columnNames="member_id"
+                             constraintName="uk_elders_member_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="elders" constraintName="uk_elders_member_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

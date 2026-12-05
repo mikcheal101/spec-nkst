@@ -287,5 +287,16 @@
       "MISMATCH": "The confirmation does not match",
       "UNKNOWN": "The password does not satisfy the policy"
     }
-  }
+  },
+
+    "scoping": {
+      "noManagedChurches": "No churches are assigned to you. Ask a super administrator to grant you a church scope.",
+      "selfRoleForbidden": "You cannot change your own roles or permissions.",
+      "selfTargetForbidden": "You cannot perform this action on your own record.",
+      "readOnlyProfileHeading": "Church administrator profile",
+      "readOnlyMemberHeading": "Read-only member profile",
+      "directoryUnavailable": "Directory details are temporarily unavailable. Try again later.",
+      "noAccessEmptyState": "No members are visible in your managed churches.",
+      "governanceUnavailable": "The account governance list is unavailable for your role. Member directory details are still shown."
+    }
 }

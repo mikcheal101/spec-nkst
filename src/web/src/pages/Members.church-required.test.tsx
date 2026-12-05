@@ -11,7 +11,7 @@ vi.mock('react-i18next', () => ({
 const mockNavigate = vi.fn()
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
-  return { ...actual, useNavigate: () => mockNavigate }
+  return { ...actual, useNavigate: () => mockNavigate, useSearchParams: () => [new URLSearchParams(), vi.fn()] }
 })
 
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
@@ -59,6 +59,7 @@ const churches = [
 ]
 
 vi.mock('../hooks/useChurches', () => ({
+  useChurches: () => ({ data: { totalElements: 1 } }),
   useAllChurches: () => ({ data: { content: churches, totalElements: churches.length } }),
   useChurch: mockUseChurch,
   useChurchSearch: () => ({

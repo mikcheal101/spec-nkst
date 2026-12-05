@@ -33,6 +33,39 @@ public class SecurityUtils {
         return auth.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
     }
 
+    /**
+     * True when a non-super-admin caller holds any action a management member row exposes.
+     * Such a caller gets their own member row excluded from management lists; a read-only
+     * viewer keeps the unchanged management rows (including the church administrator).
+     */
+    public boolean isManagementViewer() {
+        if (isSuperAdmin()) return false;
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        Set<String> authorities = auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(java.util.Objects::nonNull)
+                .map(a -> a.toUpperCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        if (authorities.contains("ROLE_CHURCH_ADMIN") || authorities.contains("CHURCH_ADMIN")) {
+            return true;
+        }
+        for (String canonical : MANAGEMENT_ACTIONS) {
+            String legacy = "CAN_" + canonical.substring(canonical.indexOf(':') + 1) + "_" + canonical.substring(0, canonical.indexOf(':'));
+            if (authorities.contains(canonical) || authorities.contains(legacy)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Set<String> MANAGEMENT_ACTIONS = Set.of(
+            "MEMBERS:UPDATE", "MEMBERS:DELETE",
+            "DEACONS:CREATE", "DEACONS:UPDATE",
+            "ELDERS:CREATE", "ELDERS:UPDATE",
+            "CHURCH:UPDATE");
+
+
     public Member getCurrentMemberOrNull() {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -52,9 +85,35 @@ public class SecurityUtils {
         }
     }
 
+    /**
+     * The numeric account id from the verified JWT {@code uid} claim. This is the authoritative
+     * actor identity for provenance: global operators (super admins) have no member row, so
+     * resolving through {@code member.userId} would record {@code null} and mislabel their
+     * role assignments as unverified. Falls back to the linked member's user id when a legacy
+     * token has no {@code uid} claim.
+     */
     public Long getCurrentUserIdOrNull() {
+        Long uid = getCurrentUidOrNull();
+        if (uid != null) return uid;
         Member member = getCurrentMemberOrNull();
         return member == null ? null : member.getUserId();
+    }
+
+    /** Reads {@code uid} from the authentication details without touching the member table. */
+    public Long getCurrentUidOrNull() {
+        try {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth == null) return null;
+            Object details = auth.getDetails();
+            if (details instanceof Map<?, ?> map) {
+                Object uidObj = map.get("uid");
+                if (uidObj instanceof Number number) return number.longValue();
+                if (uidObj instanceof String text && !text.isBlank()) return Long.valueOf(text);
+            }
+            return null;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     public boolean hasChurchScope(Long churchId) {
@@ -83,6 +142,16 @@ public class SecurityUtils {
      */
     public Set<Long> getScopedChurchIds() {
         Set<Long> roots = administeredChurchIds(getCurrentUserIdOrNull());
+        if (roots.isEmpty() && !isChurchAdministrator()) {
+            // Read-only viewers (elder, deacon, pastor, treasurer) hold MEMBERS:VIEW but rarely
+            // have an explicit scope row. Their own member church is their natural member
+            // visibility scope. A church administrator without an assignment still sees nothing:
+            // "no assignment" means no access for administration.
+            Member self = getCurrentMemberOrNull();
+            if (self != null && self.getChurch() != null && self.getChurch().getId() != null) {
+                roots = Set.of(self.getChurch().getId());
+            }
+        }
         if (roots.isEmpty()) return Set.of();
 
         Set<Long> scopedIds = new HashSet<>(roots);
@@ -135,6 +204,17 @@ public class SecurityUtils {
      * the assignee manages the assigned sub-church and every descendant beneath it. They are
      * unioned with explicit {@code user_church_scopes} grants, never subtracted from them.
      */
+    /** True when the caller holds the church-administrator role, regardless of assignment. */
+    private boolean isChurchAdministrator() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        return auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(java.util.Objects::nonNull)
+                .map(a -> a.toUpperCase(java.util.Locale.ROOT))
+                .anyMatch(a -> a.equals("ROLE_CHURCH_ADMIN") || a.equals("CHURCH_ADMIN"));
+    }
+
     private Set<Long> administeredChurchIds(Long userId) {
         Set<Long> churchIds = new HashSet<>();
         if (userId == null) return churchIds;

@@ -560,6 +560,10 @@
               "type": "string",
               "minLength": 1
             },
+            "seedInitialPassword": {
+              "type": "string",
+              "description": "Remote key for the optional operator-supplied bootstrap password of the seeded root super-admin."
+            },
             "backupObjectStore": {
               "type": "string",
               "minLength": 1

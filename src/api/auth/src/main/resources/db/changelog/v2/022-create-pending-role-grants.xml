@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!--
+      Deferred DEACON/ELDER grants for accountless members. The unique pair makes at-least-once
+      Kafka delivery idempotent; rows are deleted when the member link applies them.
+    -->
+    <changeSet id="022-create-pending-role-grants" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="pending_role_grants"/></not>
+        </preConditions>
+        <createTable tableName="pending_role_grants">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="role_name" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="pending_role_grants" columnNames="member_id, role_name"
+                             constraintName="ux_pending_role_grant_member_role"/>
+        <createIndex tableName="pending_role_grants" indexName="idx_pending_role_grant_member">
+            <column name="member_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="pending_role_grants"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

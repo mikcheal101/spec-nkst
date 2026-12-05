@@ -67,9 +67,14 @@ const FIXTURES = {
 }
 
 /** The create dialog's hierarchy lookup is large; select its first available parent. */
-async function selectFirstParentChurch(page: Page): Promise<string> {
-  await page.getByPlaceholder('Search parent church...').click()
-  const option = page.locator('.searchable-select-option').first()
+async function selectFirstParentChurch(page: Page, preferredName?: string): Promise<string> {
+  const input = page.getByPlaceholder('Search parent church...')
+  await input.click()
+  if (preferredName) await input.fill(preferredName)
+  const options = page.locator('.searchable-select-option')
+  const option = preferredName
+    ? options.filter({ hasText: preferredName }).first()
+    : options.first()
   await expect(option).toBeVisible({ timeout: 20000 })
   const label = (await option.textContent())?.trim() ?? ''
   expect(label).not.toBe('')
@@ -296,7 +301,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         await page.getByRole('button', { name: /Create Church|churches\.createChurch/i }).first().click()
         await page.locator('.mf-input').nth(0).fill(childName)
         await page.locator('.mf-input').nth(1).fill('Child Address')
-        const selectedParentName = await selectFirstParentChurch(page)
+        const selectedParentName = await selectFirstParentChurch(page, parentName)
         await expect(page.getByPlaceholder('Search parent church...')).toHaveValue(selectedParentName)
         const childCreate = page.waitForResponse(r => r.url().includes('/api/v1/churches') && r.request().method() === 'POST')
         await page.getByRole('button', { name: /Save|common\.save/i }).click()
@@ -315,7 +320,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         await page.getByRole('button', { name: /Create Church|churches\.createChurch/i }).first().click()
         await page.locator('.mf-input').nth(0).fill(childName)
         await page.locator('.mf-input').nth(1).fill('Child Address 2')
-        await selectFirstParentChurch(page)
+        await selectFirstParentChurch(page, parentName)
         await page.getByRole('button', { name: /Save|common\.save/i }).click()
         await expect(page.getByText(/duplicate|already exists|conflict/i).first()).toBeVisible({ timeout: 15000 })
         await expect(page.locator('.mf-input').nth(0)).toHaveValue(childName)
@@ -456,16 +461,46 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
         await expect(parentInput).toHaveAttribute('aria-expanded', 'true')
         const options = childDialog.getByRole('listbox').getByRole('option')
         expect(await options.count()).toBeGreaterThan(0)
-        const firstOptionId = await options.nth(0).getAttribute('id')
-        const lastOptionId = await options.nth((await options.count()) - 1).getAttribute('id')
-        expect(firstOptionId).toBeTruthy()
 
-        await page.keyboard.press('ArrowDown')
-        await expect(parentInput).toHaveAttribute('aria-activedescendant', firstOptionId!)
-        await page.keyboard.press('End')
-        await expect(parentInput).toHaveAttribute('aria-activedescendant', lastOptionId!)
+        // The dialog opens while the church list is settling after the parent we
+        // just created invalidated the query cache. Wait for two identical
+        // successive option snapshots, then re-focus, so keyboard assertions
+        // observe a stable list rather than a refetch racing the key events.
+        const optionIds = () => options.evaluateAll((elements) =>
+          elements.map((element) => element.id))
+        let previousIds = ''
+        let stableSamples = 0
+        let stabilized = false
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const currentIds = (await optionIds()).join(',')
+          stableSamples = currentIds && currentIds === previousIds ? stableSamples + 1 : 0
+          if (stableSamples >= 3) { stabilized = true; break }
+          previousIds = currentIds
+          await page.waitForTimeout(250)
+        }
+        expect(stabilized).toBe(true)
+        await parentInput.focus()
+        await expect(parentInput).toHaveAttribute('aria-expanded', 'true')
+
+        const optionId = async (index: 'first' | 'last') => {
+          const position = index === 'first' ? 0 : (await options.count()) - 1
+          const id = await options.nth(position).getAttribute('id')
+          expect(id).toBeTruthy()
+          return id!
+        }
+
+        // Opening the listbox under the pointer can legitimately leave a
+        // hovered option active, so normalize with Home before asserting
+        // ArrowDown/End/Home navigation.
         await page.keyboard.press('Home')
-        await expect(parentInput).toHaveAttribute('aria-activedescendant', firstOptionId!)
+        await expect(parentInput).toHaveAttribute('aria-activedescendant', await optionId('first'))
+        await page.keyboard.press('End')
+        await expect(parentInput).toHaveAttribute('aria-activedescendant', await optionId('last'))
+        await page.keyboard.press('Home')
+        await expect(parentInput).toHaveAttribute('aria-activedescendant', await optionId('first'))
+        await page.keyboard.press('ArrowDown')
+        const secondId = await options.nth(1).getAttribute('id')
+        await expect(parentInput).toHaveAttribute('aria-activedescendant', secondId!)
         await page.keyboard.press('Escape')
         await expect(parentInput).toHaveAttribute('aria-expanded', 'false')
         expect(await parentInput.evaluate(el => el === document.activeElement)).toBe(true)

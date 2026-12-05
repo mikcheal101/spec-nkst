@@ -1,0 +1,322 @@
+{
+  "generatedAt": "2026-12-04T12:11:57.586Z",
+  "prefix": "LIVE013 mx8y15oy",
+  "checks": [
+    {
+      "name": "seed independent deacon in A",
+      "ok": true,
+      "expected": 201,
+      "actual": 201
+    },
+    {
+      "name": "seed independent deacon in B",
+      "ok": true,
+      "expected": 201,
+      "actual": 201
+    },
+    {
+      "name": "list status",
+      "ok": true,
+      "expected": 200,
+      "actual": 200
+    },
+    {
+      "name": "list excludes peer church B",
+      "ok": true,
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "list includes A1a member",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "list excludes the administrator own row",
+      "ok": true,
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "peer-only search total",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "in-scope search finds A1a member",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "out-of-scope detail status",
+      "ok": true,
+      "expected": 404,
+      "actual": 404
+    },
+    {
+      "name": "missing detail status",
+      "ok": true,
+      "expected": 404,
+      "actual": 404
+    },
+    {
+      "name": "out-of-scope detail code",
+      "ok": true,
+      "expected": "NOT_FOUND",
+      "actual": "NOT_FOUND"
+    },
+    {
+      "name": "out-of-scope and missing bodies match",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "deprecated route out-of-scope status",
+      "ok": true,
+      "expected": 404,
+      "actual": 404
+    },
+    {
+      "name": "deprecated route bodies match",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "directory out-of-scope status",
+      "ok": true,
+      "expected": 404,
+      "actual": 404
+    },
+    {
+      "name": "directory bodies match",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "directory in-scope status",
+      "ok": true,
+      "expected": 200,
+      "actual": 200
+    },
+    {
+      "name": "directory in-scope is readOnly",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "directory in-scope hides userId",
+      "ok": true
+    },
+    {
+      "name": "deacon list status",
+      "ok": true,
+      "expected": 200,
+      "actual": 200
+    },
+    {
+      "name": "deacon list excludes peer holder",
+      "ok": true,
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "deacon list includes scoped holder",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "deacon list row carries provenance",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "deacon detail out-of-scope status",
+      "ok": true,
+      "expected": 404,
+      "actual": 404
+    },
+    {
+      "name": "deacon detail bodies match",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "selector excludes peer church",
+      "ok": true,
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "selector includes A1a",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "out-of-scope create status",
+      "ok": true,
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "name": "out-of-scope create code",
+      "ok": true,
+      "expected": "AUTHZ_FORBIDDEN",
+      "actual": "AUTHZ_FORBIDDEN"
+    },
+    {
+      "name": "out-of-scope create wrote no row",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    },
+    {
+      "name": "self deacon status",
+      "ok": true,
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "name": "self deacon code",
+      "ok": true,
+      "expected": "SELF_ROLE_CHANGE_FORBIDDEN",
+      "actual": "SELF_ROLE_CHANGE_FORBIDDEN"
+    },
+    {
+      "name": "self update status",
+      "ok": true,
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "name": "self update code",
+      "ok": true,
+      "expected": "SELF_TARGET_FORBIDDEN",
+      "actual": "SELF_TARGET_FORBIDDEN"
+    },
+    {
+      "name": "self delete status",
+      "ok": true,
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "name": "self make-admin status",
+      "ok": true,
+      "expected": 403,
+      "actual": 403
+    },
+    {
+      "name": "self-target left the record unchanged",
+      "ok": true,
+      "expected": "Scoped",
+      "actual": "Scoped"
+    },
+    {
+      "name": "dashboard status",
+      "ok": true,
+      "expected": 200,
+      "actual": 200
+    },
+    {
+      "name": "dashboard availability is available",
+      "ok": true,
+      "expected": "AVAILABLE",
+      "actual": "AVAILABLE"
+    },
+    {
+      "name": "dashboard count is scoped and not global",
+      "ok": true,
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "move A1a status",
+      "ok": true,
+      "expected": 200,
+      "actual": 200
+    },
+    {
+      "name": "scope change drops A1a member on the next request",
+      "ok": true,
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "remove scope status",
+      "ok": true,
+      "expected": 204,
+      "actual": 204
+    },
+    {
+      "name": "no-scope list total",
+      "ok": true,
+      "expected": 0,
+      "actual": 0
+    }
+  ],
+  "dashboard": {
+    "scoped": {
+      "dailyMessage": null,
+      "members": 4,
+      "contributions": 0,
+      "churches": 3,
+      "projects": 0,
+      "announcements": 0,
+      "availability": {
+        "members": {
+          "status": "AVAILABLE",
+          "value": 4,
+          "reason": null
+        },
+        "churches": {
+          "status": "AVAILABLE",
+          "value": 3,
+          "reason": null
+        },
+        "announcements": {
+          "status": "AVAILABLE",
+          "value": 0,
+          "reason": null
+        },
+        "contributions": {
+          "status": "UNAVAILABLE",
+          "value": null,
+          "reason": "NO_PROVIDER_CONFIGURED"
+        },
+        "projects": {
+          "status": "UNAVAILABLE",
+          "value": null,
+          "reason": "NO_PROVIDER_CONFIGURED"
+        }
+      }
+    },
+    "globalMembers": 8
+  },
+  "seeded": {
+    "churches": {
+      "a": 191,
+      "a1": 192,
+      "a1a": 193,
+      "b": 194
+    },
+    "members": {
+      "bMember": 195,
+      "a1aOne": 196,
+      "a1aTwo": 197,
+      "aMember": 198,
+      "admin": 199
+    },
+    "adminUserId": 9
+  }
+}

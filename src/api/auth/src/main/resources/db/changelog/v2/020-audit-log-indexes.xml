@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- Additive indexes for the audit review filters and role-assignment provenance. The
+         audit table grows without bound, so every filtered page must be index-backed. -->
+    <changeSet id="020-audit-log-action-resource-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="audit_log"/>
+                <not><indexExists tableName="audit_log" indexName="idx_audit_log_action_resource"/></not>
+            </and>
+        </preConditions>
+        <createIndex tableName="audit_log" indexName="idx_audit_log_action_resource">
+            <column name="action"/>
+            <column name="resource_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="audit_log" indexName="idx_audit_log_action_resource"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-audit-log-actor-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="audit_log"/>
+                <not><indexExists tableName="audit_log" indexName="idx_audit_log_actor_user"/></not>
+            </and>
+        </preConditions>
+        <createIndex tableName="audit_log" indexName="idx_audit_log_actor_user">
+            <column name="actor_user_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="audit_log" indexName="idx_audit_log_actor_user"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-audit-log-correlation-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="audit_log"/>
+                <not><indexExists tableName="audit_log" indexName="idx_audit_log_correlation"/></not>
+            </and>
+        </preConditions>
+        <createIndex tableName="audit_log" indexName="idx_audit_log_correlation">
+            <column name="correlation_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="audit_log" indexName="idx_audit_log_correlation"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-audit-log-occurred-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="audit_log"/>
+                <not><indexExists tableName="audit_log" indexName="idx_audit_log_occurred_at"/></not>
+            </and>
+        </preConditions>
+        <createIndex tableName="audit_log" indexName="idx_audit_log_occurred_at">
+            <column name="occurred_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="audit_log" indexName="idx_audit_log_occurred_at"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

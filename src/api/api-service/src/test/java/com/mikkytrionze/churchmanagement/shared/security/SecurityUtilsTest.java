@@ -280,4 +280,56 @@ class SecurityUtilsTest {
         verify(churchRepository).findIdsByParentChurchIdIn(Set.of(2L, 3L));
         verify(churchRepository).findIdsByParentChurchIdIn(Set.of(4L));
     }
+
+    @Test
+    void readOnlyViewerWithoutExplicitScopeFallsBackToOwnMemberChurch() {
+        Church home = Church.builder().id(5L).name("Home").build();
+        Member self = Member.builder().id(1L).userId(42L).church(home).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "elder@x.com", null,
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("MEMBERS:VIEW"))));
+        when(memberRepository.findByIdentifier("elder@x.com")).thenReturn(Optional.of(self));
+        when(userChurchScopeRepository.findByUserId(42L)).thenReturn(List.of());
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(
+                42L, SubChurchAdminAssignment.Status.ACTIVE)).thenReturn(List.of());
+        when(churchRepository.findIdsByParentChurchIdIn(Set.of(5L))).thenReturn(List.of(6L));
+
+        assertEquals(Set.of(5L, 6L), securityUtils.getScopedChurchIds());
+    }
+
+    @Test
+    void getCurrentUserIdOrNull_prefersVerifiedUidClaimOverTheMemberRow() {
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken("admin@x.com", null, List.of());
+        auth.setDetails(java.util.Map.of("uid", 99L));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        assertEquals(99L, securityUtils.getCurrentUserIdOrNull());
+        // A super admin has no member row; provenance must still resolve from the token alone.
+        verifyNoInteractions(memberRepository);
+    }
+
+    @Test
+    void getCurrentUserIdOrNull_fallsBackToTheLinkedMemberForLegacyTokens() {
+        authenticate("admin@x.com");
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(adminMember()));
+
+        assertEquals(42L, securityUtils.getCurrentUserIdOrNull());
+    }
+
+    @Test
+    void churchAdministratorWithoutAssignmentStillSeesNothing() {
+        Church home = Church.builder().id(5L).name("Home").build();
+        Member self = Member.builder().id(1L).userId(42L).church(home).build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "admin@x.com", null,
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CHURCH_ADMIN"))));
+        when(memberRepository.findByIdentifier("admin@x.com")).thenReturn(Optional.of(self));
+        when(userChurchScopeRepository.findByUserId(42L)).thenReturn(List.of());
+        when(assignmentRepository.findByAssigneeUserIdAndStatus(
+                42L, SubChurchAdminAssignment.Status.ACTIVE)).thenReturn(List.of());
+
+        assertTrue(securityUtils.getScopedChurchIds().isEmpty());
+        verifyNoInteractions(churchRepository);
+    }
 }

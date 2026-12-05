@@ -3,6 +3,7 @@ package com.mikkytrionze.auth.service;
 import com.mikkytrionze.auth.common.application.strategy.impl.ElderKafkaStrategy;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.service.RoleService;
+import com.mikkytrionze.auth.user.application.service.PendingRoleGrantService;
 import com.mikkytrionze.auth.user.application.service.UserService;
 import com.mikkytrionze.auth.user.domain.model.User;
 import com.mikkytrionze.auth.user.domain.service.UserLookupService;
@@ -33,6 +34,9 @@ class ElderCreatedStrategyTest {
 
     @Mock
     private RoleService roleService;
+
+    @Mock
+    private PendingRoleGrantService pendingRoleGrantService;
 
     @InjectMocks
     private ElderKafkaStrategy elderKafkaStrategy;
@@ -73,6 +77,28 @@ class ElderCreatedStrategyTest {
 
         assertFalse(user.getRoles().stream().anyMatch(r -> r.getId().equals(3L)));
         verify(userService).updateObject(user);
+    }
+
+    @Test
+    void process_accountlessMember_defersRoleGrantInsteadOfThrowing() {
+        ElderCreatedEvent event = ElderCreatedEvent.builder()
+                .userId(null).memberId(77L).activate(true).build();
+
+        elderKafkaStrategy.process(event);
+
+        verify(pendingRoleGrantService).defer(77L, ERole.ELDER);
+        verify(userService, never()).updateObject(any());
+    }
+
+    @Test
+    void process_accountlessNonActivatingEvent_doesNotDeferAGrant() {
+        ElderCreatedEvent event = ElderCreatedEvent.builder()
+                .userId(null).memberId(77L).activate(false).build();
+
+        elderKafkaStrategy.process(event);
+
+        verify(pendingRoleGrantService, never()).defer(any(), any());
+        verify(userService, never()).updateObject(any());
     }
 
     @Test

@@ -7,7 +7,8 @@ Sync Impact Report
 - Added sections: none
 - Removed sections: none
 - Templates/commands reviewed: .specify/templates/plan-template.md, tasks-template.md, spec-template.md, checklist-template.md, commands/*.md (no runtime contradictions found; templates remain generic)
-- Follow-up TODOs: CE-011-01 (Tailwind migration) expires 2027-06-30
+- Follow-up TODOs: CE-011-01 (Tailwind migration) expires 2027-06-30; CE-013-01 (Tailwind migration for `013`) expires 2027-06-30
+- Exception register: CE-013-01 (Tailwind deferral for `013`) added 2026-12-04; no principle change
 -->
 # church-management-system Constitution
 
@@ -440,9 +441,12 @@ becomes a merge and release blocker until renewed or closed by remediation.
 | ID | Principle | Scope | Owner | Rationale | Risk assessment | Expiry | Remediation plan | Status |
 |----|-----------|-------|-------|-----------|-----------------|--------|------------------|--------|
 | CE-011-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `011-member-onboarding-hardening` only | Platform Web Lead (feature owner, `011-member-onboarding-hardening`) | The existing `src/web` app has no Tailwind dependency and uses plain CSS (`App.css`). Retrofitting Tailwind inside a security-focused credential/onboarding feature would mix a platform-wide UI migration into credential work and inflate the change and risk surface. | Low: no new styling system or runtime dependency; no data or security behavior change; the deviation is pre-existing and confined to presentation; responsive Playwright cases (T115/T128) cover layout. | 2027-06-30 | A dedicated follow-up spec migrates the whole web app to Tailwind CSS and closes this entry; tracked on the feature roadmap and re-reviewed before expiry. | Open |
+| CE-013-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `013-church-admin-member-scoping` only | Platform Web Lead (feature owner, `013-church-admin-member-scoping`) | `013` is a security and authorization-scoping feature; retrofitting Tailwind inside it would mix a platform-wide UI migration into security work and inflate the change and risk surface. The deviation is pre-existing and confined to presentation. | Low: no new styling system, runtime dependency, data model, or security behavior; the existing `src/web` app already uses plain CSS; Playwright accessibility and responsive journeys cover layout and states. | 2027-06-30 | A dedicated follow-up spec migrates the whole web app to Tailwind CSS and closes this entry; remove the entry earlier if that spec completes before expiry, and re-review before the expiry date. | Open |
 
 Approved by the project governance owner on 2026-12-02 as part of the `011-member-onboarding-hardening`
-analysis remediation. An expired entry is renewed only through a new recorded approval.
+analysis remediation. `CE-013-01` was approved by the project governance owner on 2026-12-04 as part
+of the `013-church-admin-member-scoping` analysis remediation. An expired entry is renewed only through
+a new recorded approval.
 
 ---
 

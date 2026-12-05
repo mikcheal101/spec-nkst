@@ -63,6 +63,10 @@ public class UserLookupServiceImpl implements UserLookupService {
 
     @Override
     public User findByUserId(Long userId) {
+        if (userId == null) {
+            // Accountless members legitimately publish role events with no user id.
+            return null;
+        }
         log.info("Finding user with userId: {}", userId);
         return userRepository.findById(userId).orElse(null);
     }

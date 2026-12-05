@@ -120,6 +120,7 @@ export default function ChurchCombobox({
   const activeChurch = open && activeIndex >= 0 ? churches[activeIndex] : undefined
   const displayValue = open ? query : (query || selectedChurch?.name || '')
   const showEmpty = !isLoading && !isError && churches.length === 0
+  const showNoManagedChurches = showEmpty && !query.trim() && totalElements === 0
   const hasOptions = churches.length > 0
   const showEndOfResults = !isLoading && !isError && hasOptions && !hasNextPage
   // A scoped total is only truthful once the current query has resolved. While the
@@ -260,8 +261,14 @@ export default function ChurchCombobox({
               aria-live="polite"
               style={{ padding: '0.5rem 0.75rem', color: 'var(--color-text-muted)' }}
             >
-              <div>{t('members.churchSearch.noResults')}</div>
-              <div style={{ marginTop: '0.25rem' }}>{t('members.churchSearch.noResultsHint')}</div>
+              <div>
+                {showNoManagedChurches
+                  ? t('scoping.noManagedChurches')
+                  : t('members.churchSearch.noResults')}
+              </div>
+              {!showNoManagedChurches && (
+                <div style={{ marginTop: '0.25rem' }}>{t('members.churchSearch.noResultsHint')}</div>
+              )}
             </div>
           )}
 

@@ -20,6 +20,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -51,7 +52,7 @@ class MemberCreatedStrategyTest {
                 .username("new-member")
                 .roles(List.of("MEMBER_UNBAPTISED"))
                 .build();
-        User existingUser = User.builder().id(5L).username("new-member").build();
+        User existingUser = User.builder().id(5L).username("new-member").provisionedMemberId(10L).build();
 
         when(idempotencyService.shouldProcess("evt-1")).thenReturn(true);
         when(canonicalUsernameResolver.resolve("new-member")).thenReturn("new-member");
@@ -61,6 +62,25 @@ class MemberCreatedStrategyTest {
 
         verify(memberLinkService).link(10L, 5L);
         verify(idempotencyService).markProcessed("evt-1");
+    }
+
+    @Test
+    void process_refusesToAutoLinkAnAccountNotProvisionedForThisMember() {
+        MemberCreatedEvent event = MemberCreatedEvent.builder()
+                .eventId("evt-guard")
+                .memberId(10L)
+                .username("existing-admin")
+                .build();
+        User accountOnly = User.builder().id(6L).username("existing-admin").build();
+
+        when(idempotencyService.shouldProcess("evt-guard")).thenReturn(true);
+        when(canonicalUsernameResolver.resolve("existing-admin")).thenReturn("existing-admin");
+        when(userRepository.findByUsername("existing-admin")).thenReturn(Optional.of(accountOnly));
+
+        memberCreatedStrategy.process(event);
+
+        verify(memberLinkService, never()).link(any(), any());
+        verify(idempotencyService, never()).markProcessed("evt-guard");
     }
 
     @Test

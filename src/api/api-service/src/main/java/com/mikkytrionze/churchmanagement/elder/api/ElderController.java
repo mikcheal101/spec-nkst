@@ -3,6 +3,7 @@ package com.mikkytrionze.churchmanagement.elder.api;
 import com.mikkytrionze.churchmanagement.elder.api.request.MakeElderRequest;
 import com.mikkytrionze.churchmanagement.elder.domain.service.ElderService;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.api.response.RoleHolderPage;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -25,11 +26,11 @@ public class ElderController {
 
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'ELDERS', 'VIEW')")
-    public ResponseEntity<Page<MemberResponse>> elders(Pageable pageable) {
+    public ResponseEntity<RoleHolderPage> elders(Pageable pageable) {
 
         log.info("Fetching paginated list of elders with page number: {} and size: {}",
                 pageable.getPageNumber(), pageable.getPageSize());
-        Page<MemberResponse> response = this.elderService.getElders(pageable);
+        RoleHolderPage response = this.elderService.getElders(pageable);
 
         log.info("Successfully retrieved {} elders (Total elements: {})",
                 response.getNumberOfElements(), response.getTotalElements());

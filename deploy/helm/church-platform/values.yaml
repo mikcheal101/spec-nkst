@@ -179,6 +179,11 @@ secrets:
     jwtSecret: church/auth/jwt-secret
     internalAuthToken: church/internal/auth-token
     authBackfillLegacyRootPassword: church/auth/legacy-root-password
+    # Optional: a strong initial password for the seeded root super-admin, so a fresh install
+    # has a known credential instead of a generated one that only exists inside the pod.
+    # Leave empty to generate a write-once password in /app/seed-output. Remove the secret
+    # value after the first sign-in rotates the password.
+    seedInitialPassword: ""
     backupObjectStore: church/backup/object-store
     backupEncryptionKey: church/backup/encryption-key
 

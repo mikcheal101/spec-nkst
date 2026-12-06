@@ -34,6 +34,29 @@ describe('services/api request + wrappers', () => {
     expect(res).toEqual({})
   })
 
+  it('omits the stale access token on the refresh call so rotation cannot 401 itself', async () => {
+    localStorage.setItem('accessToken', 'expired-access-token')
+    localStorage.setItem('refreshToken', 'rt')
+    ;(globalThis.fetch as any).mockResolvedValueOnce(
+      jsonResponse({ data: { accessToken: 'new', refreshToken: 'rt2' } }, 200),
+    )
+    const { authApi } = await import('./api')
+    const res = await authApi.refreshToken({ refreshToken: 'rt' })
+    expect(res.error).toBeUndefined()
+    const [, options] = (globalThis.fetch as any).mock.calls[0]
+    expect(options.headers['Authorization']).toBeUndefined()
+    expect(options.headers['Content-Type']).toBe('application/json')
+  })
+
+  it('still attaches the access token on non-refresh calls', async () => {
+    localStorage.setItem('accessToken', 'valid-access-token')
+    ;(globalThis.fetch as any).mockResolvedValueOnce(jsonResponse({ data: { id: 1 } }, 200))
+    const { authApi } = await import('./api')
+    await authApi.listUsers()
+    const [, options] = (globalThis.fetch as any).mock.calls[0]
+    expect(options.headers['Authorization']).toBe('Bearer valid-access-token')
+  })
+
   it('returns network error on fetch throw', async () => {
     ;(globalThis.fetch as any).mockRejectedValueOnce(new Error('boom'))
     const { authApi } = await import('./api')

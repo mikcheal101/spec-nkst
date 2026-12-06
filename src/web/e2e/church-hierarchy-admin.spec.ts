@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test'
 import { SUPER_ADMIN } from '../tests/helpers/auth'
+import { RATE_LIMIT_MAX_RETRIES, retryAfterWaitMs, retryRateLimited } from './helpers/rate-limit'
 
 /**
  * T075 / T083 / T084 / T091 / T092 / T094 / T095 / T096 / T101 / T103 / T109
@@ -284,33 +285,21 @@ async function expectAssignmentsTableSnapshot(page: Page, viewportName: string, 
 // The serial 4-browser matrix shares one stack and one super-admin principal,
 // and the API limits /api/v1/churches to 120 requests per minute per principal.
 // A create (and the hierarchy refetch it triggers) may therefore answer 429
-// RATE_LIMITED with `Retry-After: 60`. Treat that as a documented transient:
-// honour the header and resubmit instead of failing.
-const RATE_LIMIT_RETRIES = 2
-const RATE_LIMIT_MAX_WAIT_SECONDS = 65
-
-function rateLimitWaitSeconds(response: Response): number {
-  const retryAfter = Number(response.headers()['retry-after'] ?? '')
-  return Number.isFinite(retryAfter) && retryAfter > 0
-    ? Math.min(retryAfter, RATE_LIMIT_MAX_WAIT_SECONDS)
-    : RATE_LIMIT_MAX_WAIT_SECONDS
-}
-
+// RATE_LIMITED with `Retry-After: 60`. retryRateLimited() treats that documented
+// envelope as a transient (honour the header, resubmit at most twice) and raises
+// immediately for any other 429 instead of sleeping on a real product failure.
 async function submitChurchCreate(page: Page, scope: Page | Locator = page): Promise<Response> {
   const save = scope.getByRole('button', { name: /Save|common\.save/i })
-  const submit = () => page.waitForResponse(r => r.url().includes('/api/v1/churches') && r.request().method() === 'POST')
-  let pending = submit()
-  await save.click()
-  let response = await pending
-  for (let attempt = 0; response.status() === 429 && attempt < RATE_LIMIT_RETRIES; attempt++) {
-    // The rate-limit key expires a minute after the window opened, so waiting
-    // out the advertised Retry-After guarantees a fresh budget.
-    await page.waitForTimeout((rateLimitWaitSeconds(response) + 1) * 1000)
-    pending = submit()
-    await save.click()
-    response = await pending
+  const submit = () => {
+    const pending = page.waitForResponse(
+      r => r.url().includes('/api/v1/churches') && r.request().method() === 'POST',
+    )
+    return save.click().then(() => pending)
   }
-  return response
+  return retryRateLimited(submit, {
+    context: 'create church POST',
+    wait: (waitMs) => page.waitForTimeout(waitMs),
+  })
 }
 
 async function createChurch(page: Page, name: string, address: string): Promise<number> {
@@ -507,7 +496,7 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
           if (response.status() !== 429) return
           if (response.request().method() !== 'GET') return
           if (new URL(response.url()).pathname !== '/api/v1/churches') return
-          throttledLookupWaits.push(rateLimitWaitSeconds(response))
+          throttledLookupWaits.push(retryAfterWaitMs(response.headers()))
         })
 
         const parentId = await createChurch(page, parentName, 'UX Parent Address')
@@ -578,15 +567,15 @@ test.describe('009 sub-church admin management (cross-stack)', () => {
           } catch (error) {
             // Only a recorded 429 justifies a retry; any other empty lookup is
             // a real failure and must surface immediately.
-            if (throttledLookupWaits.length === 0 || attempt >= RATE_LIMIT_RETRIES) throw error
+            if (throttledLookupWaits.length === 0 || attempt >= RATE_LIMIT_MAX_RETRIES) throw error
             const dialog = page.getByRole('dialog', { name: 'Create Church' })
             if (await dialog.isVisible()) {
               await dialog.getByRole('button', { name: /Cancel|common\.cancel/i }).click()
               await expect(dialog).toBeHidden()
             }
-            const waitSeconds = Math.max(...throttledLookupWaits)
+            const waitMs = Math.max(...throttledLookupWaits)
             throttledLookupWaits.length = 0
-            await page.waitForTimeout((waitSeconds + 1) * 1000)
+            await page.waitForTimeout(waitMs)
             // Reload so the hierarchy query (useAllChurches) runs from scratch
             // against a budget that the Retry-After wait has refreshed.
             await gotoProtected(page, '/churches')

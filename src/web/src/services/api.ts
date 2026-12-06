@@ -159,7 +159,11 @@ async function request<T>(
     ...(isMultiPart ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string>),
   }
-  if (token) {
+  if (token && !endpoint.includes('/auth/refresh')) {
+    // The refresh endpoint authenticates via the refresh token in the request body.
+    // Attaching a stale access token here would make AuthTokenFilter reject the call
+    // with 401 AUTH_TOKEN_REVOKED before the refresh service runs — precisely when
+    // the access token is expired and rotation is needed.
     headers['Authorization'] = `Bearer ${token}`
   }
   // Propagate a stable correlation id so backend audit/error records can be traced

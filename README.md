@@ -10,7 +10,9 @@ Church management system branded for **Church Management System Church**.
 
 ## Local development
 
-- API stack: `docker compose up -d`
+- API stack: `docker compose up -d` — runs with the production rate-limit budgets
+  (120 requests/min general, 600/min for search). The E2E suite uses a merge file to raise
+  them; see [E2E credentials](#e2e-credentials).
 - Web: `cd src/web && npm install && npm run dev`
 - Mobile: `cd src/mobile && npm install && npm run start`
 - Full stack on local Kubernetes: [Local dev on Kubernetes (minikube)](#local-dev-on-kubernetes-minikube).
@@ -82,12 +84,17 @@ Playwright needs `PROFILE_E2E_USERNAME` and `PROFILE_E2E_PASSWORD`. The preferre
 local flow is generated credentials:
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d
 cd src/web
 npm install
 npm run prepare:e2e
 npm run test:all
 ```
+
+`docker-compose.e2e.yaml` only raises the rate-limit budgets (1200/min general and search,
+announcement 1200/min) because the whole E2E matrix runs as one shared principal. Never merge
+it for a real deployment: plain `docker compose up -d` keeps the production defaults
+(120/min general, 600/min search).
 
 `prepare:e2e` loads the gitignored `src/web/.env.e2e` first, then resolves
 `E2E_AUTH_API_URL` / `E2E_API_URL` as real environment variables > `.env.e2e`

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { loginAsSuperAdmin, unique } from '../tests/helpers/auth'
+import { retryRateLimited } from './helpers/rate-limit'
 import { waitForChurchInGlobalSearch } from './helpers/search'
 import {
   expectEveryControlHasFocusIndicator,
@@ -27,10 +28,10 @@ const SEARCH_LABEL = /search churches and people/i
 // The serial 4-browser matrix shares one stack and one super-admin principal,
 // and the API limits /api/v1/churches to 120 requests per minute per principal.
 // Earlier tests in the run can legitimately exhaust that budget, so a create
-// may answer 429 RATE_LIMITED with `Retry-After: 60`. Treat that as a
-// documented transient: honour the header and resubmit instead of failing.
-const RATE_LIMIT_RETRIES = 2
-const RATE_LIMIT_MAX_WAIT_SECONDS = 65
+// may answer 429 RATE_LIMITED with `Retry-After: 60`. retryRateLimited() treats
+// exactly that documented envelope as a transient (honour the header, resubmit
+// at most twice) and raises immediately for any other 429, so a limiter
+// regression is not silently retried like a throttle.
 
 async function submitChurchCreate(page: Page) {
   const [response] = await Promise.all([
@@ -52,17 +53,10 @@ async function createChurch(page: Page) {
   await page.getByLabel(/church name/i).fill(name)
   await page.getByLabel(/^address/i).fill(address)
 
-  let response = await submitChurchCreate(page)
-  for (let attempt = 0; response.status() === 429 && attempt < RATE_LIMIT_RETRIES; attempt += 1) {
-    const retryAfter = Number(response.headers()['retry-after'] ?? '')
-    const waitSeconds = Number.isFinite(retryAfter) && retryAfter > 0
-      ? Math.min(retryAfter, RATE_LIMIT_MAX_WAIT_SECONDS)
-      : RATE_LIMIT_MAX_WAIT_SECONDS
-    // The rate-limit key expires a minute after the window opened, so waiting
-    // out the advertised Retry-After guarantees a fresh budget.
-    await page.waitForTimeout((waitSeconds + 1) * 1000)
-    response = await submitChurchCreate(page)
-  }
+  const response = await retryRateLimited(() => submitChurchCreate(page), {
+    context: `create church POST for "${name}"`,
+    wait: (waitMs) => page.waitForTimeout(waitMs),
+  })
 
   expect(response.ok(), `create church POST answered ${response.status()}`).toBeTruthy()
 

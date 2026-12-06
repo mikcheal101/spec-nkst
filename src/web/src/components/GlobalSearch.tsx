@@ -89,8 +89,7 @@ export default function GlobalSearch() {
 
       {showPanel && (
         <div
-          className="global-search-panel absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-card border border-line bg-surface shadow-overlay absolute! top-[calc(100%_+_4px)]! left-0! right-0! z-[50]! bg-surface! border! border-line! rounded-[8px]! shadow-raised! max-h-[420px]! overflow-y-auto!"
-          
+          className="global-search-panel absolute left-0 right-0 top-[calc(100%+4px)] z-50 mt-2 max-h-[420px] overflow-y-auto rounded-md border border-line bg-surface shadow-raised"
         >
           {tooLong && (
             <div role="status" className="p-3 text-xs text-ink-muted">

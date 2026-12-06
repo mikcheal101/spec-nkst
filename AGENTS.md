@@ -29,8 +29,12 @@ cd src/web && npm run test:e2e:ci
 That is the exact command the workflow executes (the workflow step calls the same script, so the
 two cannot drift). Before pushing any change to `src/web` or `src/api`:
 
-1. Rebuild the stack: `docker compose up -d --build`
-2. When credentials are stale, start from a fresh volume (`docker compose down -v`), read the
+1. Rebuild the stack with the E2E throughput overrides:
+   `docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build`
+   (plain `docker compose up -d` applies the production budgets and the shared-principal
+   matrix will hit 429s)
+2. When credentials are stale, start from a fresh volume
+   (`docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml down -v`), read the
    auth seed file, and run `npm run prepare:e2e`
 3. Run `npm run test:e2e:ci` and require exit 0 before `git push`
 

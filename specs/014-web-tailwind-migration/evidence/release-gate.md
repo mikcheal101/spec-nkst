@@ -273,3 +273,113 @@ containers. Detail is in the JSON (`offenders[0].tag === "table"` for those 12 e
 T106 is **complete** (recorded 2026-12-05/06): `tasks.md` T106 now cites this matrix. The
 SC-001 **gate decision** (accept the evidence) remains with the coordinator/human reviewers and
 is not implied by the recorded cells.
+
+## 12. Linux screenshot baselines for `design-system.spec.ts` — 2026-12-06 (supplementary; not a gate)
+
+**Status: RECORDED, not a release gate.** `src/web/e2e/design-system.spec.ts` is not executed by
+the blocking CI browser gate (`npm run test:e2e:ci` covers only church-search-live-sync,
+accessibility, and latency). Its snapshot directory previously held only 16 `*-darwin.png`
+files, so the spec was macOS-locked. This section records the addition of Linux baselines; no
+gate verdict above changes.
+
+### Platform baseline matrix (`src/web/e2e/design-system.spec.ts-snapshots/`)
+
+| Scenario | chromium | firefox | webkit | edge |
+|---|---|---|---|---|
+| `design-system-sign-in` | -darwin + **-linux** | -darwin + **-linux** | -darwin + **-linux** | -darwin only |
+| `design-system-shell-sidebar` | -darwin + **-linux** | -darwin + **-linux** | -darwin + **-linux** | -darwin only |
+| `design-system-dashboard` | -darwin + **-linux** | -darwin + **-linux** | -darwin + **-linux** | -darwin only |
+| `design-system-settings-governance` | -darwin + **-linux** | -darwin + **-linux** | -darwin + **-linux** | -darwin only |
+
+12 new `*-linux.png` files (listed in §12 sanity below), all >10 KB. No `-darwin` file was
+modified or deleted. Edge Linux baselines were NOT generated: the pinned image contains no
+Edge/MS-Edge binary (Playwright reports "Microsoft Edge was not found") and none was
+fabricated; Edge `-darwin` baselines remain the only Edge coverage.
+
+### Pinned environment
+
+- Image: `mcr.microsoft.com/playwright:v1.60.0-noble`, digest
+  `sha256:9bd26ad900bb5e0f4dee75839e957a89ae89c2b7ab1e76050e559790e946b948`
+  (image ID `9bd26ad900bb`; pulled 2026-12-06, absent before).
+- Playwright: repo `@playwright/test` 1.60.0 (`npx playwright --version` → `Version 1.60.0`;
+  the container runs the repo's local install, verified via `npx --no-install`).
+- Stack: host E2E stack on `http://127.0.0.1:3000` with creds from `src/web/.env.e2e`. No
+  `docker compose up/down` was performed; tests ran as the invoking uid:gid with `HOME=/tmp`.
+
+### Commands and results (2026-12-06)
+
+1. Literal prescribed command (`PLAYWRIGHT_BASE_URL=http://host.docker.internal:3000`, projects
+   chromium/firefox/webkit, `--update-snapshots`): **3 passed / 15 failed.** Only the three
+   no-login sign-in `*-linux.png` were written. All 15 authenticated tests failed at
+   `loginAsSuperAdmin` (page stayed on `/login`): the auth-service CORS allowlist
+   (`src/api/auth/src/main/resources/application.yml`) permits only `http://localhost:3000`,
+   `http://127.0.0.1:3000` (plus `:5173`), so every `/api` POST from a `host.docker.internal`
+   origin returns `403 "Invalid CORS request"`. Reproduced with curl from inside the image:
+   same credentials → HTTP 200 with `Origin: http://127.0.0.1:3000`, HTTP 403 with
+   `Origin: http://host.docker.internal:3000`.
+2. Working variant (same image and projects; container browser reaches the stack as
+   `http://127.0.0.1:3000` through a container-local node TCP forwarder
+   `127.0.0.1:3000 → host.docker.internal:3000`; no repo, compose, config, or spec file was
+   changed for this — the forwarder lives only in the invocation):
+   - with `--update-snapshots`: **18 passed, 12 `*-linux.png` written** (~1.3 min);
+   - without `--update-snapshots` (same command): **18 passed / 0 failed / 0 skipped**
+     (~1.3 min).
+3. `npm run test:e2e:design:linux` (new script in `src/web/package.json`; encodes the working
+   variant, repo root resolved via `git rev-parse --show-toplevel` because npm scripts run
+   with cwd `src/web`): **18 passed / 0 failed / 0 skipped** (~1.5 min). An intermediate draft
+   mounted `$(dirname "$PWD")` (resolves to `src/`, not the repo root); the container then saw
+   an empty workdir and npx fell back to fetching `playwright@1.65.2`, failing with
+   `Project(s) "chromium", "firefox", "webkit" not found`. Fixed via `git rev-parse
+   --show-toplevel`; the verified run used the fixed script.
+
+### Sanity
+
+`find … -name "*linux.png" -size -10k` returns nothing. Sizes (bytes): dashboard
+chromium 85,060 / firefox 141,174 / webkit 101,647; settings-governance chromium 150,963 /
+firefox 221,760 / webkit 185,564; shell-sidebar chromium 20,031 / firefox 28,470 / webkit
+23,778; sign-in chromium 475,727 / firefox 277,497 / webkit 242,150.
+
+### Residual risks / non-claims
+
+- No Edge Linux baselines; Edge runs only against `-darwin` snapshots on macOS hosts. Linux
+  coverage for Edge is not claimed.
+- Font-rendering drift: Linux baselines come from the `noble` image's font stack, while
+  GitHub-hosted CI uses `ubuntu-24.04` runners — a first run there may need an
+  `--update-snapshots` review. Supporting observation: on the macOS host, the existing
+  `-darwin` settings-governance baseline currently mismatches by 314 px (ratio 0.01) on a
+  single-test run, i.e. the darwin set has also drifted from the current tree; the new Linux
+  set is self-consistent (green re-runs above).
+- This spec remains outside the blocking `test:e2e:ci` gate; these baselines are supplementary
+  until a gate change is explicitly approved.
+
+## 13. Odin review findings (PR #12) — resolved and verified, 2026-12-06
+
+**Status: RECORDED.** Five findings from the Odin review (verdict BLOCKED) were fixed on
+`014-web-tailwind-migration` and verified with the exact CI commands. No commit or push
+was made; T105/T109 remain human-owned ("Not executed").
+
+| # | Severity | Finding | Fix (files) |
+|---|---|---|---|
+| 1 | HIGH | Boot-time session loss after access-token expiry (no refresh on mount) | `src/web/src/context/AuthContext.tsx` (`readBootState`, one-shot boot effect with `bootRefreshStarted` latch, `performRefresh` shared with `refreshSession`); E2E `auth-lifecycle.spec.ts` Session Persistence test |
+| 2 | MEDIUM | `docker-compose.yaml` hardcodes 1200/min budgets for every deployment | Base compose back to `${…:-120}`/`${…:-600}`; new `docker-compose.e2e.yaml` carries 1200/1200; all E2E stack-up sites (workflow, AGENTS.md, README.md) use the merge; `scripts/check-compose-rate-limits.mjs` asserted in CI |
+| 3 | MEDIUM | Darwin-only screenshot baselines | 12 `*-linux.png` (chromium/firefox/webkit × 4 scenarios) generated in pinned `mcr.microsoft.com/playwright:v1.60.0-noble`; `test:e2e:design:linux` script; see §12 |
+| 4 | LOW | `GlobalSearch` duplicate `!important` utility sets | Single non-`!` class set (`top-[calc(100%+4px)] z-50 max-h-[420px] overflow-y-auto rounded-md … shadow-raised`); regression test in `GlobalSearch.test.tsx` |
+| 5 | LOW | Duplicated 429 retry loops that never verify the envelope | Shared `src/web/e2e/helpers/rate-limit.ts` (retries only `{code:'RATE_LIMITED'}` + `Retry-After`, fail-fast otherwise); 3 specs refactored; `src/web/src/test/rate-limit-retry.test.ts` (17 tests) |
+
+**Extra defect found while proving #1 live (same root area, fixed in this change):**
+`authApi.refreshToken()` sent the stale access token in `Authorization`, so the auth
+service `AuthTokenFilter` answered 401 `AUTH_TOKEN_REVOKED` before the refresh service ran —
+reproduced with curl (garbage header → 401, no header → 200 with rotated tokens). `request()`
+in `src/web/src/services/api.ts` now omits `Authorization` on `/auth/refresh` (which
+authenticates via the body token); unit tests in `api.request.test.ts` cover both sides.
+
+**Verification (all exit 0, 2026-12-06, stack rebuilt with `-f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build`):**
+- `npx eslint src --max-warnings=0`, `npx tsc -b` — clean
+- `npx vitest run --coverage` — 116 files / 1478 tests passed; Stmts 98.23, Branches 95.26, Funcs 99.03, Lines 98.82 (all ≥ 95 gates)
+- `npm run test:e2e:ci` (exact CI shape) — 56 passed / 12 skipped (pre-existing skips) / 0 failed (6.6 min)
+- `npm run test:e2e:design:linux` — 18 passed / 0 failed
+- Targeted `auth-lifecycle` boot-recovery test on chromium — passed (999 ms): expired access + live refresh stays on `/dashboard` with a rotated future-`exp` token
+- `node scripts/check-compose-rate-limits.mjs` — base 120/600, E2E merge 1200/1200; negative probe (expect 999 in a /tmp copy) exits 1 naming service/variable/expected/actual
+- Full-tree review: no weakened assertions, no secrets, locales intact, T105/T109 untouched; one rogue `src/web/e2e/` line added to `.gitignore` by a worker was reverted (it would have hidden the new baselines)
+
+**Residual risks:** `PastorDetail` pagination test flakes under full-suite load (fails ~1/3 full runs, always passes isolated; file fully mocks `AuthContext`, unrelated to this change). Edge Linux baselines still absent (no Edge in the pinned image). The `-darwin` settings-governance baseline has drifted 314 px (0.01) from the current tree (see §12).

@@ -123,11 +123,26 @@ jobs:
             echo "::warning::Mobile advisories tracked as an accepted, time-bound risk (owner: Mobile Maintainer, expiry 2027-01-31)."
           fi
 
-      - uses: actions/setup-java@v4
+      - name: Install exact Temurin JDK ${{ env.JAVA_VERSION }}
+        run: |
+          set -euo pipefail
+          # actions/setup-java rejects 4-segment Temurin builds ('25.0.5.1+2'
+          # is not SemVer), so install the exact contracted build straight
+          # from the Adoptium binary API. JAVA_VERSION stays the single pin.
+          ENCODED="${JAVA_VERSION/+/%2B}"
+          curl -sSL --retry 3 -o "$RUNNER_TEMP/temurin-jdk.tar.gz" \
+            "https://api.adoptium.net/v3/binary/version/jdk-${ENCODED}/linux/x64/jdk/hotspot/normal/eclipse"
+          mkdir -p "$RUNNER_TEMP/temurin-25"
+          tar -xzf "$RUNNER_TEMP/temurin-jdk.tar.gz" -C "$RUNNER_TEMP/temurin-25" --strip-components=1
+          echo "JAVA_HOME=$RUNNER_TEMP/temurin-25" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/temurin-25/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/temurin-25/bin/java" -version
+      - uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
 
       - name: Install shared modules
         run: |
@@ -201,11 +216,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Install exact Temurin JDK ${{ env.JAVA_VERSION }}
+        run: |
+          set -euo pipefail
+          # actions/setup-java rejects 4-segment Temurin builds ('25.0.5.1+2'
+          # is not SemVer), so install the exact contracted build straight
+          # from the Adoptium binary API. JAVA_VERSION stays the single pin.
+          ENCODED="${JAVA_VERSION/+/%2B}"
+          curl -sSL --retry 3 -o "$RUNNER_TEMP/temurin-jdk.tar.gz" \
+            "https://api.adoptium.net/v3/binary/version/jdk-${ENCODED}/linux/x64/jdk/hotspot/normal/eclipse"
+          mkdir -p "$RUNNER_TEMP/temurin-25"
+          tar -xzf "$RUNNER_TEMP/temurin-jdk.tar.gz" -C "$RUNNER_TEMP/temurin-25" --strip-components=1
+          echo "JAVA_HOME=$RUNNER_TEMP/temurin-25" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/temurin-25/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/temurin-25/bin/java" -version
+      - uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-          cache: maven
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
       - name: Install shared modules
         run: |
           set -euo pipefail

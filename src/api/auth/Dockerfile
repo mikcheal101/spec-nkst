@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---------- Build ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-25-noble AS build
 WORKDIR /build
 
 # Shared JWT starter must be installed before the service can build
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -q -f auth/pom.xml clean package -Dmaven.test.skip=true -Djacoco.skip=true
 
 # ---------- Runtime ----------
-FROM eclipse-temurin:21-jre AS runtime
+FROM eclipse-temurin:25.0.5.1_2-jre-noble AS runtime
 WORKDIR /app
 
 # Use an explicit numeric UID/GID. The chart sets runAsNonRoot, and the kubelet

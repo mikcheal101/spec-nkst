@@ -1,0 +1,25 @@
+SCA scan: backend OWASP Dependency-Check (T050 convergence re-run)
+==================================================================
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade (T050)
+Plugin pinned in src/api/{auth,api-service,announcement}/pom.xml:
+  org.owasp:dependency-check-maven:12.1.3 (failBuildOnCVSS=7)
+
+Would-be command (NOT executed to completion — no credential):
+  mvn org.owasp:dependency-check-maven:check
+Attempted preflight command:
+  [ -n "$NVD_API_KEY" ]
+Exit: 1 (NVD_API_KEY not present)
+Preflight stderr:
+  ERROR: NVD_API_KEY not configured; NVD API update cannot complete (NVD requires API key since 2023-12-19)
+
+Evidence of missing credential (presence counted only, value never echoed):
+  - `env | grep -c -E '^NVD_API_KEY='` => 0
+  - no other ^*NVD*= variables present
+
+Findings count: n/a (scan did not run)
+Verdict: NOT_RUN — standing time-bound exception applies:
+  specs/016-java25-node26-upgrade/backend-verification/dependency-check-exception.json
+  {"status":"NOT_RUN","reason":"NVD_API_KEY not configured; the NVD API update cannot complete","owner":"DevSecOps","expiry":"2027-01-31"}
+No pass is claimed. Re-run `mvn org.owasp:dependency-check-maven:check` with NVD_API_KEY
+configured; gate requires zero HIGH/CRITICAL (CVSS >= 7 fails the build per pom config).

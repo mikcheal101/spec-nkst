@@ -1,0 +1,99 @@
+
+> church-management-web@1.0.0 test:e2e:ci
+> playwright test e2e/church-search-live-sync.spec.ts e2e/church-search-live-sync.accessibility.spec.ts e2e/search-latency.spec.ts --project=chromium --project=firefox --project=webkit --project=edge
+
+(node:5789) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Running 68 tests using 1 worker
+
+(node:5791) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  ✓   1 [chromium] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility desktop-1920x1080 › church create confirmation, search surfaces, and dashboard are accessible (5.7s)
+  ✓   2 [chromium] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility tablet-768x1024 › church create confirmation, search surfaces, and dashboard are accessible (5.3s)
+  ✓   3 [chromium] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility mobile-375x812 › church create confirmation, search surfaces, and dashboard are accessible (5.2s)
+  ✓   4 [chromium] › e2e/church-search-live-sync.spec.ts:80:3 › US1 - church creation confirmation and immediate visibility › names and highlights the created church, resets the list, and finds it by name and address within 2 seconds (4.4s)
+  ✓   5 [chromium] › e2e/church-search-live-sync.spec.ts:136:3 › US1 - church creation confirmation and immediate visibility › rejects a duplicate name under the same parent exactly once with no duplicate card (2.1s)
+  ✓   6 [chromium] › e2e/church-search-live-sync.spec.ts:158:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church and shows its parent context in the list and search (2.4s)
+  -   7 [chromium] › e2e/church-search-live-sync.spec.ts:186:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church through a scoped CHURCH:CREATE administrator
+  ✓   8 [chromium] › e2e/church-search-live-sync.spec.ts:213:3 › US2 - top-of-page search › shows grouped suggestions, opens a result, and opens the full results page (3.9s)
+  ✓   9 [chromium] › e2e/church-search-live-sync.spec.ts:246:3 › US2 - top-of-page search › shows an explicit no-results state (1.8s)
+  -  10 [chromium] › e2e/church-search-live-sync.spec.ts:255:3 › US2 - top-of-page search › a second principal cannot see the first principal result set
+  ✓  11 [chromium] › e2e/church-search-live-sync.spec.ts:297:3 › US3 - live dashboard counters › a successful create updates the churches counter without a manual reload (2.3s)
+  ✓  12 [chromium] › e2e/church-search-live-sync.spec.ts:320:3 › US3 - live dashboard counters › a duplicate create does not change counters and unavailable providers are labelled (2.5s)
+  ✓  13 [chromium] › e2e/church-search-live-sync.spec.ts:345:3 › US3 - live dashboard counters › the churches list revalidates when the window regains focus (2.3s)
+  -  14 [chromium] › e2e/church-search-live-sync.spec.ts:426:3 › Security - cross-principal scope and stale authorization › a super-admin-only church never appears for a scoped principal
+  ✓  15 [chromium] › e2e/church-search-live-sync.spec.ts:454:3 › Security - cross-principal scope and stale authorization › signing out between query and selection applies current authorization (4.8s)
+  ✓  16 [chromium] › e2e/church-search-live-sync.spec.ts:470:3 › Security - cross-principal scope and stale authorization › a record deleted after results load cannot be opened with stale data (4.5s)
+  ✓  17 [chromium] › e2e/search-latency.spec.ts:143:1 › SC-003: 95% of corpus queries render suggestions and results within 2 seconds (29.2s)
+(node:6956) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  ✓  18 [firefox] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility desktop-1920x1080 › church create confirmation, search surfaces, and dashboard are accessible (11.0s)
+  ✓  19 [firefox] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility tablet-768x1024 › church create confirmation, search surfaces, and dashboard are accessible (7.7s)
+  ✓  20 [firefox] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility mobile-375x812 › church create confirmation, search surfaces, and dashboard are accessible (7.6s)
+  ✓  21 [firefox] › e2e/church-search-live-sync.spec.ts:80:3 › US1 - church creation confirmation and immediate visibility › names and highlights the created church, resets the list, and finds it by name and address within 2 seconds (4.9s)
+  ✓  22 [firefox] › e2e/church-search-live-sync.spec.ts:136:3 › US1 - church creation confirmation and immediate visibility › rejects a duplicate name under the same parent exactly once with no duplicate card (3.1s)
+  ✓  23 [firefox] › e2e/church-search-live-sync.spec.ts:158:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church and shows its parent context in the list and search (3.5s)
+  -  24 [firefox] › e2e/church-search-live-sync.spec.ts:186:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church through a scoped CHURCH:CREATE administrator
+  ✓  25 [firefox] › e2e/church-search-live-sync.spec.ts:213:3 › US2 - top-of-page search › shows grouped suggestions, opens a result, and opens the full results page (4.0s)
+  ✓  26 [firefox] › e2e/church-search-live-sync.spec.ts:246:3 › US2 - top-of-page search › shows an explicit no-results state (2.2s)
+  -  27 [firefox] › e2e/church-search-live-sync.spec.ts:255:3 › US2 - top-of-page search › a second principal cannot see the first principal result set
+  ✓  28 [firefox] › e2e/church-search-live-sync.spec.ts:297:3 › US3 - live dashboard counters › a successful create updates the churches counter without a manual reload (3.3s)
+  ✓  29 [firefox] › e2e/church-search-live-sync.spec.ts:320:3 › US3 - live dashboard counters › a duplicate create does not change counters and unavailable providers are labelled (3.7s)
+  ✓  30 [firefox] › e2e/church-search-live-sync.spec.ts:345:3 › US3 - live dashboard counters › the churches list revalidates when the window regains focus (3.7s)
+  -  31 [firefox] › e2e/church-search-live-sync.spec.ts:426:3 › Security - cross-principal scope and stale authorization › a super-admin-only church never appears for a scoped principal
+  ✓  32 [firefox] › e2e/church-search-live-sync.spec.ts:454:3 › Security - cross-principal scope and stale authorization › signing out between query and selection applies current authorization (4.7s)
+  ✓  33 [firefox] › e2e/church-search-live-sync.spec.ts:470:3 › Security - cross-principal scope and stale authorization › a record deleted after results load cannot be opened with stale data (5.2s)
+  ✓  34 [firefox] › e2e/search-latency.spec.ts:143:1 › SC-003: 95% of corpus queries render suggestions and results within 2 seconds (36.1s)
+(node:8530) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  ✓  35 [webkit] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility desktop-1920x1080 › church create confirmation, search surfaces, and dashboard are accessible (24.9s)
+  ✓  36 [webkit] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility tablet-768x1024 › church create confirmation, search surfaces, and dashboard are accessible (14.2s)
+  ✓  37 [webkit] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility mobile-375x812 › church create confirmation, search surfaces, and dashboard are accessible (9.0s)
+  ✓  38 [webkit] › e2e/church-search-live-sync.spec.ts:80:3 › US1 - church creation confirmation and immediate visibility › names and highlights the created church, resets the list, and finds it by name and address within 2 seconds (6.2s)
+  ✓  39 [webkit] › e2e/church-search-live-sync.spec.ts:136:3 › US1 - church creation confirmation and immediate visibility › rejects a duplicate name under the same parent exactly once with no duplicate card (3.8s)
+  ✓  40 [webkit] › e2e/church-search-live-sync.spec.ts:158:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church and shows its parent context in the list and search (4.1s)
+  -  41 [webkit] › e2e/church-search-live-sync.spec.ts:186:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church through a scoped CHURCH:CREATE administrator
+  ✓  42 [webkit] › e2e/church-search-live-sync.spec.ts:213:3 › US2 - top-of-page search › shows grouped suggestions, opens a result, and opens the full results page (5.8s)
+  ✓  43 [webkit] › e2e/church-search-live-sync.spec.ts:246:3 › US2 - top-of-page search › shows an explicit no-results state (3.1s)
+  -  44 [webkit] › e2e/church-search-live-sync.spec.ts:255:3 › US2 - top-of-page search › a second principal cannot see the first principal result set
+  ✓  45 [webkit] › e2e/church-search-live-sync.spec.ts:297:3 › US3 - live dashboard counters › a successful create updates the churches counter without a manual reload (17.2s)
+  ✓  46 [webkit] › e2e/church-search-live-sync.spec.ts:320:3 › US3 - live dashboard counters › a duplicate create does not change counters and unavailable providers are labelled (6.7s)
+  ✓  47 [webkit] › e2e/church-search-live-sync.spec.ts:345:3 › US3 - live dashboard counters › the churches list revalidates when the window regains focus (22.1s)
+  -  48 [webkit] › e2e/church-search-live-sync.spec.ts:426:3 › Security - cross-principal scope and stale authorization › a super-admin-only church never appears for a scoped principal
+  ✓  49 [webkit] › e2e/church-search-live-sync.spec.ts:454:3 › Security - cross-principal scope and stale authorization › signing out between query and selection applies current authorization (8.2s)
+  ✓  50 [webkit] › e2e/church-search-live-sync.spec.ts:470:3 › Security - cross-principal scope and stale authorization › a record deleted after results load cannot be opened with stale data (7.2s)
+  ✓  51 [webkit] › e2e/search-latency.spec.ts:143:1 › SC-003: 95% of corpus queries render suggestions and results within 2 seconds (49.7s)
+(node:12023) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+  ✓  52 [edge] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility desktop-1920x1080 › church create confirmation, search surfaces, and dashboard are accessible (8.3s)
+  ✓  53 [edge] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility tablet-768x1024 › church create confirmation, search surfaces, and dashboard are accessible (7.3s)
+  ✓  54 [edge] › e2e/church-search-live-sync.accessibility.spec.ts:70:5 › Accessibility mobile-375x812 › church create confirmation, search surfaces, and dashboard are accessible (7.8s)
+  ✓  55 [edge] › e2e/church-search-live-sync.spec.ts:80:3 › US1 - church creation confirmation and immediate visibility › names and highlights the created church, resets the list, and finds it by name and address within 2 seconds (4.7s)
+  ✓  56 [edge] › e2e/church-search-live-sync.spec.ts:136:3 › US1 - church creation confirmation and immediate visibility › rejects a duplicate name under the same parent exactly once with no duplicate card (2.6s)
+  ✓  57 [edge] › e2e/church-search-live-sync.spec.ts:158:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church and shows its parent context in the list and search (3.9s)
+  -  58 [edge] › e2e/church-search-live-sync.spec.ts:186:3 › US1 - church creation confirmation and immediate visibility › creates a sub-church through a scoped CHURCH:CREATE administrator
+  ✓  59 [edge] › e2e/church-search-live-sync.spec.ts:213:3 › US2 - top-of-page search › shows grouped suggestions, opens a result, and opens the full results page (4.6s)
+  ✓  60 [edge] › e2e/church-search-live-sync.spec.ts:246:3 › US2 - top-of-page search › shows an explicit no-results state (2.5s)
+  -  61 [edge] › e2e/church-search-live-sync.spec.ts:255:3 › US2 - top-of-page search › a second principal cannot see the first principal result set
+  ✓  62 [edge] › e2e/church-search-live-sync.spec.ts:297:3 › US3 - live dashboard counters › a successful create updates the churches counter without a manual reload (2.8s)
+  ✓  63 [edge] › e2e/church-search-live-sync.spec.ts:320:3 › US3 - live dashboard counters › a duplicate create does not change counters and unavailable providers are labelled (2.7s)
+  ✓  64 [edge] › e2e/church-search-live-sync.spec.ts:345:3 › US3 - live dashboard counters › the churches list revalidates when the window regains focus (3.2s)
+  -  65 [edge] › e2e/church-search-live-sync.spec.ts:426:3 › Security - cross-principal scope and stale authorization › a super-admin-only church never appears for a scoped principal
+  ✓  66 [edge] › e2e/church-search-live-sync.spec.ts:454:3 › Security - cross-principal scope and stale authorization › signing out between query and selection applies current authorization (5.5s)
+  ✓  67 [edge] › e2e/church-search-live-sync.spec.ts:470:3 › Security - cross-principal scope and stale authorization › a record deleted after results load cannot be opened with stale data (4.6s)
+  ✓  68 [edge] › e2e/search-latency.spec.ts:143:1 › SC-003: 95% of corpus queries render suggestions and results within 2 seconds (31.6s)
+
+  12 skipped
+  56 passed (8.0m)
+EXIT=0
+
+---
+CONFIRMATION RE-RUN (same :3000 Node 26 image, immediately after the gate):
+  npx playwright test e2e/church-search-live-sync.spec.ts e2e/search-latency.spec.ts --project=chromium -g "shows grouped suggestions|SC-003"
+
+  Running 2 tests using 1 worker
+  ✓  1 [chromium] › e2e/church-search-live-sync.spec.ts:213:3 › US2 - top-of-page search › shows grouped suggestions, opens a result, and opens the full results page (4.0s)
+  ✓  2 [chromium] › e2e/search-latency.spec.ts:143:1 › SC-003: 95% of corpus queries render suggestions and results within 2 seconds (28.7s)
+
+  2 passed (34.1s)

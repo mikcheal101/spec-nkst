@@ -1,9 +1,9 @@
 import { useState, useRef } from 'react'
 import { View, Text, TextInput, Pressable, FlatList, ScrollView, Alert, ActivityIndicator, Switch, StyleSheet } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useFeatureFlag } from './featureFlags'
-import { useBaptism } from './hooks/useBaptism'
+import { useFeatureFlag } from '../featureFlags'
+import { useBaptism } from '../hooks/useBaptism'
 
 interface Church {
   id: string
@@ -16,11 +16,30 @@ const initialChurches: Church[] = [
   { id: '3', name: 'Mainland Church' },
 ]
 
+// No stack navigator is declared in this app and neither
+// @react-navigation/stack nor @react-navigation/native-stack is installed,
+// so StackNavigationProp is unreachable without a new dependency (out of
+// scope). This mirrors its `replace` overload against the declared routes.
+type RegistrationStackParamList = {
+  Dashboard: undefined
+}
+
+type RegistrationNavigationProp = NavigationProp<RegistrationStackParamList> & {
+  replace<RouteName extends keyof RegistrationStackParamList>(
+    ...args: undefined extends RegistrationStackParamList[RouteName]
+      ? [screen: RouteName] | [screen: RouteName, params: RegistrationStackParamList[RouteName]]
+      : [screen: RouteName, params: RegistrationStackParamList[RouteName]]
+  ): void
+}
+
 export const RegistrationScreen = () => {
   const { state: flagState, isLoading: flagLoading } = useFeatureFlag('church.features.memberSelfService')
-  const navigation = useNavigation()
+  const navigation = useNavigation<RegistrationNavigationProp>()
   const queryClient = useQueryClient()
   const { isBaptised, setIsBaptised, baptismalNumber, setBaptismalNumber } = useBaptism()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [selectedChurchId, setSelectedChurchId] = useState('')
   const [isLoading, _setIsLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const lastTapRef = useRef(Date.now())
@@ -143,7 +162,7 @@ export const RegistrationScreen = () => {
           value={isBaptised}
           onValueChange={setIsBaptised}
           thumbColor="#f0f0f0"
-          trackColor="#e0e0e0"
+          trackColor={{ false: '#e0e0e0', true: '#e0e0e0' }}
         />
         {isBaptised && flagState && (
           <View style={styles.baptismalNumberContainer}>

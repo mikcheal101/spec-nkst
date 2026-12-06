@@ -29,6 +29,10 @@ out/
 *.jar
 *.log
 
+# E2E runtime evidence (regenerated per run, never track)
+src/web/e2e/evidence/*.json
+!src/web/e2e/evidence/.gitkeep
+
 # Python bytecode (deploy helper scripts)
 __pycache__/
 *.pyc

@@ -1,0 +1,64 @@
+M2 EVIDENCE: engines blocks now enforced via engine-strict (Node 26.14.0 / npm 11.21.3)
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade
+
+1. ENGINES BLOCKS READ (unchanged — package.json files NOT modified)
+   src/web/package.json:    "engines": { "node": "26.14.0", "npm": "11.21.3" }
+   src/mobile/package.json: "engines": { "node": "26.14.0", "npm": "11.21.3" }
+   (both exact pins, no ranges)
+
+2. SAFETY CHECK — Node 26.14.0 bundled npm (BLOCKING, passed)
+   Command: source ~/.nvm/nvm.sh && nvm use 26.14.0 && npm --version
+   Result: node v26.14.0, npm 11.21.3
+   Bundled npm is EXACTLY 11.21.3 == engines npm pin, so engine-strict
+   cannot break installs on Node 26.14.0 (incl. CI setup-node 26.14.0,
+   same release = same bundled npm). SAFE TO PROCEED.
+
+3. FILES CREATED (only these two + this evidence file; no package.json edits)
+   src/web/.npmrc:
+     # Enforces package.json engines pin (node 26.14.0, npm 11.21.3)
+     engine-strict=true
+   src/mobile/.npmrc:
+     # Enforces package.json engines pin (node 26.14.0, npm 11.21.3)
+     engine-strict=true
+
+4. NODE 26 SUCCESS PROOF (engine-strict active, correct engine accepted)
+   Command: nvm use 26.14.0; (cd src/web && npm config get engine-strict)
+   Result: true
+   Command: nvm use 26.14.0; (cd src/mobile && npm config get engine-strict)
+   Result: true
+   Command: nvm use 26.14.0; (cd src/web && npm ls) / (cd src/mobile && npm ls)
+   Result: exit 0 in BOTH dirs (full dep trees resolve, no engine errors)
+   Command: nvm use 26.14.0; (cd /tmp/engines-neg-test-web && npm install --dry-run)
+   Result: exit 0 (scratch copy with same package.json + .npmrc installs fine
+   on the pinned engine)
+
+5. NEGATIVE TEST — Node 20.19.5 REFUSED (required)
+   Setup: /tmp/engines-neg-test-web and /tmp/engines-neg-test-mobile each
+   contain ONLY copies of package.json + .npmrc. No install was run inside
+   the real tree on the wrong Node; real node_modules untouched.
+   Command (web):    nvm use 20.19.5; cd /tmp/engines-neg-test-web && npm install --dry-run
+   Exit code: 1
+   Error text (exact):
+     npm error code EBADENGINE
+     npm error engine Unsupported engine
+     npm error engine Not compatible with your version of node/npm: church-management-web@1.0.0
+     npm error notsup Not compatible with your version of node/npm: church-management-web@1.0.0
+     npm error notsup Required: {"node":"26.14.0","npm":"11.21.3"}
+     npm error notsup Actual:   {"node":"v20.19.5","npm":"11.19.1"}
+   Command (mobile): nvm use 20.19.5; cd /tmp/engines-neg-test-mobile && npm install --dry-run
+   Exit code: 1
+   Error text (exact):
+     npm error code EBADENGINE
+     npm error engine Unsupported engine
+     npm error engine Not compatible with your version of node/npm: church-management-mobile@1.0.0
+     npm error notsup Not compatible with your version of node/npm: church-management-mobile@1.0.0
+     npm error notsup Required: {"node":"26.14.0","npm":"11.21.3"}
+     npm error notsup Actual:   {"node":"v20.19.5","npm":"11.19.1"}
+   (node on the test box under Node 20.19.5: v20.19.5, npm 11.19.1)
+
+6. CI SAFETY VERDICT: GO
+   Bundled npm under Node 26.14.0 == engines npm pin (11.21.3 exactly),
+   so engine-strict=true cannot break CI installs on setup-node 26.14.0.
+   Wrong-engine installs now fail fast with a clear EBADENGINE error
+   naming the required vs actual node/npm versions.

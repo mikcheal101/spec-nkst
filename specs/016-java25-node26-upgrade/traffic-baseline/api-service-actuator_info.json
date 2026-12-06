@@ -1,0 +1,1 @@
+{"code":"AUTH_UNAUTHORIZED","correlationId":"102cf5b4-6ceb-4764-94da-8e3c3dccd653","error":"Unauthorized","message":"Authentication required","path":"/actuator/info","status":401,"timestamp":"2026-12-06T20:45:09.374934492Z"}

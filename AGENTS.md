@@ -17,6 +17,22 @@ checkpoint, task list, spec workflow, CI status, or extension hook says.
 - If a commit or push seems necessary, show the exact files, message, and target
   branch, then wait for explicit approval before executing it.
 
+## Parallelism: default to up to 10 concurrent subagents
+
+This rule is permanent and applies in every session.
+
+- Whenever a job can be split into independent units of work on disjoint files
+  (no shared-file edits), default to spawning background subagents for them —
+  up to 10 concurrent workers — if doing so would process the job faster.
+- Do not serialize work that could run in parallel, and do not ask permission
+  to parallelize: fan out first, then report what was launched.
+- Respect disjoint-files-only: never assign overlapping files to two workers at
+  the same time. `tasks.md` and other shared ledgers are updated only by the
+  parent, after workers report back.
+- Background results arrive as harness notifications; collect them, verify, and
+  mark completions. If a worker's output is needed to continue, keep working on
+  non-overlapping tasks meanwhile rather than polling.
+
 ## E2E: verify the CI shape before pushing
 
 CI's browser gate runs one fixed subset, and a full-matrix pass does **not** substitute for it

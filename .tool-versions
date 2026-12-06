@@ -1,0 +1,6 @@
+# Exact runtime pins for 016-java25-node26-upgrade.
+# Source of truth: specs/016-java25-node26-upgrade/contracts/runtime-pins.contract.md
+# npm 11.21.3 is selected via the `engines` field in src/web/package.json and src/mobile/package.json (bundled with Node.js).
+java temurin-25.0.5.1+2
+maven 3.10.2
+nodejs 26.14.0

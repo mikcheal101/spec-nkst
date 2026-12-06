@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-06T20:45:09.545909096Z","status":401,"error":"Unauthorized","code":"AUTH_UNAUTHORIZED","message":"Authentication required","path":"/health","correlationId":"f45e9a9e-c8dc-4a8b-afb1-58bfe6e3003e"}

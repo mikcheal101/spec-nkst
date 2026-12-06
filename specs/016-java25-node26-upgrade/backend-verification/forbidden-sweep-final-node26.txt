@@ -1,0 +1,68 @@
+T046 final forbidden-reference sweep — SWEEP half (Node 26 era)
+==============================================================
+Date (UTC): 2026-12-06
+Feature: specs/016-java25-node26-upgrade
+Task: T046 (SWEEP half only; Wiz half NOT_RUN — see WIZ section below)
+
+Patterns searched (exact, case-sensitive where shown):
+  node:20 | node:22 | temurin:21 | temurin-21 | eclipse-temurin:21 |
+  maven:.*temurin-21 | java\.version>21 | Java 17 | Java 21 |
+  Node\.js 20 | Node\.js 22
+Broad informational patterns also probed and dispositioned below:
+  source.*21 | release 21   (known-noisy; false positives only)
+
+CODE SURFACES — per-surface counts (package-lock excluded from strict set)
+  src/      : 0 matches for every strict pattern.
+  .github/  : 0 matches for every strict pattern.
+  deploy/   : 0 matches for every strict pattern.
+  CODE-SURFACE TOTAL (strict): 0 — CLEAN.
+
+  Dispositioned non-hits (NOT live pins, NOT counted):
+  - src/mobile/package-lock.json:8600 `source-map-support-0.5.21.tgz`
+    -> matches only the broad `source.*21` probe (npm transitive dep
+    tarball name containing "source-" and "0.5.21"). No runtime pin.
+  - src/web/dist/assets/* (built bundle, e.g. index-f4Y6PkdZ.js) matches only
+    the broad `source.*21` probe (minified `resource...21`-style sequences).
+    Build output, not a runtime pin; excluded same as node_modules/target.
+
+SPEC DOCS — strict-pattern hits (70 matching lines, 21 files, ALL historical-record)
+  Every hit below describes the pre-upgrade baseline, the rollback restore
+  target, the contract definition, or a recorded caveat. None is a live pin.
+  23 :: forbidden-baseline.md — T007 pre-upgrade baseline record; intentional archive of old pins.
+  7  :: rollback-plan.md — restore-to-old-image steps + forbidden-definition (intentional).
+  5  :: pin-registry.md — "before" column of the pin table (intentional).
+  4  :: tasks.md — T007/T013/T014/T023/T039/T051 wording citing old pins (intentional).
+  4  :: spec.md — input/user-story/FR-010 text defining what must go (intentional).
+  3  :: diff-replay-procedure.md — Java 25-vs-Java 21 replay procedure (intentional).
+  3  :: squad-review.md — F-03 caveat: served web still node:20 image (recorded caveat).
+  2  :: web-baseline.md — pre-upgrade baseline on node:20 image (intentional).
+  2  :: validation-index.md — node:20-served caveat + Java 21 comparison note (recorded caveat).
+  2  :: contracts/runtime-pins.contract.md — contract stating forbidden set (intentional).
+  2  :: research.md — Node 20 EOL rationale; Expo targets 20/22 note (intentional).
+  2  :: backend-verification/web-verify.log — logged caveat: served container still node:20-based (recorded caveat).
+  2  :: plan.md — upgrade scope 21->25 / 20/22->26 (intentional).
+  2  :: web-parity.md — T027 caveat: frontend still node:20 image (recorded caveat).
+  2  :: perf-baseline.md — old runtime Node.js 20.19.5 (intentional).
+  1  :: perf-comparison.md — baseline column Java 21 (intentional).
+  1  :: diff-reports/api-service.md — oldRuntime column Temurin/Java 21 (intentional).
+  1  :: diff-reports/auth.md — oldRuntime column Temurin/Java 21 (intentional).
+  1  :: diff-reports/announcement.md — oldRuntime column Temurin/Java 21 (intentional).
+  1  :: quickstart.md — step instructing this very sweep (intentional).
+  SPEC-DOC TOTAL (strict): 70 lines / 21 files — ALL HISTORICAL, 0 live pins.
+  Broad-pattern-only leftovers (`source.*21` in semgrep sarifs / build logs,
+  `release 21`-style prose) are scanner-output/wording noise, not pins.
+
+WIZ HALF — NOT_RUN (credential-blocked, standing exception)
+  Status: NOT_RUN. No Wiz scan executed in this sweep: no `wiz`/`wizcli` CLI
+  on host and WIZ_CLIENT_ID/WIZ_CLIENT_SECRET not configured (same precondition
+  failure recorded at T050).
+  Standing exception: specs/016-java25-node26-upgrade/backend-verification/wiz-exception.json
+    {"status":"NOT_RUN","reason":"WIZ_CLIENT_ID/WIZ_CLIENT_SECRET not configured","owner":"DevSecOps","expiry":"2027-01-31"}
+  Prior NOT_RUN evidence (unchanged, referenced not re-run):
+    backend-verification/wiz-container-node26.json (T050) and
+    backend-verification/wiz-iac-node26.txt (T050).
+  Action required: re-run Wiz container + IaC scans when CLI + credentials are
+  configured; gate requires zero HIGH/CRITICAL per FR-013.
+
+VERDICT: SWEEP CLEAN (0 live forbidden references in src/ + .github/ + deploy/)
+  / WIZ BLOCKED (NOT_RUN, exception to 2027-01-31).

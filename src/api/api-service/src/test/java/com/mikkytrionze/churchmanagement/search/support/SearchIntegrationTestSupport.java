@@ -44,28 +44,38 @@ public final class SearchIntegrationTestSupport {
 
     public static synchronized MySQLContainer<?> mysql() {
         assumeDockerAvailable();
-        if (mysql == null) {
-            mysql = new MySQLContainer<>(DockerImageName.parse(MYSQL_IMAGE))
+        if (mysql == null || !mysql.isRunning()) {
+            // Assign only after a successful start: the previous version stored the
+            // reference first, so a failed start left a non-running container in the
+            // field and every later caller failed with the misleading
+            // "Mapped port can only be obtained after the container is started"
+            // instead of the real start failure.
+            MySQLContainer<?> started = new MySQLContainer<>(DockerImageName.parse(MYSQL_IMAGE))
                     .withDatabaseName("church_search_test")
                     .withUsername("search")
                     .withPassword("search");
-            mysql.start();
+            started.start();
+            mysql = started;
         }
         return mysql;
     }
 
     public static synchronized GenericContainer<?> elasticsearch() {
         assumeDockerAvailable();
-        if (elasticsearch == null) {
-            elasticsearch = new GenericContainer<>(DockerImageName.parse(ELASTICSEARCH_IMAGE))
+        if (elasticsearch == null || !elasticsearch.isRunning()) {
+            GenericContainer<?> started = new GenericContainer<>(DockerImageName.parse(ELASTICSEARCH_IMAGE))
                     .withEnv("discovery.type", "single-node")
                     .withEnv("xpack.security.enabled", "false")
                     .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
                     .withExposedPorts(9200)
                     .waitingFor(Wait.forHttp("/_cluster/health")
                             .forPort(9200)
-                            .withStartupTimeout(Duration.ofMinutes(3)));
-            elasticsearch.start();
+                            // Five minutes: a Testcontainer Elasticsearch that shares the
+                            // host with four browser suites can need more than the previous
+                            // three-minute budget before /_cluster/health answers.
+                            .withStartupTimeout(Duration.ofMinutes(5)));
+            started.start();
+            elasticsearch = started;
         }
         return elasticsearch;
     }
@@ -84,6 +94,16 @@ public final class SearchIntegrationTestSupport {
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         registry.add("spring.jpa.database-platform", () -> "org.hibernate.dialect.MySQLDialect");
         registry.add("search.elasticsearch.url", SearchIntegrationTestSupport::elasticsearchUrl);
+        // The production defaults (1s connect / 2s socket) are tuned for a warm,
+        // dedicated cluster. A Testcontainer Elasticsearch on a developer host that is
+        // also running four browser suites can take longer than 2s to answer a PUT
+        // _create, which surfaced as SocketTimeoutException inside
+        // SearchReindexService.createIndex (see corrections entry 39). These are
+        // integration tests of behaviour, not of client timeout tuning, so widen the
+        // transport timeouts here only; the shipped defaults are unchanged.
+        registry.add("search.elasticsearch.connect-timeout-ms", () -> 10_000);
+        registry.add("search.elasticsearch.socket-timeout-ms", () -> 30_000);
+        registry.add("search.elasticsearch.refresh-wait-timeout-ms", () -> 10_000);
     }
 
     /** Delete both physical search indices for the given prefix, tolerating an absent index. */

@@ -6,8 +6,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -20,14 +20,24 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Component
-@RequiredArgsConstructor
 public class RateLimitFilter extends OncePerRequestFilter {
+    /** Production defaults. Overridable for local/E2E throughput; see app.rate-limit.* properties. */
     private static final int DEFAULT_BUDGET_PER_MINUTE = 120;
     private static final int SEARCH_BUDGET_PER_MINUTE = 600;
     private static final String SEARCH_PATH = "/api/v1/search";
 
     private final ObjectProvider<StringRedisTemplate> redisProvider;
+    private final int budgetPerMinute;
+    private final int searchBudgetPerMinute;
     private final ObjectMapper mapper = new ObjectMapper();
+
+    public RateLimitFilter(ObjectProvider<StringRedisTemplate> redisProvider,
+                           @Value("${app.rate-limit.budget-per-minute:" + DEFAULT_BUDGET_PER_MINUTE + "}") int budgetPerMinute,
+                           @Value("${app.rate-limit.search-budget-per-minute:" + SEARCH_BUDGET_PER_MINUTE + "}") int searchBudgetPerMinute) {
+        this.redisProvider = redisProvider;
+        this.budgetPerMinute = budgetPerMinute;
+        this.searchBudgetPerMinute = searchBudgetPerMinute;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -40,8 +50,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     : request.getRemoteAddr();
             String key = "rl:api:" + actor + ":" + request.getRequestURI();
             int budget = request.getRequestURI() != null && request.getRequestURI().startsWith(SEARCH_PATH)
-                    ? SEARCH_BUDGET_PER_MINUTE
-                    : DEFAULT_BUDGET_PER_MINUTE;
+                    ? searchBudgetPerMinute
+                    : budgetPerMinute;
             try {
                 Long c = redis.opsForValue().increment(key);
                 if (c != null && c == 1) redis.expire(key, Duration.ofMinutes(1));

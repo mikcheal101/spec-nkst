@@ -152,6 +152,27 @@
     }
   }
 
+  /* FR-005 named utilities. T016/T017 move recurring magic
+     compositions here and delete the bracket value at the call site. */
+
+  /* Dot-matrix background pattern. Home for the AuthLayout
+     radial-gradient bracket hack. */
+  .bg-dot-matrix {
+    background-image: radial-gradient(currentColor var(--pattern-dot-radius), transparent var(--pattern-dot-radius));
+    background-size: var(--pattern-dot-size) var(--pattern-dot-size);
+  }
+
+  /* Approve/reject action fills. Home for the Projects hardcoded hex fills. */
+  .btn-approve {
+    background-color: var(--color-approve);
+    color: var(--color-ink-inverse);
+  }
+
+  .btn-reject {
+    background-color: var(--color-reject);
+    color: var(--color-ink-inverse);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .church-card--highlight {
       animation: none;

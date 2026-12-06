@@ -1,0 +1,52 @@
+[
+  {
+    "name": "ChurchIcon",
+    "accessibleLabel": "Church",
+    "approval": "APPROVED — reuse of the existing scaffold component in src/mobile/src/components/icons/. No specification-owner approval needed. T023 adds vector data without changing the name or props.",
+    "approvedSites": [
+      "src/mobile/src/screens/RegistrationScreen.tsx:133 (church option label)"
+    ],
+    "decorative": false,
+    "meaning": "Identifies a church option in the church list"
+  },
+  {
+    "name": "CheckIcon",
+    "accessibleLabel": "Confirmed",
+    "approval": "APPROVED — reuse of the existing scaffold component in src/mobile/src/components/icons/. No specification-owner approval needed. T023 adds vector data without changing the name or props.",
+    "approvedSites": [
+      "src/mobile/src/screens/RegistrationScreen.tsx:126-130 (selected church state)"
+    ],
+    "decorative": false,
+    "meaning": "Marks a confirmed or selected state"
+  },
+  {
+    "name": "UserIcon",
+    "accessibleLabel": "Username",
+    "approval": "APPROVED — reuse of the existing scaffold component in src/mobile/src/components/icons/. No specification-owner approval needed. T023 adds the final glyph without changing the name or props.",
+    "approvedSites": [
+      "src/mobile/src/screens/RegistrationScreen.tsx:105-111 (username field)"
+    ],
+    "decorative": false,
+    "meaning": "Marks the username field"
+  },
+  {
+    "name": "LockIcon",
+    "accessibleLabel": "None. Decorative. The field label carries the meaning.",
+    "approval": "APPROVED — reuse of the existing scaffold component in src/mobile/src/components/icons/. No specification-owner approval needed. T023 adds the final glyph without changing the name or props.",
+    "approvedSites": [
+      "src/mobile/src/screens/RegistrationScreen.tsx:112-118 (password field, secureTextEntry)"
+    ],
+    "decorative": true,
+    "meaning": "Adorns the password field"
+  },
+  {
+    "name": "AlertIcon",
+    "accessibleLabel": "Error",
+    "approval": "APPROVED — reuse of the existing scaffold component in src/mobile/src/components/icons/. No specification-owner approval needed. T023 adds the final glyph without changing the name or props.",
+    "approvedSites": [
+      "src/mobile/src/screens/RegistrationScreen.tsx:96 (error message)"
+    ],
+    "decorative": false,
+    "meaning": "Signals an error message"
+  }
+]

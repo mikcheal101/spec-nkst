@@ -1,5 +1,6 @@
 package com.mikkytrionze.auth.user.application.service;
 
+import com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants;
 import com.mikkytrionze.auth.common.infrastructure.observability.CredentialMetrics;
 import com.mikkytrionze.auth.user.domain.model.AccountStatus;
 import com.mikkytrionze.auth.user.domain.model.CredentialBackfillState;
@@ -57,7 +58,7 @@ public class ExistingCredentialBackfill implements ApplicationRunner {
                                       CredentialMetrics credentialMetrics,
                                       TransactionTemplate transactionTemplate,
                                       @Value("${auth.backfill.credentials.page-size:500}") int pageSize,
-                                      @Value("${auth.credentials.temporary-ttl-days:30}") int temporaryTtlDays,
+                                      @Value("${auth.credentials.temporary-ttl-days:" + AuthPolicyConstants.DEFAULT_TEMPORARY_CREDENTIAL_TTL_DAYS + "}") int temporaryTtlDays,
                                       @Value("${auth.backfill.credentials.legacy-root-default:}")
                                       String legacyRootPassword) {
         this.userRepository = userRepository;

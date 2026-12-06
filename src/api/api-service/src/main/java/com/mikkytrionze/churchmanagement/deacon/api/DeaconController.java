@@ -52,11 +52,12 @@ public class DeaconController {
     @PostMapping
     @PreAuthorize("@perm.has(authentication, 'DEACONS', 'CREATE')")
     public ResponseEntity<Boolean> makeDeacon(@Valid @RequestBody MakeDeaconRequest makeDeaconRequest) {
-        log.info("Processing request to promote member to deacon. Request details: {}", makeDeaconRequest);
+        log.info("Processing request to promote member {} to deacon", makeDeaconRequest.getMemberId());
 
         Boolean response = deaconService.createDeacon(makeDeaconRequest);
 
-        log.info("Successfully processed deacon promotion request. Result: {}", response);
+        log.info("Successfully processed deacon promotion request for member {} with outcome: {}",
+                makeDeaconRequest.getMemberId(), response);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -65,8 +66,9 @@ public class DeaconController {
     public ResponseEntity<Page<MemberResponse>> search(
             @RequestParam("query") String query,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
-        log.info("Searching for prospective deacons with query: '{}', page: {}, size: {}",
-                query, pageable.getPageNumber(), pageable.getPageSize());
+        log.info("Searching for prospective deacons with query length: {} code points, page: {}, size: {}",
+                query == null ? 0 : query.codePointCount(0, query.length()),
+                pageable.getPageNumber(), pageable.getPageSize());
 
         Page<MemberResponse> response = deaconService.searchProspectiveDeacons(query, pageable);
 

@@ -237,7 +237,9 @@ test.describe('US2 - top-of-page search', () => {
     await expect(page).toHaveURL(/\/search\?q=church/)
     // Groups render in backend order, so target the churches group heading
     // instead of assuming it is the first section.
-    await expect(page.getByRole('heading', { level: 3, name: /churches/i })).toBeVisible()
+    // SearchResults renders page h1 + group h2 (HYG-WEB-006 remediation: h2 page
+    // title + h3 groups -> h1 + h2, no level skipped).
+    await expect(page.getByRole('heading', { level: 2, name: /churches/i })).toBeVisible()
     await expect(page.getByRole('button', { name: /^open /i }).first()).toBeVisible()
   })
 

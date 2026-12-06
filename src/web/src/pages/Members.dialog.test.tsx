@@ -173,7 +173,7 @@ describe('Members add-member dialog shell', () => {
     render(<Members />)
     const dialog = await openDialog(user)
 
-    expect(dialog).toHaveClass('max-h-[90vh]', 'flex', 'flex-col', 'overflow-hidden')
+    expect(dialog).toHaveClass('max-h-dialog', 'flex', 'flex-col', 'overflow-hidden')
     const header = dialog.querySelector('.mf-header')
     const body = dialog.querySelector('.mf-body')
     const footer = dialog.querySelector('.mf-footer')

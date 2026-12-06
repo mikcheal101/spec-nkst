@@ -31,7 +31,7 @@ public class ScopeClient {
         try {
             ScopeResponse response = restClient.get()
                     .uri("/api/v1/internal/scopes")
-                    .header("Authorization", authorization)
+                    .header(AuthHeaders.AUTHORIZATION, authorization)
                     .retrieve()
                     .body(ScopeResponse.class);
             if (response == null || response.unrestricted() || response.churchIds() == null) {
@@ -46,7 +46,7 @@ public class ScopeClient {
 
     private String bearerToken() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            String header = attributes.getRequest().getHeader("Authorization");
+            String header = attributes.getRequest().getHeader(AuthHeaders.AUTHORIZATION);
             if (header != null && !header.isBlank()) {
                 return header;
             }

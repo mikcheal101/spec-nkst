@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useId } from 'react'
+import { ClearIcon } from '../../components/icons'
 
 interface Option {
   id: number
@@ -138,11 +139,12 @@ export default function SearchableSelect({ options, value, onChange, placeholder
       {value && !open && (
         <button
           type="button"
+          aria-label="Clear selection"
           className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-surface-muted text-ink-muted hover:bg-line"
           onClick={() => handleSelect(null)}
           tabIndex={-1}
         >
-          ×
+          <ClearIcon size={12} decorative={false} label="Clear selection" />
         </button>
       )}
       {open && (

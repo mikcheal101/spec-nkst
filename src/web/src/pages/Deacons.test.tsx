@@ -201,7 +201,7 @@ describe('Deacons', () => {
     render(<Deacons />)
     expect(screen.getByText('D1 Last')).toBeInTheDocument()
     expect(screen.queryByText('D11 Last')).not.toBeInTheDocument()
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     expect(screen.queryByText('D1 Last')).not.toBeInTheDocument()
     expect(screen.getByText('D11 Last')).toBeInTheDocument()
@@ -232,11 +232,11 @@ describe('Deacons', () => {
     } as any)
     render(<Deacons />)
     const pageBtns = Array.from(document.querySelectorAll('.pagination .btn-outline'))
-    const lastBtn = pageBtns.find((b) => b.textContent === '»')
+    const lastBtn = pageBtns.find((b) => b.getAttribute('aria-label') === 'Last page')
     if (lastBtn && !(lastBtn as HTMLButtonElement).disabled) {
       fireEvent.click(lastBtn)
     }
-    const firstBtn = pageBtns.find((b) => b.textContent === '«')
+    const firstBtn = pageBtns.find((b) => b.getAttribute('aria-label') === 'First page')
     if (firstBtn && !(firstBtn as HTMLButtonElement).disabled) {
       fireEvent.click(firstBtn)
     }
@@ -323,7 +323,7 @@ describe('Deacons', () => {
     const activeBtn = document.querySelector('.pagination .btn-primary') as HTMLButtonElement
     expect(activeBtn).toBeInTheDocument()
     expect(activeBtn.textContent).toBe('1')
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     const newActiveBtn = document.querySelector('.pagination .btn-primary') as HTMLButtonElement
     expect(newActiveBtn.textContent).toBe('2')
@@ -407,12 +407,12 @@ describe('Deacons', () => {
       refetch: mockRefetch,
     } as any)
     render(<Deacons />)
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     fireEvent.click(nextBtn)
-    const prevBtn = screen.getByText('‹')
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' })
     fireEvent.click(prevBtn)
-    const firstBtn = screen.getByText('«')
+    const firstBtn = screen.getByRole('button', { name: 'First page' })
     fireEvent.click(firstBtn)
     expect(screen.getByText('D1 Last')).toBeInTheDocument()
   })
@@ -468,7 +468,7 @@ describe('Deacons', () => {
     } as any)
     const user = userEvent.setup()
     render(<Deacons />)
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     expect(screen.queryByText('D1 Last')).not.toBeInTheDocument()
     const searchInput = screen.getByPlaceholderText('Search deacons...')

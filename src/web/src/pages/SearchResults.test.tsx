@@ -89,21 +89,21 @@ describe('SearchResults', () => {
   it('renders pagination when more results exist', () => {
     render(<SearchResults />)
     expect(screen.getByText('2')).toBeInTheDocument()
-    expect(screen.getByText('›')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument()
   })
 
   it('moves forward and back through result pages', () => {
     const { rerender } = render(<SearchResults />)
-    expect(screen.getByText('‹')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
 
-    fireEvent.click(screen.getByText('›'))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     // The mocked router does not re-render on its own; a real navigation does.
     rerender(<SearchResults />)
-    expect(screen.getByText('‹')).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).not.toBeDisabled()
 
-    fireEvent.click(screen.getByText('‹'))
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
     rerender(<SearchResults />)
-    expect(screen.getByText('‹')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
   })
 
   it('treats a missing q parameter as an empty query and shows guidance', () => {
@@ -117,14 +117,14 @@ describe('SearchResults', () => {
 
   it('resets pagination when the query changes', () => {
     const { rerender } = render(<SearchResults />)
-    fireEvent.click(screen.getByText('›'))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     rerender(<SearchResults />)
-    expect(screen.getByText('‹')).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).not.toBeDisabled()
 
     searchParams.value = new URLSearchParams('q=another')
     rerender(<SearchResults />)
 
-    expect(screen.getByText('‹')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
   })
 
   it('shows the prompt instead of results for a too-short query', () => {
@@ -132,6 +132,6 @@ describe('SearchResults', () => {
     render(<SearchResults />)
     expect(screen.getByText('search.minLength')).toBeInTheDocument()
     expect(screen.queryByText('search.groups.churches')).not.toBeInTheDocument()
-    expect(screen.queryByText('›')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next page' })).not.toBeInTheDocument()
   })
 })

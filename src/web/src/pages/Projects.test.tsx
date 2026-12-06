@@ -34,8 +34,8 @@ describe('Projects', () => {
   it('renders pending tab by default', () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     render(<Projects />)
-    expect(screen.getByText('⏳ Pending Approval')).toHaveClass('active')
-    expect(screen.getByText('📋 All Projects')).not.toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'Pending Approval' })).toHaveClass('active')
+    expect(screen.getByRole('button', { name: 'All Projects' })).not.toHaveClass('active')
   })
 
   it('renders pending tasks data', () => {
@@ -60,8 +60,8 @@ describe('Projects', () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('📋 All Projects'))
-    expect(screen.getByText('📋 All Projects')).toHaveClass('active')
+    await user.click(screen.getByRole('button', { name: 'All Projects' }))
+    expect(screen.getByRole('button', { name: 'All Projects' })).toHaveClass('active')
     expect(screen.getByText('wf-1')).toBeInTheDocument()
   })
 
@@ -69,9 +69,9 @@ describe('Projects', () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('📋 All Projects'))
-    await user.click(screen.getByText('⏳ Pending Approval'))
-    expect(screen.getByText('⏳ Pending Approval')).toHaveClass('active')
+    await user.click(screen.getByRole('button', { name: 'All Projects' }))
+    await user.click(screen.getByRole('button', { name: 'Pending Approval' }))
+    expect(screen.getByRole('button', { name: 'Pending Approval' })).toHaveClass('active')
   })
 
   it('approves a pending task', async () => {
@@ -83,7 +83,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    const approveBtn = screen.getByText('✓ Approve')
+    const approveBtn = screen.getByRole('button', { name: 'Approve' })
     await user.click(approveBtn)
     await vi.waitFor(() => {
       expect(mockMutateAsync).toHaveBeenCalledWith({ stepId: 's1', data: { action: 'APPROVE', comments: '' } })
@@ -100,7 +100,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    const rejectBtn = screen.getByText('✗ Reject')
+    const rejectBtn = screen.getByRole('button', { name: 'Reject' })
     await user.click(rejectBtn)
     await vi.waitFor(() => {
       expect(mockMutateAsync).toHaveBeenCalledWith({ stepId: 's1', data: { action: 'REJECT', comments: '' } })
@@ -118,7 +118,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('✓ Approve'))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
     await vi.waitFor(() => {
       expect(showErrorToast).toHaveBeenCalledWith('Action failed')
     })
@@ -134,7 +134,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('✗ Reject'))
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
     await vi.waitFor(() => {
       expect(showErrorToast).toHaveBeenCalledWith('Reject failed')
     })
@@ -149,15 +149,15 @@ describe('Projects', () => {
       isLoading: false,
     } as any)
     render(<Projects />)
-    expect(screen.getByText('✓ Approve')).toBeDisabled()
-    expect(screen.getByText('✗ Reject')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
   })
 
   it('renders hardcoded workflow data on all projects tab', async () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('📋 All Projects'))
+    await user.click(screen.getByRole('button', { name: 'All Projects' }))
     expect(screen.getByText('wf-1')).toBeInTheDocument()
     expect(screen.getByText('wf-2')).toBeInTheDocument()
     expect(screen.getByText('wf-3')).toBeInTheDocument()
@@ -173,7 +173,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('✓ Approve'))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
     await vi.waitFor(() => {
       expect(showErrorToast).toHaveBeenCalledWith('Action failed')
     })
@@ -189,7 +189,7 @@ describe('Projects', () => {
     } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('✗ Reject'))
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
     await vi.waitFor(() => {
       expect(showErrorToast).toHaveBeenCalledWith('Action failed')
     })
@@ -210,7 +210,7 @@ describe('Projects', () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('📋 All Projects'))
+    await user.click(screen.getByRole('button', { name: 'All Projects' }))
     expect(screen.getByText('APPROVED')).toBeInTheDocument()
     expect(screen.getByText('REJECTED')).toBeInTheDocument()
     expect(screen.getByText('IN_PROGRESS')).toBeInTheDocument()
@@ -231,7 +231,7 @@ describe('Projects', () => {
     vi.mocked(usePendingTasks).mockReturnValue({ data: [], isLoading: false } as any)
     const user = userEvent.setup()
     render(<Projects />)
-    await user.click(screen.getByText('📋 All Projects'))
+    await user.click(screen.getByRole('button', { name: 'All Projects' }))
     const today = new Date().toLocaleDateString()
     expect(screen.getAllByText(today).length).toBeGreaterThanOrEqual(1)
   })

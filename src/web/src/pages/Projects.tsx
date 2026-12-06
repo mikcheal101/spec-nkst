@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { usePendingTasks, useTakeAction } from '../hooks/useWorkflows'
 import DataTable from '../shared/components/DataTable'
+import {
+  CheckIcon,
+  XIcon,
+  BellIcon,
+  ClipboardIcon,
+} from '../components/icons'
 
 interface PendingTask {
   stepId: string
@@ -63,8 +69,8 @@ export default function Projects() {
     { key: 'createdAt', header: 'Created', render: (t: PendingTask) => new Date(t.createdAt).toLocaleDateString() },
     { key: 'actions', header: t('common.actions'), render: (t: PendingTask) => (
       <div className="flex items-center gap-1">
-        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-[#2e7d32]! text-white!"  onClick={() => handleApprove(t.stepId)} disabled={takeActionMut.isPending}>✓ Approve</button>
-        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-[#c62828]! text-white!"  onClick={() => handleReject(t.stepId)} disabled={takeActionMut.isPending}>✗ Reject</button>
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs btn-approve"  onClick={() => handleApprove(t.stepId)} disabled={takeActionMut.isPending}><CheckIcon size={12} /> Approve</button>
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs btn-reject"  onClick={() => handleReject(t.stepId)} disabled={takeActionMut.isPending}><XIcon size={12} /> Reject</button>
       </div>
     )},
   ]
@@ -83,14 +89,14 @@ export default function Projects() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Projects</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">Projects</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">Approval workflows and project tracking</p>
         </div>
       </div>
 
       <div className="flex flex-wrap gap-1 border-b border-line pb-2">
-        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'pending' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('pending')}>⏳ Pending Approval</button>
-        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'all' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('all')}>📋 All Projects</button>
+        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'pending' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('pending')}><BellIcon size={14} /> Pending Approval</button>
+        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'all' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('all')}><ClipboardIcon size={14} /> All Projects</button>
       </div>
 
       {tab === 'pending' ? (

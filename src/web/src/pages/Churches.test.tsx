@@ -539,33 +539,17 @@ describe('Churches', () => {
       await userEvent.setup().click(page2Btns[0])
     }
 
-    const nextBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '›'
-    ) as HTMLButtonElement
-    if (nextBtn && !nextBtn.disabled) {
-      await userEvent.setup().click(nextBtn)
-    }
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
+    await userEvent.setup().click(nextBtn)
 
-    const lastBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '»'
-    ) as HTMLButtonElement
-    if (lastBtn && !lastBtn.disabled) {
-      await userEvent.setup().click(lastBtn)
-    }
+    const lastBtn = screen.getByRole('button', { name: 'Last page' })
+    await userEvent.setup().click(lastBtn)
 
-    const prevBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '‹'
-    ) as HTMLButtonElement
-    if (prevBtn && !prevBtn.disabled) {
-      await userEvent.setup().click(prevBtn)
-    }
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' })
+    await userEvent.setup().click(prevBtn)
 
-    const firstBtn2 = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '«'
-    ) as HTMLButtonElement
-    if (firstBtn2 && !firstBtn2.disabled) {
-      await userEvent.setup().click(firstBtn2)
-    }
+    const firstBtn2 = screen.getByRole('button', { name: 'First page' })
+    await userEvent.setup().click(firstBtn2)
   })
 
   it('pagination shows ellipsis for many pages', () => {

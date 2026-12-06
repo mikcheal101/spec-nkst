@@ -34,7 +34,7 @@ public class ChurchSearchQueryBuilder {
                         "operator", "and",
                         "fuzziness", "AUTO",
                         "prefix_length", 1,
-                        "max_expansions", 20,
+                        "max_expansions", ElasticsearchQueryConstants.MAX_EXPANSIONS,
                         "boost", 1))));
         bool.put("minimum_should_match", 1);
 

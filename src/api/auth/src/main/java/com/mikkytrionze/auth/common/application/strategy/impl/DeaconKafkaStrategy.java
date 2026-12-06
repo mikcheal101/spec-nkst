@@ -26,7 +26,8 @@ public class DeaconKafkaStrategy implements KafkaEventStrategy<DeaconCreatedEven
 
     @Override
     public void process(DeaconCreatedEvent event) {
-        log.info("Processing deacon created event: {}", event);
+        // Member id only: the event object renders the user-id linkage triple (HYG-US3-LEAK-006).
+        log.info("Processing deacon created event for member {}", event.getMemberId());
 
         User user = userLookupService.findByUserId(event.getUserId());
 
@@ -35,8 +36,8 @@ public class DeaconKafkaStrategy implements KafkaEventStrategy<DeaconCreatedEven
             // activating; a non-activating event must never create a deferred role.
             if (Boolean.TRUE.equals(event.getActivate())) {
                 pendingRoleGrantService.defer(event.getMemberId(), ERole.DEACON);
-                log.warn("Deferred DEACON grant for accountless memberId {} (userId {})",
-                        event.getMemberId(), event.getUserId());
+                log.warn("Deferred DEACON grant for accountless memberId {}",
+                        event.getMemberId());
             } else {
                 log.info("Ignoring non-activating DEACON event for accountless memberId {}",
                         event.getMemberId());

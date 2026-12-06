@@ -2,6 +2,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useGlobalSearch } from '../hooks/useGlobalSearch'
 import Skeleton from '../shared/components/Skeleton'
+import {
+  PagingPrevIcon,
+  PagingNextIcon,
+} from '../components/icons'
 
 export default function SearchResults() {
   const { t } = useTranslation()
@@ -42,7 +46,7 @@ export default function SearchResults() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('search.more')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('search.more')}</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">{q}</p>
         </div>
       </div>
@@ -86,16 +90,16 @@ export default function SearchResults() {
 
       {!isBlank && !tooShort && !tooLong && !isError && groups.map((group) => (
         <section key={group.type} className="mb-6">
-          <h3 className="flex items-center gap-2 text-[0.9375rem] mb-2">
+          <h2 className="flex items-center gap-2 text-subhead mb-2">
             {group.type === 'CHURCH' ? t('search.groups.churches') : t('search.groups.people')}
             <span className="text-xs font-medium text-ink-muted">{group.total}</span>
-          </h3>
+          </h2>
           <div className="grid gap-2">
             {group.results.map((result) => (
               <button
                 key={`${result.type}-${result.id}`}
                 type="button"
-                onClick={() => navigate(result.targetPath)} className="text-left px-4 py-3 rounded-[8px] border border-line bg-surface cursor-pointer">
+                onClick={() => navigate(result.targetPath)} className="text-left px-4 py-3 rounded-md border border-line bg-surface cursor-pointer">
                 {/* A visually hidden prefix keeps "Open <title>" in the
                     accessible name without overriding the visible text, which
                     WCAG label-in-name requires to be part of the name. */}
@@ -105,7 +109,7 @@ export default function SearchResults() {
                   <div className="text-xs text-ink-secondary">{result.subtitle}</div>
                 )}
                 {result.context && (
-                  <div className="text-[0.6875rem] text-ink-muted">{result.context}</div>
+                  <div className="text-label text-ink-muted">{result.context}</div>
                 )}
               </button>
             ))}
@@ -118,9 +122,9 @@ export default function SearchResults() {
 
       {!isBlank && !tooShort && !tooLong && !isError && (page > 0 || hasMore) && (
         <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5!" >
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={page === 0} onClick={() => goToPage(page - 1)}>‹</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={page === 0} onClick={() => goToPage(page - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
           <span className="text-xs text-ink-muted my-0 mx-2">{page + 1}</span>
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!hasMore} onClick={() => goToPage(page + 1)}>›</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!hasMore} onClick={() => goToPage(page + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
         </div>
       )}
     </div>

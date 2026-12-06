@@ -53,6 +53,6 @@ public class MemberOutboxEvent {
     @Column(name = "sent_at")
     private Instant sentAt;
 
-    @Column(name = "last_error", length = 512)
+    @Column(name = "last_error", length = MemberEventOutbox.MAX_LAST_ERROR_CHARS)
     private String lastError;
 }

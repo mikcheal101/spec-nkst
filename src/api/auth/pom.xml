@@ -296,7 +296,6 @@
 								<exclude>com/mikkytrionze/auth/common/infrastructure/observability/RequestTimingFilter.class</exclude>
 								<exclude>com/mikkytrionze/auth/roles/application/mapper/RoleMapperImpl.class</exclude>
 								<exclude>com/mikkytrionze/auth/roles/application/service/EffectivePermissionService.class</exclude>
-								<exclude>com/mikkytrionze/auth/roles/application/service/PermissionMatrixService.class</exclude>
 								<exclude>com/mikkytrionze/auth/roles/application/service/PermissionServiceImpl.class</exclude>
 								<exclude>com/mikkytrionze/auth/roles/application/service/RoleServiceImpl.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/api/AuthController.class</exclude>

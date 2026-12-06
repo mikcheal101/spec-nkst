@@ -5,7 +5,16 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
-/** Typed binding for the {@code search.*} configuration block. */
+/**
+ * Typed binding for the {@code search.*} configuration block (HYG-US3-MAG-011).
+ * Shipped {@code application.yml} carries every host, timeout, and outbox default;
+ * the Java field values below are documented fallbacks for unset configuration only.
+ * The Elasticsearch password is intentionally absent from shipped configuration: it
+ * binds from the {@code SEARCH_ELASTICSEARCH_PASSWORD} environment variable through
+ * relaxed binding and must never be committed (constitution III guard).
+ * {@code MAX_PAGE}/{@code MAX_RESULT_WINDOW} derive from Elasticsearch's default
+ * {@code index.max_result_window} and are pinned beside {@code SearchQueryNormalizer}.
+ */
 @Getter
 @Setter
 @Component
@@ -16,7 +25,6 @@ public class SearchProperties {
     private Index index = new Index();
     private Outbox outbox = new Outbox();
     private Fallback fallback = new Fallback();
-
     @Getter
     @Setter
     public static class Elasticsearch {

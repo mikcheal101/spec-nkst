@@ -1,4 +1,5 @@
 import Swal from 'sweetalert2'
+import { toastGlyphSvg } from '../../components/icons'
 
 /**
  * Third-party overlays are themed through SweetAlert's documented options so
@@ -27,8 +28,8 @@ function toastHtml(iconSvg: string, message: string) {
   </div>`
 }
 
-const checkIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
-const xIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+const checkIcon = toastGlyphSvg('check')
+const xIcon = toastGlyphSvg('clear')
 
 const Toast = Swal.mixin({
   toast: true,

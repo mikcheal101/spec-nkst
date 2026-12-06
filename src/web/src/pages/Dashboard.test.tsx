@@ -95,11 +95,11 @@ describe('Dashboard', () => {
   it('renders stat card labels', () => {
     vi.mocked(useDashboardCounters).mockReturnValue(loaded() as any)
     render(<Dashboard />)
-    expect(screen.getByText('dashboard.members')).toBeInTheDocument()
-    expect(screen.getByText('dashboard.contributions')).toBeInTheDocument()
-    expect(screen.getByText('dashboard.churches')).toBeInTheDocument()
-    expect(screen.getByText('dashboard.projects')).toBeInTheDocument()
-    expect(screen.getByText('dashboard.announcements')).toBeInTheDocument()
+    expect(screen.getByText('dashboard.members', { selector: '.stat-card-label' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard.contributions', { selector: '.stat-card-label' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard.churches', { selector: '.stat-card-label' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard.projects', { selector: '.stat-card-label' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard.announcements', { selector: '.stat-card-label' })).toBeInTheDocument()
   })
 
   it('renders description cards section', () => {

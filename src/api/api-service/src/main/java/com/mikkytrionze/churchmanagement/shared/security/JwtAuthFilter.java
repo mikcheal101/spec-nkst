@@ -118,7 +118,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     public String extracStringToken(HttpServletRequest request) {
         String bearerToken = request.getHeader("Authorization");
-        if (bearerToken != null && bearerToken.startsWith("Bearer ")) return bearerToken.substring(7);
+        if (bearerToken != null && bearerToken.startsWith(BearerAuthScheme.BEARER_PREFIX))
+            return bearerToken.substring(BearerAuthScheme.BEARER_PREFIX_LENGTH);
         return null;
     }
 }

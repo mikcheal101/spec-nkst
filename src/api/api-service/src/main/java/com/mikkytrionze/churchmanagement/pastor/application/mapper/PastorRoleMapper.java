@@ -28,15 +28,4 @@ public class PastorRoleMapper {
                 .name(pastorRole.getName())
                 .build();
     }
-
-    public static PastorRole toEntity(PastorRoleDTO pastorRoleDTO) {
-        if (Objects.isNull(pastorRoleDTO)) {
-            return null;
-        }
-
-        return PastorRole.builder()
-                .id(pastorRoleDTO.getId())
-                .name(pastorRoleDTO.getName())
-                .build();
-    }
 }

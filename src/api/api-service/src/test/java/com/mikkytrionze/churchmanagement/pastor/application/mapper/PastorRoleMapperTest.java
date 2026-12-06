@@ -38,24 +38,9 @@ class PastorRoleMapperTest {
     }
 
     @Test
-    void shouldMapDTOToEntity() {
-        PastorRoleDTO dto = PastorRoleDTO.builder()
-                .id(1L)
-                .name("Lead Pastor")
-                .build();
-
-        PastorRole entity = PastorRoleMapper.toEntity(dto);
-
-        assertNotNull(entity);
-        assertEquals(1L, entity.getId());
-        assertEquals("Lead Pastor", entity.getName());
-    }
-
-    @Test
     void shouldReturnNullWhenPastorRoleIsNull() {
         assertNull(PastorRoleMapper.toDTO(null));
         assertNull(PastorRoleMapper.toResponse(null));
-        assertNull(PastorRoleMapper.toEntity(null));
     }
 
     @Test

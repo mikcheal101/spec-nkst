@@ -1,0 +1,45 @@
+{
+  "dtoStyle": "Request objects use Lombok Getter and Setter classes with Builder support. Example: MemberRequest, UpdateMemberRequest, ChurchRequest, PastorRequest. Field names use lower camelCase. Response objects use Lombok Data or plain classes. Example: MemberDTO, ChurchDTO, PastorDTO, PastorRoleDTO. Nested objects are allowed. Example: ChurchDTO contains parentChurch, pastors, and subChurches. MemberDTO contains baptismRecordDTO. List endpoints return Spring Page objects or the RoleHolderPage wrapper. Boolean fields use is-prefixed names with Builder Default false values. Unknown-field handling uses the Spring Boot default. No JsonIgnoreProperties annotation is present on the sampled DTOs.",
+  "errorStyle": "All errors use the ErrorResponse class with 8 fields: timestamp, status, error, code, message, path, correlationId, details. The class uses Builder construction and omits null fields from JSON. Status mapping: validation failure maps to 400 with code VALIDATION_ERROR and message Request validation failed. Bad requests map to 400 with code BAD_REQUEST. Missing resources map to 404 with code NOT_FOUND. Conflicts map to 409 with codes PROFILE_CONTACT_CONFLICT, CONFLICT, ASSIGNMENT_DUPLICATE, SUBCHURCH_DUPLICATE, or the ConflictException code. Denied self-target or self-role changes map to 403 with the exception code. Denied access maps to 403 with code AUTHZ_FORBIDDEN. Authentication failure maps to 401 with code AUTH_UNAUTHORIZED. Rate-limit rejection maps to 429 with code RATE_LIMITED and includes retryAfterSeconds in details. Messaging failure maps to 503 with code SERVICE_UNAVAILABLE. Search rejection uses the SearchException code status and name. Unexpected errors map to 500 with code INTERNAL_ERROR and a generic message. All responses carry X-Correlation-ID. The 429 path also sets the Retry-After header. Messaging failures return a fixed SERVICE_UNAVAILABLE message; broker detail stays server-side only. Not-found, bad-request, and illegal-argument bodies keep the documented resource and fixed throw-site vocabulary (pinned by contract tests per FR-010); none echoes storage internals.",
+  "intentionalDifferences": [
+    {
+      "location": "MemberRequest and UpdateMemberRequest carry the ValidateBaptismRecord class-level constraint with BaptismRecordValidator",
+      "reason": "Baptism fields have cross-field rules. Only member requests need these rules. Other requests must not carry this constraint. Do not unify."
+    },
+    {
+      "location": "DataIntegrityViolationException handler maps uk_scaa_active_church_assignee to ASSIGNMENT_DUPLICATE and uk_church_parent_active_name or uk_church_parent_normalized_name to SUBCHURCH_DUPLICATE",
+      "reason": "Each constraint name identifies a different business conflict. A single generic code would hide the cause. The split is intentional. Do not unify."
+    },
+    {
+      "location": "SelfTargetNotAllowedException and SelfRoleChangeNotAllowedException return 403 with caller-supplied codes instead of AUTHZ_FORBIDDEN",
+      "reason": "These codes identify self-action violations. Generic forbidden codes would hide the cause. The difference is intentional. Do not unify."
+    },
+    {
+      "location": "SearchException handler uses ex.getCode status and name instead of fixed codes",
+      "reason": "Search failures carry their own status values. Fixed mapping would misreport search errors. The delegation is intentional. Do not unify."
+    },
+    {
+      "location": "DeaconServiceImpl.toRoleHolderPage wraps Page content in RoleHolderPage instead of returning Page directly",
+      "reason": "Role-holder lists need a dedicated page shape. Other lists use plain Page objects. The wrapper is intentional. Do not unify."
+    },
+    {
+      "location": "MemberRequest and UpdateMemberRequest carry different church-id messages (MEMBER_CHURCH_REQUIRED vs Church ID is required!)",
+      "reason": "Unifying either message changes the 400 fieldErrors body on invalid payloads. T031 unified Lombok and Builder forms only; the message split is intentional until the owner approves a contract change per FR-010. Do not unify silently."
+    },
+    {
+      "location": "Contact format rules differ per request: ProfileRequest enforces a telephone pattern plus @Email/@Size on emailAddress, MemberRequest enforces only @NotBlank, ChurchRequest carries no constraints on emailAddress/telNumber/status (HYG-CONV-005)",
+      "reason": "Stricter rules reject previously accepted payloads and looser rules accept previously rejected ones. T031 records the asymmetry as intentional; any alignment is a contract change per FR-010 with before/after evidence. Do not unify silently."
+    },
+    {
+      "location": "UpdateMemberRequest omits tel and emailAddress, which MemberRequest requires; contact changes have no member-scoped update path and the profile endpoint owns them (HYG-CONV-007)",
+      "reason": "Contact lifecycle is owned by the profile endpoint in this bounded context. Unification needs owner approval as a contract change per FR-010. Do not unify silently."
+    },
+    {
+      "location": "updateDeacon reuses the member-shaped UpdateMemberRequest as the deacon-update body, so deacon updates require member fields (HYG-CONV-008)",
+      "reason": "Deacon update is a member update in this bounded context. A dedicated shape needs owner approval as a contract change per FR-010. Do not unify silently."
+    }
+  ],
+  "service": "src/api/api-service",
+  "sharedModuleNotes": "The jwt-security-starter library supplies token parsing only. It does not define request shapes or error codes for this service. The grpc-proto module supplies the GetChurch contract for GrpcChurchService on port 7075. Proto field rules apply only inside gRPC messages. They do not apply to HTTP DTOs. The correlation-ID and Retry-After pattern in this service matches the pattern in announcement and auth. Each service keeps its own handler copy. Do not merge the handlers.",
+  "validationStyle": "Validation runs at the controller boundary with at Valid on RequestBody parameters. Bean constraints sit on request fields with explicit messages. Example: NotBlank on tel, lastName, firstName, and gender in MemberRequest. Class-level ValidateBaptismRecord enforces cross-field baptism rules. Failure raises MethodArgumentNotValidException. The handler returns 400 with code VALIDATION_ERROR and message Request validation failed. Details contain a fieldErrors list. Each entry has a field name and a message. Service-layer checks use guards that raise BadRequestException, ConflictException, ResourceNotFoundException, or IllegalArgumentException. These map to 400, 409, 404, or 400. Do not move boundary validation into the service layer."
+}

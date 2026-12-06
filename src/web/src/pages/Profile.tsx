@@ -91,7 +91,7 @@ function AccountProfileSection() {
 
   return (
     <section className="space-y-6" data-testid="account-profile-section">
-      <h3>{t('profile.account.title')}</h3>
+      <h2>{t('profile.account.title')}</h2>
       <p className="text-xs text-ink-muted">{t('profile.account.description')}</p>
       {incomplete && (
         <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-warning/25 bg-warning-surface text-warning" role="status">
@@ -254,19 +254,19 @@ export default function Profile() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('profile.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('profile.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('profile.description')}</p>
         </div>
       </div>
 
       <div className="rounded-card border border-line bg-surface p-5 shadow-card">
         <div className="flex items-center gap-6 mb-6">
-          <div className="w-[80px] h-[80px] rounded-full bg-accent-strong flex items-center justify-center text-[2rem] text-white font-bold shrink-0">
+          <div className="w-20 h-20 rounded-full bg-accent-strong flex items-center justify-center text-hero text-white font-bold shrink-0">
             {user?.username?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div>
-            <h3 className="m-0 text-xl">{user?.username}</h3>
-            <p className="m-[0.25rem_0_0] text-ink-secondary text-sm">
+            <h2 className="m-0 text-xl">{user?.username}</h2>
+            <p className="mt-1 text-ink-secondary text-sm">
               {user?.roles?.join(', ') || (user?.churchId ? t('profile.churchAdmin') : t('profile.superAdmin'))}
             </p>
           </div>

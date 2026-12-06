@@ -1,6 +1,7 @@
 package com.mikkytrionze.churchmanagement.member.domain.service;
 
 import com.mikkytrionze.churchmanagement.member.api.request.BaptismRequest;
+import com.mikkytrionze.churchmanagement.member.api.request.ValidationBounds;
 
 import java.time.LocalDate;
 
@@ -24,7 +25,7 @@ public final class BaptismStateRules {
         if (!isBaptised(requestedState)) {
             return;
         }
-        require(request.getSerialNumber() != null && request.getSerialNumber() > 0,
+        require(request.getSerialNumber() != null && request.getSerialNumber() >= ValidationBounds.SERIAL_NUMBER_MIN,
                 "Baptised members require a positive serial number");
         require(request.getDateOfBaptism() != null && !request.getDateOfBaptism().isAfter(LocalDate.now()),
                 "Baptised members require a baptism date that is not in the future");

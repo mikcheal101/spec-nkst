@@ -1,0 +1,55 @@
+export { IconBase, type IconProps } from './IconBase';
+export {
+  DashboardIcon,
+  ChurchIcon,
+  CrossIcon,
+  UserIcon,
+  HandshakeIcon,
+  UsersIcon,
+  ShieldIcon,
+  ClipboardIcon,
+  BanknoteIcon,
+  MegaphoneIcon,
+  BellIcon,
+  SettingsIcon,
+  LogoutIcon,
+  SearchIcon,
+} from './NavIcons';
+export {
+  FeatureMembersIcon,
+  FeatureChurchesIcon,
+  FeatureContributionsIcon,
+  FeatureProjectsIcon,
+  FeatureAnnouncementsIcon,
+  FeatureAdminsIcon,
+} from './FeatureIcons';
+export { GlobeIcon, ChevronDownIcon } from './UiIcons';
+export {
+  PlusIcon,
+  XIcon,
+  CheckIcon,
+  EyeIcon,
+  EditIcon,
+  TrashIcon,
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  UserPlusIcon,
+  MailIcon,
+  PhoneIcon,
+  MapPinIcon,
+  StarIcon,
+  FacebookBrandIcon,
+  DocumentIcon,
+  LockIcon,
+  DownloadIcon,
+  SettingsIconVariant,
+} from './PageIcons';
+export {
+  BrandCrossIcon,
+  ClearIcon,
+  PagingFirstIcon,
+  PagingPrevIcon,
+  PagingNextIcon,
+  PagingLastIcon,
+  toastGlyphSvg,
+} from './EmblemIcons';

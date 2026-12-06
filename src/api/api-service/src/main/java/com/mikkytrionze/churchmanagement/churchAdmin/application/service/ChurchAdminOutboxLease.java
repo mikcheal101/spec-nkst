@@ -3,11 +3,10 @@ package com.mikkytrionze.churchmanagement.churchAdmin.application.service;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.model.ChurchAdminOutboxEvent.Status;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.ChurchAdminOutboxRepository;
+import com.mikkytrionze.churchmanagement.shared.outbox.OutboxLeaseSupport;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,37 +29,35 @@ public class ChurchAdminOutboxLease {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ChurchAdminOutboxEvent claim(Long eventId, Instant now, Instant staleBefore, String worker) {
-        ChurchAdminOutboxEvent before = repository.findById(eventId).orElse(null);
-        if (before == null) return null;
-
-        int claimed = repository.claimById(eventId, now, worker, staleBefore,
+        return OutboxLeaseSupport.claim(eventId, now, staleBefore, worker,
+                id -> repository.findById(id).orElse(null),
+                (id, claimedAt, claimedBy, stale, maxAttempts, pending, inProgress) ->
+                        repository.claimById(id, claimedAt, claimedBy, stale, maxAttempts, pending, inProgress),
+                (event, claimedAt, claimedBy) -> {
+                    event.setClaimedAt(claimedAt);
+                    event.setClaimedBy(claimedBy);
+                },
                 ChurchAdminEventOutbox.MAX_ATTEMPTS, Status.PENDING, Status.IN_PROGRESS);
-        if (claimed != 1) return null;
-
-        before.setClaimedAt(now);
-        before.setClaimedBy(worker);
-        return before;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<ChurchAdminOutboxEvent> claimBatch(int batchSize, Instant now,
                                                    Instant staleBefore, String worker) {
-        List<Long> candidates = repository.findClaimableIds(Status.PENDING, Status.IN_PROGRESS,
-                staleBefore, ChurchAdminEventOutbox.MAX_ATTEMPTS,
-                PageRequest.of(0, Math.max(1, batchSize)));
-        List<ChurchAdminOutboxEvent> claimed = new ArrayList<>();
-        for (Long eventId : candidates) {
-            ChurchAdminOutboxEvent row = claim(eventId, now, staleBefore, worker);
-            if (row != null) claimed.add(row);
-        }
-        return claimed;
+        return OutboxLeaseSupport.claimBatch(batchSize, staleBefore,
+                (pending, inProgress, stale, maxAttempts, page) ->
+                        repository.findClaimableIds(pending, inProgress, stale, maxAttempts, page),
+                eventId -> claim(eventId, now, staleBefore, worker),
+                Status.PENDING, Status.IN_PROGRESS, ChurchAdminEventOutbox.MAX_ATTEMPTS);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean finalize(Long eventId, String worker, Status status, int attempts,
                             String error, Instant now) {
         Instant sentAt = status == Status.SENT ? now : null;
-        return repository.finalizeClaim(eventId, worker, status, attempts, error, sentAt,
-                Status.IN_PROGRESS) == 1;
+        return OutboxLeaseSupport.finalize(eventId, worker, status, attempts, error, sentAt,
+                (id, claimedBy, claimedStatus, claimedAttempts, claimedError, claimedSentAt, inProgress) ->
+                        repository.finalizeClaim(id, claimedBy, claimedStatus, claimedAttempts,
+                                claimedError, claimedSentAt, inProgress),
+                Status.IN_PROGRESS);
     }
 }

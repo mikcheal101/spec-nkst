@@ -25,9 +25,9 @@ public class SearchController {
     public ResponseEntity<SearchResponse> search(
             @RequestParam("q") String q,
             @RequestParam(value = "types", required = false) List<String> types,
-            @RequestParam(value = "limit", defaultValue = "5") int limit,
-            @RequestParam(value = "page", defaultValue = "0") int page,
-            @RequestParam(value = "includeEmpty", defaultValue = "false") boolean includeEmpty) {
+            @RequestParam(value = "limit", defaultValue = SearchApiDefaults.DEFAULT_LIMIT) int limit,
+            @RequestParam(value = "page", defaultValue = SearchApiDefaults.DEFAULT_PAGE) int page,
+            @RequestParam(value = "includeEmpty", defaultValue = SearchApiDefaults.DEFAULT_INCLUDE_EMPTY) boolean includeEmpty) {
         SearchServiceResult result = searchQueryService.search(q, types, limit, page, includeEmpty);
         return ResponseEntity.ok(toResponse(result));
     }

@@ -4,11 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.mikkytrionze.churchmanagement.church.application.dto.ChurchDTO;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
-import com.mikkytrionze.churchmanagement.member.application.dto.MemberDTO;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.pastor.api.response.PastorResponse;
 import com.mikkytrionze.churchmanagement.pastor.application.dto.PastorDTO;
-import com.mikkytrionze.churchmanagement.pastor.application.dto.PastorRoleDTO;
 import com.mikkytrionze.churchmanagement.pastor.domain.model.Pastor;
 import com.mikkytrionze.churchmanagement.pastor.domain.model.PastorRole;
 
@@ -167,30 +165,9 @@ class PastorMapperTest {
     }
 
     @Test
-    void shouldMapDTOToEntityWithIgnoredId() {
-        PastorDTO dto = PastorDTO.builder()
-                .id(1L)
-                .memberDTO(MemberDTO.builder()
-                        .firstName("John")
-                        .lastName("Doe")
-                        .build())
-                .pastorRoleDTO(PastorRoleDTO.builder().name("Lead Pastor").build())
-                .build();
-
-        Pastor pastor = PastorMapper.toEntity(dto);
-
-        assertNotNull(pastor);
-        assertNotNull(pastor.getId());
-        assertEquals("John", pastor.getMember().getFirstName());
-        assertEquals("Doe", pastor.getMember().getLastName());
-        assertNotNull(pastor.getPastorRole());
-    }
-
-    @Test
     void shouldReturnNullWhenPastorIsNull() {
         assertNull(PastorMapper.toDTO(null));
         assertNull(PastorMapper.toResponse(null));
-        assertNull(PastorMapper.toEntity(null));
     }
 
     @Test

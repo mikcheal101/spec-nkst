@@ -24,6 +24,7 @@ public class DashboardProviderProperties {
     public static class Provider {
         private boolean enabled = false;
         private String url = "";
+        /** Live value resolves from {@code dashboard.providers.*.timeout-ms}; this is the documented fallback. */
         private int timeoutMs = 250;
     }
 }

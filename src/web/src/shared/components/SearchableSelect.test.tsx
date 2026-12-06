@@ -71,7 +71,7 @@ describe('SearchableSelect', () => {
   it('clears value when clear button clicked', () => {
     const onChange = vi.fn()
     render(<SearchableSelect {...defaultProps} value={1} onChange={onChange} />)
-    fireEvent.click(screen.getByText('×'))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
     expect(onChange).toHaveBeenCalledWith(null)
   })
 

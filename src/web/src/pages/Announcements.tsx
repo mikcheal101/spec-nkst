@@ -5,6 +5,15 @@ import { useAuth } from '../context/AuthContext'
 import { useAnnouncementsList, useCreateAnnouncement, useUpdateAnnouncement, useDeleteAnnouncement } from '../hooks/useAnnouncements'
 import { useRolesList } from '../hooks/useRoles'
 import Skeleton from '../shared/components/Skeleton'
+import {
+  SearchIcon,
+  XIcon,
+  EyeIcon,
+  EditIcon,
+  TrashIcon,
+  MegaphoneIcon,
+  PlusIcon,
+} from '../components/icons'
 
 
 interface Announcement {
@@ -17,28 +26,6 @@ interface Announcement {
 }
 
 const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
-
-const IconSearch = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-)
-const IconX = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconEye = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-)
-const IconEdit = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
-)
-const IconTrash = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-)
-const IconMegaphone = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11l18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
-)
-const IconClose = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
 
 function formatDate(value?: string) {
   if (!value) return '—'
@@ -163,34 +150,34 @@ export default function Announcements() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Announcements</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">Announcements</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">Manage church announcements</p>
         </div>
         {canCreate && (
           <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={openCreate}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <PlusIcon size={14} />
             <span>New Announcement</span>
           </button>
         )}
       </div>
 
       <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+        <div className="relative flex-1 min-w-50 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-            <IconSearch />
+            <SearchIcon size={15} />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search announcements..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            placeholder="Search announcements..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
             onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
             <button className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => setQuery('')}
               aria-label="Clear search"
             >
-              <IconX />
+              <XIcon size={13} />
             </button>
           )}
         </div>
@@ -228,34 +215,34 @@ export default function Announcements() {
                 <tr key={a.id}>
                   <td>
                     <div className="flex items-center gap-2.5">
-                      <div className="flex items-center justify-center w-[34px] h-[34px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white shrink-0">
-                        <IconMegaphone />
+                      <div className="flex items-center justify-center w-8.5 h-8.5 rounded-full bg-avatar-ember text-white shrink-0">
+                        <MegaphoneIcon size={15} />
                       </div>
                       <div className="font-semibold text-sm">{a.title}</div>
                     </div>
                   </td>
-                  <td className="text-[0.8125rem] text-ink-secondary">
-                    <span className="max-w-[16rem] truncate max-w-[340px]!"  title={a.content}>
+                  <td className="text-caption text-ink-secondary">
+                    <span className="max-w-64 truncate max-w-85!"  title={a.content}>
                       {a.content.length > 80 ? a.content.slice(0, 80) + '…' : a.content}
                     </span>
                   </td>
-                  <td className="text-[0.8125rem]">{priorityBadge(a.priority)}</td>
-                  <td className="text-[0.8125rem] text-ink-secondary whitespace-nowrap">{formatDate(a.expiresAt)}</td>
+                  <td className="text-caption">{priorityBadge(a.priority)}</td>
+                  <td className="text-caption text-ink-secondary whitespace-nowrap">{formatDate(a.expiresAt)}</td>
                   <td className="text-right settings-td-actions">
                     <div className="flex items-center gap-1">
                       {canView && (
                         <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" aria-label="View" onClick={() => openView(a)}>
-                          <IconEye />
+                          <EyeIcon size={15} />
                         </button>
                       )}
                       {canUpdate && (
                         <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="Edit" aria-label="Edit" onClick={() => openEdit(a)}>
-                          <IconEdit />
+                          <EditIcon size={14} />
                         </button>
                       )}
                       {canDelete && (
                         <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface" data-tooltip="Delete" aria-label="Delete" onClick={() => handleDelete(a)}>
-                          <IconTrash />
+                          <TrashIcon size={14} />
                         </button>
                       )}
                     </div>
@@ -270,9 +257,9 @@ export default function Announcements() {
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={closeForm}>
           <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl max-w-2xl announcement-dialog" role="dialog" aria-modal="true" aria-label={editing ? 'Edit Announcement' : 'New Announcement'} onClick={(e) => e.stopPropagation()}>
-            <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
-                <IconMegaphone />
+                <MegaphoneIcon size={15} />
               </div>
               <div className="text-sm text-ink-secondary">
                 <h3>{editing ? 'Edit Announcement' : 'New Announcement'}</h3>
@@ -280,8 +267,8 @@ export default function Announcements() {
                   {editing ? 'Update the announcement details below.' : 'Share an update with your congregation.'}
                 </p>
               </div>
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeForm} aria-label="Close"><IconClose /></button>
-            </header>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeForm} aria-label="Close"><XIcon size={16} /></button>
+            </div>
 
             <form onSubmit={handleSubmit}>
               <div className="space-y-4 px-6 py-5">
@@ -359,16 +346,16 @@ export default function Announcements() {
       {viewing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={closeView}>
           <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl max-w-2xl announcement-dialog" role="dialog" aria-modal="true" aria-label={viewing.title} onClick={(e) => e.stopPropagation()}>
-            <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
-                <IconMegaphone />
+                <MegaphoneIcon size={15} />
               </div>
               <div className="text-sm text-ink-secondary">
                 <h3>{viewing.title}</h3>
                 <p className="text-xs text-ink-muted">Announcement details</p>
               </div>
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeView} aria-label="Close"><IconClose /></button>
-            </header>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeView} aria-label="Close"><XIcon size={16} /></button>
+            </div>
 
             <div className="space-y-4 px-6 py-5">
               <div className="text-xs text-ink-muted">{priorityBadge(viewing.priority)}</div>

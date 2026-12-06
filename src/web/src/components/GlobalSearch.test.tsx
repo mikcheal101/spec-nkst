@@ -307,10 +307,10 @@ describe('GlobalSearch', () => {
     fireEvent.focus(combobox)
     fireEvent.change(combobox, { target: { value: 'grace' } })
 
-    const panel = document.querySelector('.global-search-panel')
-    expect(panel).not.toBeNull()
+    const panel = screen.getByTestId('global-search-panel')
+    expect(panel).toBeInTheDocument()
 
-    const className = panel!.className
+    const className = panel.className
     const tokens = className.split(/\s+/).filter(Boolean)
 
     // No Tailwind important modifiers (the old className relied on `!` to win conflicts).
@@ -322,12 +322,11 @@ describe('GlobalSearch', () => {
     expect(absoluteTokens).toHaveLength(1)
     expect(overflowTokens).toHaveLength(1)
 
-    // Preserved positioning/sizing contract.
-    expect(className).toContain('global-search-panel')
+    // Preserved positioning/sizing contract (theme tokens).
     expect(className).toContain('absolute')
-    expect(className).toContain('top-[calc(100%+4px)]')
+    expect(className).toContain('top-dropdown')
     expect(className).toContain('z-50')
-    expect(className).toContain('max-h-[420px]')
+    expect(className).toContain('max-h-105')
     expect(className).toContain('overflow-y-auto')
   })
 })

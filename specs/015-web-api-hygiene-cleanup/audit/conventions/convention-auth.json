@@ -1,0 +1,41 @@
+{
+  "dtoStyle": "Request objects mix Lombok Data classes and Java records. Older public requests use Data classes with Builder support. Example: SignInRequest, SignOutRequest, RefreshTokenRequest, RoleRequest, ChangePasswordRequest. Newer internal requests use records. Example: InternalProvisionRequest, InternalRelinkRequest, FirstLoginChangePasswordRequest. Field names use lower camelCase. OnboardingProfileRequest documents null and empty-string semantics in its Javadoc. Null means a missing field and is rejected. Empty string is the explicit-clear sentinel. All three properties are sent on every update. Unknown-field handling uses the Spring Boot default. No JsonIgnoreProperties annotation is present on the sampled requests. Permission checks use hasAuthority strings with two styles. RoleController uses can_verb_domain style. UserGovernanceController uses both DOMAIN colon ACTION style and can_verb_domain style as aliases. Both styles are active at runtime. This task records both styles. Unification is forbidden in this task. A later task owns unification.",
+  "errorStyle": "All controller errors use the ApiErrorResponse record with 8 fields: timestamp, status, error, code, message, path, correlationId, details. The record uses a static of method. Null or empty details become null. Status mapping: validation failure maps to 400 with code VALIDATION_ERROR and message Request validation failed. Bean validation failure uses the fieldErrors list. Constraint violations use a violation count. Bad credentials map to 401 with code AUTH_INVALID_CREDENTIALS. Disabled or locked accounts map to 401 with code AUTH_ACCOUNT_NOT_ELIGIBLE. Other authentication failures map to 401 with code AUTH_UNAUTHORIZED. Denied access maps to 403 with code AUTHZ_FORBIDDEN. Business failures use ApiException with caller-supplied status and code. Examples: PASSWORD_POLICY_VIOLATION at 400, AUTH_SECURITY_STATE_REQUIRED at 403, IDENTITY_CONFLICT at 409, ACCOUNT_LINK_REQUIRES_VERIFICATION at 409, IDENTITY_NOT_FOUND at 404, ROLE_INVALID at 400. Unexpected errors map to 500 with code INTERNAL_ERROR and a generic message. All responses carry X-Correlation-ID. The 429 branch sets the Retry-After header when retryAfterSeconds is present.",
+  "intentionalDifferences": [
+    {
+      "location": "src/api/auth RoleController uses can_verb_domain style, for example can_view_roles, while UserGovernanceController accepts DOMAIN colon ACTION style and can_verb_domain style as aliases, for example MEMBERS colon READ or can_view_members",
+      "reason": "Both styles are active at runtime. Each alias grants access. Removal of one style would deny legitimate callers. Unification is forbidden in this task. A later task owns unification."
+    },
+    {
+      "location": "SignInRequest.isMobileAuthentication defaults to false via Builder Default",
+      "reason": "The flag selects the token path for mobile clients. Other requests do not need this flag. Do not copy the flag to other requests."
+    },
+    {
+      "location": "OnboardingProfileRequest treats null as rejected and empty string as the explicit-clear sentinel",
+      "reason": "The sentinel lets callers clear a required field and re-arm the gate while the profile is complete. Null cannot express this intent. The split is intentional. Do not unify."
+    },
+    {
+      "location": "InternalProvisionRequest and InternalRelinkRequest are Java records while SignInRequest and RoleRequest are Lombok Data classes",
+      "reason": "Internal contracts are fixed and immutable. Public requests keep Builder flexibility. The mix is intentional. Do not unify shapes in this task."
+    },
+    {
+      "location": "StepUpController returns AUTH_STEP_UP_INVALID at 401 while AuthController returns AUTH_INVALID_CREDENTIALS at 401",
+      "reason": "Step-up failure differs from sign-in failure. Shared codes would hide the step-up context. The split is intentional. Do not unify."
+    },
+    {
+      "location": "ApiException carries caller-supplied status, code, and details instead of fixed codes",
+      "reason": "Auth business rules need distinct codes such as PASSWORD_POLICY_VIOLATION and IDENTITY_CONFLICT. Fixed codes would hide the cause. The delegation is intentional. Do not unify."
+    },
+    {
+      "location": "ChangePasswordRequest (authenticated self-service profile change) carries no confirmation field while FirstLoginChangePasswordRequest requires confirmPassword",
+      "reason": "Proposed in T031 per HYG-CONV-012: the unguided mandatory first-login rotation needs confirmation because no step-up context exists yet, while the authenticated self-service flow presents a step-up token instead. Never silently unify. Adding a confirmation field is a contract change per FR-010 and needs owner approval."
+    },
+    {
+      "location": "UserGovernanceController and PATCH /api/v1/users/{id}/status map invalid enum strings explicitly to the current 500 INTERNAL_ERROR shape",
+      "reason": "Recorded in T031 per HYG-CONV-010: no handler maps IllegalArgumentException today so the generic handler produces 500 INTERNAL_ERROR. The explicit mapping preserves the exact shape per FR-010. Normalizing invalid values to 400 VALIDATION_ERROR is a follow-up contract decision needing owner approval."
+    }
+  ],
+  "service": "src/api/auth",
+  "sharedModuleNotes": "The jwt-security-starter library is owned by the Defensive-Security Reviewer. It supplies JwtUtil, JwtClaims, JwtProperties, and KafkaConfig. It defines token claims such as subject, jti, type, authorities, issuedAt, and expiration. It does not define HTTP request shapes or HTTP error codes for this service. The grpc-proto module does not apply to this service. This service has no gRPC server. The correlation-ID pattern in this service matches the pattern in announcement and api-service. Each service keeps its own handler copy. Do not merge the handlers.",
+  "validationStyle": "Validation runs at the controller boundary with at Valid on RequestBody parameters. Bean constraints sit on request fields with explicit messages. Example: NotBlank on username and password in SignInRequest, NotNull on memberId in InternalProvisionRequest. Failure raises MethodArgumentNotValidException. The handler returns 400 with code VALIDATION_ERROR and message Request validation failed. Details contain a fieldErrors list. Each entry has a field name and a message. Method-level ConstraintViolationException maps to 400 with code VALIDATION_ERROR and a violation count. Service-layer checks use guards that raise ApiException with explicit status and code. Controllers also raise ApiException for missing authentication, invalid credentials, policy violations, and identity conflicts. Do not move boundary validation into the service layer."
+}

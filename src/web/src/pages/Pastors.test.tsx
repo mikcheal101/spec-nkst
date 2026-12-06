@@ -511,42 +511,22 @@ describe('Pastors', () => {
     }))
     vi.mocked(usePastorsList).mockReturnValue({ data: manyPastors, isLoading: false } as any)
     render(<Pastors />)
-    const nextBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '›'
-    ) as HTMLButtonElement
-    if (nextBtn && !nextBtn.disabled) {
-      fireEvent.click(nextBtn)
-    }
-    const prevBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '‹'
-    ) as HTMLButtonElement
-    if (prevBtn && !prevBtn.disabled) {
-      fireEvent.click(prevBtn)
-    }
-    const firstBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '«'
-    ) as HTMLButtonElement
-    if (firstBtn && !firstBtn.disabled) {
-      fireEvent.click(firstBtn)
-    }
-    const lastBtn = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '»'
-    ) as HTMLButtonElement
-    if (lastBtn && !lastBtn.disabled) {
-      fireEvent.click(lastBtn)
-    }
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
+    fireEvent.click(nextBtn)
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' })
+    fireEvent.click(prevBtn)
+    const firstBtn = screen.getByRole('button', { name: 'First page' })
+    fireEvent.click(firstBtn)
+    const lastBtn = screen.getByRole('button', { name: 'Last page' })
+    fireEvent.click(lastBtn)
     const secondPage = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
       (b) => b.textContent === '2'
     ) as HTMLButtonElement
     if (secondPage) {
       fireEvent.click(secondPage)
     }
-    const firstBtnNow = Array.from(document.querySelectorAll('.pagination .btn-outline')).find(
-      (b) => b.textContent === '«'
-    ) as HTMLButtonElement
-    if (firstBtnNow && !firstBtnNow.disabled) {
-      fireEvent.click(firstBtnNow)
-    }
+    const firstBtnNow = screen.getByRole('button', { name: 'First page' })
+    fireEvent.click(firstBtnNow)
     const pageButtons = Array.from(document.querySelectorAll('.pagination .btn-outline')).filter(
       (b) => /^\d+$/.test(b.textContent || '')
     )

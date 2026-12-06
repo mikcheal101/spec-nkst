@@ -62,7 +62,7 @@ export default function App() {
   const { user } = useAuth()
   return (
     <>
-      {!user && <LanguageSwitcher />}
+      {!user && <header><LanguageSwitcher /></header>}
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />

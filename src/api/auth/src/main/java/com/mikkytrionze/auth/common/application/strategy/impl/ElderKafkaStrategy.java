@@ -27,7 +27,8 @@ public class ElderKafkaStrategy implements KafkaEventStrategy<ElderCreatedEvent>
 
     @Override
     public void process(ElderCreatedEvent event) {
-        log.info("Processing elder created event: {}", event);
+        // Member id only: the event object renders the user-id linkage triple (HYG-US3-LEAK-006).
+        log.info("Processing elder created event for member {}", event.getMemberId());
 
         User user = userLookupService.findByUserId(event.getUserId());
         Role role = roleService.findByName(ERole.ELDER).orElse(null);
@@ -37,8 +38,8 @@ public class ElderKafkaStrategy implements KafkaEventStrategy<ElderCreatedEvent>
             // activating; a non-activating event must never create a deferred role.
             if (Boolean.TRUE.equals(event.getActivate())) {
                 pendingRoleGrantService.defer(event.getMemberId(), ERole.ELDER);
-                log.warn("Deferred ELDER grant for accountless memberId {} (userId {})",
-                        event.getMemberId(), event.getUserId());
+                log.warn("Deferred ELDER grant for accountless memberId {}",
+                        event.getMemberId());
             } else {
                 log.info("Ignoring non-activating ELDER event for accountless memberId {}",
                         event.getMemberId());

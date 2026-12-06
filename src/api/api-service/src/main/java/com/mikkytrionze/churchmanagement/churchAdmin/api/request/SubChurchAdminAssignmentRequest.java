@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class SubChurchAdminAssignmentRequest {
     @NotNull(message = "assigneeUserId is required")
     private Long assigneeUserId;

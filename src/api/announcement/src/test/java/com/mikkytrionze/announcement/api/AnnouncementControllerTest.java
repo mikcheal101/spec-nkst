@@ -75,7 +75,7 @@ class AnnouncementControllerTest {
         var result = controller.count(authentication);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(result.getBody()).containsEntry("count", 3L);
+        assertThat(result.getBody().getCount()).isEqualTo(3L);
     }
 
     @Test

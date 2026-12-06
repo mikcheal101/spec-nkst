@@ -133,6 +133,8 @@ class GlobalExceptionHandlerTest {
     void shouldHandleKafkaMessagingException() throws Exception {
         mockMvc.perform(get("/dummy/kafka-failure"))
                 .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message").value("Messaging service temporarily unavailable. Please try again later."))
                 .andExpect(jsonPath("$.status").value(HttpStatus.SERVICE_UNAVAILABLE.value()));
     }
 

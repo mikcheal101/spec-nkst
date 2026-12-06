@@ -28,6 +28,13 @@ public class MemberEventOutbox {
     public static final String EVENT_TYPE = "member-created";
     public static final String DELETED_EVENT_TYPE = "member-deleted";
 
+    /** Single definition of the outbox error-truncation bound, shared with the column mapping. */
+    public static final int MAX_LAST_ERROR_CHARS = 512;
+
+    /** Single definitions of the lease-claim defaults, referenced by the field initializers and the {@code @Value} defaults. */
+    public static final long DEFAULT_STALE_LEASE_MS = 60_000L;
+    public static final int DEFAULT_BATCH_SIZE = 100;
+
     private final MemberOutboxRepository repository;
     private final MemberOutboxLease lease;
     private final MemberEventPublisher eventPublisher;
@@ -35,15 +42,15 @@ public class MemberEventOutbox {
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     private String workerId = UUID.randomUUID().toString();
-    private long staleLeaseMs = 60_000L;
-    private int batchSize = 100;
+    private long staleLeaseMs = DEFAULT_STALE_LEASE_MS;
+    private int batchSize = DEFAULT_BATCH_SIZE;
 
-    @Value("${members.outbox.lease-ms:60000}")
+    @Value("${members.outbox.lease-ms:" + DEFAULT_STALE_LEASE_MS + "}")
     void setStaleLeaseMs(long staleLeaseMs) {
         this.staleLeaseMs = Math.max(1L, staleLeaseMs);
     }
 
-    @Value("${members.outbox.batch-size:100}")
+    @Value("${members.outbox.batch-size:" + DEFAULT_BATCH_SIZE + "}")
     void setBatchSize(int batchSize) {
         this.batchSize = Math.max(1, batchSize);
     }
@@ -116,7 +123,7 @@ public class MemberEventOutbox {
         if (outboxId == null) return;
         repository.findById(outboxId).ifPresent(row -> {
             row.setStatus(MemberOutboxEvent.Status.FAILED);
-            row.setLastError(reason == null ? "cancelled" : reason.substring(0, Math.min(reason.length(), 512)));
+            row.setLastError(reason == null ? "cancelled" : reason.substring(0, Math.min(reason.length(), MAX_LAST_ERROR_CHARS)));
             repository.save(row);
         });
     }
@@ -156,7 +163,7 @@ public class MemberEventOutbox {
             String reason = failure.getMessage() == null
                     ? failure.getClass().getSimpleName()
                     : failure.getMessage();
-            if (reason.length() > 512) reason = reason.substring(0, 512);
+            if (reason.length() > MAX_LAST_ERROR_CHARS) reason = reason.substring(0, MAX_LAST_ERROR_CHARS);
             lease.finalize(row.getId(), workerId, next, nextAttempts, reason, Instant.now());
             meterRegistry.counter("member.outbox.dispatch.failure").increment();
             if (next == MemberOutboxEvent.Status.FAILED) {

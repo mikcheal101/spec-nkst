@@ -58,7 +58,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         response.getWriter().write(objectMapper.writeValueAsString(new ErrorResponse(Instant.now(),401,"Unauthorized",code,"Authentication required",request.getRequestURI(),corr,null)));
     }
     private String extract(HttpServletRequest request) {
-        String h = request.getHeader("Authorization");
-        return h != null && h.startsWith("Bearer ") ? h.substring(7) : null;
+        String h = request.getHeader(AuthHeaders.AUTHORIZATION);
+        return h != null && h.startsWith(AuthHeaders.BEARER_PREFIX) ? h.substring(AuthHeaders.BEARER_PREFIX_LENGTH) : null;
     }
 }

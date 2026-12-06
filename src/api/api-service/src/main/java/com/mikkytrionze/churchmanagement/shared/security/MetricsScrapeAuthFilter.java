@@ -72,8 +72,8 @@ public class MetricsScrapeAuthFilter extends OncePerRequestFilter {
 
     private static String presentedBearer(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) return null;
-        return header.substring("Bearer ".length()).trim();
+        if (header == null || !header.startsWith(BearerAuthScheme.BEARER_PREFIX)) return null;
+        return header.substring(BearerAuthScheme.BEARER_PREFIX_LENGTH).trim();
     }
 
     private boolean matches(String presented) {

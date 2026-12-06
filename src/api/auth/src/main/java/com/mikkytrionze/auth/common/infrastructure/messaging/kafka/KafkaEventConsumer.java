@@ -22,31 +22,36 @@ public class KafkaEventConsumer {
 
     @KafkaListener(topics = "${spring.kafka.topic.member-created}", groupId = "${spring.kafka.consumer-group-id}")
     public void consumeMemberCreatedEvent(MemberCreatedEvent event) {
-        log.info("Received member created event: {}", event);
+        // Idempotency event id plus member id only: the username, password, and roles
+        // must never reach the log (HYG-US3-LEAK-006).
+        log.info("Received member created event {} for member {}", event.getEventId(), event.getMemberId());
         kafkaEventHandler.handleEvent(event);
     }
 
     @KafkaListener(topics = "${spring.kafka.topic.member-deleted}", groupId = "${spring.kafka.consumer-group-id}")
     public void consumeMemberDeletedEvent(MemberDeletedEvent event) {
-        log.info("Received member deleted event: {}", event);
+        // Event id plus member id only: the linked user id and username stay out of logs.
+        log.info("Received member deleted event {} for member {}", event.getEventId(), event.getMemberId());
         kafkaEventHandler.handleEvent(event);
     }
 
     @KafkaListener(topics = "${spring.kafka.topic.church-admin-updated}", groupId = "${spring.kafka.consumer-group-id}")
     public void consumeChurchAdminUpdatedEvent(ChurchAdminUpdatedEvent event) {
-        log.info("Received church admin updated event: {}", event);
+        log.info("Received church admin updated event {} for member {}", event.getEventId(), event.getMemberId());
         kafkaEventHandler.handleEvent(event);
     }
 
     @KafkaListener(topics = "${spring.kafka.topic.elder-created}", groupId = "${spring.kafka.consumer-group-id}")
     public void consumeElderCreatedEvent(ElderCreatedEvent event) {
-        log.info("Received elder created event: {}", event);
+        // @Data events render the user-id/member-id/role triple via toString: log the
+        // member id only (HYG-US3-LEAK-006).
+        log.info("Received elder created event for member {}", event.getMemberId());
         kafkaEventHandler.handleEvent(event);
     }
 
     @KafkaListener(topics = "${spring.kafka.topic.deacon-created}", groupId = "${spring.kafka.consumer-group-id}")
     public void consumeDeaconCreatedEvent(DeaconCreatedEvent event) {
-        log.info("Received deacon created event: {}", event);
+        log.info("Received deacon created event for member {}", event.getMemberId());
         kafkaEventHandler.handleEvent(event);
     }
 }

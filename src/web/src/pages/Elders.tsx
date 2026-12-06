@@ -7,25 +7,19 @@ import { peopleApi, type Person } from '../services/api'
 import { unwrap } from '../hooks/useApi'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
-
-const IconSearch = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-)
-const IconX = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconEye = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-)
-const IconTrash = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-)
-const IconClose = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconCheck = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-)
+import {
+  SearchIcon,
+  XIcon,
+  CheckIcon,
+  EyeIcon,
+  TrashIcon,
+  PlusIcon,
+  UserIcon,
+  PagingFirstIcon,
+  PagingPrevIcon,
+  PagingNextIcon,
+  PagingLastIcon,
+} from '../components/icons'
 
 const PAGE_SIZE = 10
 
@@ -69,33 +63,33 @@ export default function Elders() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Elders</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">Elders</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">Manage church elders</p>
         </div>
         {canCreate && (
           <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={() => setShowAddModal(true)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <PlusIcon size={14} />
             Add Elder
           </button>
         )}
       </div>
 
       <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+        <div className="relative flex-1 min-w-50 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-            <IconSearch />
+            <SearchIcon size={15} />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setPage(0) }}
-            placeholder="Search elders..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            placeholder="Search elders..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
             onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
             <button className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => setQuery('')}
             >
-              <IconX />
+              <XIcon size={13} />
             </button>
           )}
         </div>
@@ -138,7 +132,7 @@ export default function Elders() {
                     <tr key={p.id} className="cursor-pointer"onClick={() => navigate(`/elders/${p.id}`)}>
                       <td>
                         <div className="flex items-center gap-2.5">
-                          <div className="flex items-center justify-center w-[34px] h-[34px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white text-xs font-bold shrink-0">
+                          <div className="flex items-center justify-center w-8.5 h-8.5 rounded-full bg-avatar-ember text-white text-xs font-bold shrink-0">
                             {initials}
                           </div>
                           <div>
@@ -147,7 +141,7 @@ export default function Elders() {
                           </div>
                         </div>
                       </td>
-                      <td className="text-[0.8125rem] text-ink-secondary">
+                      <td className="text-caption text-ink-secondary">
                         <div>{p.userId || '—'}</div>
                         {p.roleAuditProvenance && (
                           <span
@@ -158,14 +152,14 @@ export default function Elders() {
                           </span>
                         )}
                       </td>
-                      <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
-                      <td className="text-[0.8125rem] text-ink-secondary">{p.emailAddress || '—'}</td>
-                      <td className="text-[0.8125rem]">{p.gender || '—'}</td>
+                      <td className="text-caption text-ink-secondary">{p.tel || '—'}</td>
+                      <td className="text-caption text-ink-secondary">{p.emailAddress || '—'}</td>
+                      <td className="text-caption">{p.gender || '—'}</td>
                       <td className="text-right settings-td-actions">
                         <div className="flex items-center gap-1">
                           {canRead && (
                             <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" onClick={(e) => { e.stopPropagation(); navigate(`/elders/${p.id}`) }}>
-                              <IconEye />
+                              <EyeIcon size={15} />
                             </button>
                           )}
                           {canDelete && (
@@ -174,7 +168,7 @@ export default function Elders() {
                               data-tooltip="Remove"
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget(p) }}
                             >
-                              <IconTrash />
+                              <TrashIcon size={14} />
                             </button>
                           )}
                         </div>
@@ -187,8 +181,8 @@ export default function Elders() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1 pt-4 justify-end pagination pagination-right mt-5!" >
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)} aria-label="First page"><PagingFirstIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
             {Array.from({ length: totalPages }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
@@ -197,8 +191,8 @@ export default function Elders() {
                   <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs btn btn-sm ${i === safePage ? ' bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong btn-primary' : ' bg-transparent text-ink-secondary border-line-strong btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)} aria-label="Last page"><PagingLastIcon size={14} /></button>
           </div>
         </>
       )}
@@ -268,23 +262,23 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={onClose}>
-      <div className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog max-w-[800px]!" onClick={(e) => e.stopPropagation()} >
+      <div className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog dialog-wide!" role="dialog" aria-modal="true" aria-label="Add Elder" onClick={(e) => e.stopPropagation()} >
         <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <UserIcon size={16} />
           </div>
           <div className="text-sm text-ink-secondary">
             <h3 className="text-lg font-semibold text-ink">Add Elder</h3>
             <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder</p>
           </div>
-          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><IconClose /></button>
+          <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><XIcon size={16} /></button>
         </div>
 
         <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
           <form onSubmit={handleSearch} className="flex gap-2 mb-4">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none">
-                <IconSearch />
+                <SearchIcon size={15} />
               </span>
               <input
                 className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
@@ -296,9 +290,9 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
                 autoFocus
               />
             </div>
-            <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs min-w-[70px]! inline-flex! items-center! justify-center! gap-1.5!" disabled={searching} >
+            <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs min-w-17.5! inline-flex! items-center! justify-center! gap-1.5!" disabled={searching} >
               {searching ? (
-                <span className="inline-block w-[14px] h-[14px] border-2 border-[color:rgba(255,255,255,0.3)] border-t-white rounded-full animate-[spin_0.6s_linear_infinite]"/>
+                <span className="inline-block w-3.5 h-3.5 border-2 border-overlay-line border-t-white rounded-full animate-spin-fast"/>
               ) : 'Search'}
             </button>
           </form>
@@ -316,7 +310,7 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
           )}
 
           {searched && !searching && results.length === 0 && (
-            <div className="text-center px-4 py-8 text-ink-muted text-[0.8125rem]">
+            <div className="text-center px-4 py-8 text-ink-muted text-caption">
               No baptised members found matching your search
             </div>
           )}
@@ -340,14 +334,14 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
                       <tr key={p.id}>
                         <td>
                           <div className="flex items-center gap-2">
-                            <div className="flex items-center justify-center w-[30px] h-[30px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white text-[0.6875rem] font-bold shrink-0">
+                            <div className="flex items-center justify-center w-7.5 h-7.5 rounded-full bg-avatar-ember text-white text-label font-bold shrink-0">
                               {initials}
                             </div>
-                            <span className="font-medium text-[0.8125rem]">{fullName}</span>
+                            <span className="font-medium text-caption">{fullName}</span>
                           </div>
                         </td>
-                        <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
-                        <td className="text-[0.8125rem] text-ink-secondary">{p.emailAddress || '—'}</td>
+                        <td className="text-caption text-ink-secondary">{p.tel || '—'}</td>
+                        <td className="text-caption text-ink-secondary">{p.emailAddress || '—'}</td>
                         <td className="text-right settings-td-actions">
                           <button
                             className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs gap-1.5!"
@@ -356,9 +350,9 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
                             onClick={() => handleMakeElder(p)}
                           >
                             {assigningId === p.id ? (
-                              <span className="inline-block w-[12px] h-[12px] border-2 border-[color:rgba(255,255,255,0.3)] border-t-white rounded-full animate-[spin_0.6s_linear_infinite]"/>
+                              <span className="inline-block w-3 h-3 border-2 border-overlay-line border-t-white rounded-full animate-spin-fast"/>
                             ) : (
-                              <IconCheck />
+                              <CheckIcon size={14} />
                             )}
                             Make Elder
                           </button>

@@ -1,0 +1,43 @@
+Playwright release-gate: retry for transient Maven Central 429
+==============================================================
+
+Root cause
+----------
+Run 47715613689, job 146294333776: the `Start the stack` step of the `e2e`
+job in `.github/workflows/security.yml` failed at
+`docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build`.
+The `api-service` image build runs `mvn install` inside
+`src/api/api-service/Dockerfile` (lines 10-12; `src/api/announcement/Dockerfile`
+same pattern), which could not resolve
+`org.springframework.boot:spring-boot-starter-parent:pom:4.0.6` from
+https://repo.maven.apache.org/maven2 — HTTP Status 429 (rate limited).
+Transient Maven Central rate-limit flake, NOT an app bug. Zero product
+behavior change; CI-only resilience.
+
+Retry applied (`.github/workflows/security.yml`, `e2e` > `Start the stack` only)
+--------------------------------------------------------------------------------
+- Replaced the single-shot
+  `if ! docker compose ... up -d --build; then <ps+logs>; exit 1; fi`
+  with an `until docker compose ... up -d --build` retry loop:
+  max 3 attempts, exponential backoff 30s then 60s
+  (attempt=1/backoff=30, doubling each retry).
+- Retries on ANY failure (no fragile 429-string matching): a retry on a real
+  failure just fails 3x then falls through to the unchanged
+  `ps` + `logs --no-color --tail=400` + `exit 1` block after the final attempt.
+- No `docker compose down` cleanup between retries (a failed build simply
+  rebuilds). Rest of the step (health-poll loop, final failure dump) untouched.
+- Loop is `set -euo pipefail`-safe: failure is in the `until` condition
+  (exempt from `-e`), all variables are initialized before use (`-u` safe).
+- No other files touched (Dockerfiles, compose files, src/, specs/ unchanged).
+
+Validation done
+---------------
+1. `ruby -ryaml -e "YAML.load_file('.github/workflows/security.yml'); puts 'YAML_OK'"`
+   -> YAML_OK (actionlint binary not present on host; YAML parse + visual diff
+   suffices locally, CI runs actionlint).
+2. Extracted the `Start the stack` script, prepended `set -euo pipefail`,
+   `bash -n` -> SHELL_SYNTAX_OK (confirms no syntax break and `-euo` compat).
+3. `git status --porcelain` shows only `M .github/workflows/security.yml`
+   (plus this new evidence file); `git diff` visually confirms only the
+   `up -d --build` block changed.
+4. No commits, no pushes, no docker builds, no CI dispatches (per task scope).

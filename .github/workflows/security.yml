@@ -414,11 +414,27 @@ jobs:
           # writable by the container; the file itself stays owner-only inside the container.
           mkdir -p seed-output
           chmod 0777 seed-output
-          if ! docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build; then
-            docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml ps
-            docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml logs --no-color --tail=400
-            exit 1
-          fi
+          # Transient Maven Central 429s during `mvn install` inside the Docker
+          # build (e.g. spring-boot-starter-parent pom resolution) are infra
+          # flakes, not app bugs. Retry the build-only invocation (max 3
+          # attempts, exponential backoff 30s/60s) on ANY failure — a retry on
+          # a real failure just fails 3x then hits the logs-and-exit-1 block
+          # below, as before. No `down` cleanup between retries: a failed
+          # build simply rebuilds.
+          attempt=1
+          max_attempts=3
+          backoff=30
+          until docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build; do
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml ps
+              docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml logs --no-color --tail=400
+              exit 1
+            fi
+            echo "::warning::docker compose up -d --build failed on attempt $attempt/$max_attempts (transient infra flake, e.g. Maven Central 429). Retrying in ${backoff}s..."
+            sleep "$backoff"
+            attempt=$((attempt + 1))
+            backoff=$((backoff * 2))
+          done
           status() { curl -sS -o /dev/null -w '%{http_code}' "$1" 2>/dev/null || true; }
           for _ in $(seq 1 60); do
             auth=$(status http://127.0.0.1:81/actuator/health)

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { beforeEach } from 'vitest'
 
 // Node >= 22.4 defines a native global `localStorage` accessor that returns
 // `undefined` (emitting `ExperimentalWarning: localStorage is not available
@@ -65,3 +66,14 @@ if (!existing || typeof existing.getItem !== 'function') {
     ;(window as any).localStorage = (globalThis as any).localStorage
   }
 }
+
+// The stub above shares a single in-memory Map across all tests in the file
+// (and jsdom's own storage behaves the same way). Clear it before each test
+// so no test can observe keys written by an earlier test.
+beforeEach(() => {
+  try {
+    localStorage.clear()
+  } catch {
+    // Ignore: jsdom/Node variants where storage is momentarily unavailable.
+  }
+})

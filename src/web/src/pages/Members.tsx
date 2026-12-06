@@ -139,37 +139,23 @@ function SelectFilter({ value, onChange, options, placeholder }: {
     ? (options as unknown as readonly string[]).map((o) => ({ value: o, label: o || placeholder || 'All' }))
     : (options as { value: string; label: string }[])
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="relative">
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={placeholder ?? 'Filter'}
+        className="w-[110px] cursor-pointer appearance-none rounded-[6px] border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-[inherit] transition-colors duration-150"
         style={{
-          padding: '0.375rem 1.75rem 0.375rem 0.625rem',
-          fontSize: '0.75rem', fontWeight: 500,
-          border: '1px solid var(--color-border)',
-          borderRadius: 6,
-          background: 'var(--color-surface)',
-          color: value ? 'var(--color-text)' : 'var(--color-text-muted)',
-          outline: 'none', cursor: 'pointer',
-          fontFamily: 'inherit',
-          appearance: 'none',
-          minWidth: 110,
-          transition: 'border-color 0.15s',
+          color: value ? 'var(--color-ink)' : 'var(--color-ink-muted)',
         }}
-        onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-        onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+        onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+        onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
       >
         {items.map((opt) => (
           <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}
       </select>
-      <span style={{
-        position: 'absolute', right: '0.375rem', top: '50%',
-        transform: 'translateY(-50%)',
-        color: 'var(--color-text-muted)', pointerEvents: 'none',
-        display: 'flex',
-      }}>
+      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
         <IconChevronDown />
       </span>
     </div>
@@ -724,61 +710,32 @@ export default function Members() {
   const hasAnyFilter = hasServerFilters || hasClientFilters
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page space-y-6">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">{t('members.title')}</h2>
-          <p className="page-subtitle">{t('members.description')}</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('members.title')}</h2>
+          <p className="mt-1 text-sm text-ink-secondary">{t('members.description')}</p>
         </div>
         {canCreate && (
-          <button className="btn btn-create" onClick={(e) => openCreate(e.currentTarget)}><IconPlus /> {t('members.addMember')}</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => openCreate(e.currentTarget)}><IconPlus /> {t('members.addMember')}</button>
         )}
       </div>
 
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: '0.625rem',
-        marginBottom: '1rem', flexWrap: 'wrap',
-      }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 320 }}>
-          <span style={{
-            position: 'absolute', left: '0.625rem', top: '50%',
-            transform: 'translateY(-50%)',
-            color: 'var(--color-text-muted)', pointerEvents: 'none',
-            display: 'flex',
-          }}>
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <IconSearch />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Search by name, email or phone"
-            style={{
-              width: '100%', padding: '0.4375rem 2rem 0.4375rem 2rem',
-              border: '1px solid var(--color-border)',
-              borderRadius: 6,
-              background: 'var(--color-surface)',
-              color: 'var(--color-text)',
-              fontSize: '0.8125rem', outline: 'none',
-              fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
-            }}
-            onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+            placeholder="Search by name, email or phone" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
             <button
-              aria-label="Clear search"
-              style={{
-                position: 'absolute', right: '0.375rem', top: '50%',
-                transform: 'translateY(-50%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: '1.125rem', height: '1.125rem',
-                border: 'none', borderRadius: '50%',
-                background: 'var(--color-bg)', color: 'var(--color-text-muted)',
-                cursor: 'pointer', padding: 0,
-              }}
-              onClick={() => handleSearch('')}
+              aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => handleSearch('')}
             >
               <IconX />
             </button>
@@ -787,24 +744,9 @@ export default function Members() {
         <SelectFilter value={position} onChange={(v) => { setPosition(v); setPage(0) }} options={['', 'Pastor', 'Elder', 'Deacon']} placeholder="Position" />
         <SelectFilter value={genderFilter} onChange={setGenderFilter} options={GENDERS} placeholder="Gender" />
         <SelectFilter value={statusFilter} onChange={setStatusFilter} options={STATUSES} placeholder="Status" />
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '0.25rem',
-          marginLeft: 'auto',
-        }}>
+        <div className="flex items-center gap-1 ml-auto">
           {hasAnyFilter && (
-            <button
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
-                padding: '0.375rem 0.625rem',
-                fontSize: '0.75rem', fontWeight: 500,
-                border: '1px solid var(--color-border)',
-                borderRadius: 6,
-                background: 'var(--color-surface)',
-                color: 'var(--color-text-secondary)',
-                cursor: 'pointer', fontFamily: 'inherit',
-                transition: 'background 0.12s',
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-bg)'}
+            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-[6px] bg-surface text-ink-secondary cursor-pointer font-[inherit] transition-colors duration-[120ms]"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
               onClick={() => { setPosition(''); setGenderFilter(''); setStatusFilter(''); setQuery(''); setPage(0) }}
             >
@@ -813,7 +755,7 @@ export default function Members() {
           )}
           <SelectFilter value={sort} onChange={(v) => { setSort(v); setPage(0) }} options={SORTS} placeholder="Sort" />
           {totalElements > 0 && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: '0.25rem' }}>
+            <span className="text-xs text-ink-muted whitespace-nowrap ml-1">
               {filtered.length} of {totalElements}
             </span>
           )}
@@ -821,7 +763,7 @@ export default function Members() {
       </div>
 
       {isLoading && (
-        <div style={{ padding: '0 0 1rem' }}>
+        <div className="p-[0_0_1rem]">
           <Skeleton.Table rows={5} cols={5} />
         </div>
       )}
@@ -829,15 +771,8 @@ export default function Members() {
       {!isLoading && filtered.length === 0 && (
         <div
           role="status"
-          aria-live="polite"
-          style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}
-        >
-          <div style={{
-            width: 48, height: 48, borderRadius: '50%',
-            background: 'var(--color-bg)', margin: '0 auto 0.75rem',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: 'var(--color-text-muted)',
-          }}>
+          aria-live="polite" className="text-center px-4 py-16 text-ink-muted text-sm">
+          <div className="w-[48px] h-[48px] rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
             <IconUser />
           </div>
           {!hasAnyFilter && totalElements === 0 && hasNoManagedScope
@@ -848,15 +783,15 @@ export default function Members() {
 
       {!isLoading && filtered.length > 0 && (
         <>
-          <div className="settings-table-wrap" style={{ overflowX: 'auto' }}>
-            <table className="settings-table">
+          <div className="overflow-x-auto settings-table-wrap overflow-x-auto!" >
+            <table className="w-full border-collapse text-sm settings-table">
               <thead>
                 <tr>
                   <th>Member</th>
                   <th>Phone</th>
                   <th>Church</th>
                   <th>Status</th>
-                  <th className="settings-th-actions">Actions</th>
+                  <th className="text-right settings-th-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -873,75 +808,60 @@ export default function Members() {
                   const canMakeAdminRow = canMakeAdmin && !isSelf
                   const churchAlreadyHasAdmin = !isAdmin && !!p.church?.id && churchHasAdmin.get(p.church.id)
                   return (
-                    <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/members/${p.id}`)}>
+                    <tr key={p.id} className="cursor-pointer"onClick={() => navigate(`/members/${p.id}`)}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                          <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            width: 34, height: 34, borderRadius: '50%',
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
                             background: isAdmin
                               ? 'linear-gradient(135deg, var(--color-accent), #b45309)'
-                              : 'linear-gradient(135deg, var(--color-primary), #5c0e0e)',
-                            color: '#fff', fontSize: '0.75rem', fontWeight: 700,
-                            flexShrink: 0,
+                              : 'linear-gradient(135deg, var(--color-accent-strong), var(--color-nav))',
                             boxShadow: isAdmin ? '0 0 0 2px var(--color-surface), 0 0 0 3.5px var(--color-accent)' : undefined,
                           }}>
                             {initials}
                           </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fullName}</span>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm flex items-center gap-1.5">
+                              <span className="overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</span>
                               {isAdmin && (
-                                <span style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: '0.1875rem',
-                                  padding: '0.0625rem 0.4375rem', borderRadius: 999,
-                                  fontSize: '0.5625rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em',
-                                  background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
-                                  color: 'var(--color-accent)',
-                                  flexShrink: 0,
-                                }}>
+                                <span className="inline-flex items-center gap-0.75 px-1.75 py-[0.0625rem] rounded-full text-[0.5625rem] font-bold uppercase tracking-[0.03em] bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] text-accent shrink-0">
                                   <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg>
                                   Admin
                                 </span>
                               )}
                             </div>
-                            {p.emailAddress && <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.emailAddress}</div>}
+                            {p.emailAddress && <div className="text-xs text-ink-muted overflow-hidden text-ellipsis whitespace-nowrap">{p.emailAddress}</div>}
                           </div>
                         </div>
                       </td>
-                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.tel || '—'}</td>
-                      <td style={{ fontSize: '0.8125rem' }}>{churchName || <span style={{ color: 'var(--color-text-muted)' }}>—</span>}</td>
+                      <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
+                      <td className="text-[0.8125rem]">{churchName || <span className="text-ink-muted">—</span>}</td>
                       <td>
-                        <span style={{
-                          display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
-                          padding: '0.125rem 0.5rem', borderRadius: 999,
-                          fontSize: '0.6875rem', fontWeight: 600,
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold" style={{
                           background: baptised
                             ? 'color-mix(in srgb, var(--color-success) 12%, transparent)'
-                            : 'color-mix(in srgb, var(--color-text-muted) 10%, transparent)',
-                          color: baptised ? 'var(--color-success)' : 'var(--color-text-muted)',
+                            : 'color-mix(in srgb, var(--color-ink-muted) 10%, transparent)',
+                          color: baptised ? 'var(--color-success)' : 'var(--color-ink-muted)',
                         }}>
-                          <span style={{
-                            display: 'inline-block', width: 4, height: 4, borderRadius: '50%',
-                            background: baptised ? 'var(--color-success)' : 'var(--color-text-muted)',
+                          <span className="inline-block h-1 w-1 rounded-full" style={{
+                            background: baptised ? 'var(--color-success)' : 'var(--color-ink-muted)',
                           }} />
                           {baptised ? 'Communicant' : 'Non-communicant'}
                         </span>
                       </td>
-                      <td className="settings-td-actions">
-                        <div className="btn-icon-group">
-                          <button className="btn-icon" data-tooltip="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
+                      <td className="text-right settings-td-actions">
+                        <div className="flex items-center gap-1">
+                          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="View" aria-label="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
                             <IconEye />
                           </button>
                           {canEditRow && (
-                            <button className="btn-icon" data-tooltip="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
+                            <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="Edit" aria-label="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
                               <IconEdit />
                             </button>
                           )}
                           {canMakeAdminRow && p.church?.id && (
                             <button
-                              className="btn-icon"
-                              data-tooltip={isAdmin ? 'Church admin' : 'Make admin'}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon"
+                              data-tooltip={isAdmin ? 'Church admin' : 'Make admin'} aria-label={isAdmin ? 'Church admin' : 'Make admin'}
                               style={{
                                 color: isAdmin
                                   ? 'var(--color-success)'
@@ -960,8 +880,8 @@ export default function Members() {
                           )}
                           {canDeleteRow && (
                             <button
-                              className="btn-icon btn-icon-danger"
-                              data-tooltip="Delete"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface btn-icon"
+                              data-tooltip="Delete" aria-label="Delete"
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget(p) }}
                             >
                               <IconTrash />
@@ -976,19 +896,19 @@ export default function Members() {
             </table>
           </div>
 
-          <div className="pagination pagination-right" style={{ marginTop: '1.25rem' }}>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+          <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5! pagination" >
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
             {Array.from({ length: totalPages }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
-                <span key={i} style={{ display: 'contents' }}>
-                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="pagination-ellipsis">…</span>}
-                  <button className={`btn btn-sm ${i === safePage ? 'btn-primary' : 'btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                <span key={i} className="contents">
+                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted pagination-ellipsis">…</span>}
+                  <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs ${i === safePage ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
           </div>
         </>
       )}
@@ -997,17 +917,9 @@ export default function Members() {
         <section
           role="status"
           aria-live="polite"
-          aria-label={t('members.outcome.hiddenByFiltersLabel')}
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem',
-            flexWrap: 'wrap', marginBottom: '1rem', padding: '0.75rem 1rem',
-            border: '1px solid var(--color-border)', borderRadius: 8,
-            background: 'var(--color-surface)', color: 'var(--color-text-secondary)',
-            fontSize: '0.8125rem',
-          }}
-        >
+          aria-label={t('members.outcome.hiddenByFiltersLabel')} className="flex items-center justify-between gap-3 flex-wrap mb-4 px-4 py-3 border border-line rounded-[8px] bg-surface text-ink-secondary text-[0.8125rem]">
           <span>{t('members.outcome.hiddenByFilters', { name: hiddenMemberName })}</span>
-          <button type="button" className="btn btn-sm btn-outline" onClick={revealHiddenMember}>
+          <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={revealHiddenMember}>
             {t('members.outcome.revealMember', { name: hiddenMemberName })}
           </button>
         </section>
@@ -1017,25 +929,17 @@ export default function Members() {
         <section
           role="status"
           aria-live="polite"
-          aria-label={t('members.outcome.savedCredentialOutcome')}
-          style={{
-            marginBottom: '1rem', padding: '0.875rem 1rem',
-            border: '1px solid color-mix(in srgb, var(--color-accent) 35%, var(--color-border))',
-            borderRadius: 8,
-            background: 'color-mix(in srgb, var(--color-accent) 8%, var(--color-surface))',
-            color: 'var(--color-text)', fontSize: '0.8125rem',
-          }}
-        >
-          <p style={{ margin: 0, fontWeight: 600 }}>
+          aria-label={t('members.outcome.savedCredentialOutcome')} className="mb-4 px-4 py-3.5 border border-[color:color-mix(in_srgb,var(--color-accent)_35%,var(--color-line))] rounded-[8px] bg-[color-mix(in_srgb,var(--color-accent)_8%,var(--color-surface))] text-ink text-[0.8125rem]">
+          <p className="m-0 font-semibold">
             {outcome.kind === 'FAILED'
               ? t('members.outcome.credentialFailed', { name: outcome.name })
               : t('members.outcome.credentialPending', { name: outcome.name })}
           </p>
-          <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)' }}>
+          <p className="m-[0.25rem_0_0] text-ink-secondary">
             {t('members.outcome.notSignInReady')}
           </p>
           {retryFeedback && (
-            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)' }}>
+            <p className="m-[0.25rem_0_0] text-ink-secondary">
               {retryFeedback === 'ISSUED'
                 ? t('members.outcome.retryIssued')
                 : retryFeedback === 'FAILED'
@@ -1043,17 +947,17 @@ export default function Members() {
                   : t('members.outcome.retryPending')}
             </p>
           )}
-          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.625rem', flexWrap: 'wrap' }}>
+          <div className="flex gap-2 mt-2.5 flex-wrap">
             <button
               type="button"
-              className="btn btn-sm btn-outline"
+              className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted"
               disabled={retryMut.isPending}
               onClick={handleRetryCredential}
             >
-              {retryMut.isPending && <span className="mf-spinner" />}
+              {retryMut.isPending && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
               {retryMut.isPending ? t('members.outcome.retryingCredential') : t('members.outcome.retryCredential')}
             </button>
-            <button type="button" className="btn btn-sm btn-outline" onClick={dismissOutcome}>
+            <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={dismissOutcome}>
               {t('members.outcome.dismiss')}
             </button>
           </div>
@@ -1071,42 +975,42 @@ export default function Members() {
       )}
 
       {showForm && (
-        <div className="mf-overlay" onClick={requestClose}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={requestClose}>
           <div
             ref={dialogRef}
-            className="mf-dialog"
+            className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}
             onClick={(e) => e.stopPropagation()}
             onFocusCapture={handleDialogFocus}
           >
-            <div className="mf-header">
-              <div className="mf-header-icon"><IconUser /></div>
-              <div className="mf-header-text">
-                <h3 className="mf-header-title" id={dialogTitleId}>{editing ? t('members.editMember') : t('members.addMember')}</h3>
-                <p className="mf-header-sub">{editing ? 'Update member information' : 'Add a new member to the church'}</p>
+            <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><IconUser /></div>
+              <div className="text-sm text-ink-secondary">
+                <h3 className="text-lg font-semibold text-ink" id={dialogTitleId}>{editing ? t('members.editMember') : t('members.addMember')}</h3>
+                <p className="text-xs text-ink-muted">{editing ? 'Update member information' : 'Add a new member to the church'}</p>
               </div>
-              <button type="button" className="mf-close" onClick={requestClose} aria-label={t('common.close')}><IconClose /></button>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={requestClose} aria-label={t('common.close')}><IconClose /></button>
             </div>
-            <form className="mf-form" onSubmit={handleSubmit} noValidate>
-              <div className="mf-body">
+            <form className="mf-form flex min-h-0 flex-1 flex-col space-y-5" onSubmit={handleSubmit} noValidate>
+              <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
                 {formSummary && (
-                  <div className="form-error" role="status" aria-live="polite" style={{ marginBottom: '0.75rem' }}>
+                  <div className="form-error text-xs font-medium text-danger mb-3!" role="status" aria-live="polite" >
                     {formSummary}
                   </div>
                 )}
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconUser /> Personal Information</h4>
-                  <div className="mf-grid">
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-first-name">{t('members.firstName')} <span className="required">*</span></label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconUser /> Personal Information</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-first-name">{t('members.firstName')} <span className="text-danger">*</span></label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
                         <input
                           id="member-first-name"
-                          className="mf-input"
-                          style={{ paddingLeft: '2.25rem' }}
+                          className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
+                          
                           value={form.firstName}
                           onChange={(e) => { setForm({ ...form, firstName: e.target.value }); clearFieldError('firstName') }}
                           aria-invalid={fieldErrors.firstName ? 'true' : undefined}
@@ -1114,16 +1018,16 @@ export default function Members() {
                           required
                         />
                       </div>
-                      {fieldErrors.firstName && <p className="form-error" id="member-first-name-error" role="alert">{fieldErrors.firstName}</p>}
+                      {fieldErrors.firstName && <p className="form-error text-xs font-medium text-danger" id="member-first-name-error" role="alert">{fieldErrors.firstName}</p>}
                     </div>
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-last-name">{t('members.lastName')} <span className="required">*</span></label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-last-name">{t('members.lastName')} <span className="text-danger">*</span></label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
                         <input
                           id="member-last-name"
-                          className="mf-input"
-                          style={{ paddingLeft: '2.25rem' }}
+                          className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
+                          
                           value={form.lastName}
                           onChange={(e) => { setForm({ ...form, lastName: e.target.value }); clearFieldError('lastName') }}
                           aria-invalid={fieldErrors.lastName ? 'true' : undefined}
@@ -1131,52 +1035,52 @@ export default function Members() {
                           required
                         />
                       </div>
-                      {fieldErrors.lastName && <p className="form-error" id="member-last-name-error" role="alert">{fieldErrors.lastName}</p>}
+                      {fieldErrors.lastName && <p className="form-error text-xs font-medium text-danger" id="member-last-name-error" role="alert">{fieldErrors.lastName}</p>}
                     </div>
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-middle-name">Middle Name</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <input id="member-middle-name" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-middle-name">Middle Name</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <input id="member-middle-name" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
                       </div>
                     </div>
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-gender">{t('members.gender')}</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconUser /></span>
-                        <select id="member-gender" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-gender">{t('members.gender')}</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <select id="member-gender" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                           <option value="Male">Male</option>
                           <option value="Female">Female</option>
                         </select>
                       </div>
                     </div>
-                    <div className="mf-field full">
-                      <label className="mf-label" htmlFor="member-address">Address</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconMapPin /></span>
-                        <input id="member-address" className="mf-input" style={{ paddingLeft: '2.25rem' }} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                    <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-address">Address</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconMapPin /></span>
+                        <input id="member-address" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
                       </div>
                     </div>
                   </div>
                 </div>
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconEmail /> Contact</h4>
-                  <div className="mf-grid">
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-email">{t('members.email')}</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconEmail /></span>
-                        <input id="member-email" className="mf-input" style={{ paddingLeft: '2.25rem' }} type="email" value={form.emailAddress} onChange={(e) => setForm({ ...form, emailAddress: e.target.value })} />
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconEmail /> Contact</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-email">{t('members.email')}</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconEmail /></span>
+                        <input id="member-email" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  type="email" value={form.emailAddress} onChange={(e) => setForm({ ...form, emailAddress: e.target.value })} />
                       </div>
                     </div>
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="member-phone">{t('members.phone')}</label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconPhone /></span>
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="member-phone">{t('members.phone')}</label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconPhone /></span>
                         <input
                           id="member-phone"
-                          className="mf-input"
-                          style={{ paddingLeft: '2.25rem' }}
+                          className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
+                          
                           type="tel"
                           value={form.tel}
                           onChange={(e) => { setForm({ ...form, tel: e.target.value }); clearFieldError('tel') }}
@@ -1185,14 +1089,14 @@ export default function Members() {
                           required
                         />
                       </div>
-                      {fieldErrors.tel && <p className="form-error" id="member-phone-error" role="alert">{fieldErrors.tel}</p>}
+                      {fieldErrors.tel && <p className="form-error text-xs font-medium text-danger" id="member-phone-error" role="alert">{fieldErrors.tel}</p>}
                     </div>
                   </div>
                 </div>
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconChurch /> Church</h4>
-                  <div className="mf-grid">
-                    <div className="mf-field full">
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconChurch /> Church</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                       <ChurchCombobox
                         id={CHURCH_INPUT_ID}
                         value={form.churchId ? Number(form.churchId) : null}
@@ -1208,25 +1112,17 @@ export default function Members() {
                       />
                     </div>
                     {editing && canMakeAdmin && form.churchId && (
-                      <div className="mf-field full">
+                      <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                         {editing.admin ? (
-                          <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem',
-                            padding: '0.625rem 1rem',
-                            borderRadius: 10, width: '100%',
-                            background: 'color-mix(in srgb, var(--color-success) 8%, transparent)',
-                            border: '1px solid color-mix(in srgb, var(--color-success) 20%, transparent)',
-                            color: 'var(--color-success)',
-                            fontSize: '0.8125rem', fontWeight: 600,
-                          }}>
+                          <div className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[10px] w-full bg-[color-mix(in_srgb,var(--color-success)_8%,transparent)] border border-[color:color-mix(in_srgb,var(--color-success)_20%,transparent)] text-success text-[0.8125rem] font-semibold">
                             <IconShield filled />
                             Church Admin
                           </div>
                         ) : (
                           <button
                             type="button"
-                            className="btn btn-outline btn-sm"
-                            style={{ width: '100%', justifyContent: 'center', gap: '0.5rem' }}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs w-full! justify-center! gap-2!"
+                            
                             onClick={() => {
                               setShowForm(false)
                               setAdminTarget(editing)
@@ -1240,58 +1136,58 @@ export default function Members() {
                     )}
                   </div>
                 </div>
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconCross /> Baptism</h4>
-                  <div className="mf-toggle-wrap">
-                    <label className="mf-toggle">
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconCross /> Baptism</h4>
+                  <div className="flex items-start justify-between gap-4">
+                    <label className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill bg-line-strong">
                       <input type="checkbox" aria-label={t('members.baptised')} checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
-                      <span className="mf-toggle-slider" />
+                      <span className="mf-toggle-slider inline-block h-4 w-4 translate-x-1 rounded-full bg-white transition-transform" />
                     </label>
-                    <span className="mf-toggle-label">Baptised</span>
-                    <span className="mf-toggle-hint">{form.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
+                    <span className="text-sm font-medium text-ink">Baptised</span>
+                    <span className="text-xs text-ink-muted">{form.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
                   </div>
                   {form.isBaptised && (
-                    <div style={{ marginTop: '1rem' }}>
-                      <h4 className="mf-section-title" style={{ fontSize: '0.8125rem' }}>Baptism Details</h4>
-                      <div className="mf-grid">
-                        <div className="mf-field">
-                          <label className="mf-label" htmlFor="member-serial-number">Serial Number <span className="required">*</span></label>
-                          <input id="member-serial-number" className="mf-input" type="number" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
+                    <div className="mt-4">
+                      <h4 className="text-base font-semibold text-ink text-[0.8125rem]!" >Baptism Details</h4>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="flex flex-col gap-1.5 mf-field">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-serial-number">Serial Number <span className="text-danger">*</span></label>
+                          <input id="member-serial-number" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" type="number" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
                         </div>
-                        <div className="mf-field">
-                          <label className="mf-label" htmlFor="member-baptism-date">Date of Baptism <span className="required">*</span></label>
-                          <input id="member-baptism-date" className="mf-input" type="date" value={form.dateOfBaptism} onChange={(e) => setForm({ ...form, dateOfBaptism: e.target.value })} />
+                        <div className="flex flex-col gap-1.5 mf-field">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-baptism-date">Date of Baptism <span className="text-danger">*</span></label>
+                          <input id="member-baptism-date" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" type="date" value={form.dateOfBaptism} onChange={(e) => setForm({ ...form, dateOfBaptism: e.target.value })} />
                         </div>
-                        <div className="mf-field">
-                          <label className="mf-label" htmlFor="member-worship-center">Worship Center <span className="required">*</span></label>
-                          <input id="member-worship-center" className="mf-input" value={form.worshipCenter} onChange={(e) => setForm({ ...form, worshipCenter: e.target.value })} />
+                        <div className="flex flex-col gap-1.5 mf-field">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-worship-center">Worship Center <span className="text-danger">*</span></label>
+                          <input id="member-worship-center" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={form.worshipCenter} onChange={(e) => setForm({ ...form, worshipCenter: e.target.value })} />
                         </div>
-                        <div className="mf-field">
-                          <label className="mf-label" htmlFor="member-bible-verse">Bible Verse <span className="required">*</span></label>
-                          <input id="member-bible-verse" className="mf-input" value={form.bibleVerse} onChange={(e) => setForm({ ...form, bibleVerse: e.target.value })} />
+                        <div className="flex flex-col gap-1.5 mf-field">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-bible-verse">Bible Verse <span className="text-danger">*</span></label>
+                          <input id="member-bible-verse" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={form.bibleVerse} onChange={(e) => setForm({ ...form, bibleVerse: e.target.value })} />
                         </div>
-                        <div className="mf-field">
-                          <label className="mf-label" htmlFor="member-baptised-by">Baptised By <span className="required">*</span></label>
-                          <input id="member-baptised-by" className="mf-input" value={form.baptisedBy} onChange={(e) => setForm({ ...form, baptisedBy: e.target.value })} />
+                        <div className="flex flex-col gap-1.5 mf-field">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-baptised-by">Baptised By <span className="text-danger">*</span></label>
+                          <input id="member-baptised-by" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={form.baptisedBy} onChange={(e) => setForm({ ...form, baptisedBy: e.target.value })} />
                         </div>
-                        <div className="mf-field full">
-                          <label className="mf-label" htmlFor="member-remark">Remark</label>
-                          <textarea id="member-remark" className="mf-input" rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
+                        <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
+                          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-remark">Remark</label>
+                          <textarea id="member-remark" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
                         </div>
                       </div>
                     </div>
                   )}
                 </div>
               </div>
-              <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={requestClose}><IconX /> {t('common.cancel')}</button>
+              <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={requestClose}><IconX /> {t('common.cancel')}</button>
                 <button
                   type="submit"
-                  className="mf-btn mf-btn-save"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn bg-accent text-on-accent hover:bg-accent-hover mf-btn-save"
                   disabled={submitting || createMut.isPending || updateMut.isPending}
                   aria-busy={submitting || createMut.isPending || updateMut.isPending || undefined}
                 >
-                  {(submitting || createMut.isPending || updateMut.isPending) && <span className="mf-spinner" />}
+                  {(submitting || createMut.isPending || updateMut.isPending) && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
                   {submitting || createMut.isPending || updateMut.isPending ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
                 </button>
               </div>

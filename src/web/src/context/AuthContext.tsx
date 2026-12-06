@@ -1,4 +1,4 @@
-import { createContext, useContext, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLogin, useLogout } from '../hooks/useAuth'
 import { authApi } from '../services/api'
 import { hasPermission as hasPerm, normalizePermissions } from '../shared/utils/permissions'
@@ -45,6 +45,7 @@ const AuthContext = createContext<AuthContextType | null>(null)
 function parseToken(token: string): User | null {
   try {
     const payload = JSON.parse(atob(token.split('.')[1]))
+    if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) return null
     const security = parseAccessTokenSecurityState(token)
     const permissions = Array.isArray(payload.permissions)
       ? payload.permissions
@@ -84,6 +85,24 @@ function readUser(): User | null {
   return token ? parseToken(token) : null
 }
 
+interface BootState {
+  user: User | null
+  /**
+   * Boot is only "loading" when a refresh token exists but the access token cannot be
+   * trusted (missing, expired, or unparsable). The mount effect then performs exactly
+   * one refresh before the route guards are allowed to decide the session is gone.
+   */
+  loading: boolean
+}
+
+function readBootState(): BootState {
+  const user = readUser()
+  if (user) return { user, loading: false }
+  const refreshToken = localStorage.getItem('refreshToken')
+  return { user: null, loading: Boolean(refreshToken) }
+}
+
+
 function persistTokens(raw: unknown) {
   const d = raw as Record<string, string> | undefined
   const accessToken = d?.accessToken ?? d?.token ?? ''
@@ -101,8 +120,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginMut = useLogin()
   const logoutMut = useLogout()
 
-  const [user, setUser] = useState<User | null>(() => readUser())
-  const loading = false
+  const [boot] = useState<BootState>(() => readBootState())
+  const [user, setUser] = useState<User | null>(boot.user)
+  const [loading, setLoading] = useState(boot.loading)
+  /** One-shot latch so StrictMode's double effect cannot refresh twice. */
+  const bootRefreshStarted = useRef(false)
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -160,21 +182,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loginMut])
 
-  const refreshSession = useCallback(async (): Promise<boolean> => {
+  /**
+   * Rotate the stored refresh token and hydrate the user from the new access token.
+   * Returns the parsed user, or null when no refresh is possible/failed. Shared by the
+   * public `refreshSession` contract and the boot-time recovery effect.
+   */
+  const performRefresh = useCallback(async (): Promise<User | null> => {
     const refreshToken = localStorage.getItem('refreshToken')
-    if (!refreshToken) return false
+    if (!refreshToken) return null
     try {
       const res = await authApi.refreshToken({ refreshToken })
-      if (res.error || !res.data) return false
+      if (res.error || !res.data) return null
       persistTokens(res.data)
       const parsed = parseToken(localStorage.getItem('accessToken') || '')
-      if (!parsed) return false
+      if (!parsed) return null
       setUser(parsed)
-      return parsed.mustChangePassword !== true
+      return parsed
     } catch {
-      return false
+      return null
     }
   }, [])
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const parsed = await performRefresh()
+    return parsed !== null && parsed.mustChangePassword !== true
+  }, [performRefresh])
+
+  useEffect(() => {
+    if (!boot.loading || bootRefreshStarted.current) return
+    bootRefreshStarted.current = true
+    void (async () => {
+      const refreshed = await performRefresh()
+      if (refreshed) {
+        // A synchronously hydrated session fetches effective permissions on mount; the
+        // refreshed session must do the same so server-side grants win over stale claims.
+        void refreshPermissions()
+      } else {
+        // Fail closed: the untrusted access token and its refresh token are discarded,
+        // leaving `user` null so the route guards send the browser to /login.
+        clearTokens()
+        setUser(null)
+      }
+      setLoading(false)
+    })()
+  }, [boot.loading, performRefresh, refreshPermissions])
 
   const logout = useCallback(async () => {
     const accessToken = localStorage.getItem('accessToken') || ''

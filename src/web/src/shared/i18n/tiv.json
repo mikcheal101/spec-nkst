@@ -1,10 +1,35 @@
 {
-  "app": { "title": "ChurchMS", "subtitle": "Mkav a Mhambe a Ajo" },
-  "nav": { "dashboard": "Dashboard", "pastors": "Mba wase", "elders": "Mba eren", "deacons": "Dikona", "people": "Ajo", "churches": "Mhambe ajo", "announcements": "Ager", "projects": "Akaa a er", "contributions": "Ikyav", "media": "Media", "messages": "Or", "payments": "Kwaagh", "workflow": "Uryo", "notifications": "Ager", "members": "Ajo", "admins": "Admins", "settings": "Atsa" },
+  "app": {
+    "title": "ChurchMS",
+    "subtitle": "Mkav a Mhambe a Ajo",
+    "tagline": "Ikyav mkaanem mfa a hemba"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "pastors": "Mba wase",
+    "elders": "Mba eren",
+    "deacons": "Dikona",
+    "people": "Ajo",
+    "churches": "Mhambe ajo",
+    "announcements": "Ager",
+    "projects": "Akaa a er",
+    "contributions": "Ikyav",
+    "media": "Media",
+    "messages": "Or",
+    "payments": "Kwaagh",
+    "workflow": "Uryo",
+    "notifications": "Ager",
+    "members": "Ajo",
+    "admins": "Admins",
+    "settings": "Atsa"
+  },
   "auth": {
-    "login": "Ngohol", "logout": "Gbaa",
-    "username": "Orkohol", "password": "Pasiidi",
-    "phoneNumber": "Namba a tere", "baptismCardNumber": "Namba a kad Baptism",
+    "login": "Ngohol",
+    "logout": "Gbaa",
+    "username": "Orkohol",
+    "password": "Pasiidi",
+    "phoneNumber": "Namba a tere",
+    "baptismCardNumber": "Namba a kad Baptism",
     "confirmPassword": "Tesegh pasiidi",
     "forgotPassword": "Ma nyi pasiidi?",
     "resetPassword": "Tom aki ga pasiidi",
@@ -162,16 +187,34 @@
     "saveConfig": "Fembe atsa"
   },
   "verses": {
-    "0": { "text": "Aerge u Aôndo nan ngu nan wase u kpishi ishima, iji er a ve ase Aôndo u i ken a ve a kera kpa, er una wase u nahan, shin u una er a iji u ken er una wase u nahan, kpa u una nan er a iji u ken a ve a er una waser kpa?", "ref": "John 3:16" },
-    "1": { "text": "Mngu er akaa kpa shighe u ngu nan mngu er.", "ref": "Philippians 4:13" },
-    "2": { "text": "Yôwa u mngu a gondo, mngu er a gber ga.", "ref": "Psalm 23:1" },
-    "3": { "text": "Taman Yôwa a ishima i wa cina, kpa kaa aki ga a ishima wa yo yo yo.", "ref": "Proverbs 3:5" },
-    "4": { "text": "Er u kuma u wase kpa, kpa wase ga; shin Yôwa U nyi wa a wase u er u wase kpa.", "ref": "Joshua 1:9" }
+    "0": {
+      "text": "Aerge u Aôndo nan ngu nan wase u kpishi ishima, iji er a ve ase Aôndo u i ken a ve a kera kpa, er una wase u nahan, shin u una er a iji u ken er una wase u nahan, kpa u una nan er a iji u ken a ve a er una waser kpa?",
+      "ref": "John 3:16"
+    },
+    "1": {
+      "text": "Mngu er akaa kpa shighe u ngu nan mngu er.",
+      "ref": "Philippians 4:13"
+    },
+    "2": {
+      "text": "Yôwa u mngu a gondo, mngu er a gber ga.",
+      "ref": "Psalm 23:1"
+    },
+    "3": {
+      "text": "Taman Yôwa a ishima i wa cina, kpa kaa aki ga a ishima wa yo yo yo.",
+      "ref": "Proverbs 3:5"
+    },
+    "4": {
+      "text": "Er u kuma u wase kpa, kpa wase ga; shin Yôwa U nyi wa a wase u er u wase kpa.",
+      "ref": "Joshua 1:9"
+    }
   },
   "profile": {
     "title": "Kaa aki ga or",
     "description": "Ager a akaa wa",
-    "tab": { "personalInfo": "Akaa a or", "security": "Gari" },
+    "tab": {
+      "personalInfo": "Akaa a or",
+      "security": "Gari"
+    },
     "changePassword": "Kaa u wen password",
     "currentPassword": "Password i er nan",
     "newPassword": "Password i ye",
@@ -182,17 +225,46 @@
     "churchAdmin": "Admin a Kaa",
     "superAdmin": "Super Admin"
   },
-  "common": { "loading": "I er se...", "saving": "I fembe se...", "error": "Kpasen er", "save": "Fembe", "cancel": "Zaaki", "delete": "Gbaa sha", "edit": "Tom aki a", "create": "Er a", "search": "Binda", "noData": "Ngun i er ga", "confirm": "Kwaghfan", "success": "Er a eren sha iyol", "thisWeek": "ngu u je", "close": "Kaa", "actions": "Akaa a er", "status": "Kera", "active": "Ngu iyol", "inactive": "Ngu iyol ga" , "back": "Kase"},
-  "validation": { "required": "A er a kera ga a shin", "requiredFields": "Tseen akaa a kuma a er a kera", "email": "Adiresi i-imeeli i er i iyo", "minLength": "A er a eren a kuma {{min}} mishima", "passwordMismatch": "Pasiidi a or a gber ga", "passwordMinLength": "Pasiidi a er a eren a kuma mishima 8", "phoneRequired": "Tseen namba tere wa" },
+  "common": {
+    "loading": "I er se...",
+    "saving": "I fembe se...",
+    "error": "Kpasen er",
+    "save": "Fembe",
+    "cancel": "Zaaki",
+    "delete": "Gbaa sha",
+    "edit": "Tom aki a",
+    "create": "Er a",
+    "search": "Binda",
+    "noData": "Ngun i er ga",
+    "confirm": "Kwaghfan",
+    "success": "Er a eren sha iyol",
+    "thisWeek": "ngu u je",
+    "close": "Kaa",
+    "actions": "Akaa a er",
+    "status": "Kera",
+    "active": "Ngu iyol",
+    "inactive": "Ngu iyol ga",
+    "back": "Kase"
+  },
+  "validation": {
+    "required": "A er a kera ga a shin",
+    "requiredFields": "Tseen akaa a kuma a er a kera",
+    "email": "Adiresi i-imeeli i er i iyo",
+    "minLength": "A er a eren a kuma {{min}} mishima",
+    "passwordMismatch": "Pasiidi a or a gber ga",
+    "passwordMinLength": "Pasiidi a er a eren a kuma mishima 8",
+    "phoneRequired": "Tseen namba tere wa"
+  },
   "churches": {
-  "sort": "Kende ikyav",
+    "sort": "Kende ikyav",
     "createdToast": "A zenden \"{{name}}\" vea kwagh",
     "highlighted": "A zenden \"{{name}}\" vea a ne a zenden",
-    "notFound": "Ityough i yilan ga"  },
+    "notFound": "Ityough i yilan ga"
+  },
   "search": {
     "placeholder": "Zenden uikyav mba uikyaa",
-"minLength": "Nyor uhar a mi 2",
-"tooLong": "Ìcìgh kera uhar 200",
+    "minLength": "Nyor uhar a mi 2",
+    "tooLong": "Ìcìgh kera uhar 200",
     "loading": "Ka zenden…",
     "noResults": "Ka a kera kwagh u \"{{query}}\"",
     "error": "Zenden kera kwagh a yô.",
@@ -202,7 +274,7 @@
       "people": "Mbam"
     },
     "more": "Neng iyol i zenden cii",
-"degraded": "Akaa u yue iyol i zenden cii ken hemen u nengen ga.",
+    "degraded": "Akaa u yue iyol i zenden cii ken hemen u nengen ga.",
     "openResult": "Tôô {{title}}"
   },
   "credentials": {
@@ -253,15 +325,14 @@
       "UNKNOWN": "Paswodi u za hemen iyol ga"
     }
   },
-
-    "scoping": {
-      "noManagedChurches": "A kera u a mi a ikyav iyol iyol. Bia a wan a orkwagh u a u ngeren u a u.",
-      "selfRoleForbidden": "U ngu a kera u geman a mi a ikyav a u shie.",
-      "selfTargetForbidden": "U ngu a kera u eren a mi a ikyav a u shie.",
-      "readOnlyProfileHeading": "Ikyav iyol u orkwagh u a u",
-      "readOnlyMemberHeading": "Read-only member profile",
-      "directoryUnavailable": "Ikyav iyol iyol ka kwagh a u a mi. Kera u geman a mi a u.",
-      "noAccessEmptyState": "A kera a mi a ajo a u a ngeren u a u a mi.",
-      "governanceUnavailable": "Akaa a akaaunt ka kwagh a u a mi ngeren u a u. Ikyav iyol u ajo ka kwagh a u a mi."
-    }
+  "scoping": {
+    "noManagedChurches": "A kera u a mi a ikyav iyol iyol. Bia a wan a orkwagh u a u ngeren u a u.",
+    "selfRoleForbidden": "U ngu a kera u geman a mi a ikyav a u shie.",
+    "selfTargetForbidden": "U ngu a kera u eren a mi a ikyav a u shie.",
+    "readOnlyProfileHeading": "Ikyav iyol u orkwagh u a u",
+    "readOnlyMemberHeading": "Read-only member profile",
+    "directoryUnavailable": "Ikyav iyol iyol ka kwagh a u a mi. Kera u geman a mi a u.",
+    "noAccessEmptyState": "A kera a mi a ajo a u a ngeren u a u a mi.",
+    "governanceUnavailable": "Akaa a akaaunt ka kwagh a u a mi ngeren u a u. Ikyav iyol u ajo ka kwagh a u a mi."
+  }
 }

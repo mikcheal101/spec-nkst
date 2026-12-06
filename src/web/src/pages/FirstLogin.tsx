@@ -6,6 +6,7 @@ import { useFirstLoginChangePassword } from '../hooks/useSecurityState'
 import { ApiError } from '../shared/utils/error'
 import { showErrorToast } from '../shared/utils/swal'
 import AuthLayout from '../components/AuthLayout'
+import LoadingScreen from '../shared/components/LoadingScreen'
 
 interface FirstLoginLocationState {
   from?: string
@@ -34,7 +35,7 @@ export function FirstLoginRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const location = useLocation()
   const target = requestedRoute(location.state)
-  if (loading) return <div className="loading-screen">{t('common.loading')}</div>
+  if (loading) return <LoadingScreen message={t('common.loading')} />
   if (!user) return <Navigate to="/login" replace />
   if (!user.mustChangePassword) return <Navigate to={target} replace />
   return <>{children}</>
@@ -115,10 +116,10 @@ export default function FirstLogin() {
 
   return (
     <AuthLayout title={t('firstLogin.title')}>
-      <form onSubmit={handleSubmit} className="auth-form first-login-form" noValidate>
-        <p className="form-hint">{t('firstLogin.description')}</p>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 auth-form space-y-4" noValidate>
+        <p className="text-xs text-ink-muted">{t('firstLogin.description')}</p>
 
-        <div className="form-group">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="currentPassword">{t('firstLogin.currentPassword')}</label>
           <input
             id="currentPassword"
@@ -129,7 +130,7 @@ export default function FirstLogin() {
             required
           />
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="newPassword">{t('firstLogin.newPassword')}</label>
           <input
             id="newPassword"
@@ -141,7 +142,7 @@ export default function FirstLogin() {
             required
           />
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="confirmPassword">{t('firstLogin.confirmPassword')}</label>
           <input
             id="confirmPassword"
@@ -154,28 +155,28 @@ export default function FirstLogin() {
           />
         </div>
 
-        <p className="form-hint" id="password-policy">{t('firstLogin.policy')}</p>
+        <p className="text-xs text-ink-muted" id="password-policy">{t('firstLogin.policy')}</p>
 
         {expired && (
-          <div className="alert alert-error" role="alert">
+          <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">
             <strong>{t('firstLogin.expiredTitle')}</strong>
             <p>{t('firstLogin.expiredGuidance')}</p>
           </div>
         )}
-        {!expired && error && <div className="alert alert-error" role="alert">{error}</div>}
+        {!expired && error && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">{error}</div>}
         {violations.length > 0 && (
-          <div className="alert alert-error" role="alert">
-            <ul className="form-errors">
+          <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">
+            <ul className="space-y-2">
               {violations.map((violation, index) => <li key={`${violation}-${index}`}>{violation}</li>)}
             </ul>
           </div>
         )}
 
-        <button type="submit" className="btn btn-primary btn-full" disabled={submitting || mutation.isPending}>
+        <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong w-full" disabled={submitting || mutation.isPending}>
           {submitting || mutation.isPending ? t('firstLogin.submitting') : t('firstLogin.submit')}
         </button>
-        <div className="auth-links">
-          <button type="button" className="btn-link" onClick={() => void logout()}>
+        <div className="text-right text-sm">
+          <button type="button" className="border-transparent bg-transparent px-0 text-info underline-offset-2 hover:underline" onClick={() => void logout()}>
             {t('firstLogin.signOut')}
           </button>
         </div>

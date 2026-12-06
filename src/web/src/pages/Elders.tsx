@@ -66,79 +66,60 @@ export default function Elders() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page space-y-6">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">Elders</h2>
-          <p className="page-subtitle">Manage church elders</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Elders</h2>
+          <p className="mt-1 text-sm text-ink-secondary page-subtitle">Manage church elders</p>
         </div>
         {canCreate && (
-          <button className="btn btn-create" onClick={() => setShowAddModal(true)}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={() => setShowAddModal(true)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Add Elder
           </button>
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 320 }}>
-          <span style={{
-            position: 'absolute', left: '0.625rem', top: '50%', transform: 'translateY(-50%)',
-            color: 'var(--color-text-muted)', pointerEvents: 'none', display: 'flex',
-          }}>
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <IconSearch />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => { setQuery(e.target.value); setPage(0) }}
-            placeholder="Search elders..."
-            style={{
-              width: '100%', padding: '0.4375rem 2rem 0.4375rem 2rem',
-              border: '1px solid var(--color-border)', borderRadius: 6,
-              background: 'var(--color-surface)', color: 'var(--color-text)',
-              fontSize: '0.8125rem', outline: 'none', fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
-            }}
-            onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+            placeholder="Search elders..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
-            <button
-              style={{
-                position: 'absolute', right: '0.375rem', top: '50%', transform: 'translateY(-50%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: '1.125rem', height: '1.125rem', border: 'none', borderRadius: '50%',
-                background: 'var(--color-bg)', color: 'var(--color-text-muted)',
-                cursor: 'pointer', padding: 0,
-              }}
-              onClick={() => setQuery('')}
+            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => setQuery('')}
             >
               <IconX />
             </button>
           )}
         </div>
-        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: 'auto' }}>
+        <span className="text-xs text-ink-muted whitespace-nowrap ml-auto">
           {filtered.length} elder{filtered.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {isLoading && (
-        <div className="settings-table-wrap">
+        <div className="overflow-x-auto settings-table-wrap">
           <Skeleton.Table rows={5} cols={5} />
         </div>
       )}
 
       {!isLoading && paged.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
+        <div className="text-center px-4 py-16 text-ink-muted text-sm">
           {query ? 'No elders match your search' : 'No elders found'}
         </div>
       )}
 
       {!isLoading && paged.length > 0 && (
         <>
-          <div className="settings-table-wrap" style={{ overflowX: 'auto' }}>
-            <table className="settings-table">
+          <div className="overflow-x-auto settings-table-wrap overflow-x-auto!" >
+            <table className="w-full border-collapse text-sm settings-table">
               <thead>
                 <tr>
                   <th>Elder</th>
@@ -146,7 +127,7 @@ export default function Elders() {
                   <th>Phone</th>
                   <th>Email</th>
                   <th>Gender</th>
-                  <th className="settings-th-actions">Actions</th>
+                  <th className="text-right settings-th-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -154,47 +135,42 @@ export default function Elders() {
                   const initials = `${(p.firstName || '')[0] || ''}${(p.lastName || '')[0] || ''}`.toUpperCase()
                   const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')
                   return (
-                    <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/elders/${p.id}`)}>
+                    <tr key={p.id} className="cursor-pointer"onClick={() => navigate(`/elders/${p.id}`)}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                          <div style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            width: 34, height: 34, borderRadius: '50%',
-                            background: 'linear-gradient(135deg, var(--color-primary), #5c0e0e)',
-                            color: '#fff', fontSize: '0.75rem', fontWeight: 700, flexShrink: 0,
-                          }}>
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex items-center justify-center w-[34px] h-[34px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white text-xs font-bold shrink-0">
                             {initials}
                           </div>
                           <div>
-                            <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{fullName}</div>
-                            {p.emailAddress && <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{p.emailAddress}</div>}
+                            <div className="font-semibold text-sm">{fullName}</div>
+                            {p.emailAddress && <div className="text-xs text-ink-muted">{p.emailAddress}</div>}
                           </div>
                         </div>
                       </td>
-                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>
+                      <td className="text-[0.8125rem] text-ink-secondary">
                         <div>{p.userId || '—'}</div>
                         {p.roleAuditProvenance && (
                           <span
-                            className={`badge ${p.roleAuditProvenance === 'VERIFIED' ? 'badge-success' : 'badge-secondary'}`}
+                            className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${p.roleAuditProvenance === 'VERIFIED' ? ' bg-success-surface text-success' : ' border border-line bg-surface-muted text-ink-secondary'}`}
                             title="Whether an independent actor recorded this role assignment in the audit trail"
                           >
                             {p.roleAuditProvenance === 'VERIFIED' ? 'Verified' : 'Unverified'}
                           </span>
                         )}
                       </td>
-                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.tel || '—'}</td>
-                      <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.emailAddress || '—'}</td>
-                      <td style={{ fontSize: '0.8125rem' }}>{p.gender || '—'}</td>
-                      <td className="settings-td-actions">
-                        <div className="btn-icon-group">
+                      <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
+                      <td className="text-[0.8125rem] text-ink-secondary">{p.emailAddress || '—'}</td>
+                      <td className="text-[0.8125rem]">{p.gender || '—'}</td>
+                      <td className="text-right settings-td-actions">
+                        <div className="flex items-center gap-1">
                           {canRead && (
-                            <button className="btn-icon" data-tooltip="View" onClick={(e) => { e.stopPropagation(); navigate(`/elders/${p.id}`) }}>
+                            <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" onClick={(e) => { e.stopPropagation(); navigate(`/elders/${p.id}`) }}>
                               <IconEye />
                             </button>
                           )}
                           {canDelete && (
                             <button
-                              className="btn-icon btn-icon-danger"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface"
                               data-tooltip="Remove"
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget(p) }}
                             >
@@ -210,19 +186,19 @@ export default function Elders() {
             </table>
           </div>
 
-          <div className="pagination pagination-right" style={{ marginTop: '1.25rem' }}>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+          <div className="flex flex-wrap items-center gap-1 pt-4 justify-end pagination pagination-right mt-5!" >
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
             {Array.from({ length: totalPages }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
-                <span key={i} style={{ display: 'contents' }}>
-                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="pagination-ellipsis">…</span>}
-                  <button className={`btn btn-sm ${i === safePage ? 'btn-primary' : 'btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                <span key={i} className="contents">
+                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted pagination-ellipsis">…</span>}
+                  <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs btn btn-sm ${i === safePage ? ' bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong btn-primary' : ' bg-transparent text-ink-secondary border-line-strong btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
           </div>
         </>
       )}
@@ -291,31 +267,28 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
   }
 
   return (
-    <div className="mf-overlay" onClick={onClose}>
-      <div className="mf-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 800 }}>
-        <div className="mf-header">
-          <div className="mf-header-icon">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog max-w-[800px]!" onClick={(e) => e.stopPropagation()} >
+        <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
           </div>
-          <div className="mf-header-text">
-            <h3 className="mf-header-title">Add Elder</h3>
-            <p className="mf-header-sub">Search for a baptised member to assign as elder</p>
+          <div className="text-sm text-ink-secondary">
+            <h3 className="text-lg font-semibold text-ink">Add Elder</h3>
+            <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder</p>
           </div>
-          <button className="mf-close" onClick={onClose}><IconClose /></button>
+          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><IconClose /></button>
         </div>
 
-        <div className="mf-body">
-          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-            <div style={{ position: 'relative', flex: 1 }}>
-              <span style={{
-                position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)',
-                color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none',
-              }}>
+        <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
+          <form onSubmit={handleSearch} className="flex gap-2 mb-4">
+            <div className="relative flex-1">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none">
                 <IconSearch />
               </span>
               <input
-                className="mf-input"
-                style={{ paddingLeft: '2.25rem' }}
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
+                
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -323,40 +296,40 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
                 autoFocus
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={searching} style={{ minWidth: 70, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.375rem' }}>
+            <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs min-w-[70px]! inline-flex! items-center! justify-center! gap-1.5!" disabled={searching} >
               {searching ? (
-                <span style={{ display: 'inline-block', width: 14, height: 14, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 0.6s linear infinite' }} />
+                <span className="inline-block w-[14px] h-[14px] border-2 border-[color:rgba(255,255,255,0.3)] border-t-white rounded-full animate-[spin_0.6s_linear_infinite]"/>
               ) : 'Search'}
             </button>
           </form>
 
           {!searched && !searching && (
-            <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+            <div className="text-center px-4 py-8">
               <Skeleton.Table rows={3} cols={3} />
             </div>
           )}
 
           {searching && (
-            <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+            <div className="text-center px-4 py-8">
               <Skeleton.Table rows={3} cols={3} />
             </div>
           )}
 
           {searched && !searching && results.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.8125rem' }}>
+            <div className="text-center px-4 py-8 text-ink-muted text-[0.8125rem]">
               No baptised members found matching your search
             </div>
           )}
 
           {searched && !searching && results.length > 0 && (
-            <div className="settings-table-wrap" style={{ overflowX: 'auto' }}>
-              <table className="settings-table">
+            <div className="overflow-x-auto settings-table-wrap overflow-x-auto!" >
+              <table className="w-full border-collapse text-sm settings-table">
                 <thead>
                   <tr>
                     <th>Member</th>
                     <th>Phone</th>
                     <th>Email</th>
-                    <th className="settings-th-actions">Action</th>
+                    <th className="text-right settings-th-actions">Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -366,29 +339,24 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
                     return (
                       <tr key={p.id}>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            <div style={{
-                              display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              width: 30, height: 30, borderRadius: '50%',
-                              background: 'linear-gradient(135deg, var(--color-primary), #5c0e0e)',
-                              color: '#fff', fontSize: '0.6875rem', fontWeight: 700, flexShrink: 0,
-                            }}>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-center w-[30px] h-[30px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white text-[0.6875rem] font-bold shrink-0">
                               {initials}
                             </div>
-                            <span style={{ fontWeight: 500, fontSize: '0.8125rem' }}>{fullName}</span>
+                            <span className="font-medium text-[0.8125rem]">{fullName}</span>
                           </div>
                         </td>
-                        <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.tel || '—'}</td>
-                        <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>{p.emailAddress || '—'}</td>
-                        <td className="settings-td-actions">
+                        <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
+                        <td className="text-[0.8125rem] text-ink-secondary">{p.emailAddress || '—'}</td>
+                        <td className="text-right settings-td-actions">
                           <button
-                            className="btn btn-primary btn-sm"
-                            style={{ gap: '0.375rem' }}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs gap-1.5!"
+                            
                             disabled={assigningId === p.id || createMut.isPending}
                             onClick={() => handleMakeElder(p)}
                           >
                             {assigningId === p.id ? (
-                              <span style={{ display: 'inline-block', width: 12, height: 12, border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#fff', borderRadius: '50%', animation: 'spin 0.6s linear infinite' }} />
+                              <span className="inline-block w-[12px] h-[12px] border-2 border-[color:rgba(255,255,255,0.3)] border-t-white rounded-full animate-[spin_0.6s_linear_infinite]"/>
                             ) : (
                               <IconCheck />
                             )}

@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 test.describe('Profile hydration and persistence', () => {
   test('loads profile, saves partial edit, preserves values after reload, and confirms within 10s', async ({ page }) => {
     await page.addInitScript(() => {
-      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqZG9lIiwidXNlcm5hbWUiOiJqZG9lIiwicGhvbmVOdW1iZXIiOiIxMjM0NTY3ODkwIiwicm9sZXMiOlsiQURNSU4iXSwicGVybWlzc2lvbnMiOlsiUFJPRklMRTpSRUFEIiwiUFJPRklMRTpVUERBVEUiXX0=.sig'
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqZG9lIiwidXNlcm5hbWUiOiJqZG9lIiwicGhvbmVOdW1iZXIiOiIxMjM0NTY3ODkwIiwicm9sZXMiOlsiQURNSU4iXSwicGVybWlzc2lvbnMiOlsiUFJPRklMRTpSRUFEIiwiUFJPRklMRTpVUERBVEUiXSwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOmZhbHNlLCJvbmJvYXJkaW5nX3JlcXVpcmVkIjpmYWxzZSwib25ib2FyZGluZ19taXNzaW5nIjpbXSwiY3JlZF9zdGF0ZSI6IkFDVElWRSIsImNyZWRfZXBvY2giOjAsInNlY19zdGF0ZV92IjoxfQ.sig'
       localStorage.setItem('accessToken', token)
       localStorage.setItem('refreshToken', 'fake-refresh')
     })
@@ -19,6 +19,24 @@ test.describe('Profile hydration and persistence', () => {
 
     await page.route('**/api/v1/me/permissions', async route => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: ['PROFILE:READ', 'PROFILE:UPDATE'] }) })
+    })
+    // The profile shell mounts the authenticated layout, which loads counters. Without this
+    // mock the real 401 triggers the global refresh-and-redirect path and unmounts the form.
+    await page.route('**/api/v1/dashboard/counters', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: { members: 0, contributions: 0, churches: 0, projects: 0, announcements: 0 } }),
+      })
+    })
+    await page.route('**/api/v1/auth/onboarding/status', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: { fullName: 'John Doe', email: 'john@test.com', phoneNumber: '1234567890', profileRequired: false, missing: [] },
+        }),
+      })
     })
     await page.route('**/api/v1/profile', async route => {
       if (route.request().method() === 'GET') {

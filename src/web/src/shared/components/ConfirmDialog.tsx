@@ -98,9 +98,9 @@ export default function ConfirmDialog({ open, title, message, onConfirm, onCance
 
   if (!open) return null;
   return (
-    <div className="dialog-overlay" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onCancel}>
       <div
-        className="dialog"
+        className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -111,10 +111,10 @@ export default function ConfirmDialog({ open, title, message, onConfirm, onCance
       >
         <h3 id={titleId}>{title}</h3>
         <p id={messageId}>{message}</p>
-        <div className="dialog-actions">
-          <button ref={cancelRef} className="btn btn-secondary" onClick={onCancel} disabled={loading}>{cancelLabel || t('common.cancel')}</button>
-          <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} onClick={onConfirm} disabled={loading}>
-            {loading && <span className="mf-spinner" style={{ marginRight: '0.375rem' }} />}
+        <div className="mt-6 flex justify-end gap-2 dialog-actions">
+          <button ref={cancelRef} className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted" onClick={onCancel} disabled={loading}>{cancelLabel || t('common.cancel')}</button>
+          <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${danger ? ' bg-danger-solid text-ink-inverse hover:bg-danger-solid/90 btn-danger' : ' bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong btn-primary'}`} onClick={onConfirm} disabled={loading}>
+            {loading && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner mr-1.5!"  />}
             {loading ? `${confirmLabel || t('common.confirm')}...` : (confirmLabel || t('common.confirm'))}
           </button>
         </div>

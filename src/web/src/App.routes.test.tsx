@@ -41,8 +41,6 @@ vi.mock('./pages/Onboarding', () => ({
   default: () => <div />,
   OnboardingRoute: ({ children }: any) => <>{children}</>,
 }))
-vi.mock('./App.css', () => ({}))
-
 import App from './App'
 
 function renderAt(path: string) {

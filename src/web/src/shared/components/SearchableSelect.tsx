@@ -105,7 +105,7 @@ export default function SearchableSelect({ options, value, onChange, placeholder
   const activeOption = open && activeIndex >= 0 ? filtered[activeIndex] : undefined
 
   return (
-    <div className="searchable-select" ref={containerRef}>
+    <div className="relative" ref={containerRef}>
       <input
         ref={inputRef}
         type="text"
@@ -114,7 +114,7 @@ export default function SearchableSelect({ options, value, onChange, placeholder
         aria-expanded={open}
         aria-controls={listboxId}
         aria-activedescendant={activeOption ? optionId(activeOption.id) : undefined}
-        className="searchable-select-input"
+        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 pr-8 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
         value={open ? search : (selected?.label || '')}
         onChange={(e) => {
           setSearch(e.target.value)
@@ -138,7 +138,7 @@ export default function SearchableSelect({ options, value, onChange, placeholder
       {value && !open && (
         <button
           type="button"
-          className="searchable-select-clear"
+          className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-surface-muted text-ink-muted hover:bg-line"
           onClick={() => handleSelect(null)}
           tabIndex={-1}
         >
@@ -146,9 +146,9 @@ export default function SearchableSelect({ options, value, onChange, placeholder
         </button>
       )}
       {open && (
-        <div className="searchable-select-dropdown" id={listboxId} role="listbox" aria-label={placeholder || 'Options'}>
+        <div className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay" id={listboxId} role="listbox" aria-label={placeholder || 'Options'}>
           {filtered.length === 0 && (
-            <div className="searchable-select-empty">No results</div>
+            <div className="px-3 py-2 text-sm text-ink-muted">No results</div>
           )}
           {filtered.map((opt, index) => (
             <div
@@ -156,7 +156,7 @@ export default function SearchableSelect({ options, value, onChange, placeholder
               id={optionId(opt.id)}
               role="option"
               aria-selected={opt.id === value}
-              className={`searchable-select-option${opt.id === value ? ' selected' : ''}${index === activeIndex ? ' active' : ''}`}
+              className={`cursor-pointer px-3 py-2 text-sm text-ink hover:bg-surface-muted searchable-select-option ${opt.id === value ? ' bg-accent/10 text-accent-strong selected' : ''} ${index === activeIndex ? ' bg-accent text-on-accent' : ''}`}
               onClick={() => handleSelect(opt.id)}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}

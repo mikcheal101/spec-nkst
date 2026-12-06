@@ -147,19 +147,19 @@ export default function PastorDetail() {
 
   if (isLoading) {
     return (
-      <div className="page">
-        <header className="cd-hero">
-          <div className="cd-hero-top">
+      <div className="page space-y-6">
+        <header className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
+          <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
             <Skeleton.Circle size={64} />
-            <div style={{ flex: 1 }}>
-              <Skeleton width="200px" height={24} style={{ marginBottom: '0.5rem' }} />
+            <div className="flex-1">
+              <Skeleton width="200px" height={24} className="mb-2"/>
               <Skeleton width="120px" height={16} />
             </div>
           </div>
-          <div style={{ height: 1, background: 'var(--color-border)', margin: '1.25rem 0' }} />
-          <div className="pd-grid">
+          <div className="h-[1px] bg-line my-5 mx-0"/>
+          <div className="grid gap-3 sm:grid-cols-2">
             {[1,2,3,4,5].map((i) => (
-              <div key={i} className="pd-grid-item">
+              <div key={i} className="rounded-md border border-line bg-surface-muted p-3">
                 <Skeleton width="100%" height={14} />
               </div>
             ))}
@@ -172,10 +172,10 @@ export default function PastorDetail() {
 
   if (!pastor) {
     return (
-      <div className="page">
-        <div className="cd-empty">
+      <div className="space-y-6">
+        <div className="p-6 text-center text-sm text-ink-muted cd-empty">
           <h2>Pastor not found</h2>
-          <button className="btn btn-outline" onClick={() => navigate('/pastors')}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => navigate('/pastors')}>
             <IconArrowLeft /> Back to Pastors
           </button>
         </div>
@@ -186,99 +186,99 @@ export default function PastorDetail() {
   const initials = `${pastor.firstName.charAt(0)}${pastor.lastName.charAt(0)}`
 
   return (
-    <div className="page">
-      <nav className="cd-breadcrumb">
-        <button className="cd-breadcrumb-link" onClick={() => navigate('/pastors')}>
+    <div className="space-y-6">
+      <nav className="flex flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
+        <button className="text-info hover:underline cd-breadcrumb-link" onClick={() => navigate('/pastors')}>
           <IconArrowLeft /> Pastors
         </button>
-        <span className="cd-breadcrumb-sep">/</span>
-        <span className="cd-breadcrumb-current">{pastor.firstName} {pastor.lastName}</span>
+        <span className="text-line-strong cd-breadcrumb-sep">/</span>
+        <span className="font-medium text-ink cd-breadcrumb-current">{pastor.firstName} {pastor.lastName}</span>
       </nav>
 
-      <header className="cd-hero">
-        <div className="cd-hero-top">
-          <div className="cd-hero-avatar">
+      <header className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
+        <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 text-xl text-accent-strong cd-hero-avatar">
             {initials}
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 className="cd-hero-title">
+          <div className="flex-1">
+            <h1 className="text-xl font-semibold text-ink cd-hero-title">
               {pastor.firstName} {pastor.middleName ? `${pastor.middleName} ` : ''}{pastor.lastName}
             </h1>
-            <span className="cd-hero-badge">{pastor.position || 'Pastor'}</span>
+            <span className="inline-flex items-center rounded-pill bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info cd-hero-badge">{pastor.position || 'Pastor'}</span>
           </div>
-          <div className="cd-hero-actions">
-            <button className="btn btn-outline btn-sm" onClick={openEdit}>
+          <div className="flex flex-wrap gap-2 cd-hero-actions">
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs" onClick={openEdit}>
               <IconEdit /> Edit
             </button>
-            <button className="btn btn-outline btn-sm" style={{ color: 'var(--color-error)' }} onClick={() => setDeleteTarget(true)}>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs text-danger!"  onClick={() => setDeleteTarget(true)}>
               <IconTrash /> Delete
             </button>
           </div>
         </div>
 
-        <div style={{ height: 1, background: 'var(--color-border)', margin: '1.25rem 0' }} />
+        <div className="h-[1px] bg-line my-5 mx-0"/>
 
-        <div className="pd-grid">
-          <div className="pd-grid-item">
-            <div className="pd-grid-icon"><IconEmail /></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-md border border-line bg-surface-muted p-3">
+            <div className="mb-1 text-ink-muted"><IconEmail /></div>
             <div>
-              <div className="cd-hero-meta-label">Email</div>
-              <div className="cd-hero-meta-value">{pastor.email || '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Email</div>
+              <div className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{pastor.email || '—'}</div>
             </div>
           </div>
-          <div className="pd-grid-item">
-            <div className="pd-grid-icon"><IconPhone /></div>
+          <div className="rounded-md border border-line bg-surface-muted p-3">
+            <div className="mb-1 text-ink-muted"><IconPhone /></div>
             <div>
-              <div className="cd-hero-meta-label">Phone</div>
-              <div className="cd-hero-meta-value">{pastor.phoneNumber || '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Phone</div>
+              <div className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{pastor.phoneNumber || '—'}</div>
             </div>
           </div>
-          <div className="pd-grid-item">
-            <div className="pd-grid-icon"><IconUser /></div>
+          <div className="rounded-md border border-line bg-surface-muted p-3">
+            <div className="mb-1 text-ink-muted"><IconUser /></div>
             <div>
-              <div className="cd-hero-meta-label">Gender</div>
-              <div className="cd-hero-meta-value">{pastor.gender || '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Gender</div>
+              <div className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{pastor.gender || '—'}</div>
             </div>
           </div>
-          <div className="pd-grid-item">
-            <div className="pd-grid-icon"><IconUser /></div>
+          <div className="rounded-md border border-line bg-surface-muted p-3">
+            <div className="mb-1 text-ink-muted"><IconUser /></div>
             <div>
-              <div className="cd-hero-meta-label">Role</div>
-              <div className="cd-hero-meta-value">{pastor.position || '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Role</div>
+              <div className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{pastor.position || '—'}</div>
             </div>
           </div>
-          <div className="pd-grid-item">
-            <div className="pd-grid-icon"><IconChurch /></div>
+          <div className="rounded-md border border-line bg-surface-muted p-3">
+            <div className="mb-1 text-ink-muted"><IconChurch /></div>
             <div>
-              <div className="cd-hero-meta-label">Church</div>
-              <div className="cd-hero-meta-value">{pastor.church?.name || '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Church</div>
+              <div className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{pastor.church?.name || '—'}</div>
             </div>
           </div>
         </div>
       </header>
 
       {showEdit && (
-        <div className="mf-overlay" onClick={() => setShowEdit(false)}>
-          <div className="mf-dialog" onClick={(e) => e.stopPropagation()}>
-            <div className="mf-header">
-              <div className="mf-header-icon"><IconUser /></div>
-              <div className="mf-header-text">
-                <h3 className="mf-header-title">Edit Pastor</h3>
-                <p className="mf-header-sub">Update pastor information</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={() => setShowEdit(false)}>
+          <div className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><IconUser /></div>
+              <div className="text-sm text-ink-secondary">
+                <h3 className="text-lg font-semibold text-ink">Edit Pastor</h3>
+                <p className="text-xs text-ink-muted">Update pastor information</p>
               </div>
-              <button className="mf-close" onClick={() => setShowEdit(false)}><IconX /></button>
+              <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={() => setShowEdit(false)}><IconX /></button>
             </div>
-            <form onSubmit={handleEdit}>
-              <div className="mf-body">
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconUser /> Link to Member</h4>
-                  <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: '0 0 0.75rem' }}>
+            <form className="mf-form flex min-h-0 flex-1 flex-col" onSubmit={handleEdit}>
+              <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconUser /> Link to Member</h4>
+                  <p className="text-xs text-ink-muted m-[0_0_0.75rem]">
                     Search for a member to update this pastor&apos;s personal details.
                   </p>
-                  <div className="mf-field full" ref={memberRef}>
-                    <div style={{ position: 'relative' }}>
-                      <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconSearch /></span>
-                      <input className="mf-input" style={{ paddingLeft: '2.25rem' }}
+                  <div className="flex flex-col gap-1.5 mf-field sm:col-span-2" ref={memberRef}>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconSearch /></span>
+                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!" 
                         placeholder="Search members..."
                         value={memberSearch}
                         onChange={(e) => { setMemberSearch(e.target.value); setShowMemberDropdown(true) }}
@@ -286,30 +286,30 @@ export default function PastorDetail() {
                         autoComplete="off"
                       />
                       {showMemberDropdown && (
-                        <div className="searchable-select-dropdown">
+                        <div className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay">
                           {memberOptions.length > 0 ? (
                             <>
                               {memberOptions.map((m) => (
-                                <div key={m.id} className="searchable-select-option"
+                                <div key={m.id} className="cursor-pointer px-3 py-2 text-sm text-ink hover:bg-surface-muted"
                                   onClick={() => selectMember(m)}
                                   onMouseDown={(e) => e.preventDefault()}
                                 >
                                   {m.firstName} {m.lastName}
-                                  <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem', marginLeft: '0.5rem' }}>
+                                  <span className="text-ink-muted text-xs ml-2">
                                     {m.email || ''}
                                   </span>
                                 </div>
                               ))}
                               {memberTotalPages > 1 && (
-                                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.375rem', padding: '0.375rem', borderTop: '1px solid var(--color-border)' }}>
-                                  <button className="btn btn-sm btn-outline" style={{ fontSize: '0.7rem', lineHeight: 1, padding: '0.125rem 0.375rem' }} disabled={memberPage === 0} onClick={(e) => { e.preventDefault(); setMemberPage(p => p - 1) }}>‹</button>
-                                  <span style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{memberPage + 1} / {memberTotalPages}</span>
-                                  <button className="btn btn-sm btn-outline" style={{ fontSize: '0.7rem', lineHeight: 1, padding: '0.125rem 0.375rem' }} disabled={memberPage >= memberTotalPages - 1} onClick={(e) => { e.preventDefault(); setMemberPage(p => p + 1) }}>›</button>
+                                <div className="flex justify-center items-center gap-1.5 p-1.5 border-t border-line">
+                                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted text-[0.7rem]! leading-none! px-1.5! py-0.5!"  disabled={memberPage === 0} onClick={(e) => { e.preventDefault(); setMemberPage(p => p - 1) }}>‹</button>
+                                  <span className="text-[0.7rem] text-ink-muted whitespace-nowrap">{memberPage + 1} / {memberTotalPages}</span>
+                                  <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted text-[0.7rem]! leading-none! px-1.5! py-0.5!"  disabled={memberPage >= memberTotalPages - 1} onClick={(e) => { e.preventDefault(); setMemberPage(p => p + 1) }}>›</button>
                                 </div>
                               )}
                             </>
                           ) : (
-                            <div className="searchable-select-empty">No matching members</div>
+                            <div className="px-3 py-2 text-sm text-ink-muted">No matching members</div>
                           )}
                         </div>
                       )}
@@ -317,19 +317,19 @@ export default function PastorDetail() {
                   </div>
                 </div>
 
-                <div className="mf-section">
-                  <h4 className="mf-section-title">Pastor Details</h4>
-                  <div className="mf-grid">
-                    <div className="mf-field">
-                      <label className="mf-label">Pastor Role</label>
-                      <select className="mf-input" value={editForm.pastorRoleId} onChange={(e) => setEditForm({ ...editForm, pastorRoleId: e.target.value ? Number(e.target.value) : '' })}>
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink">Pastor Details</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label">Pastor Role</label>
+                      <select className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={editForm.pastorRoleId} onChange={(e) => setEditForm({ ...editForm, pastorRoleId: e.target.value ? Number(e.target.value) : '' })}>
                         <option value="">Select role…</option>
                         {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                       </select>
                     </div>
-                    <div className="mf-field">
-                      <label className="mf-label">Church</label>
-                      <select className="mf-input" value={editForm.churchId} onChange={(e) => setEditForm({ ...editForm, churchId: e.target.value ? Number(e.target.value) : '' })}>
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label">Church</label>
+                      <select className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={editForm.churchId} onChange={(e) => setEditForm({ ...editForm, churchId: e.target.value ? Number(e.target.value) : '' })}>
                         <option value="">Select church…</option>
                         {churches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
@@ -337,10 +337,10 @@ export default function PastorDetail() {
                   </div>
                 </div>
               </div>
-              <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={() => setShowEdit(false)}><IconX /> Cancel</button>
-                <button type="submit" className="mf-btn mf-btn-save" disabled={updateMut.isPending}>
-                  {updateMut.isPending && <span className="mf-spinner" />}
+              <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={() => setShowEdit(false)}><IconX /> Cancel</button>
+                <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn bg-accent text-on-accent hover:bg-accent-hover mf-btn-save" disabled={updateMut.isPending}>
+                  {updateMut.isPending && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
                   {updateMut.isPending ? 'Saving...' : <><IconCheck /> Save Changes</>}
                 </button>
               </div>

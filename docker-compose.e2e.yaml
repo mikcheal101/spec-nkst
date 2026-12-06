@@ -1,0 +1,17 @@
+# E2E throughput overrides — merge on top of docker-compose.yaml:
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build
+#
+# The shared-principal E2E matrix runs the whole suite as one super-admin across four
+# browsers, which legitimately exceeds the production budgets (120/min general,
+# 600/min search). Only this file raises them; a plain `docker compose up -d` keeps
+# the production defaults. Never merge this file for a real deployment.
+services:
+  api-service:
+    environment:
+      APP_RATE_LIMIT_BUDGET_PER_MINUTE: 1200
+      APP_RATE_LIMIT_SEARCH_BUDGET_PER_MINUTE: 1200
+
+  announcement:
+    environment:
+      APP_RATE_LIMIT_BUDGET_PER_MINUTE: 1200

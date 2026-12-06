@@ -1,14 +1,15 @@
 <!--
 Sync Impact Report
 - Version change: 3.1.1 → 3.1.2
+- Version change: 3.1.2 → 3.1.3 (PATCH: closed CE-011-01 and CE-013-01 after `014-web-tailwind-migration`; no principle change)
 - Modified principles:
   - III. Zero-Trust Security, Credential Lifecycle & RBAC Enforcement: clarified deployment-time TLS policy expectations (modern TLS only, obsolete protocol/weak cipher rejection), production data-at-rest encryption requirement, and non-bypassable promotion gates for required quality/security checks.
   - XI. Adversarial Threat Modeling & Zero-Vulnerability Engineering: negative-test evidence must record exact denial/failure status or error code and assert zero unauthorized side effects for every touched security/control surface.
 - Added sections: none
 - Removed sections: none
 - Templates/commands reviewed: .specify/templates/plan-template.md, tasks-template.md, spec-template.md, checklist-template.md, commands/*.md (no runtime contradictions found; templates remain generic)
-- Follow-up TODOs: CE-011-01 (Tailwind migration) expires 2027-06-30; CE-013-01 (Tailwind migration for `013`) expires 2027-06-30
-- Exception register: CE-013-01 (Tailwind deferral for `013`) added 2026-12-04; no principle change
+- Follow-up TODOs: none — CE-011-01 and CE-013-01 were closed on 2026-12-05 by `014-web-tailwind-migration`
+- Exception register: CE-011-01 and CE-013-01 moved to Closed on 2026-12-05 (remediation complete); no principle change
 -->
 # church-management-system Constitution
 
@@ -17,9 +18,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.1.2 |
+| **Constitution Version** | 3.1.3 |
 | **Ratified** | 2026-11-29 |
-| **Last Amended** | 2026-12-03 |
+| **Last Amended** | 2026-12-05 |
 
 ---
 
@@ -440,13 +441,15 @@ becomes a merge and release blocker until renewed or closed by remediation.
 
 | ID | Principle | Scope | Owner | Rationale | Risk assessment | Expiry | Remediation plan | Status |
 |----|-----------|-------|-------|-----------|-----------------|--------|------------------|--------|
-| CE-011-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `011-member-onboarding-hardening` only | Platform Web Lead (feature owner, `011-member-onboarding-hardening`) | The existing `src/web` app has no Tailwind dependency and uses plain CSS (`App.css`). Retrofitting Tailwind inside a security-focused credential/onboarding feature would mix a platform-wide UI migration into credential work and inflate the change and risk surface. | Low: no new styling system or runtime dependency; no data or security behavior change; the deviation is pre-existing and confined to presentation; responsive Playwright cases (T115/T128) cover layout. | 2027-06-30 | A dedicated follow-up spec migrates the whole web app to Tailwind CSS and closes this entry; tracked on the feature roadmap and re-reviewed before expiry. | Open |
-| CE-013-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `013-church-admin-member-scoping` only | Platform Web Lead (feature owner, `013-church-admin-member-scoping`) | `013` is a security and authorization-scoping feature; retrofitting Tailwind inside it would mix a platform-wide UI migration into security work and inflate the change and risk surface. The deviation is pre-existing and confined to presentation. | Low: no new styling system, runtime dependency, data model, or security behavior; the existing `src/web` app already uses plain CSS; Playwright accessibility and responsive journeys cover layout and states. | 2027-06-30 | A dedicated follow-up spec migrates the whole web app to Tailwind CSS and closes this entry; remove the entry earlier if that spec completes before expiry, and re-review before the expiry date. | Open |
+| CE-011-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `011-member-onboarding-hardening` only | Platform Web Lead (feature owner, `011-member-onboarding-hardening`) | The existing `src/web` app has no Tailwind dependency and uses plain CSS (`App.css`). Retrofitting Tailwind inside a security-focused credential/onboarding feature would mix a platform-wide UI migration into credential work and inflate the change and risk surface. | Low: no new styling system or runtime dependency; no data or security behavior change; the deviation is pre-existing and confined to presentation; responsive Playwright cases (T115/T128) cover layout. | 2027-06-30 | Closed 2026-12-05: `014-web-tailwind-migration` removed Bootstrap, `App.css`, and `index.css` and moved `src/web` to Tailwind CSS, so the deviation no longer exists. | **Closed (2026-12-05)** |
+| CE-013-01 | I. Architecture Boundaries & Stack Integrity — web stack mandates Tailwind CSS | `src/web` presentation layer for feature `013-church-admin-member-scoping` only | Platform Web Lead (feature owner, `013-church-admin-member-scoping`) | `013` is a security and authorization-scoping feature; retrofitting Tailwind inside it would mix a platform-wide UI migration into security work and inflate the change and risk surface. The deviation is pre-existing and confined to presentation. | Low: no new styling system, runtime dependency, data model, or security behavior; the existing `src/web` app already uses plain CSS; Playwright accessibility and responsive journeys cover layout and states. | 2027-06-30 | Closed 2026-12-05: `014-web-tailwind-migration` removed Bootstrap, `App.css`, and `index.css` and moved `src/web` to Tailwind CSS, so the deviation no longer exists. | **Closed (2026-12-05)** |
 
 Approved by the project governance owner on 2026-12-02 as part of the `011-member-onboarding-hardening`
 analysis remediation. `CE-013-01` was approved by the project governance owner on 2026-12-04 as part
-of the `013-church-admin-member-scoping` analysis remediation. An expired entry is renewed only through
-a new recorded approval.
+of the `013-church-admin-member-scoping` analysis remediation. Both entries were closed on 2026-12-05
+by the completed `014-web-tailwind-migration` (Tailwind is now the only styling system in `src/web`;
+Bootstrap, `App.css`, and the legacy `index.css` are removed and a deterministic removal gate enforces
+their absence). An expired entry is renewed only through a new recorded approval.
 
 ---
 
@@ -472,4 +475,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 3.1.2 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-03
+**Version**: 3.1.3 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-05

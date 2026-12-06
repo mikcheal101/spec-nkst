@@ -131,41 +131,28 @@ export default function ChurchCombobox({
   return (
     <div
       ref={containerRef}
-      className="church-combobox"
+      className="relative relative!"
       data-focused={focused ? 'true' : 'false'}
       data-disabled={disabled ? 'true' : 'false'}
-      style={{ position: 'relative' }}
+      
     >
-      <label className="mf-label" htmlFor={inputId}>
+      <label className="text-sm font-medium text-ink mf-label" htmlFor={inputId}>
         {label ?? t('members.churchSearch.label')}
-        {required && <span className="required"> *</span>}
+        {required && <span className="text-danger"> *</span>}
       </label>
 
       {selectedChurch && (
         <div
-          className="church-combobox-chip"
+          className="inline-flex items-center gap-1 rounded-pill bg-accent/10 px-2 py-0.5 text-xs text-accent-strong inline-flex! items-center! gap-1.5! mb-1.5! px-2! py-1! rounded-full! bg-[color-mix(in_srgb,var(--color-accent-strong)_10%,transparent)]! border! border-[color:color-mix(in_srgb,var(--color-accent-strong)_30%,transparent)]! text-xs! font-semibold!"
           aria-label={`${t('members.churchSearch.selected')}: ${selectedChurch.name}`}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.375rem',
-            marginBottom: '0.375rem',
-            padding: '0.25rem 0.5rem',
-            borderRadius: 999,
-            background: 'color-mix(in srgb, var(--color-primary) 10%, transparent)',
-            border: '1px solid color-mix(in srgb, var(--color-primary) 30%, transparent)',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-          }}
+          
         >
           <span>{selectedChurch.name}</span>
           <button
             type="button"
             aria-label={t('members.churchSearch.clear')}
             onClick={clear}
-            disabled={disabled}
-            style={{ border: 0, background: 'transparent', cursor: 'pointer', lineHeight: 1, padding: 0 }}
-          >
+            disabled={disabled} className="border-0 bg-transparent cursor-pointer leading-none p-0">
             ×
           </button>
         </div>
@@ -176,8 +163,8 @@ export default function ChurchCombobox({
         id={inputId}
         type="text"
         role="combobox"
-        className="mf-input"
-        style={{ width: '100%' }}
+        className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input w-full!"
+        
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={listboxId}
@@ -207,7 +194,7 @@ export default function ChurchCombobox({
       />
 
       {error && (
-        <div className="form-error" id={`${inputId}-error`} role="alert">
+        <div className="form-error text-xs font-medium text-danger" id={`${inputId}-error`} role="alert">
           {error}
         </div>
       )}
@@ -217,39 +204,27 @@ export default function ChurchCombobox({
           id={listboxId}
           role={hasOptions ? 'listbox' : undefined}
           aria-label={hasOptions ? t('members.churchSearch.listLabel') : undefined}
-          className="church-combobox-listbox"
-          style={{
-            position: 'absolute',
-            zIndex: 30,
-            left: 0,
-            right: 0,
-            marginTop: '0.25rem',
-            maxHeight: 280,
-            overflowY: 'auto',
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 10,
-            boxShadow: '0 12px 32px rgba(0,0,0,0.18)',
-          }}
+          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay absolute! z-[30]! left-0! right-0! mt-1! max-h-[280px]! overflow-y-auto! bg-surface! border! border-line! rounded-[10px]! shadow-overlay!"
+          
         >
           {showTotal && (
-            <div className="church-combobox-total" style={{ padding: '0.5rem 0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            <div className="px-3 py-1 text-xs text-ink-muted px-3! py-2! text-xs! text-ink-muted!" >
               {t('members.churchSearch.total', { count: totalElements })}
             </div>
           )}
 
           {isLoading && (
-            <div role="status" aria-live="polite" style={{ padding: '0.5rem 0.75rem' }}>
+            <div role="status" aria-live="polite" className="px-3 py-2">
               {t('members.churchSearch.loading')}
             </div>
           )}
 
           {isError && (
-            <div style={{ padding: '0.5rem 0.75rem' }}>
-              <div role="status" aria-live="polite" style={{ marginBottom: '0.375rem' }}>
+            <div className="px-3 py-2">
+              <div role="status" aria-live="polite" className="mb-1.5">
                 {t('members.churchSearch.error')}
               </div>
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => refetch()}>
+              <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs" onClick={() => refetch()}>
                 {t('members.churchSearch.retry')}
               </button>
             </div>
@@ -258,16 +233,14 @@ export default function ChurchCombobox({
           {showEmpty && (
             <div
               role="status"
-              aria-live="polite"
-              style={{ padding: '0.5rem 0.75rem', color: 'var(--color-text-muted)' }}
-            >
+              aria-live="polite" className="px-3 py-2 text-ink-muted">
               <div>
                 {showNoManagedChurches
                   ? t('scoping.noManagedChurches')
                   : t('members.churchSearch.noResults')}
               </div>
               {!showNoManagedChurches && (
-                <div style={{ marginTop: '0.25rem' }}>{t('members.churchSearch.noResultsHint')}</div>
+                <div className="mt-1">{t('members.churchSearch.noResultsHint')}</div>
               )}
             </div>
           )}
@@ -278,22 +251,20 @@ export default function ChurchCombobox({
               id={optionId(church.id)}
               role="option"
               aria-selected={church.id === value}
-              className={`church-combobox-option${church.id === value ? ' selected' : ''}${index === activeIndex ? ' active' : ''}`}
+              className={`cursor-pointer px-3 py-2 text-sm text-ink hover:bg-surface-muted${church.id === value ? ' selected' : ''}${index === activeIndex ? ' active' : ''}`}
               style={{
-                padding: '0.5rem 0.75rem',
-                cursor: 'pointer',
-                background: index === activeIndex ? 'color-mix(in srgb, var(--color-primary) 12%, transparent)' : 'transparent',
+                background: index === activeIndex ? 'color-mix(in srgb, var(--color-accent-strong) 12%, transparent)' : 'transparent',
               }}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => select(church)}
             >
-              <div style={{ fontWeight: 600 }}>{church.name}</div>
+              <div className="font-semibold">{church.name}</div>
               {church.address && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{church.address}</div>
+                <div className="text-xs text-ink-muted">{church.address}</div>
               )}
               {church.parentChurch?.name && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                <div className="text-xs text-ink-muted">
                   {church.parentChurch.name}
                 </div>
               )}
@@ -301,10 +272,10 @@ export default function ChurchCombobox({
           ))}
 
           {hasNextPage && (
-            <div style={{ padding: '0.5rem 0.75rem' }}>
+            <div className="px-3 py-2">
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs"
                 disabled={isFetchingNextPage}
                 onClick={() => fetchNextPage()}
               >
@@ -315,13 +286,8 @@ export default function ChurchCombobox({
 
           {showEndOfResults && (
             <div
-              className="church-combobox-end"
-              style={{
-                padding: '0.5rem 0.75rem',
-                borderTop: '1px solid var(--color-border)',
-                fontSize: '0.75rem',
-                color: 'var(--color-text-muted)',
-              }}
+              className="px-3 py-2 text-xs text-ink-muted px-3! py-2! border-t! border-line! text-xs! text-ink-muted!"
+              
             >
               {t('members.churchSearch.endOfResults')}
             </div>

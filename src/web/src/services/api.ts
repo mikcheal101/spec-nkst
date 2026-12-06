@@ -159,7 +159,11 @@ async function request<T>(
     ...(isMultiPart ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string>),
   }
-  if (token) {
+  if (token && !endpoint.includes('/auth/refresh')) {
+    // The refresh endpoint authenticates via the refresh token in the request body.
+    // Attaching a stale access token here would make AuthTokenFilter reject the call
+    // with 401 AUTH_TOKEN_REVOKED before the refresh service runs — precisely when
+    // the access token is expired and rotation is needed.
     headers['Authorization'] = `Bearer ${token}`
   }
   // Propagate a stable correlation id so backend audit/error records can be traced
@@ -198,7 +202,7 @@ async function request<T>(
           if (hadToken) {
             toast.error('Session expired. Please login again.')
             setTimeout(() => {
-              if (typeof window !== 'undefined') window.location.href = '/dashboard'
+              if (typeof window !== 'undefined') window.location.href = '/login'
             }, 100)
           } else {
             window.location.href = '/login'

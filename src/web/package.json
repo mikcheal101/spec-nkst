@@ -24,18 +24,21 @@
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
     "test:all": "npm run test && npm run test:e2e:e2e",
-    "lint": "eslint src --max-warnings=0"
+    "lint": "eslint src --max-warnings=0",
+    "test:e2e:ci": "playwright test e2e/church-search-live-sync.spec.ts e2e/church-search-live-sync.accessibility.spec.ts e2e/search-latency.spec.ts --project=chromium --project=firefox --project=webkit --project=edge",
+    "test:e2e:design:linux": "docker run --rm --add-host=host.docker.internal:host-gateway --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 -e CI=1 -v \"$(git rev-parse --show-toplevel)\":/work -w /work/src/web --entrypoint bash mcr.microsoft.com/playwright:v1.60.0-noble -c 'node -e \"const net=require(\\\"net\\\");const srv=net.createServer((c)=>{const u=net.connect(3000,\\\"host.docker.internal\\\",()=>{c.pipe(u);u.pipe(c)});const k=()=>{try{c.destroy()}catch(e){}try{u.destroy()}catch(e){}};c.on(\\\"error\\\",k);u.on(\\\"error\\\",k)});srv.listen(3000,\\\"127.0.0.1\\\",()=>console.log(\\\"fwd up\\\"))\" & FW=$!; sleep 1; npx playwright test e2e/design-system.spec.ts --project=chromium --project=firefox --project=webkit; RC=$?; kill $FW 2>/dev/null; exit $RC'"
   },
   "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.101.0",
-    "bootstrap": "^4.6.2",
     "i18next": "^24.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.6.0",
     "react-i18next": "^15.4.0",
     "react-router-dom": "^7.4.0",
-    "sweetalert2": "^11.26.25"
+    "sweetalert2": "^11.26.25",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

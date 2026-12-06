@@ -11,7 +11,9 @@ test.describe('Members module (super admin)', () => {
   test('happy path: members list, filters and actions render', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Add Member' })).toBeVisible()
     await expect(page.getByPlaceholder(/search by name/i)).toBeVisible()
-    await expect(page.getByText(/Position|Gender|Status/).first()).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Position' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Gender' })).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Status' })).toBeVisible()
     await expect(page.locator('table')).toBeVisible()
   })
 
@@ -31,7 +33,7 @@ test.describe('Members module (super admin)', () => {
     await page.getByLabel(/First Name/i).fill(unique)
     await page.getByLabel(/Last Name/i).fill('TestUser')
     await page.getByLabel(/Phone/i).fill('08000000001')
-    await page.getByLabel(/Gender/i).selectOption('Male')
+    await page.getByRole('dialog', { name: /add member/i }).getByLabel(/Gender/i).selectOption('Male')
 
     // ensure baptised is unchecked for non-baptised
     const baptisedToggle = page.locator('input[type="checkbox"]').first()

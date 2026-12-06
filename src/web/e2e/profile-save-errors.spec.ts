@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 test.describe('Profile save errors and recovery', () => {
   test('shows validation/conflict errors, preserves input, and recovers from post-save refresh failure', async ({ page }) => {
     await page.addInitScript(() => {
-      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqZG9lIiwidXNlcm5hbWUiOiJqZG9lIiwicGhvbmVOdW1iZXIiOiIxMjM0NTY3ODkwIiwicm9sZXMiOlsiQURNSU4iXSwicGVybWlzc2lvbnMiOlsiUFJPRklMRTpSRUFEIiwiUFJPRklMRTpVUERBVEUiXX0=.sig'
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJqZG9lIiwidXNlcm5hbWUiOiJqZG9lIiwicGhvbmVOdW1iZXIiOiIxMjM0NTY3ODkwIiwicm9sZXMiOlsiQURNSU4iXSwicGVybWlzc2lvbnMiOlsiUFJPRklMRTpSRUFEIiwiUFJPRklMRTpVUERBVEUiXSwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOmZhbHNlLCJvbmJvYXJkaW5nX3JlcXVpcmVkIjpmYWxzZSwib25ib2FyZGluZ19taXNzaW5nIjpbXSwiY3JlZF9zdGF0ZSI6IkFDVElWRSIsImNyZWRfZXBvY2giOjEsInNlY19zdGF0ZV92IjoxfQ.sig'
       localStorage.setItem('accessToken', token)
       localStorage.setItem('refreshToken', 'fake-refresh')
     })
@@ -13,6 +13,26 @@ test.describe('Profile save errors and recovery', () => {
 
     await page.route('**/api/v1/me/permissions', async route => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: ['PROFILE:READ', 'PROFILE:UPDATE'] }) })
+    })
+    // SecurityGate queries onboarding status on every protected route; an unmocked request
+    // returns 401 for the synthetic token and starts the refresh/redirect loop before the
+    // profile form can be exercised.
+    await page.route('**/api/v1/auth/onboarding/status', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            onboardingRequired: false,
+            passwordChangeRequired: false,
+            profileRequired: false,
+            missing: [],
+            fullName: 'John Doe',
+            email: 'john@test.com',
+            phoneNumber: '1234567890',
+          },
+        }),
+      })
     })
     await page.route('**/api/v1/profile', async route => {
       const method = route.request().method()

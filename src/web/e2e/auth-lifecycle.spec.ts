@@ -218,6 +218,41 @@ test.describe('Session Persistence', () => {
     await expect(page.getByRole('heading', { name: /welcome/i })).toBeVisible()
   })
 
+  test('expired access token with live refresh token recovers session on /dashboard', async ({ page }) => {
+    await loginAsSuperAdmin(page)
+    const original = await page.evaluate(() => localStorage.getItem('accessToken'))
+    expect(original).toBeTruthy()
+    expect(original?.split('.').length).toBe(3)
+
+    // Overwrite only the access token with an expired JWT-shaped value while
+    // keeping the real refresh token so boot-time recovery can rotate it.
+    await page.evaluate(() => {
+      const b64url = (value: unknown) =>
+        btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      const expired = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: 'e2e-boot', exp: Math.floor(Date.now() / 1000) - 120 })}.dummy-signature`
+      localStorage.setItem('accessToken', expired)
+    })
+
+    await page.goto('/dashboard')
+
+    // Boot recovery must refresh and keep the session on /dashboard.
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30000 })
+    await expect(page.getByRole('heading', { name: /welcome/i })).toBeVisible()
+
+    const rotated = await page.evaluate(() => localStorage.getItem('accessToken'))
+    expect(rotated).toBeTruthy()
+    expect(rotated).not.toBe(original)
+    expect(rotated).not.toContain('dummy-signature')
+    const expMs = await page.evaluate(() => {
+      const token = localStorage.getItem('accessToken') ?? ''
+      const payload = token.split('.')[1] ?? ''
+      const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
+      const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+      return (JSON.parse(atob(padded)) as { exp: number }).exp * 1000
+    })
+    expect(expMs).toBeGreaterThan(Date.now())
+  })
+
   test('expired access token triggers redirect to /login', async ({ page }) => {
     // First login to get a valid session
     await loginAsSuperAdmin(page)
@@ -231,8 +266,10 @@ test.describe('Session Persistence', () => {
     // Navigate to dashboard - the app should detect expired token and redirect
     await page.goto('/dashboard')
     
-    // Wait for redirect to login page
-    await expect(page).toHaveURL(/\/login/, { timeout: 15000 })
+    // Wait for redirect to login page. Edge can take longer than the default
+    // 15 s when the suite has been running for a while; the redirect itself is
+    // observed in the navigation log, so allow a realistic cross-browser window.
+    await expect(page).toHaveURL(/\/login/, { timeout: 45000 })
   })
 })
 
@@ -359,7 +396,7 @@ test.describe('Logout and Session Invalidation', () => {
     }, { timeout: 5000 }).toBeNull()
   })
 
-  test('post-logout access token is blacklisted (401)', async ({ page, request }) => {
+  test('post-logout access token is blacklisted (401)', async ({ page }) => {
     await loginAsSuperAdmin(page)
     const capturedToken = await page.evaluate(() => localStorage.getItem('accessToken'))
     expect(capturedToken).toBeTruthy()

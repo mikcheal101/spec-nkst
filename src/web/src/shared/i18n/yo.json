@@ -1,10 +1,32 @@
 {
-  "app": { "title": "ChurchMS", "subtitle": "Eto Isakoso Ile ijọsin" },
-  "nav": { "dashboard": "Dasibodu", "pastors": "Awọn Pastor", "elders": "Awọn Alàgbà", "deacons": "Awọn Dikoni", "people": "Awọn eniyan", "churches": "Awọn ile ijọsin", "announcements": "Awọn ikede", "projects": "Awọn iṣẹ akanṣe", "contributions": "Awọn ẹbun", "media": "Awọn media", "messages": "Awọn ifiranṣẹ", "payments": "Awọn isanwo", "workflow": "Awọn iṣẹ", "settings": "Awọn eto" },
+  "app": {
+    "title": "ChurchMS",
+    "subtitle": "Eto Isakoso Ile ijọsin",
+    "tagline": "Gbogbo kúlẹ̀kúlẹ̀ ṣe pàtàkì"
+  },
+  "nav": {
+    "dashboard": "Dasibodu",
+    "pastors": "Awọn Pastor",
+    "elders": "Awọn Alàgbà",
+    "deacons": "Awọn Dikoni",
+    "people": "Awọn eniyan",
+    "churches": "Awọn ile ijọsin",
+    "announcements": "Awọn ikede",
+    "projects": "Awọn iṣẹ akanṣe",
+    "contributions": "Awọn ẹbun",
+    "media": "Awọn media",
+    "messages": "Awọn ifiranṣẹ",
+    "payments": "Awọn isanwo",
+    "workflow": "Awọn iṣẹ",
+    "settings": "Awọn eto"
+  },
   "auth": {
-    "login": "Wọlé", "logout": "Jade",
-    "username": "Orukọ olumulo", "password": "Ọrọ aṣínà",
-    "phoneNumber": "Nọmba Foonu", "baptismCardNumber": "Nọmba Kaadi Baptism",
+    "login": "Wọlé",
+    "logout": "Jade",
+    "username": "Orukọ olumulo",
+    "password": "Ọrọ aṣínà",
+    "phoneNumber": "Nọmba Foonu",
+    "baptismCardNumber": "Nọmba Kaadi Baptism",
     "confirmPassword": "Jẹrisi Ọrọ aṣínà",
     "forgotPassword": "Ṣe gbagbe ọrọ aṣínà?",
     "resetPassword": "Tun ọrọ aṣínà ṣeto",
@@ -46,17 +68,40 @@
       "FORBIDDEN": "A ko gba laaye"
     }
   },
-  "common": { "loading": "Ń gbé ẹrù...", "error": "Aṣiṣe kan ti ṣẹlẹ", "save": "Fipamọ", "cancel": "Fagilee", "delete": "Pa rẹ", "edit": "Ṣatunkọ", "create": "Ṣẹda", "search": "Wa", "noData": "Ko si data", "confirm": "Jẹrisi", "success": "Iṣẹ ti pari ni aṣeyọri", "thisWeek": "ni ọsẹ yii" , "back": "Pada"},
-  "validation": { "required": "Aaye yii ni a nilo", "requiredFields": "Jọwọ fọwọsi gbogbo awọn aaye ti a beere", "email": "Adirẹsi imeeli ti ko tọ", "minLength": "Gbọdọ jẹ o kere ju {{min}} awọn ohun kikọ", "passwordMismatch": "Awọn ọrọ aṣínà ko baramu", "passwordMinLength": "Ọrọ aṣínà gbọdọ jẹ o kere ju awọn ohun kikọ 8", "phoneRequired": "Jọwọ tẹ nọmba foonu rẹ" },
+  "common": {
+    "loading": "Ń gbé ẹrù...",
+    "error": "Aṣiṣe kan ti ṣẹlẹ",
+    "save": "Fipamọ",
+    "cancel": "Fagilee",
+    "delete": "Pa rẹ",
+    "edit": "Ṣatunkọ",
+    "create": "Ṣẹda",
+    "search": "Wa",
+    "noData": "Ko si data",
+    "confirm": "Jẹrisi",
+    "success": "Iṣẹ ti pari ni aṣeyọri",
+    "thisWeek": "ni ọsẹ yii",
+    "back": "Pada"
+  },
+  "validation": {
+    "required": "Aaye yii ni a nilo",
+    "requiredFields": "Jọwọ fọwọsi gbogbo awọn aaye ti a beere",
+    "email": "Adirẹsi imeeli ti ko tọ",
+    "minLength": "Gbọdọ jẹ o kere ju {{min}} awọn ohun kikọ",
+    "passwordMismatch": "Awọn ọrọ aṣínà ko baramu",
+    "passwordMinLength": "Ọrọ aṣínà gbọdọ jẹ o kere ju awọn ohun kikọ 8",
+    "phoneRequired": "Jọwọ tẹ nọmba foonu rẹ"
+  },
   "churches": {
-  "sort": "To awọn ile ijọsin lẹsẹsẹ",
+    "sort": "To awọn ile ijọsin lẹsẹsẹ",
     "createdToast": "A ṣẹda \"{{name}}\" ni aṣeyọri",
     "highlighted": "A ṣẹda \"{{name}}\" ati pe o wa ni afihan",
-    "notFound": "A ko ri ile ijọsin"  },
+    "notFound": "A ko ri ile ijọsin"
+  },
   "search": {
     "placeholder": "Wa awọn ile ijọsin ati awọn eniyan",
-"minLength": "Tẹ o kere ju lẹ́tà 2",
-"tooLong": "Ìwádìí ní ààlà lẹ́tà 200",
+    "minLength": "Tẹ o kere ju lẹ́tà 2",
+    "tooLong": "Ìwádìí ní ààlà lẹ́tà 200",
     "loading": "N wa…",
     "noResults": "Ko si abajade fun \"{{query}}\"",
     "error": "Wiwa ko si ni bayi.",
@@ -66,7 +111,7 @@
       "people": "Awọn eniyan"
     },
     "more": "Wo gbogbo awọn abajade",
-"degraded": "Diẹ ninu awọn abajade wa lati inu ipamọ akoko.",
+    "degraded": "Diẹ ninu awọn abajade wa lati inu ipamọ akoko.",
     "openResult": "Ṣii {{title}}"
   },
   "credentials": {
@@ -188,15 +233,14 @@
       "UNKNOWN": "Ọrọ igbaniwọle ko ni ibamu pẹlu ilana"
     }
   },
-
-    "scoping": {
-      "noManagedChurches": "Ko si ile ijọ ti a fi fun ọ. Bẹrẹ alabojuto nla lati fun ọ ni aṣẹ ile ijọ.",
-      "selfRoleForbidden": "O ko le yi ipa tabi awọn igbanilaaye rẹ pada.",
-      "selfTargetForbidden": "O ko le ṣe iṣe yii lori igbasilẹ rẹ.",
-      "readOnlyProfileHeading": "Profaili alabojuto ile ijọ",
-      "readOnlyMemberHeading": "Profaili ọmọ ẹgbẹ kika-nikan",
-      "directoryUnavailable": "Alaye itọsọna ko si ni akoko yii. Gbiyanju lẹẹkansi nigbamii.",
-      "noAccessEmptyState": "Ko si ọmọ ẹgbẹ ti o han ninu awọn ile ijọ ti o nṣakoso.",
-      "governanceUnavailable": "Akojo akọọlẹ ko si fun ipa rẹ. Alaye itọsọna ọmọ ẹgbẹ tun wa."
-    }
+  "scoping": {
+    "noManagedChurches": "Ko si ile ijọ ti a fi fun ọ. Bẹrẹ alabojuto nla lati fun ọ ni aṣẹ ile ijọ.",
+    "selfRoleForbidden": "O ko le yi ipa tabi awọn igbanilaaye rẹ pada.",
+    "selfTargetForbidden": "O ko le ṣe iṣe yii lori igbasilẹ rẹ.",
+    "readOnlyProfileHeading": "Profaili alabojuto ile ijọ",
+    "readOnlyMemberHeading": "Profaili ọmọ ẹgbẹ kika-nikan",
+    "directoryUnavailable": "Alaye itọsọna ko si ni akoko yii. Gbiyanju lẹẹkansi nigbamii.",
+    "noAccessEmptyState": "Ko si ọmọ ẹgbẹ ti o han ninu awọn ile ijọ ti o nṣakoso.",
+    "governanceUnavailable": "Akojo akọọlẹ ko si fun ipa rẹ. Alaye itọsọna ọmọ ẹgbẹ tun wa."
+  }
 }

@@ -1,8 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import { loginAsSuperAdmin, logout, unique } from '../tests/helpers/auth'
+import { retryRateLimited } from './helpers/rate-limit'
 import { waitForChurchInGlobalSearch } from './helpers/search'
 
 const SEARCH_PLACEHOLDER = 'Search churches by name or address'
+
+// createChurch() honours a 429 `Retry-After` (up to 65 s) before resubmitting, so
+// a throttled POST can legitimately outlast Playwright's default 60 s budget and
+// be killed mid-sleep. Raise the budget for every test in the file; the security
+// describe below keeps its explicit override for the same reason.
+test.describe.configure({ timeout: 180_000 })
 
 async function openCreateForm(page: Page) {
   await page.getByRole('button', { name: /create church/i }).click()
@@ -378,23 +385,42 @@ async function loginAs(page: Page, username: string, password: string) {
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 30000 })
 }
 
-async function createChurch(page: Page, name: string, address: string): Promise<number> {
-  await page.goto('/churches')
-  await openCreateForm(page)
-  await fillChurchForm(page, name, address)
+async function submitChurchCreate(page: Page) {
   const [response] = await Promise.all([
     page.waitForResponse((candidate) =>
       candidate.request().method() === 'POST'
       && new URL(candidate.url()).pathname.endsWith('/api/v1/churches')),
     page.getByRole('button', { name: /save/i }).click(),
   ])
+  return response
+}
+
+// The serial 4-browser matrix shares one stack and one super-admin principal,
+// and the API limits /api/v1/churches to 120 requests per minute per client and
+// URI (RateLimitFilter). Earlier tests in the run can legitimately exhaust that
+// budget, so a create may answer 429 RATE_LIMITED with `Retry-After: 60`.
+// retryRateLimited() treats exactly that documented envelope as a transient
+// (honour the header, resubmit at most twice) and raises immediately for any
+// other 429, so a limiter regression is not silently retried like a throttle.
+async function createChurch(page: Page, name: string, address: string): Promise<number> {
+  await page.goto('/churches')
+  await openCreateForm(page)
+  await fillChurchForm(page, name, address)
+  const response = await retryRateLimited(() => submitChurchCreate(page), {
+    context: `create church POST for "${name}"`,
+    wait: (waitMs) => page.waitForTimeout(waitMs),
+  })
+  expect(response.ok(), `create church POST answered ${response.status()}`).toBeTruthy()
   await expect(page.getByText(new RegExp(`"${name}" created successfully`, 'i'))).toBeVisible()
-  expect(response.ok()).toBeTruthy()
   await waitForChurchInGlobalSearch(page, name)
   return (await response.json()).id as number
 }
 
 test.describe('Security - cross-principal scope and stale authorization', () => {
+  // A throttled create waits out the advertised Retry-After (60 s), so the
+  // default 60 s budget is too short for the load-dependent retry path.
+  test.describe.configure({ timeout: 180_000 })
+
   test('a super-admin-only church never appears for a scoped principal', async ({ page, browser }) => {
     test.skip(
       !process.env.SCOPED_ADMIN_USERNAME || !process.env.SCOPED_ADMIN_PASSWORD,

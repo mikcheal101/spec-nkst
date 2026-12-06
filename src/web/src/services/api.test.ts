@@ -57,7 +57,7 @@ describe('services/api request error handling', () => {
     expect(localStorage.getItem('refreshToken')).toBeNull()
     expect(toastError).toHaveBeenCalledWith('Session expired. Please login again.')
     vi.runAllTimers()
-    expect(window.location.href).toBe('/dashboard')
+    expect(window.location.href).toBe('/login')
   })
 
   it('treats 401 on protected request after failed refresh as permission/session-safe error', async () => {

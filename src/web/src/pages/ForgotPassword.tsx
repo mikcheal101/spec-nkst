@@ -33,13 +33,13 @@ export default function ForgotPassword() {
 
   return (
     <AuthLayout title={t('auth.forgotPassword')}>
-      <form onSubmit={handleSubmit} className="auth-form">
-        {error && <div className="alert alert-error">{error}</div>}
-        {success && <div className="alert alert-success">{success}</div>}
-        <p className="auth-description">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 auth-form">
+        {error && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error">{error}</div>}
+        {success && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-success/25 bg-success-surface text-success">{success}</div>}
+        <p className="mb-4 text-center text-sm text-ink-secondary">
           {t('auth.forgotPasswordDescription')}
         </p>
-        <div className="form-group">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="phone">{t('auth.phoneNumber')}</label>
           <input
             id="phone"
@@ -51,10 +51,10 @@ export default function ForgotPassword() {
             autoFocus
           />
         </div>
-        <button type="submit" className="btn btn-primary btn-full" disabled={mut.isPending}>
+        <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong w-full" disabled={mut.isPending}>
           {mut.isPending ? t('auth.sendingOtp') : t('auth.sendOtp')}
         </button>
-        <p className="auth-footer-text">
+        <p className="mt-2 text-center text-sm text-ink-secondary">
           <Link to="/login">{t('auth.backToSignIn')}</Link>
         </p>
       </form>

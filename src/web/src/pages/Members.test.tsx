@@ -285,13 +285,8 @@ describe('Members', () => {
     render(<Members />)
     const searchInput = screen.getByPlaceholderText('Search by name, email or phone')
     await user.type(searchInput, 'John')
-    const clearBtns = document.querySelectorAll('button')
-    for (const btn of clearBtns) {
-      if (btn.closest('[style*="position: absolute"]') && btn.querySelector('svg')) {
-        await user.click(btn)
-        break
-      }
-    }
+    const clearBtn = screen.getByLabelText('Clear search')
+    await user.click(clearBtn)
     expect(searchInput).toHaveValue('')
   })
 
@@ -300,14 +295,9 @@ describe('Members', () => {
     render(<Members />)
     const searchInput = screen.getByPlaceholderText('Search by name, email or phone')
     await user.type(searchInput, 'John')
-    const clearBtns = document.querySelectorAll('button')
-    for (const btn of clearBtns) {
-      if (btn.closest('[style*="position: absolute"]') && btn.querySelector('svg')) {
-        fireEvent.mouseEnter(btn)
-        fireEvent.mouseLeave(btn)
-        break
-      }
-    }
+    const clearBtn = screen.getByLabelText('Clear search')
+    fireEvent.mouseEnter(clearBtn)
+    fireEvent.mouseLeave(clearBtn)
   })
 
   it('hover events on filter clear button', async () => {

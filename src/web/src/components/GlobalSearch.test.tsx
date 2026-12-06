@@ -300,4 +300,34 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('search.degraded')).toBeInTheDocument()
     expect(screen.getByRole('listbox')).toBeInTheDocument()
   })
+
+  it('renders the dropdown panel with a single non-important class set', () => {
+    render(<GlobalSearch />)
+    const combobox = screen.getByRole('combobox')
+    fireEvent.focus(combobox)
+    fireEvent.change(combobox, { target: { value: 'grace' } })
+
+    const panel = document.querySelector('.global-search-panel')
+    expect(panel).not.toBeNull()
+
+    const className = panel!.className
+    const tokens = className.split(/\s+/).filter(Boolean)
+
+    // No Tailwind important modifiers (the old className relied on `!` to win conflicts).
+    expect(tokens.filter((token) => token.includes('!'))).toEqual([])
+
+    // No conflicting duplicates: at most one positioning/overflow utility from each family.
+    const absoluteTokens = tokens.filter((token) => token === 'absolute' || token.startsWith('absolute'))
+    const overflowTokens = tokens.filter((token) => token.startsWith('overflow-'))
+    expect(absoluteTokens).toHaveLength(1)
+    expect(overflowTokens).toHaveLength(1)
+
+    // Preserved positioning/sizing contract.
+    expect(className).toContain('global-search-panel')
+    expect(className).toContain('absolute')
+    expect(className).toContain('top-[calc(100%+4px)]')
+    expect(className).toContain('z-50')
+    expect(className).toContain('max-h-[420px]')
+    expect(className).toContain('overflow-y-auto')
+  })
 })

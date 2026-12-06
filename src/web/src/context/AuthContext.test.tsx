@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 
 const mockMutateAsyncLogin = vi.fn()
 const mockMutateAsyncLogout = vi.fn()
@@ -28,6 +28,17 @@ function makeToken(payload: Record<string, unknown>): string {
 
 function wrapper({ children }: { children: ReactNode }) {
   return <AuthProvider>{children}</AuthProvider>
+}
+
+function strictWrapper({ children }: { children: ReactNode }) {
+  return <StrictMode><AuthProvider>{children}</AuthProvider></StrictMode>
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
 }
 
 beforeEach(() => {
@@ -189,11 +200,13 @@ describe('login', () => {
 
 describe('logout', () => {
   it('calls mutateAsync, clears tokens, redirects to /login', async () => {
-    localStorage.setItem('accessToken', 'at')
-    localStorage.setItem('refreshToken', 'rt')
     mockMutateAsyncLogout.mockResolvedValueOnce({})
 
     const { result } = renderHook(() => useAuth(), { wrapper })
+
+    // Seed the session after mount so the boot-recovery effect does not rotate it.
+    localStorage.setItem('accessToken', 'at')
+    localStorage.setItem('refreshToken', 'rt')
 
     await act(async () => {
       await result.current.logout()
@@ -314,9 +327,85 @@ describe('logout edge cases', () => {
 })
 
 describe('loading property', () => {
-  it('always returns false', () => {
+  it('is false with no stored session', () => {
     const { result } = renderHook(() => useAuth(), { wrapper })
     expect(result.current.loading).toBe(false)
+    expect(result.current.user).toBeNull()
+  })
+
+  it('is false when a valid access token is stored (no boot refresh)', () => {
+    localStorage.setItem('accessToken', makeToken({ sub: 'u' }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    expect(result.current.loading).toBe(false)
+    expect(mockRefreshToken).not.toHaveBeenCalled()
+  })
+})
+
+describe('boot-time refresh recovery', () => {
+  function expiredToken(): string {
+    return makeToken({ sub: 'boot-user', exp: Math.floor(Date.now() / 1000) - 120 })
+  }
+
+  function freshToken(sub = 'boot-user'): string {
+    return makeToken({ sub, exp: Math.floor(Date.now() / 1000) + 3600 })
+  }
+
+  it('expired access token + successful refresh hydrates the user and replaces tokens', async () => {
+    localStorage.setItem('accessToken', expiredToken())
+    localStorage.setItem('refreshToken', 'rt-boot')
+    mockRefreshToken.mockResolvedValueOnce({
+      data: { accessToken: freshToken(), refreshToken: 'rt-boot-2' },
+    })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(mockRefreshToken).toHaveBeenCalledTimes(1)
+    expect(result.current.user?.username).toBe('boot-user')
+    expect(localStorage.getItem('refreshToken')).toBe('rt-boot-2')
+    const stored = localStorage.getItem('accessToken') ?? ''
+    const payload = JSON.parse(atob(stored.split('.')[1]))
+    expect(payload.exp * 1000).toBeGreaterThan(Date.now())
+  })
+
+  it('expired access token + failed refresh clears tokens and leaves user null', async () => {
+    localStorage.setItem('accessToken', expiredToken())
+    localStorage.setItem('refreshToken', 'rt-boot-bad')
+    mockRefreshToken.mockResolvedValueOnce({ error: 'expired' })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.user).toBeNull()
+    expect(localStorage.getItem('accessToken')).toBeNull()
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+  })
+
+  it('missing access token + refresh token present attempts a refresh and hydrates', async () => {
+    localStorage.setItem('refreshToken', 'rt-boot-only')
+    mockRefreshToken.mockResolvedValueOnce({
+      data: { accessToken: freshToken('only-refresh'), refreshToken: 'rt-boot-only-2' },
+    })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(mockRefreshToken).toHaveBeenCalledTimes(1)
+    expect(result.current.user?.username).toBe('only-refresh')
+  })
+
+  it('performs exactly one boot refresh under StrictMode', async () => {
+    localStorage.setItem('accessToken', expiredToken())
+    localStorage.setItem('refreshToken', 'rt-boot-strict')
+    const gate = deferred<{ data: { accessToken: string; refreshToken: string } }>()
+    mockRefreshToken.mockReturnValueOnce(gate.promise)
+    const { result } = renderHook(() => useAuth(), { wrapper: strictWrapper })
+    // The effect must stay pending (loading) until the single refresh resolves.
+    expect(result.current.loading).toBe(true)
+    gate.resolve({ data: { accessToken: freshToken(), refreshToken: 'rt-boot-strict-2' } })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(mockRefreshToken).toHaveBeenCalledTimes(1)
+    expect(result.current.user?.username).toBe('boot-user')
   })
 })
 
@@ -330,8 +419,9 @@ describe('permission refresh and session cutoff', () => {
   })
 
   it('refreshSession fails when the refresh call errors or returns no data', async () => {
-    localStorage.setItem('refreshToken', 'rt')
     const { result } = renderHook(() => useAuth(), { wrapper })
+    // Seed after mount so the boot-recovery effect does not consume the mocks.
+    localStorage.setItem('refreshToken', 'rt')
 
     mockRefreshToken.mockResolvedValueOnce({ error: 'expired' })
     await act(async () => {
@@ -345,11 +435,11 @@ describe('permission refresh and session cutoff', () => {
   })
 
   it('refreshSession fails closed when the rotated token cannot be parsed', async () => {
+    const { result } = renderHook(() => useAuth(), { wrapper })
     localStorage.setItem('refreshToken', 'rt')
     mockRefreshToken.mockResolvedValueOnce({
       data: { accessToken: 'not-a-jwt', refreshToken: 'rt2' },
     })
-    const { result } = renderHook(() => useAuth(), { wrapper })
 
     await act(async () => {
       expect(await result.current.refreshSession()).toBe(false)
@@ -357,6 +447,7 @@ describe('permission refresh and session cutoff', () => {
   })
 
   it('refreshSession returns the rotated gate state and handles a transport failure', async () => {
+    const { result } = renderHook(() => useAuth(), { wrapper })
     localStorage.setItem('refreshToken', 'rt')
     const token = makeToken({
       sub: 'u',
@@ -370,7 +461,6 @@ describe('permission refresh and session cutoff', () => {
     mockRefreshToken.mockResolvedValueOnce({
       data: { accessToken: token, refreshToken: 'rt2' },
     })
-    const { result } = renderHook(() => useAuth(), { wrapper })
 
     await act(async () => {
       expect(await result.current.refreshSession()).toBe(false)

@@ -45,7 +45,6 @@ vi.mock('./pages/Onboarding', () => ({
   OnboardingRoute: ({ children }: any) => <>{children}</>,
 }))
 vi.mock('./shared/components/PermissionRoute', () => ({ default: ({ children }: any) => <>{children}</> }))
-vi.mock('./App.css', () => ({}))
 
 import App from './App'
 

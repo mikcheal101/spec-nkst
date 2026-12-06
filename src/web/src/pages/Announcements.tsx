@@ -156,129 +156,105 @@ export default function Announcements() {
     : announcements
 
   const priorityBadge = (priority: string) => (
-    <span className={`badge badge-${priority === 'HIGH' || priority === 'URGENT' ? 'priority' : 'secondary'}`}>{priority}</span>
+    <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${priority === 'HIGH' || priority === 'URGENT' ? ' bg-warning-surface text-warning' : ' border border-line bg-surface-muted text-ink-secondary'}`}>{priority}</span>
   )
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page space-y-6">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">Announcements</h2>
-          <p className="page-subtitle">Manage church announcements</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Announcements</h2>
+          <p className="mt-1 text-sm text-ink-secondary page-subtitle">Manage church announcements</p>
         </div>
         {canCreate && (
-          <button className="btn btn-create" onClick={openCreate}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={openCreate}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span>New Announcement</span>
           </button>
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 320 }}>
-          <span style={{
-            position: 'absolute', left: '0.625rem', top: '50%', transform: 'translateY(-50%)',
-            color: 'var(--color-text-muted)', pointerEvents: 'none', display: 'flex',
-          }}>
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <IconSearch />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search announcements..."
-            style={{
-              width: '100%', padding: '0.4375rem 2rem 0.4375rem 2rem',
-              border: '1px solid var(--color-border)', borderRadius: 6,
-              background: 'var(--color-surface)', color: 'var(--color-text)',
-              fontSize: '0.8125rem', outline: 'none', fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
-            }}
-            onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+            placeholder="Search announcements..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
-            <button
-              style={{
-                position: 'absolute', right: '0.375rem', top: '50%', transform: 'translateY(-50%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: '1.125rem', height: '1.125rem', border: 'none', borderRadius: '50%',
-                background: 'var(--color-bg)', color: 'var(--color-text-muted)',
-                cursor: 'pointer', padding: 0,
-              }}
-              onClick={() => setQuery('')}
+            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => setQuery('')}
               aria-label="Clear search"
             >
               <IconX />
             </button>
           )}
         </div>
-        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: 'auto' }}>
+        <span className="text-xs text-ink-muted whitespace-nowrap ml-auto">
           {filtered.length} announcement{filtered.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {loading && (
-        <div className="settings-table-wrap">
+        <div className="overflow-x-auto settings-table-wrap">
           <Skeleton.Table rows={5} cols={5} />
         </div>
       )}
 
       {!loading && filtered.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
+        <div className="text-center px-4 py-16 text-ink-muted text-sm">
           {query ? 'No announcements match your search' : 'No announcements found'}
         </div>
       )}
 
       {!loading && filtered.length > 0 && (
-        <div className="settings-table-wrap" style={{ overflowX: 'auto' }}>
-          <table className="settings-table">
+        <div className="overflow-x-auto settings-table-wrap overflow-x-auto!" >
+          <table className="w-full border-collapse text-sm settings-table">
             <thead>
               <tr>
                 <th>Title</th>
                 <th>Content</th>
                 <th>Priority</th>
                 <th>Expires</th>
-                <th className="settings-th-actions">Actions</th>
+                <th className="text-right settings-th-actions">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((a) => (
                 <tr key={a.id}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                      <div style={{
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        width: 34, height: 34, borderRadius: '50%',
-                        background: 'linear-gradient(135deg, var(--color-primary), #5c0e0e)',
-                        color: '#fff', flexShrink: 0,
-                      }}>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex items-center justify-center w-[34px] h-[34px] rounded-full bg-[linear-gradient(135deg,var(--color-accent-strong),#5c0e0e)] text-white shrink-0">
                         <IconMegaphone />
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>{a.title}</div>
+                      <div className="font-semibold text-sm">{a.title}</div>
                     </div>
                   </td>
-                  <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>
-                    <span className="cell-truncate" style={{ maxWidth: 340 }} title={a.content}>
+                  <td className="text-[0.8125rem] text-ink-secondary">
+                    <span className="max-w-[16rem] truncate max-w-[340px]!"  title={a.content}>
                       {a.content.length > 80 ? a.content.slice(0, 80) + '…' : a.content}
                     </span>
                   </td>
-                  <td style={{ fontSize: '0.8125rem' }}>{priorityBadge(a.priority)}</td>
-                  <td style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{formatDate(a.expiresAt)}</td>
-                  <td className="settings-td-actions">
-                    <div className="btn-icon-group">
+                  <td className="text-[0.8125rem]">{priorityBadge(a.priority)}</td>
+                  <td className="text-[0.8125rem] text-ink-secondary whitespace-nowrap">{formatDate(a.expiresAt)}</td>
+                  <td className="text-right settings-td-actions">
+                    <div className="flex items-center gap-1">
                       {canView && (
-                        <button className="btn-icon" data-tooltip="View" aria-label="View" onClick={() => openView(a)}>
+                        <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" aria-label="View" onClick={() => openView(a)}>
                           <IconEye />
                         </button>
                       )}
                       {canUpdate && (
-                        <button className="btn-icon" data-tooltip="Edit" aria-label="Edit" onClick={() => openEdit(a)}>
+                        <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="Edit" aria-label="Edit" onClick={() => openEdit(a)}>
                           <IconEdit />
                         </button>
                       )}
                       {canDelete && (
-                        <button className="btn-icon btn-icon-danger" data-tooltip="Delete" aria-label="Delete" onClick={() => handleDelete(a)}>
+                        <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface" data-tooltip="Delete" aria-label="Delete" onClick={() => handleDelete(a)}>
                           <IconTrash />
                         </button>
                       )}
@@ -292,44 +268,44 @@ export default function Announcements() {
       )}
 
       {showForm && (
-        <div className="dialog-overlay" onClick={closeForm}>
-          <div className="dialog dialog-lg announcement-dialog" role="dialog" aria-modal="true" aria-label={editing ? 'Edit Announcement' : 'New Announcement'} onClick={(e) => e.stopPropagation()}>
-            <header className="modal-header">
-              <div className="modal-header-icon">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={closeForm}>
+          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl max-w-2xl announcement-dialog" role="dialog" aria-modal="true" aria-label={editing ? 'Edit Announcement' : 'New Announcement'} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
                 <IconMegaphone />
               </div>
-              <div className="modal-header-text">
+              <div className="text-sm text-ink-secondary">
                 <h3>{editing ? 'Edit Announcement' : 'New Announcement'}</h3>
-                <p className="modal-subtitle">
+                <p className="text-xs text-ink-muted">
                   {editing ? 'Update the announcement details below.' : 'Share an update with your congregation.'}
                 </p>
               </div>
-              <button type="button" className="close-btn" onClick={closeForm} aria-label="Close"><IconClose /></button>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeForm} aria-label="Close"><IconClose /></button>
             </header>
 
             <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label htmlFor="ann-title">Title <span className="required">*</span></label>
+              <div className="space-y-4 px-6 py-5">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="ann-title">Title <span className="text-danger">*</span></label>
                   <input id="ann-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Christmas Carol Service" autoFocus />
                 </div>
 
-                <div className="form-group">
-                  <label htmlFor="ann-content">Content <span className="required">*</span></label>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="ann-content">Content <span className="text-danger">*</span></label>
                   <textarea id="ann-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={4} placeholder="Write the announcement message…" />
                 </div>
 
-                <div className="form-row">
-                  <div className="form-group">
-                    <span className="form-label">Priority</span>
-                    <div className="seg-group" role="radiogroup" aria-label="Priority">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-sm font-medium text-ink">Priority</span>
+                    <div className="inline-flex rounded-md border border-line bg-surface-muted p-0.5" role="radiogroup" aria-label="Priority">
                       {PRIORITIES.map((p) => (
                         <button
                           type="button"
                           key={p}
                           role="radio"
                           aria-checked={form.priority === p}
-                          className={`seg-btn seg-${p.toLowerCase()}${form.priority === p ? ' active' : ''}`}
+                          className={`rounded px-2.5 py-1 text-xs font-medium seg-btn ${p === 'URGENT' ? 'text-danger' : p === 'HIGH' ? 'text-warning' : 'text-ink-secondary'} ${form.priority === p ? 'bg-accent text-on-accent active' : ''}`}
                           onClick={() => setForm({ ...form, priority: p })}
                         >
                           {p}
@@ -337,18 +313,18 @@ export default function Announcements() {
                       ))}
                     </div>
                   </div>
-                  <div className="form-group">
+                  <div className="flex flex-col gap-1.5">
                     <label htmlFor="ann-expires">Expires At</label>
                     <input id="ann-expires" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
                   </div>
                 </div>
 
-                <div className="form-group">
-                  <span className="form-label">Visible to Roles</span>
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-ink">Visible to Roles</span>
                   {roles.length === 0 ? (
-                    <p className="form-hint">No roles available.</p>
+                    <p className="text-xs text-ink-muted">No roles available.</p>
                   ) : (
-                    <div className="role-chips">
+                    <div className="flex flex-wrap items-center gap-2">
                       {roles.map((role) => {
                         const active = form.rolesAllowed.includes(role)
                         return (
@@ -356,7 +332,7 @@ export default function Announcements() {
                             type="button"
                             key={role}
                             aria-pressed={active}
-                            className={`role-chip${active ? ' active' : ''}`}
+                            className={`inline-flex items-center gap-1 rounded-pill bg-info-surface px-2.5 py-1 text-xs font-medium text-info role-chip ${active ? ' bg-accent text-on-accent active' : ''}`}
                             onClick={() => toggleRole(role)}
                           >
                             {role}
@@ -368,10 +344,10 @@ export default function Announcements() {
                 </div>
               </div>
 
-              <footer className="modal-footer">
-                <button type="button" className="btn btn-outline" onClick={closeForm} disabled={saving}>{t('common.cancel')}</button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving && <span className="mf-spinner" style={{ marginRight: '0.375rem' }} />}
+              <footer className="flex justify-end gap-2 border-t border-line px-6 py-4">
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={closeForm} disabled={saving}>{t('common.cancel')}</button>
+                <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={saving}>
+                  {saving && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner mr-1.5!"  />}
                   {saving ? t('common.loading') : (editing ? 'Save Changes' : t('common.save'))}
                 </button>
               </footer>
@@ -381,46 +357,46 @@ export default function Announcements() {
       )}
 
       {viewing && (
-        <div className="dialog-overlay" onClick={closeView}>
-          <div className="dialog dialog-lg announcement-dialog" role="dialog" aria-modal="true" aria-label={viewing.title} onClick={(e) => e.stopPropagation()}>
-            <header className="modal-header">
-              <div className="modal-header-icon">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={closeView}>
+          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl max-w-2xl announcement-dialog" role="dialog" aria-modal="true" aria-label={viewing.title} onClick={(e) => e.stopPropagation()}>
+            <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong">
                 <IconMegaphone />
               </div>
-              <div className="modal-header-text">
+              <div className="text-sm text-ink-secondary">
                 <h3>{viewing.title}</h3>
-                <p className="modal-subtitle">Announcement details</p>
+                <p className="text-xs text-ink-muted">Announcement details</p>
               </div>
-              <button type="button" className="close-btn" onClick={closeView} aria-label="Close"><IconClose /></button>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink" onClick={closeView} aria-label="Close"><IconClose /></button>
             </header>
 
-            <div className="modal-body">
-              <div className="view-meta">{priorityBadge(viewing.priority)}</div>
+            <div className="space-y-4 px-6 py-5">
+              <div className="text-xs text-ink-muted">{priorityBadge(viewing.priority)}</div>
 
-              <div className="view-block">
-                <span className="form-label">Content</span>
-                <p className="view-text">{viewing.content}</p>
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-ink">Content</span>
+                <p className="whitespace-pre-wrap text-sm text-ink-secondary">{viewing.content}</p>
               </div>
 
-              <div className="view-block">
-                <span className="form-label">Expires</span>
-                <p className="view-text">{formatDate(viewing.expiresAt)}</p>
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-ink">Expires</span>
+                <p className="whitespace-pre-wrap text-sm text-ink-secondary">{formatDate(viewing.expiresAt)}</p>
               </div>
 
-              <div className="view-block">
-                <span className="form-label">Visible to Roles</span>
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-ink">Visible to Roles</span>
                 {viewing.rolesAllowed?.length ? (
-                  <div className="role-chips">
-                    {viewing.rolesAllowed.map((r) => <span key={r} className="role-chip-view">{r}</span>)}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {viewing.rolesAllowed.map((r) => <span key={r} className="inline-flex items-center rounded-pill bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-ink-secondary">{r}</span>)}
                   </div>
                 ) : (
-                  <p className="form-hint">All roles</p>
+                  <p className="text-xs text-ink-muted">All roles</p>
                 )}
               </div>
             </div>
 
-            <footer className="modal-footer">
-              <button type="button" className="btn btn-primary" onClick={closeView}>Done</button>
+            <footer className="flex justify-end gap-2 border-t border-line px-6 py-4">
+              <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" onClick={closeView}>Done</button>
             </footer>
           </div>
         </div>

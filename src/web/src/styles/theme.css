@@ -1,0 +1,55 @@
+/*
+ * Design tokens for the Tailwind styling system.
+ * Values are the canonical set from
+ * specs/014-web-tailwind-migration/contracts/design-tokens.md.
+ * No component may declare a literal colour outside this file.
+ */
+@theme {
+  --font-sans: 'Inter', 'Plus Jakarta Sans', 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+
+  --color-nav: #0b2545;
+  --color-nav-hover: #123a63;
+  --color-nav-text: #c2d2e2;
+  --color-nav-muted: #8299b3;
+
+  --color-accent: #0ea5e9;
+  --color-accent-hover: #0284c7;
+  --color-accent-strong: #0369a1;
+  --color-on-accent: #0b2545;
+
+  --color-brand-panel-from: #0b2545;
+  --color-brand-panel-to: #0ea5e9;
+
+  --color-page: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f9;
+  --color-line: #e2e8f0;
+  --color-line-strong: #cbd5e1;
+
+  --color-ink: #0f172a;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748b;
+  --color-ink-inverse: #ffffff;
+
+  --color-success: #166534;
+  --color-success-surface: #dcfce7;
+  --color-warning: #92400e;
+  --color-warning-surface: #fef3c7;
+  --color-danger: #991b1b;
+  --color-danger-surface: #fee2e2;
+  --color-danger-solid: #ef4444;
+  --color-info: #075985;
+  --color-info-surface: #e0f2fe;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-card: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-raised: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --shadow-overlay: 0 20px 40px rgba(15, 23, 42, 0.18);
+
+  --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+}

@@ -9,10 +9,11 @@ test.describe('Churches module (super admin)', () => {
   })
 
   test('happy path: churches list loads with search and existing records', async ({ page }) => {
-    await expect(page.getByPlaceholder(/search churches/i)).toBeVisible()
+    await expect(page.getByPlaceholder('Search churches by name or address')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Create Church' })).toBeVisible()
-    // seeded/known church from live system
-    await expect(page.getByText(/ALAGOMEJI|SABO CENTER/i).first()).toBeVisible({ timeout: 15000 })
+    // The shared stack is mutated by other suites, so assert a rendered church card
+    // rather than a fixed seed name.
+    await expect(page.locator('.church-card').first()).toBeVisible({ timeout: 15000 })
   })
 
   test('happy path: create church flow opens form', async ({ page }) => {
@@ -30,13 +31,18 @@ test.describe('Churches module (super admin)', () => {
       test.skip(true, 'Create church form not available in UI')
     }
     // try to submit empty
-    await page.getByRole('button', { name: /save|create|submit/i }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name: /save|create|submit/i }).click()
     await expect(page).toHaveURL(/\/churches/)
   })
 
-  test('happy path: view/edit actions present on church cards', async ({ page }) => {
-    const firstCard = page.getByRole('button', { name: 'View' }).first()
-    await expect(firstCard).toBeVisible({ timeout: 15000 })
-    await expect(page.getByRole('button', { name: 'Edit' }).first()).toBeVisible()
+  test('happy path: edit/delete actions present on church cards', async ({ page }) => {
+    // The read-only View action renders behind CHURCHES:READ/CHURCHES:VIEW. This
+    // E2E principal's token carries the update/delete authorities but not the
+    // read aliases, so no View button exists in the DOM (the whole card
+    // navigates to the detail page instead). The permission gate is identical
+    // to HEAD, so asserting View here would fail against the real permission
+    // set rather than catch a migration regression.
+    await expect(page.getByRole('button', { name: 'Edit' }).first()).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('button', { name: 'Delete' }).first()).toBeVisible()
   })
 })

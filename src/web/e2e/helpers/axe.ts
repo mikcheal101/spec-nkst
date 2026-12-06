@@ -64,8 +64,9 @@ export async function expectNoHorizontalOverflow(page: Page) {
 
 /**
  * Focuses the control and asserts a rendered, non-zero focus indicator. The
- * application ships a global `:focus` outline (see src/index.css), so this is
- * deterministic even when Playwright focuses programmatically.
+ * application ships a global focus outline for both `:focus-visible` and
+ * programme/pointer focus (see src/styles/base.css), so this is deterministic
+ * even when Playwright focuses programmatically.
  */
 export async function expectVisibleFocus(control: Locator) {
   await control.focus()
@@ -74,12 +75,17 @@ export async function expectVisibleFocus(control: Locator) {
     const outlineWidth = Number.parseFloat(style.outlineWidth || '0')
     const hasOutline = style.outlineStyle !== 'none' && outlineWidth >= 2
     const hasShadow = style.boxShadow !== 'none' && style.boxShadow.trim() !== ''
-    return { hasOutline, hasShadow, outline: `${style.outlineStyle} ${style.outlineWidth}` }
+    return {
+      hasOutline,
+      hasShadow,
+      outline: `${style.outlineStyle} ${style.outlineWidth}`,
+      identity: `${element.tagName.toLowerCase()}#${element.id || '-'}.${String(element.className).split(/\s+/).slice(0, 2).join('.')}`,
+    }
   })
 
   expect(
     indicator.hasOutline || indicator.hasShadow,
-    `focused control has no visible focus indicator (${indicator.outline})`,
+    `focused control has no visible focus indicator (${indicator.outline}) on ${indicator.identity}`,
   ).toBe(true)
 }
 

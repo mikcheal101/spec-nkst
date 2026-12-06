@@ -62,9 +62,9 @@ export default function Projects() {
     { key: 'stepName', header: 'Step' },
     { key: 'createdAt', header: 'Created', render: (t: PendingTask) => new Date(t.createdAt).toLocaleDateString() },
     { key: 'actions', header: t('common.actions'), render: (t: PendingTask) => (
-      <div className="table-actions">
-        <button className="btn btn-sm" style={{ background: '#2e7d32', color: '#fff' }} onClick={() => handleApprove(t.stepId)} disabled={takeActionMut.isPending}>✓ Approve</button>
-        <button className="btn btn-sm" style={{ background: '#c62828', color: '#fff' }} onClick={() => handleReject(t.stepId)} disabled={takeActionMut.isPending}>✗ Reject</button>
+      <div className="flex items-center gap-1">
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-[#2e7d32]! text-white!"  onClick={() => handleApprove(t.stepId)} disabled={takeActionMut.isPending}>✓ Approve</button>
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-[#c62828]! text-white!"  onClick={() => handleReject(t.stepId)} disabled={takeActionMut.isPending}>✗ Reject</button>
       </div>
     )},
   ]
@@ -73,24 +73,24 @@ export default function Projects() {
     { key: 'id', header: 'ID' },
     { key: 'requestType', header: 'Type', render: (w: WorkflowInstance) => w.requestType.replace(/_/g, ' ') },
     { key: 'status', header: t('common.status'), render: (w: WorkflowInstance) => (
-      <span className={`badge badge-${w.status === 'APPROVED' ? 'success' : w.status === 'REJECTED' ? 'danger' : 'secondary'}`}>{w.status}</span>
+      <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${w.status === 'APPROVED' ? ' bg-success-surface text-success' : w.status === 'REJECTED' ? ' bg-danger-surface text-danger' : ' border border-line bg-surface-muted text-ink-secondary'}`}>{w.status}</span>
     )},
     { key: 'currentStepOrder', header: 'Step' },
     { key: 'createdAt', header: 'Created', render: (w: WorkflowInstance) => new Date(w.createdAt).toLocaleDateString() },
   ]
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page space-y-6">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">Projects</h2>
-          <p className="page-subtitle">Approval workflows and project tracking</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">Projects</h2>
+          <p className="mt-1 text-sm text-ink-secondary page-subtitle">Approval workflows and project tracking</p>
         </div>
       </div>
 
-      <div className="tabs">
-        <button className={`tab${tab === 'pending' ? ' active' : ''}`} onClick={() => setTab('pending')}>⏳ Pending Approval</button>
-        <button className={`tab${tab === 'all' ? ' active' : ''}`} onClick={() => setTab('all')}>📋 All Projects</button>
+      <div className="flex flex-wrap gap-1 border-b border-line pb-2">
+        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'pending' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('pending')}>⏳ Pending Approval</button>
+        <button className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted tab ${tab === 'all' ? ' bg-accent text-on-accent active' : ''}`} onClick={() => setTab('all')}>📋 All Projects</button>
       </div>
 
       {tab === 'pending' ? (

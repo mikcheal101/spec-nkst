@@ -79,4 +79,54 @@ describe('CredentialReveal', () => {
     expect(log).not.toHaveBeenCalled()
     expect(info).not.toHaveBeenCalled()
   })
+
+  it('is concealed by default when the reveal is not active', () => {
+    render(<CredentialReveal {...props} open={false} />)
+
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+    expect(screen.queryByText('0240000001')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('Plain!Passw0rd')
+  })
+
+  it('stays concealed after dismissal even when the parent keeps it open', () => {
+    const { rerender } = render(<CredentialReveal {...props} />)
+    fireEvent.click(screen.getByText('credentials.dismiss'))
+
+    // A parent that re-renders with the same `open` state must not resurrect the plaintext.
+    rerender(<CredentialReveal {...props} />)
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+
+    rerender(<CredentialReveal {...props} open={false} />)
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+  })
+
+  it('reveals only the new credential when a fresh offer is opened', () => {
+    const { rerender } = render(<CredentialReveal {...props} open={false} />)
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+
+    rerender(<CredentialReveal {...props} />)
+    expect(screen.getByText('Plain!Passw0rd')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('credentials.dismiss'))
+    rerender(
+      <CredentialReveal
+        {...props}
+        open={false}
+        username="0240000002"
+        temporaryPassword="Second!Passw0rd"
+      />,
+    )
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+    expect(screen.queryByText('Second!Passw0rd')).not.toBeInTheDocument()
+
+    rerender(
+      <CredentialReveal
+        {...props}
+        username="0240000002"
+        temporaryPassword="Second!Passw0rd"
+      />,
+    )
+    expect(screen.getByText('Second!Passw0rd')).toBeInTheDocument()
+    expect(screen.queryByText('Plain!Passw0rd')).not.toBeInTheDocument()
+  })
 })

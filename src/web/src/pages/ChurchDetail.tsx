@@ -14,7 +14,7 @@ import ConfirmDialog from '../shared/components/ConfirmDialog'
 // ─── Inline SVG icons ───
 
 const IconChevron = ({ open }: { open: boolean }) => (
-  <svg className={`cd-card-chevron${open ? ' is-open' : ''}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+  <svg className={`text-ink-muted cd-card-chevron ${open ? ' rotate-90' : ''}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
 )
 const IconSearch = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -46,18 +46,18 @@ const IconEye = () => (
 function CollapsibleCard({ title, count, defaultOpen = false, onAdd, children }: { title: string; count: number; defaultOpen?: boolean; onAdd?: () => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <section className={`cd-card${open ? ' is-open' : ''}`}>
-      <header className="cd-card-header" onClick={() => setOpen(!open)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(!open) } }}>
+    <section className={`min-w-0 rounded-card border border-line bg-surface shadow-card cd-card ${open ? '' : ''}`}>
+      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 cd-card-header" onClick={() => setOpen(!open)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(!open) } }}>
         <IconChevron open={open} />
-        <h2 className="cd-card-title">{title}</h2>
-        <span className="cd-card-badge">{count}</span>
+        <h2 className="text-base font-semibold text-ink cd-card-title">{title}</h2>
+        <span className="rounded-pill bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink-secondary cd-card-badge">{count}</span>
         {onAdd && (
-          <button className="cd-add-btn" onClick={(e) => { e.stopPropagation(); onAdd() }} title={`Assign ${title}`}>
+          <button className="text-xs font-semibold text-accent-strong hover:underline cd-add-btn" onClick={(e) => { e.stopPropagation(); onAdd() }} title={`Assign ${title}`}>
             <IconSearch />
           </button>
         )}
       </header>
-      <div className="cd-card-body">{children}</div>
+      <div className="p-5 cd-card-body">{children}</div>
     </section>
   )
 }
@@ -116,32 +116,32 @@ function SearchableTable<T extends Record<string, any>>({
   const colCount = columns.length + (actions ? 1 : 0)
 
   return (
-    <div className="st-table">
-      <div className="st-search">
+    <div className="w-full border-collapse text-sm">
+      <div className="relative st-search">
         <IconSearch />
-        <input className="st-search-input" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} />
-        {query && <button className="st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><IconX /></button>}
+        <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-3 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} />
+        {query && <button className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><IconX /></button>}
       </div>
-      <div className="st-scroll">
-        <table className="st-grid">
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm st-grid">
           <thead>
             <tr>
               {columns.map((col) => <th key={col.key}>{col.header}</th>)}
-              {actions && <th className="st-actions-th">Actions</th>}
+              {actions && <th className="text-right">Actions</th>}
             </tr>
           </thead>
           <tbody>
             {paged.length === 0 && (
-              <tr><td colSpan={colCount} className="st-empty">{emptyMessage}</td></tr>
+              <tr><td colSpan={colCount} className="p-8 text-center text-sm text-ink-muted">{emptyMessage}</td></tr>
             )}
             {paged.map((item, i) => (
               <tr key={(item as any).id ?? (item as any).assignmentId ?? i}>
                 {columns.map((col) => <td key={col.key}>{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
                 {actions && (
-                  <td className="st-actions-td">
-                    <div className="table-actions">
+                  <td className="text-right">
+                    <div className="flex items-center gap-1">
                       {actions.map((a) => (
-                        <button key={a.label} className="table-action-btn" onClick={() => a.onClick(item)} title={a.label}>
+                        <button key={a.label} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={() => a.onClick(item)} title={a.label}>
                           {a.icon}
                         </button>
                       ))}
@@ -153,19 +153,19 @@ function SearchableTable<T extends Record<string, any>>({
           </tbody>
         </table>
       </div>
-      <div className="st-footer">
-        <span className="st-count">{filtered.length} of {data.length}</span>
-        <div className="st-pagination">
-          <button className="st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+        <span className="text-xs text-ink-muted">{filtered.length} of {data.length}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
           {Array.from({ length: totalPages }, (_, i) => i)
             .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
             .map((i, idx, arr) => (
-              <span key={i} style={{ display: 'contents' }}>
-                {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="st-page-ellipsis">…</span>}
-                <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+              <span key={i} className="contents">
+                {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted">…</span>}
+                <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
               </span>
             ))}
-          <button className="st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
         </div>
       </div>
     </div>
@@ -358,53 +358,53 @@ function AssignPersonModal({
   }
 
   return (
-    <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog dialog-lg" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl dialog dialog-lg" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Assign {title}</h3>
 
-        <form onSubmit={handleSearch} className="assign-filters">
-          <div className="assign-filters-row">
-            <div className="form-group">
+        <form onSubmit={handleSearch} className="mb-4 space-y-3">
+          <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-1.5">
               <label>Name</label>
               <input type="text" value={filters.name} onChange={(e) => setFilter('name', e.target.value)} placeholder="Filter by name" />
             </div>
-            <div className="form-group">
+            <div className="flex flex-col gap-1.5">
               <label>Email</label>
               <input type="text" value={filters.email} onChange={(e) => setFilter('email', e.target.value)} placeholder="Filter by email" />
             </div>
-            <div className="form-group">
+            <div className="flex flex-col gap-1.5">
               <label>Phone</label>
               <input type="text" value={filters.phone} onChange={(e) => setFilter('phone', e.target.value)} placeholder="Filter by phone" />
             </div>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={searching}>
+          <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={searching}>
             {searching ? '…' : <><IconSearch /> Search</>}
           </button>
         </form>
 
-        <div className="assign-results-wrapper">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
           {!searched ? (
-            <p className="assign-hint">Enter search criteria above and click Search to find people.</p>
+            <p className="text-xs text-ink-muted">Enter search criteria above and click Search to find people.</p>
           ) : paged.length === 0 ? (
-            <p className="st-empty" style={{ padding: '1rem 0' }}>No matching people found</p>
+            <p className="p-8 text-center text-sm text-ink-muted px-0! py-4!" >No matching people found</p>
           ) : (
-            <table className="st-grid assign-results-table">
+            <table className="w-full border-collapse text-sm st-grid">
               <thead>
                 <tr>
                   <th>Name</th>
                   <th>Email</th>
                   <th>Phone</th>
-                  <th className="st-actions-th" style={{ width: '6rem' }}>Action</th>
+                  <th className="text-right w-[6rem]!" >Action</th>
                 </tr>
               </thead>
               <tbody>
                 {paged.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span style={{marginLeft:'0.5rem', fontSize:'0.75rem', color:'var(--color-text-muted)'}}>(no linked user)</span> : null}</td>
+                    <td>{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span className="ml-2 text-xs text-ink-muted">(no linked user)</span> : null}</td>
                     <td>{p.email || p.emailAddress || '—'}</td>
                     <td>{p.phoneNumber || p.tel || '—'}</td>
-                    <td className="st-actions-td">
-                      <button className="btn btn-primary btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
+                    <td className="text-right">
+                      <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs btn btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
                         {assigning === p.id ? '…' : <><IconUserPlus /> Assign</>}
                       </button>
                     </td>
@@ -416,25 +416,25 @@ function AssignPersonModal({
         </div>
 
         {searched && totalElements > 0 && (
-          <div className="st-footer" style={{ borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem', marginTop: '0.25rem' }}>
-            <span className="st-count">{totalElements} total</span>
-            <div className="st-pagination">
-              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)}>‹</button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t! border-line! pt-3! mt-1!" >
+            <span className="text-xs text-ink-muted">{totalElements} total</span>
+            <div className="flex flex-wrap items-center gap-1">
+              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)}>‹</button>
               {Array.from({ length: totalPages }, (_, i) => i)
                 .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
                 .map((i, idx, arr) => (
-                  <span key={i} style={{ display: 'contents' }}>
-                    {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="st-page-ellipsis">…</span>}
-                    <button className={`st-page-btn${i === safePage ? ' st-page-btn--active' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
+                  <span key={i} className="contents">
+                    {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted">…</span>}
+                    <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
                   </span>
                 ))}
-              <button className="st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)}>›</button>
+              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)}>›</button>
             </div>
           </div>
         )}
 
-        <div className="dialog-actions" style={{ marginTop: '1rem' }}>
-          <button className="btn btn-outline" onClick={onClose}>Cancel</button>
+        <div className="mt-6 flex justify-end gap-2 mt-4!" >
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={onClose}>Cancel</button>
         </div>
       </div>
     </div>
@@ -474,25 +474,25 @@ function EditPositionModal({
   }
 
   return (
-    <div className="dialog-overlay" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={`Edit ${holder.name}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" role="dialog" aria-modal="true" aria-label={`Edit ${holder.name}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Edit {holder.name}</h3>
-        <form onSubmit={handleSubmit} className="dialog-form">
-          <div className="form-group">
-            <label>Name <span className="required">*</span></label>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="flex flex-col gap-1.5">
+            <label>Name <span className="text-danger">*</span></label>
             <input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
-          <div className="form-group">
+          <div className="flex flex-col gap-1.5">
             <label>Phone</label>
             <input type="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
           </div>
-          <div className="form-group">
+          <div className="flex flex-col gap-1.5">
             <label>Email</label>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
-          <div className="dialog-actions">
-            <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={onClose}>Cancel</button>
+            <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={saving}>
               {saving ? '…' : <><IconCheck /> Save</>}
             </button>
           </div>
@@ -644,10 +644,10 @@ export default function ChurchDetail() {
 
   if (churchLoading) {
     return (
-      <div className="cd-page">
-        <div style={{ padding: '1.5rem' }}>
+      <div className="space-y-6 cd-page">
+        <div className="p-6">
           <Skeleton.Card rows={2} />
-          <div style={{ marginTop: '1.5rem' }}>
+          <div className="mt-6">
             <Skeleton.Table rows={4} cols={4} />
           </div>
         </div>
@@ -657,10 +657,10 @@ export default function ChurchDetail() {
 
   if (!church) {
     return (
-      <div className="cd-page">
-        <div className="cd-empty">
+      <div className="space-y-6 cd-page">
+        <div className="p-6 text-center text-sm text-ink-muted cd-empty">
           <h2>{t('churches.notFound')}</h2>
-          <button className="btn btn-outline" onClick={() => navigate('/churches')}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => navigate('/churches')}>
             <IconArrowLeft /> {t('common.back')}
           </button>
         </div>
@@ -720,44 +720,44 @@ export default function ChurchDetail() {
   ]
 
   return (
-    <div className="cd-page">
-      <nav className="cd-breadcrumb">
-        <button className="cd-breadcrumb-link" onClick={() => navigate('/churches')}>
+    <div className="space-y-6 cd-page">
+      <nav className="flex flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
+        <button className="text-info hover:underline cd-breadcrumb-link" onClick={() => navigate('/churches')}>
           <IconArrowLeft /> Churches
         </button>
-        <span className="cd-breadcrumb-sep">/</span>
-        <span className="cd-breadcrumb-current">{c.name}</span>
+        <span className="text-line-strong cd-breadcrumb-sep">/</span>
+        <span className="font-medium text-ink cd-breadcrumb-current">{c.name}</span>
       </nav>
 
-      <header className="cd-hero">
-        <div className="cd-hero-top">
-          <h1 className="cd-hero-title">{c.name}</h1>
-          <span className="cd-hero-badge">#{c.id}</span>
+      <header className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
+        <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
+          <h1 className="text-xl font-semibold text-ink cd-hero-title">{c.name}</h1>
+          <span className="inline-flex items-center rounded-pill bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info cd-hero-badge">#{c.id}</span>
           {churchAdmin && (
-            <span className="cd-hero-admin-badge">
+            <span className="inline-flex items-center rounded-pill bg-warning-surface px-2.5 py-0.5 text-xs font-semibold text-warning cd-hero-admin-badge">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
               Admin: {churchAdmin.firstName} {churchAdmin.lastName}
             </span>
           )}
         </div>
-        <p className="cd-hero-address">{c.address}</p>
-        <div className="cd-hero-meta">
-          <div className="cd-hero-meta-item">
-            <span className="cd-hero-meta-label">Parent Church</span>
-            <span className="cd-hero-meta-value">{parentName()}</span>
+        <p className="text-sm text-ink-secondary cd-hero-address">{c.address}</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 cd-hero-meta">
+          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Parent Church</span>
+            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{parentName()}</span>
           </div>
-          <div className="cd-hero-meta-item">
-            <span className="cd-hero-meta-label">Members</span>
-            <span className="cd-hero-meta-value">{membersList.length}</span>
+          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Members</span>
+            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{membersList.length}</span>
           </div>
-          <div className="cd-hero-meta-item">
-            <span className="cd-hero-meta-label">Sub Churches</span>
-            <span className="cd-hero-meta-value">{subChurches.length}</span>
+          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Sub Churches</span>
+            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{subChurches.length}</span>
           </div>
         </div>
       </header>
 
-      <div className="cd-tables">
+      <div className="grid gap-4 lg:grid-cols-2 cd-tables">
         {visiblePositions.map((key) => (
           <CollapsibleCard key={key} title={key.charAt(0).toUpperCase() + key.slice(1)} count={c[key]?.length ?? 0} onAdd={() => setAssignTarget(key)}>
             <SearchableTable
@@ -786,10 +786,10 @@ export default function ChurchDetail() {
 
         {canManageAssignments && (
         <CollapsibleCard title="Sub-Church Administrators" count={adminAssignments.length}>
-          {assignmentsLoading ? <p style={{padding:'0.75rem'}}>Loading...</p> : (
+          {assignmentsLoading ? <p className="p-3">Loading...</p> : (
           <>
-          <div style={{display:'flex', justifyContent:'flex-end', marginBottom:'0.75rem'}}>
-            <button className="btn btn-primary btn-sm" onClick={() => setShowAssignAdmin(true)}><IconUserPlus /> Assign Admin</button>
+          <div className="flex justify-end mb-3">
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAssignAdmin(true)}><IconUserPlus /> Assign Admin</button>
           </div>
           <SearchableTable
             data={adminAssignments as any[]}
@@ -817,18 +817,18 @@ export default function ChurchDetail() {
             data={membersList}
             columns={[
               { key: 'name', header: 'Name', render: (p: Person) => (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 500 }}>
-                  <span className="crud-avatar-sm">{p.firstName?.charAt(0)}{p.lastName?.charAt(0)}</span>
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/10 text-xs font-bold text-accent-strong">{p.firstName?.charAt(0)}{p.lastName?.charAt(0)}</span>
                   {p.firstName} {p.lastName}
                 </span>
               )},
               { key: 'emailAddress', header: 'Email', render: (p: Person) => p.emailAddress || '—' },
               { key: 'tel', header: 'Phone', render: (p: Person) => p.tel || '—' },
               { key: 'gender', header: 'Gender', render: (p: Person) => (
-                <span className="crud-gender">{p.gender}</span>
+                <span className="text-xs text-ink-secondary">{p.gender}</span>
               )},
               { key: 'status', header: 'Status', render: (p: Person) => (
-                <span className={`status-badge ${(p.isBaptised ?? p.baptised) ? 'status-active' : 'status-inactive'}`}>
+                <span className={`inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-semibold ${(p.isBaptised ?? p.baptised) ? ' bg-success-surface text-success' : ' bg-surface-muted text-ink-muted'}`}>
                   {(p.isBaptised ?? p.baptised) ? 'Communicant Member' : 'Non Communicant Member'}
                 </span>
               )},

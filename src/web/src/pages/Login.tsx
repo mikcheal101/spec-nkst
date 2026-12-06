@@ -35,8 +35,8 @@ export default function Login() {
 
   return (
     <AuthLayout title={t('auth.signInTitle')}>
-      <form onSubmit={handleSubmit} className="auth-form">
-        <div className="form-group">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 auth-form">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="username">{t('auth.username')}</label>
           <input
             id="username"
@@ -48,7 +48,7 @@ export default function Login() {
             autoFocus
           />
         </div>
-        <div className="form-group">
+        <div className="flex flex-col gap-1.5">
           <label htmlFor="password">{t('auth.password')}</label>
           <input
             id="password"
@@ -59,10 +59,10 @@ export default function Login() {
             autoComplete="current-password"
           />
         </div>
-        <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>
-          {submitting ? <><span className="spinner" />{t('auth.signingIn')}</> : t('auth.signIn')}
+        <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong w-full" disabled={submitting}>
+          {submitting ? <><span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent spinner" />{t('auth.signingIn')}</> : t('auth.signIn')}
         </button>
-        <div className="auth-links">
+        <div className="text-right text-sm">
           <Link to="/forgot-password">{t('auth.forgotPassword')}</Link>
         </div>
       </form>

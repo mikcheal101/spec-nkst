@@ -11,25 +11,25 @@ interface SkeletonProps {
 function Skeleton({ width, height = 14, borderRadius, className = '', style }: SkeletonProps) {
   return (
     <div
-      className={`skeleton ${className}`}
+      className={`animate-pulse rounded-md bg-surface-muted skeleton ${className}`}
       style={{ width, height, borderRadius, ...style }}
     />
   )
 }
 
 function Circle({ size = 34, className = '', style }: { size?: number; className?: string; style?: React.CSSProperties }) {
-  return <Skeleton width={size} height={size} borderRadius="50%" className={`skeleton-circle ${className}`} style={style} />
+  return <Skeleton width={size} height={size} borderRadius="50%" className={`rounded-full skeleton-circle ${className}`} style={style} />
 }
 
 function Card({ rows = 3, className = '' }: { rows?: number; className?: string }) {
   return (
-    <div className={`skeleton-card ${className}`}>
+    <div className={`rounded-card border border-line bg-surface p-5 shadow-card skeleton-card ${className}`}>
       {Array.from({ length: rows }, (_, i) => (
         <Skeleton
           key={i}
           width={i === rows - 1 ? '60%' : '100%'}
           height={14}
-          style={{ marginBottom: i < rows - 1 ? '0.625rem' : 0 }}
+          className={i < rows - 1 ? 'mb-2.5' : ''}
         />
       ))}
     </div>
@@ -38,7 +38,7 @@ function Card({ rows = 3, className = '' }: { rows?: number; className?: string 
 
 function Table({ rows = 5, cols = 4, className = '' }: { rows?: number; cols?: number; className?: string }) {
   return (
-    <table className={`skeleton-table ${className}`}>
+    <table className={`w-full border-collapse skeleton-table ${className}`}>
       <thead>
         <tr>
           {Array.from({ length: cols }, (_, i) => (

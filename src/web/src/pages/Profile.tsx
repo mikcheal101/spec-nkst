@@ -14,20 +14,10 @@ import LoadingSpinner from '../shared/components/LoadingSpinner'
 const TABS = ['personalInfo', 'security'] as const
 type Tab = (typeof TABS)[number]
 
-const iconStyle: React.CSSProperties = {
-  position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)',
-  color: 'var(--color-text-muted)', fontSize: '1rem', pointerEvents: 'none',
-  lineHeight: 1,
-}
-
-const inputWrapStyle: React.CSSProperties = {
-  position: 'relative', display: 'flex', alignItems: 'center',
-}
-
 function InputWrap({ icon, children }: { icon: string; children: ReactNode }) {
   return (
-    <div style={inputWrapStyle}>
-      <span style={iconStyle}>{icon}</span>
+    <div className="relative flex items-center">
+      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base leading-none text-ink-muted">{icon}</span>
       {children}
     </div>
   )
@@ -100,18 +90,18 @@ function AccountProfileSection() {
   }
 
   return (
-    <section className="account-profile" data-testid="account-profile-section">
+    <section className="space-y-6" data-testid="account-profile-section">
       <h3>{t('profile.account.title')}</h3>
-      <p className="form-hint">{t('profile.account.description')}</p>
+      <p className="text-xs text-ink-muted">{t('profile.account.description')}</p>
       {incomplete && (
-        <div className="alert alert-warning" role="status">
+        <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-warning/25 bg-warning-surface text-warning" role="status">
           <p>{t('profile.account.incomplete')}</p>
           <Link to="/onboarding">{t('profile.account.goToOnboarding')}</Link>
         </div>
       )}
       <form onSubmit={handleSubmit} noValidate>
         {(['fullName', 'email', 'phoneNumber'] as const).map((field) => (
-          <div className="form-group" key={field}>
+          <div className="flex flex-col gap-1.5" key={field}>
             <label htmlFor={`account-${field}`}>{t(`onboarding.fields.${field}`)}</label>
             <input
               id={`account-${field}`}
@@ -127,7 +117,7 @@ function AccountProfileSection() {
             {form[field] && (
               <button
                 type="button"
-                className="btn-link"
+                className="border-transparent bg-transparent px-0 text-info underline-offset-2 hover:underline"
                 disabled={incomplete}
                 onClick={() => {
                   setForm((prev) => ({ ...prev, [field]: '' }))
@@ -141,13 +131,13 @@ function AccountProfileSection() {
         ))}
 
         {confirmClear && (
-          <div className="alert alert-warning" role="alert">
+          <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-warning/25 bg-warning-surface text-warning" role="alert">
             <p>{t('profile.account.clearWarning')}</p>
           </div>
         )}
-        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {error && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">{error}</div>}
 
-        <button type="submit" className="btn btn-primary" disabled={mutation.isPending} data-testid="account-profile-save">
+        <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={mutation.isPending} data-testid="account-profile-save">
           {mutation.isPending
             ? t('common.saving')
             : confirmClear ? t('profile.account.confirmClear') : t('common.save')}
@@ -261,36 +251,30 @@ export default function Profile() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
+    <div className="page space-y-6">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">{t('profile.title')}</h2>
-          <p className="page-subtitle">{t('profile.description')}</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('profile.title')}</h2>
+          <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('profile.description')}</p>
         </div>
       </div>
 
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '1.5rem' }}>
-          <div style={{
-            width: 80, height: 80, borderRadius: '50%',
-            background: 'var(--color-primary)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '2rem', color: '#fff', fontWeight: 700,
-            flexShrink: 0,
-          }}>
+      <div className="rounded-card border border-line bg-surface p-5 shadow-card">
+        <div className="flex items-center gap-6 mb-6">
+          <div className="w-[80px] h-[80px] rounded-full bg-accent-strong flex items-center justify-center text-[2rem] text-white font-bold shrink-0">
             {user?.username?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: '1.25rem' }}>{user?.username}</h3>
-            <p style={{ margin: '0.25rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>
+            <h3 className="m-0 text-xl">{user?.username}</h3>
+            <p className="m-[0.25rem_0_0] text-ink-secondary text-sm">
               {user?.roles?.join(', ') || (user?.churchId ? t('profile.churchAdmin') : t('profile.superAdmin'))}
             </p>
           </div>
         </div>
 
-        <div className="tabs">
+        <div className="flex flex-wrap gap-1 border-b border-line pb-2">
           {TABS.map((key) => (
-            <button key={key} className={`tab${tab === key ? ' active' : ''}`} onClick={() => setTab(key)}>
+            <button key={key} className={`inline-flex items-center rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted ${tab === key ? ' bg-accent text-on-accent' : ''}`} onClick={() => setTab(key)}>
               {t(`profile.tab.${key}`)}
             </button>
           ))}
@@ -300,68 +284,68 @@ export default function Profile() {
           <>
           {showAccountProfile && <AccountProfileSection />}
           {profileLoading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem 0' }}>
+            <div className="flex justify-center px-0 py-12">
               <LoadingSpinner size={36} />
             </div>
           ) : profileError ? (
-            <div className="alert alert-danger" role="alert" data-testid="profile-load-error">
+            <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-danger" role="alert" data-testid="profile-load-error">
               <div>{profileLoadError instanceof Error ? profileLoadError.message : t('common.error')}</div>
-              <button type="button" className="btn btn-outline" style={{ marginTop: '0.75rem' }} onClick={() => void refetchProfile()}>{t('common.retry') || 'Retry'}</button>
+              <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted mt-3!"  onClick={() => void refetchProfile()}>{t('common.retry') || 'Retry'}</button>
             </div>
           ) : (
             <form onSubmit={handleSave} noValidate>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>{t('members.firstName')}</label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="profile-first-name">{t('members.firstName')}</label>
                   <InputWrap icon="👤">
-                    <input name="firstName" value={form.firstName} onChange={handleChange} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                    <input id="profile-first-name" name="firstName" value={form.firstName} onChange={handleChange} className="pl-9 w-full"/>
                   </InputWrap>
                 </div>
-                <div className="form-group">
-                  <label>{t('members.lastName')}</label>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="profile-last-name">{t('members.lastName')}</label>
                   <InputWrap icon="👤">
-                    <input name="lastName" value={form.lastName} onChange={handleChange} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                    <input id="profile-last-name" name="lastName" value={form.lastName} onChange={handleChange} className="pl-9 w-full"/>
                   </InputWrap>
                 </div>
               </div>
-              <div className="form-group">
-                <label>{t('members.middleName')}</label>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-middle-name">{t('members.middleName')}</label>
                 <InputWrap icon="👤">
-                  <input name="middleName" value={form.middleName} onChange={handleChange} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                  <input id="profile-middle-name" name="middleName" value={form.middleName} onChange={handleChange} className="pl-9 w-full"/>
                 </InputWrap>
               </div>
-              <div className="form-group">
-                <label>{t('members.email')}</label>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-email">{t('members.email')}</label>
                 <InputWrap icon="✉️">
-                  <input name="emailAddress" type="email" value={form.emailAddress} onChange={handleChange} aria-invalid={!!fieldErrors.emailAddress} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                  <input id="profile-email" name="emailAddress" type="email" value={form.emailAddress} onChange={handleChange} aria-invalid={!!fieldErrors.emailAddress} className="pl-9 w-full"/>
                 </InputWrap>
-                {fieldErrors.emailAddress && <div className="form-error" role="alert">{fieldErrors.emailAddress}</div>}
+                {fieldErrors.emailAddress && <div className="form-error text-xs font-medium text-danger" role="alert">{fieldErrors.emailAddress}</div>}
               </div>
-              <div className="form-group">
-                <label>{t('auth.phoneNumber')}</label>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-phone">{t('auth.phoneNumber')}</label>
                 <InputWrap icon="📞">
-                  <input name="tel" value={form.tel} onChange={handleChange} aria-invalid={!!fieldErrors.tel} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                  <input id="profile-phone" name="tel" value={form.tel} onChange={handleChange} aria-invalid={!!fieldErrors.tel} className="pl-9 w-full"/>
                 </InputWrap>
-                {fieldErrors.tel && <div className="form-error" role="alert">{fieldErrors.tel}</div>}
+                {fieldErrors.tel && <div className="form-error text-xs font-medium text-danger" role="alert">{fieldErrors.tel}</div>}
               </div>
-              <div className="form-group">
-                <label>{t('auth.username')}</label>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-username">{t('auth.username')}</label>
                 <InputWrap icon="🔑">
-                  <input value={user?.username || profile?.username || ''} disabled style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                  <input id="profile-username" value={user?.username || profile?.username || ''} disabled className="pl-9 w-full"/>
                 </InputWrap>
               </div>
               {refreshWarning && (
-                <div className="alert alert-warning" role="status" data-testid="profile-refresh-warning" style={{ marginTop: '1rem' }}>
+                <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-warning/25 bg-warning-surface text-warning mt-4!" role="status" data-testid="profile-refresh-warning" >
                   <div>{refreshWarning}</div>
-                  <button type="button" className="btn btn-outline" style={{ marginTop: '0.5rem' }} onClick={() => { setRefreshWarning(null); void refetchProfile() }}>{t('common.retry') || 'Retry'}</button>
+                  <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted mt-2!"  onClick={() => { setRefreshWarning(null); void refetchProfile() }}>{t('common.retry') || 'Retry'}</button>
                 </div>
               )}
-              <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.75rem' }}>
-                <button type="submit" className="btn btn-primary" disabled={updateProfileMut.isPending || !dirty} data-testid="profile-save" data-dirty={dirty ? 'true' : 'false'}>
+              <div className="mt-6 flex gap-3">
+                <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={updateProfileMut.isPending || !dirty} data-testid="profile-save" data-dirty={dirty ? 'true' : 'false'}>
                   {updateProfileMut.isPending ? t('common.saving') : t('common.save')}
                 </button>
                 {dirty && (
-                  <button type="button" className="btn btn-outline" onClick={() => {
+                  <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => {
                     setDirty(false)
                     setFieldErrors({})
                     setRefreshWarning(null)
@@ -384,32 +368,32 @@ export default function Profile() {
 
         {tab === 'security' && (
           <form onSubmit={handleChangePassword}>
-            <div className="form-group">
-              <label>{t('profile.currentPassword')}</label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-current-password">{t('profile.currentPassword')}</label>
               <InputWrap icon="🔒">
-                <input name="currentPassword" type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })} required style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                <input id="profile-current-password" name="currentPassword" type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })} required className="pl-9 w-full"/>
               </InputWrap>
             </div>
-            <div className="form-group">
-              <label>{t('profile.newPassword')}</label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-new-password">{t('profile.newPassword')}</label>
               <InputWrap icon="🔒">
-                <input name="newPassword" type="password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} required minLength={8} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                <input id="profile-new-password" name="newPassword" type="password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
               </InputWrap>
             </div>
-            <div className="form-group">
-              <label>{t('profile.confirmPassword')}</label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-confirm-password">{t('profile.confirmPassword')}</label>
               <InputWrap icon="🔒">
-                <input name="confirmPassword" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} required minLength={8} style={{ paddingLeft: '2.25rem', width: '100%' }} />
+                <input id="profile-confirm-password" name="confirmPassword" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
               </InputWrap>
             </div>
-            <div className="form-group">
-              <label>Step-up confirmation password (required for protected accounts)</label>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="profile-step-up-password">Step-up confirmation password (required for protected accounts)</label>
               <InputWrap icon="🛡️">
-                <input name="stepUpPassword" type="password" value={pwForm.stepUpPassword} onChange={(e) => setPwForm({ ...pwForm, stepUpPassword: e.target.value })} style={{ paddingLeft: '2.25rem', width: '100%' }} placeholder="Enter password again for sensitive action" />
+                <input id="profile-step-up-password" name="stepUpPassword" type="password" value={pwForm.stepUpPassword} onChange={(e) => setPwForm({ ...pwForm, stepUpPassword: e.target.value })} className="pl-9 w-full" placeholder="Enter password again for sensitive action" />
               </InputWrap>
             </div>
-            <div style={{ marginTop: '1.25rem' }}>
-              <button type="submit" className="btn btn-primary" disabled={changePwMut.isPending}>
+            <div className="mt-5">
+              <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={changePwMut.isPending}>
                 {changePwMut.isPending ? t('common.saving') : t('profile.updatePassword')}
               </button>
             </div>

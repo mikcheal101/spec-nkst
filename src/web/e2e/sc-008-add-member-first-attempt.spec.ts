@@ -92,7 +92,11 @@ async function mockBackend(page: Page, creates: RecordedCreate[]) {
 
 test.describe('SC-008 add-member first attempt', () => {
   test(`completes with the correct church on the first attempt in >= ${TARGET}% of ${ATTEMPTS} attempts`, async ({ page }) => {
-    test.setTimeout(120_000)
+    // 20 mocked dialog cycles measure 11-27 s on every project (Edge 11.1 s, Chromium 18-22 s,
+    // Firefox 16-18 s, WebKit 25-27 s). 180 s keeps ~6x headroom for a loaded runner while
+    // still failing fast: the earlier 120 s/240 s/360 s budgets only ever fired because of the
+    // unbounded clean-up click fixed below, never because the journey itself was slow.
+    test.setTimeout(180_000)
     const creates: RecordedCreate[] = []
     await authenticate(page)
     await mockBackend(page, creates)
@@ -107,7 +111,7 @@ test.describe('SC-008 add-member first attempt', () => {
       await page.goto('/members')
       await page.getByRole('button', { name: /add member/i }).click()
       const dialog = page.getByRole('dialog', { name: /add member/i })
-      await expect(dialog).toBeVisible()
+      await expect(dialog).toBeVisible({ timeout: 15000 })
 
       await dialog.locator('#member-first-name').fill(`Attempt${attempt}`)
       await dialog.locator('#member-last-name').fill('Member')
@@ -117,20 +121,23 @@ test.describe('SC-008 add-member first attempt', () => {
       await churchInput.click()
       await churchInput.fill(target.name)
       await dialog.getByRole('option', { name: new RegExp(`^${target.name}\\b`) }).click()
-      await expect(dialog.locator(`[aria-label="Selected church: ${target.name}"]`)).toBeVisible()
+      await expect(dialog.locator(`[aria-label="Selected church: ${target.name}"]`)).toBeVisible({ timeout: 15000 })
 
       // One Save only: a retry means the first attempt failed SC-008.
       await dialog.getByRole('button', { name: /^save$/i }).click()
-      await expect.poll(() => creates.length).toBeGreaterThan(before)
+      await expect.poll(() => creates.length, { timeout: 30000 }).toBeGreaterThan(before)
 
       const submitted = creates[creates.length - 1].churchId
       const ok = submitted === target.id
       if (ok) successes++
       results.push({ attempt: attempt + 1, target: target.name, submittedChurchId: submitted, ok })
 
-      // Close any optimistic dialog state before the next attempt.
-      const stillOpen = await dialog.isVisible().catch(() => false)
-      if (stillOpen) await dialog.getByRole('button', { name: /cancel|close/i }).click().catch(() => undefined)
+      // A successful Save unmounts the form and renders the outcome panel on the page, so the
+      // dialog is expected to disappear on its own. Wait for that explicitly: probing
+      // isVisible() and then clicking Close races the unmount, and a locator action with no
+      // per-step timeout waits for the *remaining test budget* (a 6-minute stall that looked
+      // like a 20x slowdown). The scoped name also avoids matching both Close and Cancel.
+      await expect(dialog).toBeHidden({ timeout: 15000 })
     }
 
     const percentage = (successes / ATTEMPTS) * 100
@@ -146,7 +153,6 @@ test.describe('SC-008 add-member first attempt', () => {
       body: JSON.stringify(evidence, null, 2),
       contentType: 'application/json',
     })
-    // eslint-disable-next-line no-console
     console.log(`SC008_EVIDENCE attempts=${ATTEMPTS} successes=${successes} percentage=${percentage.toFixed(2)} threshold=${TARGET}`)
 
     expect(creates).toHaveLength(ATTEMPTS)

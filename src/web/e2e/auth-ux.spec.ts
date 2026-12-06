@@ -8,13 +8,44 @@ test.describe('UX: Form Focus & Keyboard Navigation', () => {
     const count = await inputs.count()
     expect(count).toBeGreaterThan(0)
 
+    // Read the computed indicator instead of hard-coding one CSS property. The
+    // migrated inputs paint focus with `focus:ring-2 ring-accent/25` plus an
+    // accent border utility; the ring is a `box-shadow`, so a border-color
+    // assertion would fail even though the control is visibly focused. What
+    // must hold is: blurred and focused states differ, and the focused state
+    // exposes a non-transparent outline or ring.
+    const readIndicator = (locator: typeof inputs) =>
+      locator.evaluate((element) => {
+        const style = window.getComputedStyle(element)
+        const outlineWidth = Number.parseFloat(style.outlineWidth || '0')
+        const shadow = (style.boxShadow || 'none').trim()
+        const shadowIsTransparent =
+          shadow === 'none' ||
+          shadow === '' ||
+          /rgba\(0,\s*0,\s*0,\s*0\)/.test(shadow) ||
+          /oklab\(0 0 0 \/ 0\)/.test(shadow)
+        return {
+          hasOutline: style.outlineStyle !== 'none' && outlineWidth >= 2,
+          hasShadow: !shadowIsTransparent,
+          signature: `${style.outlineWidth}|${style.outlineStyle}|${style.outlineColor}|${shadow}|${style.borderColor}`,
+        }
+      })
+
     for (let i = 0; i < count; i++) {
       const input = inputs.nth(i)
+      const inputId = await input.getAttribute('id')
+      await input.evaluate((element) => (element as HTMLElement).blur())
+      const blurred = await readIndicator(input)
       await input.focus()
-      // The app uses focus-visible for focus styling (outline on :focus-visible, not :focus)
-      // This is a valid modern accessibility pattern
-      // Computed style resolves CSS vars; primary is #8b1a1a = rgb(139, 26, 26)
-      await expect(input).toHaveCSS('border-color', 'rgb(139, 26, 26)', { timeout: 5000 })
+      // Transitions mean the indicator appears a frame or two after focus.
+      await expect
+        .poll(async () => (await readIndicator(input)).signature, { timeout: 5000 })
+        .not.toBe(blurred.signature)
+      const focused = await readIndicator(input)
+      expect(
+        focused.hasOutline || focused.hasShadow,
+        `input ${i} (${inputId}) has no visible focus indicator`,
+      ).toBe(true)
     }
   })
 
@@ -110,6 +141,17 @@ test.describe('UX: Error States & Loading', () => {
     await page.getByLabel('Username').fill(SUPER_ADMIN.username)
     await page.getByLabel('Password').fill(SUPER_ADMIN.password)
 
+    // Hold the real login response so the in-flight state is observable. The
+    // local stack answers in a few milliseconds, so two sequential assertions
+    // can straddle the transition: WebKit in the full matrix saw the button
+    // disabled, then found no `.spinner` because the app had already navigated
+    // to /dashboard. Delaying the route keeps the real request/response (no
+    // stubbed auth result) but makes the loading window deterministic.
+    await page.route('**/api/v1/auth/login', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await route.continue()
+    })
+
     const signInButton = page.locator('button[type="submit"]')
     await signInButton.click()
 
@@ -117,6 +159,10 @@ test.describe('UX: Error States & Loading', () => {
     // Use a stable selector because the accessible name changes to "Signing in...".
     await expect(signInButton).toBeDisabled({ timeout: 10000 })
     await expect(signInButton.locator('.spinner')).toBeVisible({ timeout: 10000 })
+
+    // The interrupted request must still complete: the sign-in lands on the
+    // dashboard after the loading state, not on an error or a blank page.
+    await expect(page.getByRole('heading', { name: /welcome,/i })).toBeVisible({ timeout: 20000 })
   })
 
   test('network errors handled gracefully', async ({ page }) => {

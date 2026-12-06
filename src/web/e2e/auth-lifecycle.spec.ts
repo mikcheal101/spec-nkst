@@ -231,8 +231,10 @@ test.describe('Session Persistence', () => {
     // Navigate to dashboard - the app should detect expired token and redirect
     await page.goto('/dashboard')
     
-    // Wait for redirect to login page
-    await expect(page).toHaveURL(/\/login/, { timeout: 15000 })
+    // Wait for redirect to login page. Edge can take longer than the default
+    // 15 s when the suite has been running for a while; the redirect itself is
+    // observed in the navigation log, so allow a realistic cross-browser window.
+    await expect(page).toHaveURL(/\/login/, { timeout: 45000 })
   })
 })
 
@@ -359,7 +361,7 @@ test.describe('Logout and Session Invalidation', () => {
     }, { timeout: 5000 }).toBeNull()
   })
 
-  test('post-logout access token is blacklisted (401)', async ({ page, request }) => {
+  test('post-logout access token is blacklisted (401)', async ({ page }) => {
     await loginAsSuperAdmin(page)
     const capturedToken = await page.evaluate(() => localStorage.getItem('accessToken'))
     expect(capturedToken).toBeTruthy()

@@ -24,6 +24,24 @@ const VIEWPORTS = [
 
 const SEARCH_LABEL = /search churches and people/i
 
+// The serial 4-browser matrix shares one stack and one super-admin principal,
+// and the API limits /api/v1/churches to 120 requests per minute per principal.
+// Earlier tests in the run can legitimately exhaust that budget, so a create
+// may answer 429 RATE_LIMITED with `Retry-After: 60`. Treat that as a
+// documented transient: honour the header and resubmit instead of failing.
+const RATE_LIMIT_RETRIES = 2
+const RATE_LIMIT_MAX_WAIT_SECONDS = 65
+
+async function submitChurchCreate(page: Page) {
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) =>
+      candidate.request().method() === 'POST'
+      && new URL(candidate.url()).pathname.endsWith('/api/v1/churches')),
+    page.getByRole('button', { name: /save/i }).click(),
+  ])
+  return response
+}
+
 async function createChurch(page: Page) {
   const name = unique('E2E A11Y CHURCH')
   const address = `${Date.now()} Accessibility Avenue`
@@ -33,7 +51,20 @@ async function createChurch(page: Page) {
 
   await page.getByLabel(/church name/i).fill(name)
   await page.getByLabel(/^address/i).fill(address)
-  await page.getByRole('button', { name: /save/i }).click()
+
+  let response = await submitChurchCreate(page)
+  for (let attempt = 0; response.status() === 429 && attempt < RATE_LIMIT_RETRIES; attempt += 1) {
+    const retryAfter = Number(response.headers()['retry-after'] ?? '')
+    const waitSeconds = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter, RATE_LIMIT_MAX_WAIT_SECONDS)
+      : RATE_LIMIT_MAX_WAIT_SECONDS
+    // The rate-limit key expires a minute after the window opened, so waiting
+    // out the advertised Retry-After guarantees a fresh budget.
+    await page.waitForTimeout((waitSeconds + 1) * 1000)
+    response = await submitChurchCreate(page)
+  }
+
+  expect(response.ok(), `create church POST answered ${response.status()}`).toBeTruthy()
 
   return { name, address }
 }
@@ -43,6 +74,9 @@ for (const viewport of VIEWPORTS) {
     test.use({ viewport: { width: viewport.width, height: viewport.height } })
 
     test('church create confirmation, search surfaces, and dashboard are accessible', async ({ page }) => {
+      // A throttled create waits out the advertised Retry-After, so the default
+      // 60s budget is too short for the load-dependent retry path.
+      test.setTimeout(180_000)
       await loginAsSuperAdmin(page)
       await page.goto('/churches')
       await expect(page.getByRole('heading', { name: /churches/i }).first()).toBeVisible()

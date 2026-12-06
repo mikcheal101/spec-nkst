@@ -1,0 +1,79 @@
+H1 (supply chain: Temurin JDK download without checksum) + M1 (temp workflow) — fix evidence
+Feature: 016-java25-node26-upgrade
+Date (UTC): 2026-12-06
+Worker scope: .github/workflows/security.yml, .github/workflows/tmp-verify-runtimes.yml (delete only),
+  specs/016-java25-node26-upgrade/backend-verification/jdk-checksum-guard-node26.txt (this file). No commits, no pushes.
+
+H1 — CHECKSUM ENDPOINT USED
+  Endpoint (exact-version, followed with curl -L because the API answers 307 without it):
+    https://api.adoptium.net/v3/checksum/version/jdk-25.0.5.1%2B2/linux/x64/jdk/hotspot/normal/eclipse
+  Verification 2026-12-06 (no -L: HTTP 307, empty body, exit 0; with -L: HTTP 200, 117 bytes, exit 0):
+    760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0  OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
+  No fallback needed — the exact-version endpoint returned a sha256 for the pinned build.
+  In-workflow form: the `+` in JAVA_VERSION is URL-encoded at runtime via
+  ENCODED="${JAVA_VERSION/+/%2B}", so both the binary and the checksum URLs derive from
+  the single JAVA_VERSION pin ('25.0.5.1+2').
+
+H1 — INSTALL STEPS HARDENED (2 in security.yml; the 3rd lived in the deleted tmp workflow, see M1)
+  sca-dependencies job ("Install exact Temurin JDK") and backend-verify job (same name):
+  after the tarball curl and BEFORE `tar`, each step now runs
+    curl -sSL --retry 3 \
+      "https://api.adoptium.net/v3/checksum/version/jdk-${ENCODED}/linux/x64/jdk/hotspot/normal/eclipse" \
+      -o "$RUNNER_TEMP/temurin-jdk.sha256.txt"
+    (cd "$RUNNER_TEMP" && awk '{print $1 "  temurin-jdk.tar.gz"}' temurin-jdk.sha256.txt | sha256sum -c -)
+  Any mismatch fails the job (set -euo pipefail + sha256sum exit 1) before unpacking.
+
+H1 — GITLEAKS PATTERN CHECK
+  Present in security.yml `secret-scan` job ("Install gitleaks"): downloads the release
+  archive AND gitleaks_${version}_checksums.txt, then
+  `(cd /tmp && grep " ${archive}$" gitleaks-checksums.txt | sha256sum -c -)` before `tar`.
+  The JDK fix mirrors this pattern (fetch publisher checksum -> `sha256sum -c` -> unpack),
+  adapted because Adoptium serves one `<sha>  <filename>` line per build instead of a
+  multi-entry checksums file, so `awk` (not `grep`) retargets the upstream filename to the
+  local `temurin-jdk.tar.gz` name.
+
+H1 — actions/cache PIN
+  Pinned all 3 `actions/cache@v4` uses in security.yml (sca-dependencies, backend-verify,
+  e2e "Cache Playwright browsers") to the resolved v4-tip commit SHA:
+    actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (v4 tip)
+  Resolution: `git ls-remote https://github.com/actions/cache.git 'refs/tags/v4*'`
+  returned v4 == v4.3.0 == 0057852bfaa89a56745cba8c7296529d2fc39830 (exit 0);
+  `refs/tags/v4^{}` returned no separate tag object, so the ref itself is the commit SHA.
+  (GitHub REST ref lookup was rate-limited; ls-remote sufficed, no fallback needed.)
+
+H1 — GUARD STEP LOCATION
+  New step "Guard Adoptium downloads with checksum verification (H1)" in the existing
+  `workflow-lint` job of .github/workflows/security.yml, right after "Lint workflows".
+  It fails the job if any `.github/workflows/*.yml` contains `api.adoptium.net/v3/binary`
+  without `sha256sum -c` in the same file.
+  Local simulation: guard_exit=0 on the fixed tree (pass); fixture `bad.yml` containing
+  only the binary URL trips it with fixture_guard_exit=1 (fail). Both directions verified.
+
+H1 — NEGATIVE PROOF (tamper detection, /tmp only, no CI dispatch)
+  Test A — real Adoptium checksum line vs tampered payload under the upstream filename:
+    echo "tampered-content-not-the-jdk" > OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
+    sha256sum -c expected.sha256.txt
+    => "FAILED", testA_exit=1 (mismatch caught)
+  Test B — mechanics round trip:
+    sha256sum -c good.sha256 on unmodified file => "OK", testB_pass_exit=0
+    after `echo tampered >> temurin-jdk.tar.gz` => "FAILED", testB_tamper_exit=1
+  Test C — exact workflow pipeline (awk rewrite of the real Adoptium line) vs junk payload:
+    awk '{print $1 "  temurin-jdk.tar.gz"}' expected.sha256.txt | sha256sum -c -
+    => "FAILED", testC_exit=1 (fails closed, as the job would)
+  Full ~200 MB JDK tarball was NOT downloaded; tampered-content fixtures prove the gate
+  fails closed on mismatch, which is the property under test.
+
+M1 — TEMP WORKFLOW DELETED
+  `git rm .github/workflows/tmp-verify-runtimes.yml` executed (staged deletion, NOT committed).
+  Repo-wide `grep -rn "tmp-verify" . --exclude-dir=.git` returns exactly one hit:
+    specs/016-java25-node26-upgrade/tasks.md:20 (the T001 task description = specs history,
+    explicitly excluded). Zero hits in workflows, scripts, docs, and code.
+  YAML parse: `ruby -ryaml -e 'YAML.load_file(".github/workflows/security.yml")'` => OK.
+  (Deleted-file parse check is vacuous — the file no longer exists, confirmed via ls.)
+
+M1 — RATIONALE FOR DELETING BEFORE ITS T001 RUN (T001 closes via gate-log evidence)
+  The T001 `gh workflow run` dispatch is blocked on owner re-auth (token lacks `workflow`
+  scope), while gate run 47712972672 already executes the identical Adoptium install +
+  `java -version` print in two jobs (sca-dependencies, backend-verify). The standalone
+  probe is redundant: it would exercise the same binary-API path with no additional
+  signal, so T001 closes via the gate-run logs, not the probe run.

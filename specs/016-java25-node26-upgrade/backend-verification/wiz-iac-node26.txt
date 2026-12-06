@@ -1,0 +1,22 @@
+Wiz IaC scan (T050 convergence re-run)
+======================================
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade (T050)
+
+Attempted command (NOT executed — no CLI, no credential):
+  wiz iac scan / wizcli iac scan --path deploy/ (and workflow IaC per .github/workflows/security.yml wiz-job precedent)
+Exit: n/a (precondition failed; `command -v wiz` / `command -v wizcli` both exit 1)
+
+Evidence of missing prerequisites (presence counted only, values never echoed):
+  - wiz CLI present: no; wizcli CLI present: no
+  - `env | grep -c -E '^WIZ_CLIENT_ID='` => 0
+  - `env | grep -c -E '^WIZ_CLIENT_SECRET='` => 0
+  - no other variables matching ^*WIZ*=
+  - ~/.wiz: absent; ~/.wizcli: absent
+
+Findings count: n/a (scan did not run)
+Verdict: NOT_RUN — standing time-bound exception applies:
+  specs/016-java25-node26-upgrade/backend-verification/wiz-exception.json
+  {"status":"NOT_RUN","reason":"WIZ_CLIENT_ID/WIZ_CLIENT_SECRET not configured","owner":"DevSecOps","expiry":"2027-01-31"}
+No pass claimed. Re-run `wiz iac scan` when CLI + credentials are configured;
+gate requires zero HIGH/CRITICAL per FR-013.

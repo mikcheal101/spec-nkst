@@ -1,0 +1,19 @@
+SCA scan: src/web on Node 26 (T050 convergence re-run)
+=====================================================
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade (T050)
+Host runtime: node v26.14.0, npm v11.21.3 (via `nvm use 26.14.0`)
+
+Command:
+  cd src/web && npm audit --audit-level=high
+Exit: 0
+
+Findings (threshold audit):
+  npm audit report: 1 moderate severity vulnerability
+    - i18next <26.3.4 (moderate, GHSA-6jcc-5g8w-32mx; fix is breaking, i18next@27.2.11)
+  `npm audit --json` metadata.vulnerabilities:
+    {"info":0,"low":0,"moderate":1,"high":0,"critical":0,"total":1}
+
+Counts at gate threshold (--audit-level=high): HIGH=0, CRITICAL=0
+Verdict: CLEAN (0 high/critical; 1 moderate below gate threshold, no action required for FR-013)
+Note: matches prior T027/T035 clean-at-high result for web.

@@ -1,0 +1,28 @@
+SCA scan: src/mobile on Node 26 (T050 convergence re-run)
+========================================================
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade (T050)
+Host runtime: node v26.14.0, npm v11.21.3 (via `nvm use 26.14.0`)
+
+Command:
+  cd src/mobile && npm audit --audit-level=high
+Exit: 1 (non-zero: vulnerabilities at or above the high threshold)
+
+Findings (threshold audit, verbatim summary):
+  8 vulnerabilities (4 moderate, 4 high)
+  - decode-uri-component <=0.5.0 (HIGH, GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f)
+    via query-string 5.0.0 - 9.4.1 -> @react-navigation/core -> @react-navigation/native
+    (fix available via `npm audit fix --force`; installs @react-navigation/native@7.5.3, breaking)
+  - minimatch 7.0.0 - 11.0.7 (moderate, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4)
+    via @expo/fingerprint -> expo (fix is breaking, expo@52.0.49)
+  - terser 5.0.0 - 5.51.2 (moderate, GHSA-6jpm-p5cq-9q44; fix via `npm audit fix`)
+  `npm audit --json` metadata.vulnerabilities:
+    {"info":0,"low":0,"moderate":4,"high":4,"critical":0,"total":8}
+
+Counts at gate threshold (--audit-level=high): HIGH=4, CRITICAL=0
+Verdict: FAIL — 4 HIGH findings present; NOT merge-clean per FR-013 / Constitution VI.
+  No exception claimed. Remediation (upstream @react-navigation/native major bump or
+  targeted override of decode-uri-component/query-string) is out of scope for this
+  evidence-only T050 task; flagged for owner triage before merge.
+Note: prior T027/T035 recorded mobile clean at high; this re-run on 2026-12-06 is NOT clean.
+  Advisory feed drift since the prior run is the likely cause; dependency tree was not modified.

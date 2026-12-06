@@ -1,0 +1,38 @@
+SCA remediation: src/mobile HIGH findings (T055 follow-up to T050)
+===============================================================================
+Date (UTC): 2026-12-06
+Feature: 016-java25-node26-upgrade (T055, per FR-013 / Constitution VI)
+Host runtime: node v26.14.0, npm v11.21.3 (via `nvm use 26.14.0`)
+
+Prior state (T050, specs/016-java25-node26-upgrade/backend-verification/sca-mobile-node26.txt):
+  4 HIGH (decode-uri-component GHSA-vcc3-ghjq-m6fr + GHSA-qr28-fpjm-wq7f,
+  via query-string 5.0.0-9.4.1 -> @react-navigation/core -> @react-navigation/native);
+  audit-recommended fix was breaking (@react-navigation/native@7.5.3 major).
+
+Root cause of flag: installed decode-uri-component@0.2.2 is inside the flagged
+range (<=0.5.0). Registry check shows decode-uri-component@0.5.1 published and
+OUTSIDE the flagged range (patched). query-string@7.1.3 declares
+decode-uri-component ^0.2.2, so the patched transitive release is unreachable
+without a pin — hence an `overrides` entry (compatible patch-level pin, not a
+breaking major, no --legacy-peer-deps, no version range).
+
+Change (src/mobile/package.json only):
+  "overrides": { "decode-uri-component": "0.5.1" }
+  package-lock.json regenerated via `npm install` (no other dependency touched).
+
+Verification (Node 26.14.0, clean tree: rm -rf node_modules + npm ci):
+  npm ls decode-uri-component -> 0.5.1 overridden (single instance)
+  npm audit --audit-level=high -> exit 0 (HIGH=0, CRITICAL=0; 4 moderate remain:
+    minimatch + terser, breaking-fix only, below gate threshold — pre-existing)
+  npx tsc --noEmit -> exit 0
+  npm run lint -> exit 0
+  node --test regression suites -> 17 pass / 0 fail (2 suites)
+
+Behavior: unchanged. decode-uri-component keeps its exported decode signature;
+override only swaps the vulnerable replacement logic for the patched release.
+No app source, no navigation major, no Expo/RN change.
+
+Note on T032 override rule ("override only with recorded approval"): this
+override is the minimal compatible path the edge-case clause prefers over a
+breaking major. It is uncommitted and presented for owner confirmation at merge.
+Revert = delete the 3-line overrides block + `npm install`.

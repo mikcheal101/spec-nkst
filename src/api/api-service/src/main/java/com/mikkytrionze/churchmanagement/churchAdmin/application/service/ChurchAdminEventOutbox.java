@@ -26,6 +26,10 @@ public class ChurchAdminEventOutbox {
 
     public static final int MAX_ATTEMPTS = 5;
 
+    /** Single definitions of the lease-claim defaults, referenced by the field initializers and the {@code @Value} defaults. */
+    public static final long DEFAULT_STALE_LEASE_MS = 60_000L;
+    public static final int DEFAULT_BATCH_SIZE = 100;
+
     static final String METRIC_STALE_RECLAIMED = "church.admin.outbox.claim.stale.reclaimed";
     static final String METRIC_CLAIM_CONFLICT = "church.admin.outbox.claim.conflict";
     static final String METRIC_DISPATCH_FAILURE = "church.admin.outbox.dispatch.failure";
@@ -37,15 +41,15 @@ public class ChurchAdminEventOutbox {
     private final MeterRegistry meterRegistry;
 
     private String workerId = UUID.randomUUID().toString();
-    private long staleLeaseMs = 60_000L;
-    private int batchSize = 100;
+    private long staleLeaseMs = DEFAULT_STALE_LEASE_MS;
+    private int batchSize = DEFAULT_BATCH_SIZE;
 
-    @Value("${church-admin.outbox.lease-ms:60000}")
+    @Value("${church-admin.outbox.lease-ms:" + DEFAULT_STALE_LEASE_MS + "}")
     void setStaleLeaseMs(long staleLeaseMs) {
         this.staleLeaseMs = Math.max(1L, staleLeaseMs);
     }
 
-    @Value("${church-admin.outbox.batch-size:100}")
+    @Value("${church-admin.outbox.batch-size:" + DEFAULT_BATCH_SIZE + "}")
     void setBatchSize(int batchSize) {
         this.batchSize = Math.max(1, batchSize);
     }

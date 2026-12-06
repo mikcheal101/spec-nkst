@@ -30,7 +30,7 @@ public class SecurityUtils {
     public boolean isSuperAdmin() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) return false;
-        return auth.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
+        return auth.getAuthorities().stream().anyMatch(a -> AuthorityRoles.ROLE_SUPER_ADMIN.equals(a.getAuthority()) || AuthorityRoles.SUPER_ADMIN.equals(a.getAuthority()));
     }
 
     /**
@@ -47,7 +47,7 @@ public class SecurityUtils {
                 .filter(java.util.Objects::nonNull)
                 .map(a -> a.toUpperCase(java.util.Locale.ROOT))
                 .collect(java.util.stream.Collectors.toSet());
-        if (authorities.contains("ROLE_CHURCH_ADMIN") || authorities.contains("CHURCH_ADMIN")) {
+        if (authorities.contains(AuthorityRoles.ROLE_CHURCH_ADMIN) || authorities.contains(AuthorityRoles.CHURCH_ADMIN)) {
             return true;
         }
         for (String canonical : MANAGEMENT_ACTIONS) {
@@ -212,7 +212,7 @@ public class SecurityUtils {
                 .map(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .filter(java.util.Objects::nonNull)
                 .map(a -> a.toUpperCase(java.util.Locale.ROOT))
-                .anyMatch(a -> a.equals("ROLE_CHURCH_ADMIN") || a.equals("CHURCH_ADMIN"));
+                .anyMatch(a -> a.equals(AuthorityRoles.ROLE_CHURCH_ADMIN) || a.equals(AuthorityRoles.CHURCH_ADMIN));
     }
 
     private Set<Long> administeredChurchIds(Long userId) {

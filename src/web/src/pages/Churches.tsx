@@ -12,46 +12,24 @@ import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
 import { ApiError, getActionableErrorMessage } from '../shared/utils/error'
 import { churchApi, type Church, type ChurchRequest } from '../services/api'
-
-const IconPlus = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-)
-const IconSearch = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-)
-const IconX = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconEye = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-)
-const IconEdit = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-)
-const IconTrash = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-)
-const IconChurch = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-)
-const IconMapPin = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-)
-const IconHierarchy = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-)
-const IconClose = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconChevronDown = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-)
-const IconCheck = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-)
-const IconShield = () => (
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-)
+import {
+  SearchIcon,
+  XIcon,
+  CheckIcon,
+  EyeIcon,
+  EditIcon,
+  TrashIcon,
+  ShieldIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  MapPinIcon,
+  UsersIcon,
+  FacebookBrandIcon,
+  PagingFirstIcon,
+  PagingPrevIcon,
+  PagingNextIcon,
+  PagingLastIcon,
+} from '../components/icons'
 
 const FOCUSABLE_SELECTOR = 'input:not([disabled]), button:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -166,7 +144,7 @@ function SelectFilter({ value, onChange, options, ariaLabel }: {
         value={value}
         aria-label={ariaLabel}
         onChange={(e) => onChange(e.target.value)}
-        className="w-[110px] cursor-pointer appearance-none rounded-[6px] border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-[inherit] transition-colors duration-150"
+        className="w-27.5 cursor-pointer appearance-none rounded-sm border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-inherit transition-colors duration-150"
         style={{
           color: value ? 'var(--color-ink)' : 'var(--color-ink-muted)',
         }}
@@ -178,7 +156,7 @@ function SelectFilter({ value, onChange, options, ariaLabel }: {
         ))}
       </select>
       <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-        <IconChevronDown />
+        <ChevronDownIcon size={11} />
       </span>
     </div>
   )
@@ -392,47 +370,47 @@ export default function Churches() {
     <div className="page space-y-6">
       <div
         role="status"
-        aria-live="polite" className="absolute w-[1px] h-[1px] overflow-hidden [clip:rect(0_0_0_0)] whitespace-nowrap">
+        aria-live="polite" className="absolute w-px h-px overflow-hidden clip-rect-zero whitespace-nowrap">
         {confirmation ?? ''}
       </div>
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('churches.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('churches.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary">{t('churches.description')}</p>
         </div>
         {canCreate && (
           <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={openCreate}>
-            <IconPlus /> {t('churches.createChurch')}
+            <PlusIcon size={14} /> {t('churches.createChurch')}
           </button>
         )}
       </div>
 
       <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+        <div className="relative flex-1 min-w-50 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-            <IconSearch />
+            <SearchIcon size={15} />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Search churches by name or address" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            placeholder="Search churches by name or address" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
             onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
             <button aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0 search-clear"onClick={() => handleSearch('')}
             >
-              <IconX />
+              <XIcon size={13} />
             </button>
           )}
         </div>
         <div className="flex items-center gap-1 ml-auto">
           {hasFilters && (
-            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-[6px] bg-surface text-ink-secondary cursor-pointer font-[inherit] transition-colors duration-[120ms]"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
+            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-sm bg-surface text-ink-secondary cursor-pointer font-inherit transition-colors duration-120"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
               onClick={() => { setHighlightedChurchId(null); setPinnedChurch(null); setQuery(''); setPage(0) }}
             >
-              <IconX /> Clear
+              <XIcon size={13} /> Clear
             </button>
           )}
           <SelectFilter value={sort} onChange={(v) => { setHighlightedChurchId(null); setPinnedChurch(null); setSort(v); setPage(0) }} options={SORTS} ariaLabel={t('churches.sort')} />
@@ -445,15 +423,15 @@ export default function Churches() {
       </div>
 
       {isLoading && (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3.5">
+        <div className="grid grid-cols-church-cards gap-3.5">
           {Array.from({ length: 6 }, (_, i) => <Skeleton.Card key={i} />)}
         </div>
       )}
 
       {!isLoading && churches.length === 0 && (
         <div className="text-center px-4 py-16 text-ink-muted text-sm">
-          <div className="w-[48px] h-[48px] rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
-            <IconChurch />
+          <div className="w-12 h-12 rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
+            <FacebookBrandIcon size={16} />
           </div>
           {query ? 'No churches match your search' : 'No churches found'}
         </div>
@@ -461,7 +439,7 @@ export default function Churches() {
 
       {!isLoading && churches.length > 0 && (
         <>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3.5">
+          <div className="grid grid-cols-church-cards gap-3.5">
             {displayedChurches.map((church) => {
               const parent = parentName(church)
               const pastorCount = church.pastors?.length ?? 0
@@ -474,7 +452,7 @@ export default function Churches() {
                     if (node) churchCardRefs.current.set(church.id, node)
                     else churchCardRefs.current.delete(church.id)
                   }}
-                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-[12px] px-4.5 py-4 cursor-pointer transition-[box-shadow,transform] duration-200`}
+                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-card px-4.5 py-4 cursor-pointer transition-card duration-200`}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)'
                     e.currentTarget.style.transform = 'translateY(-2px)'
@@ -488,26 +466,26 @@ export default function Churches() {
                   onClick={() => navigate(`/churches/${church.id}`)}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="flex items-center justify-center w-[44px] h-[44px] rounded-[10px] bg-[linear-gradient(135deg,var(--color-accent-strong),var(--color-nav))] text-white text-lg font-bold shrink-0">
+                    <div className="flex items-center justify-center w-11 h-11 rounded-control bg-avatar-brand text-white text-lg font-bold shrink-0">
                       {(church.name || '')[0] || '?'}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[0.9375rem] font-semibold text-ink mb-0.5 flex items-center gap-1.5">
+                      <div className="text-subhead font-semibold text-ink mb-0.5 flex items-center gap-1.5">
                         <span className="overflow-hidden text-ellipsis whitespace-nowrap">{church.name}</span>
                         {adminStatusMap.get(church.id) && (
-                          <span className="inline-flex items-center gap-0.75 px-1.5 py-[0.0625rem] rounded-full text-[0.5625rem] font-bold uppercase tracking-[0.03em] bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] text-accent shrink-0">
-                            <IconShield /> Admin
+                          <span className="inline-flex items-center gap-0.75 px-1.5 py-px rounded-full text-mini font-bold uppercase tracking-badge bg-tint-accent-12 text-accent shrink-0">
+                            <ShieldIcon filled size={12} /> Admin
                           </span>
                         )}
                       </div>
                       {church.address && (
                         <div className="flex items-center gap-1 text-xs text-ink-secondary">
-                          <IconMapPin /> {church.address}
+                          <MapPinIcon size={13} /> {church.address}
                         </div>
                       )}
                       {parent && (
                         <div className="flex items-center gap-1 text-xs text-ink-muted mt-0.5">
-                          <IconHierarchy /> Sub of {parent}
+                          <UsersIcon size={13} /> Sub of {parent}
                         </div>
                       )}
                     </div>
@@ -516,52 +494,52 @@ export default function Churches() {
                     {(pastorCount > 0 || elderCount > 0 || deaconCount > 0) ? (
                       <div className="flex gap-1 flex-wrap">
                         {pastorCount > 0 && (
-                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-accent-strong)_8%,transparent)] text-accent-strong border border-[color:color-mix(in_srgb,var(--color-accent-strong)_15%,transparent)]">
+                          <span className="px-1.75 py-0.5 rounded-full text-micro font-semibold bg-tint-accent-strong-8 text-accent-strong border border-edge-accent-strong-15">
                             {pastorCount} pastor{pastorCount !== 1 ? 's' : ''}
                           </span>
                         )}
                         {elderCount > 0 && (
-                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-ink-muted)_10%,transparent)] text-ink-secondary border border-[color:color-mix(in_srgb,var(--color-ink-muted)_15%,transparent)]">
+                          <span className="px-1.75 py-0.5 rounded-full text-micro font-semibold bg-tint-muted-10 text-ink-secondary border border-edge-muted-15">
                             {elderCount} elder{elderCount !== 1 ? 's' : ''}
                           </span>
                         )}
                         {deaconCount > 0 && (
-                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] text-success border border-[color:color-mix(in_srgb,var(--color-success)_15%,transparent)]">
+                          <span className="px-1.75 py-0.5 rounded-full text-micro font-semibold bg-tint-success-10 text-success border border-edge-success-15">
                             {deaconCount} deacon{deaconCount !== 1 ? 's' : ''}
                           </span>
                         )}
                       </div>
                     ) : (
-                      <span className="text-[0.6875rem] text-ink-muted italic">
+                      <span className="text-label text-ink-muted italic">
                         No leadership assigned
                       </span>
                     )}
                     <div className="ml-auto flex gap-0.5">
                       {canRead && (
-                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
+                        <button className="flex items-center justify-center w-7 h-7 border-0 rounded-sm bg-transparent text-ink-muted cursor-pointer transition-colors duration-120"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); navigate(`/churches/${church.id}`) }}
                           title="View"
                         >
-                          <IconEye />
+                          <EyeIcon size={15} />
                         </button>
                       )}
                       {canUpdate && (
-                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
+                        <button className="flex items-center justify-center w-7 h-7 border-0 rounded-sm bg-transparent text-ink-muted cursor-pointer transition-colors duration-120"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); openEdit(church) }}
                           title="Edit"
                         >
-                          <IconEdit />
+                          <EditIcon size={14} />
                         </button>
                       )}
                       {canDelete && (
-                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, var(--color-danger) 10%, transparent)'; e.currentTarget.style.color = 'var(--color-danger)' }}
+                        <button className="flex items-center justify-center w-7 h-7 border-0 rounded-sm bg-transparent text-ink-muted cursor-pointer transition-colors duration-120"onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, var(--color-danger) 10%, transparent)'; e.currentTarget.style.color = 'var(--color-danger)' }}
                           onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); setDeleteTarget(church) }}
                           title="Delete"
                         >
-                          <IconTrash />
+                          <TrashIcon size={14} />
                         </button>
                       )}
                     </div>
@@ -572,8 +550,8 @@ export default function Churches() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5! pagination" >
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(0)}>«</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(safePage - 1)}>‹</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(0)} aria-label="First page"><PagingFirstIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(safePage - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
             {Array.from({ length: Math.max(totalPages, 1) }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
@@ -582,8 +560,8 @@ export default function Churches() {
                   <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs ${i === safePage ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline'}`} disabled={totalPages <= 1} onClick={() => changePage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(safePage + 1)}>›</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(totalPages - 1)} aria-label="Last page"><PagingLastIcon size={14} /></button>
           </div>
         </>
       )}
@@ -591,7 +569,7 @@ export default function Churches() {
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={closeForm}>
           <div
-            className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
+            className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
             role="dialog"
             aria-modal="true"
             aria-label={editTarget ? 'Edit Church' : 'Create Church'}
@@ -600,22 +578,22 @@ export default function Churches() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><IconChurch /></div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><FacebookBrandIcon size={16} /></div>
               <div className="text-sm text-ink-secondary">
                 <h3 className="text-lg font-semibold text-ink">{editTarget ? 'Edit Church' : t('churches.createChurch')}</h3>
                 <p className="text-xs text-ink-muted">{editTarget ? 'Update church information' : 'Add a new church to the system'}</p>
               </div>
-              <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={closeForm}><IconClose /></button>
+              <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={closeForm}><XIcon size={16} /></button>
             </div>
             <form className="mf-form flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit} noValidate>
               <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><IconChurch /> Church Details</h4>
+                  <h4 className="text-base font-semibold text-ink"><FacebookBrandIcon size={16} /> Church Details</h4>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="church-name-input">{t('churches.name')} <span className="text-danger">*</span></label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconChurch /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><FacebookBrandIcon size={16} /></span>
                         <input
                           id="church-name-input"
                           className={`w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9${formErrors.name ? ' mf-input-invalid' : ''}`}
@@ -638,7 +616,7 @@ export default function Churches() {
                     <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="church-address-input">{t('churches.address')} <span className="text-danger">*</span></label>
                       <div className="relative">
-                        <span className="absolute left-3 top-3 text-ink-muted flex pointer-events-none"><IconMapPin /></span>
+                        <span className="absolute left-3 top-3 text-ink-muted flex pointer-events-none"><MapPinIcon size={13} /></span>
                         <textarea
                           id="church-address-input"
                           className={`w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9 resize-y${formErrors.address ? ' mf-input-invalid' : ''}`}
@@ -673,10 +651,10 @@ export default function Churches() {
                 </div>
               </div>
               <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
-                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={closeForm}><XIcon size={13} /> {t('common.cancel')}</button>
                 <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn bg-accent text-on-accent hover:bg-accent-hover mf-btn-save" disabled={submitting || updateMut.isPending || createMut.isPending}>
                   {(submitting || updateMut.isPending || createMut.isPending) && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
-                  {(submitting || updateMut.isPending || createMut.isPending) ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
+                  {(submitting || updateMut.isPending || createMut.isPending) ? 'Saving...' : <><CheckIcon size={14} /> {t('common.save')}</>}
                 </button>
               </div>
             </form>

@@ -89,7 +89,8 @@ export default function GlobalSearch() {
 
       {showPanel && (
         <div
-          className="global-search-panel absolute left-0 right-0 top-[calc(100%+4px)] z-50 mt-2 max-h-[420px] overflow-y-auto rounded-md border border-line bg-surface shadow-raised"
+          data-testid="global-search-panel"
+          className="absolute left-0 right-0 top-dropdown z-50 mt-2 max-h-105 overflow-y-auto rounded-md border border-line bg-surface shadow-raised"
         >
           {tooLong && (
             <div role="status" className="p-3 text-xs text-ink-muted">
@@ -123,7 +124,7 @@ export default function GlobalSearch() {
           )}
 
           {data?.degraded && !tooShort && !tooLong && !isLoading && !isError && (
-            <div role="status" className="px-3 py-2 text-[0.6875rem] text-ink-muted">
+            <div role="status" className="px-3 py-2 text-label text-ink-muted">
               {t('search.degraded')}
             </div>
           )}
@@ -142,7 +143,7 @@ export default function GlobalSearch() {
                   return (
                     <div key={group.type} role="group" aria-label={groupLabel}>
                       <div
-                        aria-hidden="true" className="px-3 py-1.5 text-[0.625rem] font-bold uppercase tracking-[0.04em] text-ink-muted">
+                        aria-hidden="true" className="px-3 py-1.5 text-micro font-bold uppercase tracking-section text-ink-muted">
                         {groupLabel} ({group.total})
                       </div>
                       {group.results.map((result) => {
@@ -160,9 +161,9 @@ export default function GlobalSearch() {
                               background: index === activeIndex ? 'var(--color-page)' : 'transparent',
                             }}
                           >
-                            <div className="text-[0.8125rem] font-semibold">{result.title}</div>
+                            <div className="text-caption font-semibold">{result.title}</div>
                             {result.context && (
-                              <div className="text-[0.6875rem] text-ink-muted">{result.context}</div>
+                              <div className="text-label text-ink-muted">{result.context}</div>
                             )}
                           </div>
                         )

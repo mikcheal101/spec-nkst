@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final DashboardProviderProperties providerProperties;
     private final ObjectProvider<List<DashboardAggregateProvider>> providers;
     private final ExecutorService dashboardExecutor;
+    private final long countersTimeoutMs;
 
     @Autowired
     public DashboardServiceImpl(MemberRepository memberRepository,
@@ -49,7 +51,8 @@ public class DashboardServiceImpl implements DashboardService {
                                 AnnouncementClient announcementClient,
                                 DashboardProviderProperties providerProperties,
                                 ObjectProvider<List<DashboardAggregateProvider>> providers,
-                                ExecutorService dashboardExecutor) {
+                                ExecutorService dashboardExecutor,
+                                @Value("${dashboard.counters.timeout-ms:1000}") long countersTimeoutMs) {
         this.memberRepository = memberRepository;
         this.churchRepository = churchRepository;
         this.securityUtils = securityUtils;
@@ -57,6 +60,7 @@ public class DashboardServiceImpl implements DashboardService {
         this.providerProperties = providerProperties;
         this.providers = providers;
         this.dashboardExecutor = dashboardExecutor;
+        this.countersTimeoutMs = countersTimeoutMs;
     }
 
     /** Test-friendly constructor with an isolated daemon pool. */
@@ -67,7 +71,7 @@ public class DashboardServiceImpl implements DashboardService {
                                 DashboardProviderProperties providerProperties,
                                 ObjectProvider<List<DashboardAggregateProvider>> providers) {
         this(memberRepository, churchRepository, securityUtils, announcementClient, providerProperties,
-                providers, daemonPool());
+                providers, daemonPool(), 1000L);
     }
 
     private static ExecutorService daemonPool() {
@@ -104,7 +108,7 @@ public class DashboardServiceImpl implements DashboardService {
                     () -> providerCount("projects", authentication), pool);
 
             CompletableFuture.allOf(announcements, contributions, projects)
-                    .orTimeout(1, TimeUnit.SECONDS)
+                    .orTimeout(countersTimeoutMs, TimeUnit.MILLISECONDS)
                     .join();
 
             Map<String, CounterAvailability> availability = new LinkedHashMap<>();

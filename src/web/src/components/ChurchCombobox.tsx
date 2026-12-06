@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useChurchSearch } from '../hooks/useChurches'
 import type { Church } from '../services/api'
+import { ClearIcon } from './icons'
 
 export interface ChurchComboboxProps {
   /** Canonical selected church id, owned by the caller. */
@@ -143,7 +144,7 @@ export default function ChurchCombobox({
 
       {selectedChurch && (
         <div
-          className="inline-flex items-center gap-1 rounded-pill bg-accent/10 px-2 py-0.5 text-xs text-accent-strong inline-flex! items-center! gap-1.5! mb-1.5! px-2! py-1! rounded-full! bg-[color-mix(in_srgb,var(--color-accent-strong)_10%,transparent)]! border! border-[color:color-mix(in_srgb,var(--color-accent-strong)_30%,transparent)]! text-xs! font-semibold!"
+          className="inline-flex items-center gap-1 rounded-pill bg-accent/10 px-2 py-0.5 text-xs text-accent-strong inline-flex! items-center! gap-1.5! mb-1.5! px-2! py-1! rounded-full! bg-tint-accent-strong-10! border! border-edge-accent-strong-30! text-xs! font-semibold!"
           aria-label={`${t('members.churchSearch.selected')}: ${selectedChurch.name}`}
           
         >
@@ -153,7 +154,7 @@ export default function ChurchCombobox({
             aria-label={t('members.churchSearch.clear')}
             onClick={clear}
             disabled={disabled} className="border-0 bg-transparent cursor-pointer leading-none p-0">
-            ×
+            <ClearIcon size={12} />
           </button>
         </div>
       )}
@@ -204,7 +205,7 @@ export default function ChurchCombobox({
           id={listboxId}
           role={hasOptions ? 'listbox' : undefined}
           aria-label={hasOptions ? t('members.churchSearch.listLabel') : undefined}
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay absolute! z-[30]! left-0! right-0! mt-1! max-h-[280px]! overflow-y-auto! bg-surface! border! border-line! rounded-[10px]! shadow-overlay!"
+          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay absolute! z-30! left-0! right-0! mt-1! max-h-menu! overflow-y-auto! bg-surface! border! border-line! rounded-control! shadow-overlay!"
           
         >
           {showTotal && (

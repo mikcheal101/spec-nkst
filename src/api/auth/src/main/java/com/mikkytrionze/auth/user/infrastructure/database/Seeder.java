@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.user.infrastructure.database;
 
 import tools.jackson.databind.ObjectMapper;
+import com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants;
 import com.mikkytrionze.auth.roles.domain.model.Permission;
 import com.mikkytrionze.auth.roles.domain.model.Role;
 import com.mikkytrionze.auth.roles.domain.repository.PermissionRepository;
@@ -70,12 +71,24 @@ public class Seeder {
     @Value("${auth.seed.initial-password:}")
     private String initialRootPassword = "";
 
+    /**
+     * Destination of the seed reconciliation report (HYG-US3-MAG-022). Artifact
+     * destinations are environment facts: deployments override the path without code
+     * edits. The default preserves the current location.
+     */
+    @Value("${auth.seed.reconciliation-report-path:" + AuthPolicyConstants.DEFAULT_SEED_RECONCILIATION_REPORT_PATH + "}")
+    private String reconciliationReportPath = AuthPolicyConstants.DEFAULT_SEED_RECONCILIATION_REPORT_PATH;
+
     void setCredentialOutputPath(String credentialOutputPath) {
         this.credentialOutputPath = credentialOutputPath;
     }
 
     void setInitialRootPassword(String initialRootPassword) {
         this.initialRootPassword = initialRootPassword;
+    }
+
+    void setReconciliationReportPath(String reconciliationReportPath) {
+        this.reconciliationReportPath = reconciliationReportPath;
     }
 
     @Bean
@@ -305,7 +318,7 @@ public class Seeder {
 
     private void writeReport(SeedReconciliationReport report) {
         try {
-            Path out = Path.of("specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-reconciliation-report.json");
+            Path out = Path.of(reconciliationReportPath);
             Files.createDirectories(out.getParent());
             Files.writeString(out, objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(report));
         } catch (Exception e) {

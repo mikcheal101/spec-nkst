@@ -82,6 +82,7 @@ class SeederTest {
         Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository,
                 userRepository, baselineLoader, new ObjectMapper(), transactionTemplate, temporaryCredentialService);
         seeder.setCredentialOutputPath(output.toString());
+        seeder.setReconciliationReportPath(output.getParent().resolve("seed-reconciliation-report.json").toString());
         CommandLineRunner runner = seeder.seedDatabase();
         runner.run(new String[]{});
 
@@ -159,6 +160,7 @@ class SeederTest {
         Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository,
                 userRepository, baselineLoader, new ObjectMapper(), transactionTemplate, temporaryCredentialService);
         seeder.setCredentialOutputPath(output.toString());
+        seeder.setReconciliationReportPath(output.getParent().resolve("seed-reconciliation-report.json").toString());
         seeder.setInitialRootPassword("Operator!Bootstrap2026");
         seeder.seedDatabase().run(new String[]{});
 
@@ -215,6 +217,7 @@ class SeederTest {
         Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository,
                 userRepository, baselineLoader, new ObjectMapper(), transactionTemplate, temporaryCredentialService);
         seeder.setCredentialOutputPath(output.toString());
+        seeder.setReconciliationReportPath(output.getParent().resolve("seed-reconciliation-report.json").toString());
         seeder.seedDatabase().run(new String[]{});
 
         @SuppressWarnings("unchecked")

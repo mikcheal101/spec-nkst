@@ -1,0 +1,611 @@
+[
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:23 (iconPaths.dashboard)"
+    ],
+    "decorative": true,
+    "meaning": "Dashboard grid of four tiles",
+    "name": "DashboardIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:24 (iconPaths.church)"
+    ],
+    "decorative": true,
+    "meaning": "Church building with cross",
+    "name": "ChurchIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:25 (iconPaths.cross)"
+    ],
+    "decorative": true,
+    "meaning": "Latin cross",
+    "name": "CrossIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:26 (iconPaths.user)"
+    ],
+    "decorative": true,
+    "meaning": "Single person",
+    "name": "UserIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:27 (iconPaths.handshake)"
+    ],
+    "decorative": true,
+    "meaning": "Handshake or partnership",
+    "name": "HandshakeIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:28 (iconPaths.users)"
+    ],
+    "decorative": true,
+    "meaning": "Group of people",
+    "name": "UsersIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:29 (iconPaths.shield)",
+      "src/web/src/pages/Churches.tsx:53 (IconShieldFill, fill)",
+      "src/web/src/pages/Admins.tsx:20",
+      "src/web/src/pages/Members.tsx:61 (fill)",
+      "src/web/src/pages/Members.tsx:62 (stroke)",
+      "src/web/src/pages/ChurchDetail.tsx:738 (fill)",
+      "src/web/src/pages/Settings.tsx:114"
+    ],
+    "decorative": true,
+    "meaning": "Protection shield",
+    "name": "ShieldIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:30 (iconPaths.clipboard)"
+    ],
+    "decorative": true,
+    "meaning": "Clipboard with task list",
+    "name": "ClipboardIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:31 (iconPaths.banknote)"
+    ],
+    "decorative": true,
+    "meaning": "Banknote for contributions",
+    "name": "BanknoteIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:32 (iconPaths.megaphone)",
+      "src/web/src/pages/Announcements.tsx:36 (case-only m/M difference, same geometry)"
+    ],
+    "decorative": true,
+    "meaning": "Megaphone for announcements",
+    "name": "MegaphoneIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:33 (iconPaths.bell)"
+    ],
+    "decorative": true,
+    "meaning": "Bell for notifications",
+    "name": "BellIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:34 (iconPaths.settings)"
+    ],
+    "decorative": true,
+    "meaning": "Gear for settings",
+    "name": "SettingsIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:35 (iconPaths.logout)"
+    ],
+    "decorative": true,
+    "meaning": "Exit door for logout",
+    "name": "LogoutIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:36 (iconPaths.search)",
+      "src/web/src/pages/Churches.tsx:20",
+      "src/web/src/pages/Admins.tsx:14",
+      "src/web/src/pages/Announcements.tsx:22",
+      "src/web/src/pages/Members.tsx:25",
+      "src/web/src/pages/ChurchDetail.tsx:20 (search)",
+      "src/web/src/pages/PastorDetail.tsx:39",
+      "src/web/src/pages/Pastors.tsx:14",
+      "src/web/src/pages/Elders.tsx:12",
+      "src/web/src/pages/Deacons.tsx:12"
+    ],
+    "decorative": true,
+    "meaning": "Magnifier for search",
+    "name": "SearchIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:10 (features nav.members)"
+    ],
+    "decorative": true,
+    "meaning": "Group of people, feature grid variant",
+    "name": "FeatureMembersIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:11 (features nav.churches)"
+    ],
+    "decorative": true,
+    "meaning": "Church building, feature grid variant",
+    "name": "FeatureChurchesIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:12 (features nav.contributions)"
+    ],
+    "decorative": true,
+    "meaning": "Banknote, feature grid variant",
+    "name": "FeatureContributionsIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:13 (features nav.projects)"
+    ],
+    "decorative": true,
+    "meaning": "Calendar, feature grid variant",
+    "name": "FeatureProjectsIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:14 (features nav.announcements)"
+    ],
+    "decorative": true,
+    "meaning": "Speaker, feature grid variant",
+    "name": "FeatureAnnouncementsIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/AuthLayout.tsx:15 (features nav.admins)"
+    ],
+    "decorative": true,
+    "meaning": "Shield with check, feature grid variant",
+    "name": "FeatureAdminsIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:152-155 (language control globe)",
+      "src/web/src/shared/components/LanguageSwitcher.tsx:18-21 (globe)"
+    ],
+    "decorative": true,
+    "meaning": "Globe for language control",
+    "name": "GlobeIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. Pass decorative={false} plus a label only where the icon alone conveys meaning.",
+    "approval": "APPROVED — vector-identical reuse of the seeded component. No specification-owner approval needed.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:158-159 (language control chevron)",
+      "src/web/src/pages/Churches.tsx:47 (IconChevron)",
+      "src/web/src/pages/Members.tsx:55",
+      "src/web/src/shared/components/LanguageSwitcher.tsx:24-25 (chevron)"
+    ],
+    "decorative": true,
+    "meaning": "Down chevron for language control",
+    "name": "ChevronDownIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:17 (IconPlus)",
+      "src/web/src/pages/Members.tsx:22 (plus)",
+      "src/web/src/pages/Members.tsx:64 (single-path encoding M12 2v20M2 12h20; owner confirms encoding unification)",
+      "src/web/src/pages/Announcements.tsx:171 (plus)",
+      "src/web/src/pages/Pastors.tsx:11 (plus)",
+      "src/web/src/pages/PersonDetail.tsx:37 (plus-sign)",
+      "src/web/src/pages/Elders.tsx:77 (plus)",
+      "src/web/src/pages/Deacons.tsx:75 (plus)"
+    ],
+    "decorative": true,
+    "meaning": "Add or create",
+    "name": "PlusIcon"
+  },
+  {
+    "accessibleLabel": "Label required: Close, Clear, or Reject per site. Decorative marking is allowed only beside visible text that carries the meaning (Projects.tsx:67 Reject button).",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon shared by FR-002 path sites and the FR-003 reject emblem. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/shared/utils/swal.ts:31 (xIcon literal)",
+      "src/web/src/pages/Churches.tsx:23 (IconX)",
+      "src/web/src/pages/Churches.tsx:44 (IconClose, same data)",
+      "src/web/src/pages/Admins.tsx:17",
+      "src/web/src/pages/Admins.tsx:26 (same data)",
+      "src/web/src/pages/Announcements.tsx:25",
+      "src/web/src/pages/Announcements.tsx:40 (same data)",
+      "src/web/src/pages/Members.tsx:28",
+      "src/web/src/pages/Members.tsx:43 (same data)",
+      "src/web/src/pages/ChurchDetail.tsx:29",
+      "src/web/src/pages/PersonDetail.tsx:40",
+      "src/web/src/pages/PersonDetail.tsx:43 (same data)",
+      "src/web/src/pages/PastorDetail.tsx:23",
+      "src/web/src/pages/Pastors.tsx:17",
+      "src/web/src/pages/Elders.tsx:15",
+      "src/web/src/pages/Elders.tsx:24 (same data)",
+      "src/web/src/pages/Deacons.tsx:15",
+      "src/web/src/pages/Deacons.tsx:24 (same data)",
+      "src/web/src/pages/Projects.tsx:67 (reject emblem, decorative with Reject text)"
+    ],
+    "decorative": false,
+    "meaning": "Close, clear, or reject",
+    "name": "XIcon"
+  },
+  {
+    "accessibleLabel": "Label required: Confirm, Done, or Approve per site. Decorative marking is allowed only beside visible text that carries the meaning (Projects.tsx:66 Approve button). Onboarding step markers need a label or a status context.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon shared by FR-002 path sites and FR-003 check emblems. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/shared/utils/swal.ts:30 (checkIcon literal)",
+      "src/web/src/pages/Churches.tsx:50 (IconCheck)",
+      "src/web/src/pages/Members.tsx:58 (check)",
+      "src/web/src/pages/ChurchDetail.tsx:32 (check)",
+      "src/web/src/pages/PersonDetail.tsx:46 (check)",
+      "src/web/src/pages/PastorDetail.tsx:20 (check)",
+      "src/web/src/pages/Pastors.tsx:29 (check)",
+      "src/web/src/pages/Elders.tsx:27 (check)",
+      "src/web/src/pages/Deacons.tsx:27 (check)",
+      "src/web/src/pages/Projects.tsx:66 (approve emblem, decorative with Approve text)",
+      "src/web/src/pages/Onboarding.tsx:151 (step check, meaningful)",
+      "src/web/src/pages/Onboarding.tsx:158 (step check, meaningful)"
+    ],
+    "decorative": false,
+    "meaning": "Confirm, done, or approve",
+    "name": "CheckIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (View or Show) where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:26 (IconEye)",
+      "src/web/src/pages/Announcements.tsx:28 (eye)",
+      "src/web/src/pages/Members.tsx:31 (eye)",
+      "src/web/src/pages/ChurchDetail.tsx:41 (eye)",
+      "src/web/src/pages/Pastors.tsx:20 (eye)",
+      "src/web/src/pages/Elders.tsx:18 (eye)",
+      "src/web/src/pages/Deacons.tsx:18 (eye)"
+    ],
+    "decorative": true,
+    "meaning": "View or show",
+    "name": "EyeIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Edit) where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon; owner confirms Announcements.tsx:31 pencil-variant unification. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:29 (IconEdit)",
+      "src/web/src/pages/Members.tsx:34 (edit)",
+      "src/web/src/pages/ChurchDetail.tsx:23 (edit)",
+      "src/web/src/pages/PersonDetail.tsx:16 (edit)",
+      "src/web/src/pages/PastorDetail.tsx:14 (edit)",
+      "src/web/src/pages/Pastors.tsx:23 (edit)",
+      "src/web/src/pages/Announcements.tsx:31 (pencil variant)",
+      "src/web/src/pages/Settings.tsx:293 (edit)"
+    ],
+    "decorative": true,
+    "meaning": "Edit (pencil)",
+    "name": "EditIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Delete) where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:32 (IconTrash)",
+      "src/web/src/pages/Members.tsx:37 (trash)",
+      "src/web/src/pages/ChurchDetail.tsx:26 (trash)",
+      "src/web/src/pages/PersonDetail.tsx:19 (trash)",
+      "src/web/src/pages/PastorDetail.tsx:17 (trash)",
+      "src/web/src/pages/Pastors.tsx:26 (trash)",
+      "src/web/src/pages/Announcements.tsx:34 (trash)",
+      "src/web/src/pages/Elders.tsx:21 (trash)",
+      "src/web/src/pages/Deacons.tsx:21 (trash)",
+      "src/web/src/pages/Settings.tsx:298 (trash)"
+    ],
+    "decorative": true,
+    "meaning": "Delete",
+    "name": "TrashIcon"
+  },
+  {
+    "accessibleLabel": "Back",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/ChurchDetail.tsx:38 (back)",
+      "src/web/src/pages/PersonDetail.tsx:13 (back, same data)",
+      "src/web/src/pages/PastorDetail.tsx:11 (back, same data)",
+      "src/web/src/pages/Settings.tsx:233 (back, same data)"
+    ],
+    "decorative": false,
+    "meaning": "Back navigation",
+    "name": "ArrowLeftIcon"
+  },
+  {
+    "accessibleLabel": "Next, More, Expand, or Collapse per site. Decorative marking is allowed only where the labelled button carries the meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/ChurchDetail.tsx:17 (cd-card-chevron expand disclosure)",
+      "src/web/src/pages/PersonDetail.tsx:49 (chevron-right)"
+    ],
+    "decorative": false,
+    "meaning": "Forward or expand disclosure",
+    "name": "ChevronRightIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Assign member) where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Admins.tsx:23 (user-plus)",
+      "src/web/src/pages/ChurchDetail.tsx:35 (user-plus, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Assign member",
+    "name": "UserPlusIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Email) where the icon alone conveys meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Members.tsx:46 (mail)",
+      "src/web/src/pages/PersonDetail.tsx:25 (mail, same data)",
+      "src/web/src/pages/PastorDetail.tsx:30 (mail, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Email address",
+    "name": "MailIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Phone) where the icon alone conveys meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Members.tsx:49 (phone)",
+      "src/web/src/pages/PersonDetail.tsx:22 (phone, same data)",
+      "src/web/src/pages/PastorDetail.tsx:27 (phone, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Phone number",
+    "name": "PhoneIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Location) where the icon alone conveys meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:38 (IconLocation)",
+      "src/web/src/pages/Members.tsx:52 (map-pin, same data)",
+      "src/web/src/pages/PersonDetail.tsx:31 (map-pin, same data)",
+      "src/web/src/pages/Pastors.tsx:35 (map-pin, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Location",
+    "name": "MapPinIcon"
+  },
+  {
+    "accessibleLabel": "Favorite or Not favorite. Announce the state change.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Members.tsx:827 (star favorite toggle, icon alone conveys state)"
+    ],
+    "decorative": false,
+    "meaning": "Favorite toggle state",
+    "name": "StarIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. The adjacent social-link text carries the meaning. Replaces the misleading call-site IconShield names.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:35 (IconShield holds facebook-f data; catalog name corrects it)",
+      "src/web/src/pages/Members.tsx:67 (facebook-f)",
+      "src/web/src/pages/PersonDetail.tsx:34 (facebook-f, same data)",
+      "src/web/src/pages/PastorDetail.tsx:36 (facebook-f, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Social link (brand glyph)",
+    "name": "FacebookBrandIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Record or File) where the icon alone conveys meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Settings.tsx:132 (file-text)"
+    ],
+    "decorative": true,
+    "meaning": "File or record",
+    "name": "DocumentIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Locked or Permission) where the icon alone conveys meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Settings.tsx:303 (lock)"
+    ],
+    "decorative": true,
+    "meaning": "Permission or locked",
+    "name": "LockIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Download) where the button holds no visible text.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon. Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Pastors.tsx:38 (download arrow)"
+    ],
+    "decorative": true,
+    "meaning": "Download list",
+    "name": "DownloadIcon"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Group) only if a site uses the glyph without adjacent text; default stays decorative because the seeded UsersIcon owns the approved group meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all) with UNIFY decision R1: do NOT create a new component; T022 maps Churches.tsx:41 and Settings.tsx:119 to seeded UsersIcon.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:41 (IconUsers H5/M23 variant)",
+      "src/web/src/pages/Settings.tsx:119 (users H5/M23 variant, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Group of people, H5/M23 path variant of UsersIcon",
+    "name": "UsersIconVariant"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Person) only if a site uses the glyph without adjacent text; default stays decorative because the seeded UserIcon owns the approved single-person meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all) with UNIFY decision R2: do NOT create a new component; T022 maps the 6 sites to seeded UserIcon.",
+    "approvedSites": [
+      "src/web/src/pages/Members.tsx:40 (user H8/M20 variant)",
+      "src/web/src/pages/PersonDetail.tsx:28 (user H8/M20 variant, same data)",
+      "src/web/src/pages/PastorDetail.tsx:33 (user H8/M20 variant, same data)",
+      "src/web/src/pages/Pastors.tsx:32 (user H8/M20 variant, same data)",
+      "src/web/src/pages/Elders.tsx:274 (user H8/M20 variant, same data)",
+      "src/web/src/pages/Deacons.tsx:269 (user H8/M20 variant, same data)"
+    ],
+    "decorative": true,
+    "meaning": "Single person, H8/M20 path variant of UserIcon",
+    "name": "UserIconVariant"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. T022 may pass decorative={false} plus a label (Settings) only if a site uses the glyph without adjacent text; default stays decorative because the seeded SettingsIcon owns the approved gear meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all) with CONDITIONAL decision R3: T022 renders seeded SettingsIcon beside Settings.tsx:125 gear side-by-side; if owner-confirmed parity holds, unify into seeded SettingsIcon and do NOT create a variant; else create SettingsIconVariant as new.",
+    "approvedSites": [
+      "src/web/src/pages/Settings.tsx:125 (gear, explicit-arc encoding)"
+    ],
+    "decorative": true,
+    "meaning": "Gear, explicit-arc encoding variant of SettingsIcon",
+    "name": "SettingsIconVariant"
+  },
+  {
+    "accessibleLabel": "Decorative. Use aria-hidden. The adjacent brand text carries the meaning.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/components/Layout.tsx:96 (brand medallion)",
+      "src/web/src/components/AuthLayout.tsx:39 (panel medallion)",
+      "src/web/src/components/AuthLayout.tsx:82 (card header)"
+    ],
+    "decorative": true,
+    "meaning": "Brand mark",
+    "name": "BrandCrossIcon"
+  },
+  {
+    "accessibleLabel": "Clear selection. On Settings.tsx:561 use Revoke plus the role name.",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/components/ChurchCombobox.tsx:156 (clear control)",
+      "src/web/src/shared/components/SearchableSelect.tsx:145 (clear control, owned by UI/UX Senior)",
+      "src/web/src/pages/Settings.tsx:561 (role-revoke button)"
+    ],
+    "decorative": false,
+    "meaning": "Clear control or revoke",
+    "name": "ClearIcon"
+  },
+  {
+    "accessibleLabel": "First page",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:575",
+      "src/web/src/pages/Members.tsx:900",
+      "src/web/src/pages/Elders.tsx:190",
+      "src/web/src/pages/Deacons.tsx:188",
+      "src/web/src/pages/Pastors.tsx:277"
+    ],
+    "decorative": false,
+    "meaning": "First page of pagination",
+    "name": "PagingFirstIcon"
+  },
+  {
+    "accessibleLabel": "Previous page",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/SearchResults.tsx:121",
+      "src/web/src/pages/Churches.tsx:576",
+      "src/web/src/pages/Members.tsx:901",
+      "src/web/src/pages/Elders.tsx:191",
+      "src/web/src/pages/Deacons.tsx:189",
+      "src/web/src/pages/Pastors.tsx:278",
+      "src/web/src/pages/Pastors.tsx:337 (member sub-pager)",
+      "src/web/src/pages/ChurchDetail.tsx:159",
+      "src/web/src/pages/ChurchDetail.tsx:422 (assignment sub-pager)",
+      "src/web/src/pages/PastorDetail.tsx:305"
+    ],
+    "decorative": false,
+    "meaning": "Previous page of pagination",
+    "name": "PagingPrevIcon"
+  },
+  {
+    "accessibleLabel": "Next page",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/SearchResults.tsx:123",
+      "src/web/src/pages/Churches.tsx:585",
+      "src/web/src/pages/Members.tsx:910",
+      "src/web/src/pages/Elders.tsx:200",
+      "src/web/src/pages/Deacons.tsx:198",
+      "src/web/src/pages/Pastors.tsx:287",
+      "src/web/src/pages/Pastors.tsx:339 (member sub-pager)",
+      "src/web/src/pages/ChurchDetail.tsx:168",
+      "src/web/src/pages/ChurchDetail.tsx:431 (assignment sub-pager)",
+      "src/web/src/pages/PastorDetail.tsx:307"
+    ],
+    "decorative": false,
+    "meaning": "Next page of pagination",
+    "name": "PagingNextIcon"
+  },
+  {
+    "accessibleLabel": "Last page",
+    "approval": "APPROVED by specification owner 2026-12-06 (approve-all). new named icon (FR-003 emblem). Cleared for T022 consumption.",
+    "approvedSites": [
+      "src/web/src/pages/Churches.tsx:586",
+      "src/web/src/pages/Members.tsx:911",
+      "src/web/src/pages/Elders.tsx:201",
+      "src/web/src/pages/Deacons.tsx:199",
+      "src/web/src/pages/Pastors.tsx:288"
+    ],
+    "decorative": false,
+    "meaning": "Last page of pagination",
+    "name": "PagingLastIcon"
+  }
+]

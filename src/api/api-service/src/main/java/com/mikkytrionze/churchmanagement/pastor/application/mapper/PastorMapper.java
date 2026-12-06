@@ -39,17 +39,4 @@ public class PastorMapper {
                 .church(ChurchMapper.toDTO(pastor.getChurch(), true))
                 .build();
     }
-
-    public static Pastor toEntity(PastorDTO pastorDTO) {
-        if (Objects.isNull(pastorDTO)) {
-            return null;
-        }
-
-        return Pastor.builder()
-                .id(pastorDTO.getId())
-                .pastorRole(PastorRoleMapper.toEntity(pastorDTO.getPastorRoleDTO()))
-                .member(MemberMapper.toEntity(pastorDTO.getMemberDTO()))
-                .church(ChurchMapper.toEntity(pastorDTO.getChurchDTO()))
-                .build();
-    }
 }

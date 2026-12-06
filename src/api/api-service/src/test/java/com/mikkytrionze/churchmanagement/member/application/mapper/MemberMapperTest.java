@@ -3,7 +3,6 @@ package com.mikkytrionze.churchmanagement.member.application.mapper;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
-import com.mikkytrionze.churchmanagement.member.application.dto.BaptismRecordDTO;
 import com.mikkytrionze.churchmanagement.member.application.dto.MemberDTO;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
@@ -83,98 +82,9 @@ class MemberMapperTest {
     }
 
     @Test
-    void shouldMapDTOToMember() {
-        BaptismRecordDTO baptismRecordDTO = BaptismRecordDTO.builder()
-                .dateOfBaptism(LocalDate.now())
-                .worshipCenter("Main Center")
-                .serialNumber(123)
-                .build();
-
-        MemberDTO dto = MemberDTO.builder()
-                .firstName("John")
-                .middleName("Doe")
-                .lastName("Smith")
-                .emailAddress("john@example.com")
-                .tel("1234567890")
-                .gender("MALE")
-                .isBaptised(true)
-                .baptismRecordDTO(baptismRecordDTO)
-                .build();
-
-        Member member = MemberMapper.toEntity(dto);
-
-        assertNotNull(member);
-        assertEquals("John", member.getFirstName());
-        assertEquals("Doe", member.getMiddleName());
-        assertEquals("Smith", member.getLastName());
-        assertEquals("john@example.com", member.getEmailAddress());
-        assertEquals("1234567890", member.getTel());
-        assertEquals(Gender.MALE, member.getGender());
-        assertTrue(member.isBaptised());
-        assertNotNull(member.getBaptismRecord());
-    }
-
-    @Test
-    void shouldMapResponseToMember() {
-        BaptismRecordDTO baptismRecordDTO = BaptismRecordDTO.builder()
-                .dateOfBaptism(LocalDate.now())
-                .worshipCenter("Main Center")
-                .serialNumber(456)
-                .build();
-
-        MemberResponse response = MemberResponse.builder()
-                .id(1L)
-                .firstName("John")
-                .middleName("Doe")
-                .lastName("Smith")
-                .emailAddress("john@example.com")
-                .tel("1234567890")
-                .gender("MALE")
-                .isBaptised(true)
-                .baptismRecord(baptismRecordDTO)
-                .build();
-
-        Member member = MemberMapper.toEntity(response);
-
-        assertNotNull(member);
-        assertEquals("John", member.getFirstName());
-        assertEquals("Doe", member.getMiddleName());
-        assertEquals("Smith", member.getLastName());
-        assertEquals("john@example.com", member.getEmailAddress());
-        assertEquals("1234567890", member.getTel());
-        assertEquals(Gender.MALE, member.getGender());
-        assertTrue(member.isBaptised());
-        assertNotNull(member.getBaptismRecord());
-    }
-
-    @Test
-    void shouldDefaultToMaleIfGenderIsNullInDTO() {
-        MemberDTO dto = MemberDTO.builder()
-                .firstName("John")
-                .build();
-
-        Member member = MemberMapper.toEntity(dto);
-
-        assertEquals(Gender.MALE, member.getGender());
-    }
-
-    @Test
-    void shouldDefaultToMaleIfGenderIsNullInResponse() {
-        MemberResponse response = MemberResponse.builder()
-                .firstName("John")
-                .build();
-
-        Member member = MemberMapper.toEntity(response);
-
-        assertEquals(Gender.MALE, member.getGender());
-    }
-
-    @Test
     void shouldReturnNullWhenInputIsNull() {
         assertNull(MemberMapper.toDTO(null));
         assertNull(MemberMapper.toResponse(null));
-        assertNull(MemberMapper.toEntity((MemberDTO) null));
-        assertNull(MemberMapper.toEntity((MemberResponse) null));
     }
 
     @Test

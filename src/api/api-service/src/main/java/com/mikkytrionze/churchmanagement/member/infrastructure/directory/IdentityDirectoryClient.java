@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.member.infrastructure.directory;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mikkytrionze.churchmanagement.shared.http.HttpStatusFamily;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -63,7 +64,7 @@ public class IdentityDirectoryClient {
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() / 100 != 2) {
+            if (response.statusCode() / HttpStatusFamily.DIVISOR != HttpStatusFamily.SUCCESS) {
                 log.warn("Identity directory lookup rejected: status={}", response.statusCode());
                 return Optional.empty();
             }

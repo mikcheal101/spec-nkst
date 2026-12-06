@@ -33,6 +33,20 @@ public class GlobalExceptionHandler {
     private static final Set<String> CHURCH_NAME_CONSTRAINT_NAMES =
             Set.of("uk_church_parent_active_name", "uk_church_parent_normalized_name");
 
+    /**
+     * Fixed response vocabulary for the messaging failure path, whose exception text is
+     * otherwise unbounded (HYG-US3-LEAK-004). Broker detail stays in the server log line
+     * only; the client body never echoes raw exception text. The not-found, bad-request,
+     * and illegal-argument handlers intentionally keep echoing their service-constructed
+     * messages: every current throw site uses fixed vocabulary (resource names, fixed
+     * rule text), which the contract tests and the route baseline pin (FR-010). Silent
+     * unification to fixed text would break those gates with no new redaction benefit;
+     * hardening the residual framework-IAE cases needs boundary validation, which is a
+     * contract change for owner approval, not hygiene cleanup.
+     */
+    private static final String MESSAGING_UNAVAILABLE_MESSAGE =
+            "Messaging service temporarily unavailable. Please try again later.";
+
     @ExceptionHandler(ProfileContactConflictException.class)
     public ResponseEntity<ErrorResponse> handleProfileContactConflict(ProfileContactConflictException ex, HttpServletRequest request) {
         log.warn("Profile contact conflict: {}", ex.getMessage());
@@ -54,7 +68,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(KafkaMessagingException.class)
     public ResponseEntity<ErrorResponse> handleKafkaMessagingException(KafkaMessagingException ex, HttpServletRequest request) {
         log.error("Kafka messaging failure: {}", ex.getMessage());
-        return build(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", ex.getMessage(), request, null);
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", MESSAGING_UNAVAILABLE_MESSAGE, request, null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

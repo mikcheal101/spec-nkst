@@ -39,7 +39,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(IllegalArgumentException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage(), request, null);
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Bad request", request, null);
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)

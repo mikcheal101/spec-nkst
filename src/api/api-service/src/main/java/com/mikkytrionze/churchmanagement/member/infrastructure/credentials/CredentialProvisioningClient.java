@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.member.infrastructure.credentials;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mikkytrionze.churchmanagement.shared.http.HttpStatusFamily;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -56,7 +57,7 @@ public class CredentialProvisioningClient {
                     "username", username,
                     "roles", roles == null ? List.of() : roles));
             HttpResponse<String> response = send(PROVISION_PATH, payload);
-            if (response.statusCode() / 100 == 2) {
+            if (response.statusCode() / HttpStatusFamily.DIVISOR == HttpStatusFamily.SUCCESS) {
                 return parseSuccess(response.body(), username);
             }
             if (response.statusCode() == 408 || response.statusCode() == 504) {
@@ -78,7 +79,7 @@ public class CredentialProvisioningClient {
                     "memberId", memberId,
                     "username", username));
             HttpResponse<String> response = send(RELINK_PATH, payload);
-            return response.statusCode() / 100 == 2;
+            return response.statusCode() / HttpStatusFamily.DIVISOR == HttpStatusFamily.SUCCESS;
         } catch (Exception transport) {
             log.warn("Credential relink transport failure: {}", transport.getClass().getSimpleName());
             return false;

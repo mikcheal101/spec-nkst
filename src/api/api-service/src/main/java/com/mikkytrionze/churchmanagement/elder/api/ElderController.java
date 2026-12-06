@@ -52,10 +52,11 @@ public class ElderController {
     @PreAuthorize("@perm.has(authentication, 'ELDERS', 'CREATE') or @perm.has(authentication, 'ELDERS', 'UPDATE')")
     public ResponseEntity<Boolean> makeAnElder(@Valid @RequestBody MakeElderRequest makeElderRequest) {
 
-        log.info("Processing request to promote member to elder. Request details: {}", makeElderRequest);
+        log.info("Processing request to promote member {} to elder", makeElderRequest.getMemberId());
         Boolean response = elderService.makeElder(makeElderRequest);
 
-        log.info("Successfully processed elder promotion request. Result: {}", response);
+        log.info("Successfully processed elder promotion request for member {} with outcome: {}",
+                makeElderRequest.getMemberId(), response);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -65,8 +66,9 @@ public class ElderController {
             @RequestParam(value = "query") String query,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
 
-        log.info("Searching for eligible members to be elders with query: '{}', page: {}, size: {}",
-                query, pageable.getPageNumber(), pageable.getPageSize());
+        log.info("Searching for eligible members to be elders with query length: {} code points, page: {}, size: {}",
+                query == null ? 0 : query.codePointCount(0, query.length()),
+                pageable.getPageNumber(), pageable.getPageSize());
         Page<MemberResponse> results = elderService.searchEligibleMembersForElder(query, pageable);
 
         log.info("Search completed. Found {} matching eligible members (Total elements: {})",

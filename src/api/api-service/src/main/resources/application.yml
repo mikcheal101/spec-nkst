@@ -29,3 +29,47 @@ members:
     max-attempts: ${MEMBERS_PROVISIONING_RECONCILIATION_MAX_ATTEMPTS:3}
     backoff-ms: ${MEMBERS_PROVISIONING_RECONCILIATION_BACKOFF_MS:200}
     lease-seconds: ${MEMBERS_PROVISIONING_RECONCILIATION_LEASE_SECONDS:120}
+
+# Dashboard remote-counter policy (HYG-US3-MAG-002, HYG-US3-MAG-012). Deployment facts:
+# pool capacity and the counter budget differ per environment and resolve from here.
+dashboard:
+  counters:
+    pool-size: ${DASHBOARD_COUNTERS_POOL_SIZE:16}
+    timeout-ms: ${DASHBOARD_COUNTERS_TIMEOUT_MS:1000}
+  providers:
+    contributions:
+      enabled: false
+      url: ""
+      timeout-ms: 250
+    projects:
+      enabled: false
+      url: ""
+      timeout-ms: 250
+
+# Announcement remote-call policy (HYG-US3-MAG-003). Hosts, ports, and timeouts are
+# deployment facts; environments override without code edits.
+announcement:
+  service:
+    url: ${ANNOUNCEMENT_SERVICE_URL:http://localhost:83}
+    timeout-ms: ${ANNOUNCEMENT_SERVICE_TIMEOUT_MS:750}
+
+# Search environment facts (HYG-US3-MAG-011). The typed SearchProperties binding keeps the
+# same values as documented Java fallbacks; this block is the live override point.
+search:
+  elasticsearch:
+    url: ${SEARCH_ELASTICSEARCH_URL:http://127.0.0.1:9200}
+    username: ""
+    connect-timeout-ms: 1000
+    socket-timeout-ms: 2000
+    refresh-wait-timeout-ms: 2000
+  index:
+    prefix: "nkst"
+    bootstrap-mode: "reindex-if-empty"
+    replicas: 0
+  outbox:
+    lease-ms: 60000
+    batch-size: 100
+    max-attempts: 8
+    poll-ms: 1000
+  fallback:
+    circuit-open-ms: 30000

@@ -1,10 +1,12 @@
 package com.mikkytrionze.auth.common.api;
 
+import com.mikkytrionze.auth.common.api.request.SystemConfigUpsertRequest;
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.common.application.service.AuditLogService;
 import com.mikkytrionze.auth.common.domain.model.SystemConfiguration;
 import com.mikkytrionze.auth.common.domain.repository.SystemConfigurationRepository;
 import com.mikkytrionze.auth.user.domain.repository.UserRepository;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +16,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/system-configurations")
@@ -32,15 +33,16 @@ public class SystemConfigurationController {
 
     @PutMapping("/{key}")
     @PreAuthorize("hasAuthority('SETTINGS:UPDATE') or hasAuthority('can_update_settings')")
-    public ResponseEntity<SystemConfiguration> upsert(@PathVariable String key, @RequestBody Map<String,String> body, Authentication auth, jakarta.servlet.http.HttpServletRequest req) {
+    public ResponseEntity<SystemConfiguration> upsert(@PathVariable String key, @Valid @RequestBody SystemConfigUpsertRequest body, Authentication auth, jakarta.servlet.http.HttpServletRequest req) {
         rateLimitService.check("syscfg:upsert:"+req.getRemoteAddr(), rateLimitConfig.getStepupGovernanceMaxRequests(), rateLimitConfig.getStepupGovernanceWindowMinutes());
-        String value = body.get("value");
+        String value = body.getValue();
         if (value == null || value.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "value is required");
         var actor = userRepository.findByUsername(auth.getName()).orElse(null);
         SystemConfiguration cfg = repo.findByConfigKey(key).orElse(SystemConfiguration.builder().configKey(key).build());
         String before = cfg.getConfigValue();
         cfg.setConfigValue(value);
-        cfg.setDescription(body.getOrDefault("description", cfg.getDescription()));
+        // Presence-tracked: an explicit null clears the stored description, an absent key keeps it.
+        cfg.setDescription(body.hasDescription() ? body.getDescription() : cfg.getDescription());
         cfg.setUpdatedBy(actor != null ? actor.getId() : null);
         cfg.setUpdatedAt(Instant.now());
         cfg = repo.save(cfg);

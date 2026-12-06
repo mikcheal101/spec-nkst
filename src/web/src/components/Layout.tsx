@@ -1,9 +1,29 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
 import { normalizePermission, hasNormalizedPermission } from '../shared/utils/permissions'
 import GlobalSearch from './GlobalSearch'
+import {
+  DashboardIcon,
+  ChurchIcon,
+  CrossIcon,
+  UserIcon,
+  HandshakeIcon,
+  UsersIcon,
+  ShieldIcon,
+  ClipboardIcon,
+  BanknoteIcon,
+  MegaphoneIcon,
+  BellIcon,
+  SettingsIcon,
+  LogoutIcon,
+  SearchIcon,
+  GlobeIcon,
+  ChevronDownIcon,
+  BrandCrossIcon,
+  type IconProps,
+} from './icons'
 
 const languages = [
   { code: 'en', label: 'English' },
@@ -15,33 +35,28 @@ const languages = [
   { code: 'yo', label: 'Yorùbá' },
 ]
 
-type IconName =
-  | 'dashboard' | 'church' | 'cross' | 'user' | 'handshake' | 'users' | 'shield'
-  | 'clipboard' | 'banknote' | 'megaphone' | 'bell' | 'settings' | 'logout' | 'search'
+const navIconMap = {
+  dashboard: DashboardIcon,
+  church: ChurchIcon,
+  cross: CrossIcon,
+  user: UserIcon,
+  handshake: HandshakeIcon,
+  users: UsersIcon,
+  shield: ShieldIcon,
+  clipboard: ClipboardIcon,
+  banknote: BanknoteIcon,
+  megaphone: MegaphoneIcon,
+  bell: BellIcon,
+  settings: SettingsIcon,
+  logout: LogoutIcon,
+  search: SearchIcon,
+} as const satisfies Record<string, ComponentType<IconProps>>
 
-const iconPaths: Record<IconName, ReactNode> = {
-  dashboard: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
-  church: <><path d="M12 2v5" /><path d="M9.5 4.5h5" /><path d="M4 22V11l8-5 8 5v11" /><path d="M9 22v-5h6v5" /></>,
-  cross: <><path d="M12 3v18" /><path d="M6 9h12" /></>,
-  user: <><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></>,
-  handshake: <><path d="M8 13l2.5 2.5a2 2 0 0 0 2.8 0L17 12" /><path d="M2 12l4-4 4 2 4-2 4 4" /><path d="M6 16l3 3 3-3" /><path d="M13 19l3-3" /></>,
-  users: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>,
-  shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>,
-  clipboard: <><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></>,
-  banknote: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></>,
-  megaphone: <><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></>,
-  bell: <><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
-  logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></>,
-  search: <><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></>,
-}
+type IconName = keyof typeof navIconMap
 
 function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {iconPaths[name]}
-    </svg>
-  )
+  const TypedIcon = navIconMap[name]
+  return <TypedIcon size={size} />
 }
 
 interface NavItem {
@@ -93,12 +108,12 @@ export default function Layout({ children }: { children: ReactNode }) {
       <aside ref={sidebarRef} id="app-sidebar" tabIndex={-1} className={`sidebar fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-nav text-nav-text shadow-raised transition-transform focus:outline-none lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="sidebar-brand border-b border-white/10 px-5 py-6 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white text-2xl text-nav shadow-raised">
-            ✝
+            <BrandCrossIcon size={24} />
           </div>
           <div className="sidebar-brand-name mt-3 text-lg font-semibold tracking-tight text-white">ChurchMS</div>
-          <div className="mt-0.5 text-[10px] uppercase tracking-[0.25em] text-nav-muted">{t('app.subtitle')}</div>
+          <div className="mt-0.5 text-micro uppercase tracking-label text-nav-muted">{t('app.subtitle')}</div>
         </div>
-        <nav className="sidebar-nav flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        <nav aria-label="Primary" className="sidebar-nav flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {navItems
             .filter((item) => {
               if (!item.permission) return true
@@ -149,15 +164,9 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <div className="relative flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-ink-secondary focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
-                <svg className="text-ink-muted" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/>
-                  <line x1="2" y1="12" x2="22" y2="12"/>
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                </svg>
+                <GlobeIcon size={16} className="text-ink-muted" />
                 <span className="hidden text-ink-muted md:inline">{i18n.language.toUpperCase()}</span>
-                <svg className="text-ink-muted" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="6 9 12 15 18 9"/>
-                </svg>
+                <ChevronDownIcon size={12} className="text-ink-muted" />
                 <select
                   value={i18n.language}
                   onChange={(e) => { i18n.changeLanguage(e.target.value); localStorage.setItem('i18nextLng', e.target.value) }}

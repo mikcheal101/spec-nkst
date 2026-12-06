@@ -15,6 +15,12 @@ import org.springframework.stereotype.Component;
 @Component
 public class SearchQueryNormalizer {
 
+    /**
+     * Global search bound. Intentionally larger than the church-path cap in
+     * {@code ChurchController} (HYG-US3-MAG-004): global search fans out across member and
+     * church indexes and truncates before the query builders run. The two caps are not
+     * unified; each endpoint documents its own rejection.
+     */
     public static final int MAX_CODE_POINTS = 200;
     public static final int MIN_LIMIT = 1;
     public static final int MAX_LIMIT = 50;

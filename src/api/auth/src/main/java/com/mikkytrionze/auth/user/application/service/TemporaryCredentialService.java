@@ -1,5 +1,6 @@
 package com.mikkytrionze.auth.user.application.service;
 
+import com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants;
 import com.mikkytrionze.auth.user.application.service.PasswordPolicyService.PasswordIdentity;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,7 +23,7 @@ public class TemporaryCredentialService {
 
     public TemporaryCredentialService(PasswordPolicyService passwordPolicyService,
                                       PasswordEncoder passwordEncoder,
-                                      @Value("${auth.credentials.temporary-ttl-days:30}") int ttlDays) {
+                                      @Value("${auth.credentials.temporary-ttl-days:" + AuthPolicyConstants.DEFAULT_TEMPORARY_CREDENTIAL_TTL_DAYS + "}") int ttlDays) {
         this.passwordPolicyService = passwordPolicyService;
         this.passwordEncoder = passwordEncoder;
         this.ttlDays = ttlDays;

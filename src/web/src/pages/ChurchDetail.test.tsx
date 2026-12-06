@@ -518,7 +518,7 @@ describe('ChurchDetail', () => {
       fireEvent.submit(screen.getByText('Search').closest('form')!)
       await screen.findByText(/total/)
       const pageBtns = document.querySelectorAll('.st-page-btn')
-      const nextBtn = Array.from(pageBtns).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(pageBtns).find((b) => b.getAttribute('aria-label') === 'Next page')
       if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
         await user.click(nextBtn)
       }
@@ -626,7 +626,7 @@ describe('ChurchDetail', () => {
     } as any)
     render(<ChurchDetail />)
     const pageBtns = document.querySelectorAll('.st-page-btn')
-    const lastBtn = Array.from(pageBtns).find((b) => b.textContent === '›')
+    const lastBtn = Array.from(pageBtns).find((b) => b.getAttribute('aria-label') === 'Next page')
     if (lastBtn && !(lastBtn as HTMLButtonElement).disabled) {
       const user = userEvent.setup()
       await user.click(lastBtn)
@@ -643,7 +643,7 @@ describe('ChurchDetail', () => {
     render(<ChurchDetail />)
     const membersCard = document.querySelectorAll('.cd-card')
     const lastCard = membersCard[membersCard.length - 1]
-    const nextBtn = lastCard.querySelector('.st-page-btn:last-of-type') || Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+    const nextBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
     const user = userEvent.setup()
     if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
       await user.click(nextBtn)
@@ -663,16 +663,16 @@ describe('ChurchDetail', () => {
     } as any)
     render(<ChurchDetail />)
     const lastCard = document.querySelectorAll('.cd-card')[document.querySelectorAll('.cd-card').length - 1]
-    const prevBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '‹')
+    const prevBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Previous page')
     expect(prevBtn).toBeDisabled()
     const user = userEvent.setup()
-    const nextBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+    const nextBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
     if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
       await user.click(nextBtn)
       await user.click(nextBtn)
       const lastPageBtn = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '3')
       if (lastPageBtn) await user.click(lastPageBtn)
-      const nextBtnAfter = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+      const nextBtnAfter = Array.from(lastCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
       expect(nextBtnAfter).toBeDisabled()
     }
   })
@@ -689,13 +689,13 @@ describe('ChurchDetail', () => {
     const pastorsCard = document.querySelector('.cd-card')
     if (pastorsCard) {
       const user = userEvent.setup()
-      const nextBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
       if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
         await user.click(nextBtn)
         await user.click(nextBtn)
         const page3 = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '3')
         if (page3) await user.click(page3)
-        const prevBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '‹')
+        const prevBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Previous page')
         if (prevBtn && !(prevBtn as HTMLButtonElement).disabled) await user.click(prevBtn)
       }
     }
@@ -705,9 +705,9 @@ describe('ChurchDetail', () => {
     render(<ChurchDetail />)
     const pastorsCard = document.querySelector('.cd-card')
     if (pastorsCard) {
-      const prevBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '‹')
+      const prevBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Previous page')
       expect(prevBtn).toBeDisabled()
-      const nextBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(pastorsCard.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
       expect(nextBtn).toBeDisabled()
     }
   })
@@ -873,11 +873,11 @@ describe('ChurchDetail', () => {
       fireEvent.submit(screen.getByText('Search').closest('form')!)
       await screen.findByText(/total/)
       const modalPageBtns = document.querySelectorAll('.dialog-lg .st-page-btn')
-      const nextBtn = Array.from(modalPageBtns).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(modalPageBtns).find((b) => b.getAttribute('aria-label') === 'Next page')
       if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
         await user.click(nextBtn)
         const modalPageBtns2 = document.querySelectorAll('.dialog-lg .st-page-btn')
-        const prevBtn = Array.from(modalPageBtns2).find((b) => b.textContent === '‹')
+        const prevBtn = Array.from(modalPageBtns2).find((b) => b.getAttribute('aria-label') === 'Previous page')
         if (prevBtn && !(prevBtn as HTMLButtonElement).disabled) {
           await user.click(prevBtn)
         }
@@ -982,7 +982,7 @@ describe('ChurchDetail', () => {
       fireEvent.submit(screen.getByText('Search').closest('form')!)
       await screen.findByText(/total/)
       const modal = document.querySelector('.dialog-lg')!
-      const nextBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
       if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
         await user.click(nextBtn)
         await user.click(nextBtn)
@@ -1005,7 +1005,7 @@ describe('ChurchDetail', () => {
       fireEvent.submit(screen.getByText('Search').closest('form')!)
       await screen.findByText(/total/)
       const modal = document.querySelector('.dialog-lg')!
-      const prevBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '‹')
+      const prevBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Previous page')
       expect(prevBtn).toBeDisabled()
     }
   })
@@ -1023,10 +1023,10 @@ describe('ChurchDetail', () => {
       fireEvent.submit(screen.getByText('Search').closest('form')!)
       await screen.findByText(/total/)
       const modal = document.querySelector('.dialog-lg')!
-      const nextBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+      const nextBtn = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
       if (nextBtn && !(nextBtn as HTMLButtonElement).disabled) {
         await user.click(nextBtn)
-        const nextBtn2 = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '›')
+        const nextBtn2 = Array.from(modal.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')
         expect(nextBtn2).toBeDisabled()
       }
     }

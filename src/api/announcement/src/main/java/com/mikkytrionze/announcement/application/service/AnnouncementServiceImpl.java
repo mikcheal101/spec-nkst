@@ -10,6 +10,7 @@ import com.mikkytrionze.announcement.domain.service.AnnouncementService;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 
 import com.mikkytrionze.announcement.security.ScopeService;
+import com.mikkytrionze.announcement.security.AuthHeaders;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -56,8 +57,6 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     @Override
     @Transactional
     public AnnouncementResponse createAnnouncement(CreateAnnouncementRequest request, Authentication authentication) {
-        log.info("Creating new announcement with title: {}", request.getTitle());
-
         String token = extractBearerToken();
         GetChurchResponse churchResponse = churchGrpcClient.getChurchByToken(token);
 
@@ -77,7 +76,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .build();
 
         Announcement savedAnnouncement = announcementRepository.save(announcement);
-        log.info("Successfully created announcement with ID: {}", savedAnnouncement.getId());
+        log.info("Successfully created announcement with ID: {} for church: {}", savedAnnouncement.getId(), churchId);
 
         return mapToResponse(savedAnnouncement);
     }
@@ -129,9 +128,9 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private String extractBearerToken() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         if (attributes != null) {
-            String bearerToken = attributes.getRequest().getHeader("Authorization");
-            if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
-                return bearerToken.substring(7);
+            String bearerToken = attributes.getRequest().getHeader(AuthHeaders.AUTHORIZATION);
+            if (bearerToken != null && bearerToken.startsWith(AuthHeaders.BEARER_PREFIX)) {
+                return bearerToken.substring(AuthHeaders.BEARER_PREFIX_LENGTH);
             }
         }
         throw new IllegalStateException("Could not extract Bearer token from current request headers");

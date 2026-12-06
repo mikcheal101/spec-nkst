@@ -25,6 +25,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int DEFAULT_BUDGET_PER_MINUTE = 120;
     private static final int SEARCH_BUDGET_PER_MINUTE = 600;
     private static final String SEARCH_PATH = "/api/v1/search";
+    /** Single definition of the retry policy: header, body, and expiry derive from this. */
+    static final int RETRY_AFTER_SECONDS = 60;
 
     private final ObjectProvider<StringRedisTemplate> redisProvider;
     private final int budgetPerMinute;
@@ -54,14 +56,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     : budgetPerMinute;
             try {
                 Long c = redis.opsForValue().increment(key);
-                if (c != null && c == 1) redis.expire(key, Duration.ofMinutes(1));
+                if (c != null && c == 1) redis.expire(key, Duration.ofSeconds(RETRY_AFTER_SECONDS));
                 if (c != null && c > budget) {
                     String corr = request.getHeader("X-Correlation-ID");
                     if (corr == null || corr.isBlank()) corr = UUID.randomUUID().toString();
-                    response.setStatus(429); response.setHeader("Retry-After","60"); response.setHeader("X-Correlation-ID",corr); response.setContentType("application/json");
+                    response.setStatus(429); response.setHeader("Retry-After", String.valueOf(RETRY_AFTER_SECONDS)); response.setHeader("X-Correlation-ID",corr); response.setContentType("application/json");
                     // JSON error envelope with a fixed message; no HTML is written.
                     // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
-                    response.getWriter().write(mapper.writeValueAsString(ErrorResponse.builder().timestamp(Instant.now()).status(429).error("Too Many Requests").code("RATE_LIMITED").message("Rate limit exceeded").path(request.getRequestURI()).correlationId(corr).details(java.util.Map.of("retryAfterSeconds",60)).build()));
+                    response.getWriter().write(mapper.writeValueAsString(ErrorResponse.builder().timestamp(Instant.now()).status(429).error("Too Many Requests").code("RATE_LIMITED").message("Rate limit exceeded").path(request.getRequestURI()).correlationId(corr).details(java.util.Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS)).build()));
                     return;
                 }
             } catch (Exception ignored) {}

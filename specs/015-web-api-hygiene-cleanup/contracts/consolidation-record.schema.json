@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ConsolidationRecord",
+  "type": "object",
+  "required": ["findings", "iconCatalogs", "conventions", "traceability", "gateEvidence"],
+  "properties": {
+    "findings": { "type": "array", "items": { "$ref": "hygiene-finding.schema.json" } },
+    "iconCatalogs": {
+      "type": "object",
+      "required": ["web", "mobile"],
+      "properties": {
+        "web": { "type": "array", "items": { "$ref": "icon-catalog-entry.schema.json" } },
+        "mobile": { "type": "array", "items": { "$ref": "icon-catalog-entry.schema.json" } }
+      }
+    },
+    "conventions": { "type": "array", "items": { "$ref": "convention-record.schema.json" }, "minItems": 1 },
+    "traceability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["findingId", "owner", "acceptanceCriterion", "verificationResult"],
+        "properties": {
+          "findingId": { "type": "string" },
+          "owner": { "type": "string" },
+          "acceptanceCriterion": { "type": "string" },
+          "verificationResult": { "type": "string", "enum": ["pass", "fail", "pending"] }
+        }
+      }
+    },
+    "gateEvidence": {
+      "type": "object",
+      "required": ["coverageReports", "scanOutputs", "comparisonLogs", "snapshotReports", "threatModelNotes"],
+      "properties": {
+        "coverageReports": { "type": "array", "items": { "type": "string" } },
+        "scanOutputs": { "type": "array", "items": { "type": "string" } },
+        "comparisonLogs": { "type": "array", "items": { "type": "string" } },
+        "snapshotReports": { "type": "array", "items": { "type": "string" } },
+        "threatModelNotes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "unresolvedConflicts": { "type": "integer", "minimum": 0, "default": 0 }
+  },
+  "allOf": [{ "properties": { "unresolvedConflicts": { "const": 0 } } }]
+}

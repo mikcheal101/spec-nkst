@@ -1,6 +1,7 @@
 package com.mikkytrionze.auth.common.application.strategy.impl;
 
 import com.mikkytrionze.auth.common.application.service.MemberEventIdempotencyService;
+import com.mikkytrionze.auth.common.application.service.SensitiveLogRedactor;
 import com.mikkytrionze.auth.common.application.strategy.KafkaEventStrategy;
 import com.mikkytrionze.auth.user.application.service.CanonicalUsernameResolver;
 import com.mikkytrionze.auth.user.application.service.MemberLinkService;
@@ -42,8 +43,11 @@ public class MemberCreatedStrategy implements KafkaEventStrategy<MemberCreatedEv
         String canonical = canonicalUsernameResolver.resolve(memberCreatedEvent.getUsername());
         User user = resolveWithBoundedRetry(canonical, eventId);
         if (user == null) {
+            // The canonical username derives from telephone or email identity: it must never
+            // reach the exception message or the log, only its truncated hash (HYG-US3-LEAK-007).
             throw new MemberLinkRetryExhaustedException(
-                    "Account " + canonical + " not provisioned for member event " + eventId);
+                    "Account hash " + SensitiveLogRedactor.truncatedHash(canonical)
+                            + " not provisioned for member event " + eventId);
         }
 
         // Never silently attach an existing account (for example an account-only super admin)
@@ -77,8 +81,8 @@ public class MemberCreatedStrategy implements KafkaEventStrategy<MemberCreatedEv
                 }
             }
         }
-        log.error("Member event {} exhausted {} link attempts for canonical username {}",
-                eventId, MAX_LINK_ATTEMPTS, canonical);
+        log.error("Member event {} exhausted {} link attempts for canonical username hash {}",
+                eventId, MAX_LINK_ATTEMPTS, SensitiveLogRedactor.truncatedHash(canonical));
         return null;
     }
 

@@ -5,7 +5,6 @@ import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.pastor.application.dto.PastorDTO;
 import com.mikkytrionze.churchmanagement.pastor.application.mapper.PastorMapper;
-import com.mikkytrionze.churchmanagement.pastor.domain.model.Pastor;
 
 import java.util.List;
 import java.util.Objects;
@@ -67,32 +66,6 @@ public class ChurchMapper {
                 .parentChurch(parentChurch)
                 .subChurches(subChurches)
                 .pastors(pastors)
-                .build();
-    }
-
-    public static Church toEntity(ChurchDTO churchDTO) {
-        if (Objects.isNull(churchDTO)) {
-            return null;
-        }
-
-        Church parentCHurch = ChurchMapper.toEntity(churchDTO.getParentChurch());
-
-        List<Pastor> pastors = churchDTO.getPastors() == null ? List.of() : churchDTO.getPastors().stream()
-                .map(PastorMapper::toEntity)
-                .toList();
-
-        List<Church> subChurches = churchDTO.getSubChurches() == null ? List.of() : churchDTO.getSubChurches().stream()
-                .map(ChurchMapper::toEntity)
-                .toList();
-
-        return Church.builder()
-                .parentChurch(parentCHurch)
-                .name(churchDTO.getName())
-                .address(churchDTO.getAddress())
-                .telNumber(churchDTO.getTelNumber())
-                .emailAddress(churchDTO.getEmailAddress())
-                .pastors(pastors)
-                .subChurches(subChurches)
                 .build();
     }
 }

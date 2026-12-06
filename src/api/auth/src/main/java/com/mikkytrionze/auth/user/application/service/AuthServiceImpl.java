@@ -3,6 +3,7 @@ package com.mikkytrionze.auth.user.application.service;
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.common.application.service.AuditLogService;
 import com.mikkytrionze.auth.common.application.service.RateLimitService;
+import com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import com.mikkytrionze.auth.user.api.request.SignInRequest;
 import com.mikkytrionze.auth.user.api.request.SignOutRequest;
@@ -100,7 +101,7 @@ public class AuthServiceImpl implements AuthService {
             claims.put("perm_epoch", user.getPermissionEpoch());
             claims.put("uid", user.getId());
             claims.putAll(securityClaims(user, evaluation));
-            long ttlMs = accessTtlMinutes * 60 * 1000;
+            long ttlMs = java.time.Duration.ofMinutes(accessTtlMinutes).toMillis();
             String access = jwtUtil.generateToken(userDetails.getUsername(), ttlMs, "access", claims);
             String refresh = refreshTokenService.createRefreshToken(userDetails.getUsername()).getToken();
             auditLogService.record("AUTH_SIGN_IN", "USER", String.valueOf(user.getId()), "SUCCESS", null, user.getId(), user.getUsername(), null, null, ip, ua);
@@ -108,7 +109,7 @@ public class AuthServiceImpl implements AuthService {
                     .accessToken(access)
                     .refreshToken(refresh)
                     .tokenType("Bearer")
-                    .expiresIn(ttlMs / 1000)
+                    .expiresIn(ttlMs / AuthPolicyConstants.MILLIS_PER_SECOND)
                     .permissionsVersion(user.getPermissionEpoch())
                     .securityState(toSecurityState(user, evaluation))
                     .mustChangePassword(evaluation.rotationRequired())

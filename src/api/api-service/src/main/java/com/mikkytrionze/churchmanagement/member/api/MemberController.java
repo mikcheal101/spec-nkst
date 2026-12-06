@@ -91,8 +91,9 @@ public class MemberController {
     @PostMapping
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'CREATE')")
     public ResponseEntity<MemberCreateResponse> createMember(@Valid @RequestBody MemberRequest request) {
-        log.info("Creating member: {}", request);
+        log.info("Creating member in church scope: {}", request.getChurchId());
         MemberCreateResponse response = memberService.saveMember(request);
+        log.info("Created member with id: {}", response.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -125,10 +126,13 @@ public class MemberController {
             @RequestParam(value = "baptised", required = false) Boolean baptised,
             @PageableDefault(size = Constants.PAGE_SIZE) Pageable pageable) {
 
-        log.info("Searching for members with query: {}, baptised: {}", query, baptised);
+        log.info("Searching for members with query length: {} code points, baptised: {}",
+                query == null ? 0 : query.codePointCount(0, query.length()), baptised);
 
         Page<MemberResponse> results = memberService.searchMembers(query, pageable, baptised);
 
+        log.info("Member search completed with {} matching members (Total elements: {})",
+                results.getNumberOfElements(), results.getTotalElements());
         return ResponseEntity.ok(results);
     }
 }

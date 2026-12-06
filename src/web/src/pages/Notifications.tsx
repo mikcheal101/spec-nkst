@@ -26,7 +26,7 @@ export default function Notifications() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('notifications.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('notifications.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('notifications.description')}</p>
         </div>
         {notifications.some((n) => !n.read) && (

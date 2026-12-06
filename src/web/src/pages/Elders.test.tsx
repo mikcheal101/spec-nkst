@@ -307,11 +307,11 @@ describe('Elders', () => {
     vi.mocked(useEldersList).mockReturnValue({ data: manyElders, isLoading: false } as any)
     render(<Elders />)
     const pageBtns = Array.from(document.querySelectorAll('.pagination .btn-outline'))
-    const lastBtn = pageBtns.find((b) => b.textContent === '»')
+    const lastBtn = pageBtns.find((b) => b.getAttribute('aria-label') === 'Last page')
     if (lastBtn && !(lastBtn as HTMLButtonElement).disabled) {
       fireEvent.click(lastBtn)
     }
-    const firstBtn = pageBtns.find((b) => b.textContent === '«')
+    const firstBtn = pageBtns.find((b) => b.getAttribute('aria-label') === 'First page')
     if (firstBtn && !(firstBtn as HTMLButtonElement).disabled) {
       fireEvent.click(firstBtn)
     }
@@ -336,7 +336,7 @@ describe('Elders', () => {
     const activeBtn = document.querySelector('.pagination .btn-primary') as HTMLButtonElement
     expect(activeBtn).toBeInTheDocument()
     expect(activeBtn.textContent).toBe('1')
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     const newActiveBtn = document.querySelector('.pagination .btn-primary') as HTMLButtonElement
     expect(newActiveBtn.textContent).toBe('2')
@@ -493,12 +493,12 @@ describe('Elders', () => {
     vi.mocked(useEldersList).mockReturnValue({ data: manyElders, isLoading: false } as any)
     const user = userEvent.setup()
     render(<Elders />)
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     await user.click(nextBtn)
     await user.click(nextBtn)
-    const prevBtn = screen.getByText('‹')
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' })
     await user.click(prevBtn)
-    const firstBtn = screen.getByText('«')
+    const firstBtn = screen.getByRole('button', { name: 'First page' })
     await user.click(firstBtn)
   })
 
@@ -516,7 +516,7 @@ describe('Elders', () => {
     vi.mocked(useEldersList).mockReturnValue({ data: manyElders, isLoading: false } as any)
     const user = userEvent.setup()
     render(<Elders />)
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     fireEvent.click(nextBtn)
     const searchInput = screen.getByPlaceholderText('Search elders...')
     await user.type(searchInput, 'Elder0')

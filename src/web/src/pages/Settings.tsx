@@ -9,6 +9,17 @@ import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemCon
 import type { SystemConfig } from '../services/api'
 import { authApi, auditApi, type AuditLogEntry, type ManagedUser, type SystemConfigurationEntry } from '../services/api'
 import Skeleton from '../shared/components/Skeleton'
+import {
+  ShieldIcon,
+  UsersIcon,
+  SettingsIconVariant,
+  DocumentIcon,
+  ArrowLeftIcon,
+  EditIcon,
+  TrashIcon,
+  LockIcon,
+  ClearIcon,
+} from '../components/icons'
 import CredentialReveal from '../components/CredentialReveal'
 
 interface OneTimeCredentialView {
@@ -75,7 +86,7 @@ function PermissionToggles({ selected, onToggle }: { selected: string[]; onToggl
                   <td key={perm} className="text-center perm-td-check">
                     <label className={`relative inline-flex h-5 w-9 items-center rounded-pill transition-colors perm-cell-toggle ${selected.includes(perm) ? 'bg-accent' : 'bg-line-strong'}`} data-checked={selected.includes(perm)} style={{ backgroundColor: selected.includes(perm) ? permActionColor[action] : undefined }}>
                       <input type="checkbox" className="sr-only" aria-label={`${category} ${action}`} checked={selected.includes(perm)} onChange={() => onToggle(perm)} />
-                      <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform perm-cell-track ${selected.includes(perm) ? 'translate-x-[18px]' : 'translate-x-1'}`} />
+                      <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform perm-cell-track ${selected.includes(perm) ? 'translate-x-toggle' : 'translate-x-1'}`} />
                     </label>
                   </td>
                 )
@@ -104,32 +115,32 @@ export default function Settings() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('settings.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('settings.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('settings.description')}</p>
         </div>
       </div>
 
       <div className="flex flex-wrap gap-1 border-b border-line pb-2 settings-tabs">
         <button className={tabClass('roles')} onClick={() => setActiveTab('roles')}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <ShieldIcon size={16} />
           {t('settings.roles')}
         </button>
         {canManageUsers && (
           <button className={tabClass('users')} onClick={() => setActiveTab('users')}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <UsersIcon size={16} />
             {t('settings.manageUsers')}
           </button>
         )}
         {canManageConfig && (
           <button className={tabClass('config')} onClick={() => setActiveTab('config')}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <SettingsIconVariant size={16} />
             {t('settings.systemConfig')}
           </button>
         )}
 
         {canViewAudit && (
           <button className={tabClass('audit')} onClick={() => setActiveTab('audit')}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <DocumentIcon size={16} />
             Audit Logs
           </button>
         )}
@@ -230,10 +241,10 @@ function RolesPanel() {
         <div className="border-b border-line px-5 py-4 settings-panel-header">
           <div className="flex items-center gap-3">
             <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={closeEdit} title="Back">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              <ArrowLeftIcon size={18} />
             </button>
             <div>
-              <h3 className="text-[1.0625rem] font-semibold tracking-[-0.01em] m-0">{editingRole.name.replace(/_/g, ' ')}</h3>
+              <h2 className="text-title-sm font-semibold tracking-title m-0">{editingRole.name.replace(/_/g, ' ')}</h2>
               <p className="text-sm text-ink-secondary settings-panel-desc m-0!" >Edit role permissions</p>
             </div>
           </div>
@@ -257,7 +268,7 @@ function RolesPanel() {
 
           <div className="space-y-3 settings-edit-section">
             <div className="text-sm font-semibold text-ink settings-edit-section-title">Permissions</div>
-            <div className="max-h-96 overflow-y-auto perm-scroll max-h-[420px]!" >
+            <div className="max-h-96 overflow-y-auto perm-scroll max-h-perm!" >
               <PermissionToggles selected={selectedPerms} onToggle={togglePerm} />
             </div>
           </div>
@@ -284,23 +295,23 @@ function RolesPanel() {
           <div key={role.id || role.name} className="rounded-card border border-line bg-surface p-4 shadow-card settings-card">
             <div className="flex items-start justify-between gap-2 settings-card-head">
               <div>
-                <h4 className="text-sm font-semibold text-ink settings-card-name">{role.name.replace(/_/g, ' ')}</h4>
+                <h2 className="text-sm font-semibold text-ink settings-card-name">{role.name.replace(/_/g, ' ')}</h2>
                 {role.description && <p className="mt-1 text-xs text-ink-secondary settings-card-desc">{role.description}</p>}
               </div>
               <div className="mt-3 flex gap-2 settings-card-actions">
                 {canUpdateRoles && (
                   <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={() => openEdit(role)} title="Edit">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    <EditIcon size={15} />
                   </button>
                 )}
                 {canDeleteRoles && (
                   <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface" onClick={() => handleDelete(role)} title="Delete">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    <TrashIcon size={15} />
                   </button>
                 )}
                 {!canUpdateRoles && !canDeleteRoles && (
                   <span className="mt-3 text-xs font-medium text-warning settings-card-locked" title="No edit permissions">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    <LockIcon size={14} />
                   </span>
                 )}
               </div>
@@ -321,13 +332,13 @@ function RolesPanel() {
               for (const key of Object.keys(grouped)) grouped[key].sort((a, b) => a.localeCompare(b))
               const order = ['create', 'read', 'view', 'update', 'delete']
               return (
-                <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+                <div className="grid gap-4 grid-cols-perm-grid">
                   {order.map((action) => {
                     const resources = grouped[action]
                     if (!resources?.length) return null
                     return (
                       <div key={action} className="flex min-w-0 flex-col gap-1.5">
-                        <div className="mb-0.5 border-b-[1.5px] border-current/25 pb-1.5 text-[0.6875rem] font-bold uppercase tracking-[0.04em]" style={{ color: permActionColor[action] || 'var(--color-ink-secondary)' }}>
+                        <div className="mb-0.5 border-b-heavy border-current/25 pb-1.5 text-label font-bold uppercase tracking-section" style={{ color: permActionColor[action] || 'var(--color-ink-secondary)' }}>
                           {action.charAt(0).toUpperCase() + action.slice(1)}
                         </div>
                         <div className="flex flex-col gap-1">
@@ -549,7 +560,7 @@ function UsersPanel() {
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent/10 text-xs font-bold text-accent-strong settings-user-avatar">{u.username?.charAt(0).toUpperCase()}</span>
                       <div>
                         <div>{u.username}</div>
-                        {isSuperAdmin && <div className="text-[0.72rem] text-warning">{isRoot ? 'Root Super Admin (immutable)' : 'Super Admin - safeguards apply'}</div>}
+                        {isSuperAdmin && <div className="text-note text-warning">{isRoot ? 'Root Super Admin (immutable)' : 'Super Admin - safeguards apply'}</div>}
                       </div>
                     </div>
                   </td>
@@ -558,7 +569,7 @@ function UsersPanel() {
                       {(u.roles || []).map((r: string) => (
                         <span key={r} className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary inline-flex! gap-1! items-center!" >
                           {r}
-                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink w-[18px]! h-[18px]!"  title={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}>×</button>}
+                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink size-4.5!"  title={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
                         </span>
                       ))}
                     </div>
@@ -602,7 +613,7 @@ function UsersPanel() {
 
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={() => setShowAdd(false)}>
-          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" role="dialog" aria-modal="true" aria-label={t('settings.addUser')} onClick={(e) => e.stopPropagation()}>
             <h3>{t('settings.addUser')}</h3>
             <form onSubmit={handleAddUser} className="space-y-4 dialog-form">
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-username">{t('auth.username')} <span className="text-danger">*</span></label><input id="settings-new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required /></div>
@@ -639,7 +650,7 @@ function StepUpModal({ open, loading, onClose, onConfirm }: { open: boolean; loa
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" role="dialog" aria-modal="true" aria-label="Step-up Confirmation" onClick={(e) => e.stopPropagation()}>
         <h3>Step-up Confirmation</h3>
         <p className="text-sm text-ink-muted mb-4">Confirm your password to continue this sensitive governance action.</p>
         <form onSubmit={async (e) => { e.preventDefault(); await onConfirm(password); setPassword('') }} className="space-y-4 dialog-form">
@@ -700,7 +711,7 @@ function ConfigPanel() {
   return (
     <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
       <form onSubmit={handleSubmit} className="space-y-4 settings-config-form mb-8!" >
-        <h4 className="mb-3">Basic Configuration</h4>
+        <h2 className="mb-3">Basic Configuration</h2>
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-church-name">Church Name</label><input id="settings-church-name" value={form.churchName} onChange={(e) => { setForm({ ...form, churchName: e.target.value }); setDirty(true) }} /></div>
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-church-address">Church Address</label><textarea id="settings-church-address" value={form.churchAddress} onChange={(e) => { setForm({ ...form, churchAddress: e.target.value }); setDirty(true) }} rows={3} /></div>
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-default-currency">Default Currency</label>
@@ -716,7 +727,7 @@ function ConfigPanel() {
       </form>
 
       <div className="space-y-4 settings-config-form">
-        <h4 className="mb-3">System Configuration Entries</h4>
+        <h2 className="mb-3">System Configuration Entries</h2>
         {sysError && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{sysError instanceof Error ? sysError.message : 'Failed to load configurations'}</div>}
         <div className="overflow-x-auto settings-table-wrap mb-4!" >
           <table className="w-full border-collapse text-sm settings-table">
@@ -724,7 +735,7 @@ function ConfigPanel() {
             <tbody>
               {(sysConfigs as SystemConfigurationEntry[]).length === 0 && <tr><td colSpan={4} className="p-4 text-ink-muted">No configuration entries</td></tr>}
               {(sysConfigs as SystemConfigurationEntry[]).map((c) => (
-                <tr key={c.configKey}><td><code>{c.configKey}</code></td><td className="max-w-[320px] overflow-hidden text-ellipsis">{c.configValue}</td><td>{c.description || '—'}</td><td>{c.updatedAt ? new Date(c.updatedAt).toLocaleString() : '—'}</td></tr>
+                <tr key={c.configKey}><td><code>{c.configKey}</code></td><td className="max-w-xs overflow-hidden text-ellipsis">{c.configValue}</td><td>{c.description || '—'}</td><td>{c.updatedAt ? new Date(c.updatedAt).toLocaleString() : '—'}</td></tr>
               ))}
             </tbody>
           </table>
@@ -796,7 +807,7 @@ function AuditLogPanel() {
                 <td><code>{l.action}</code></td>
                 <td>{l.resourceType}{l.resourceId ? `:${l.resourceId}` : ''}</td>
                 <td><span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-pill px-2.5 py-0.5 text-xs font-semibold ${l.outcome === 'SUCCESS' ? 'badge-success bg-success-surface text-success' : l.outcome === 'DENIED' ? 'badge-warning bg-warning-surface text-warning' : 'badge-danger bg-danger-surface text-danger'}`}>{l.outcome}</span></td>
-                <td className="text-xs max-w-[180px] overflow-hidden text-ellipsis">{l.correlationId}</td>
+                <td className="text-xs max-w-45 overflow-hidden text-ellipsis">{l.correlationId}</td>
               </tr>
             ))}
           </tbody>

@@ -5,7 +5,9 @@ import com.mikkytrionze.auth.common.application.service.AuditLogService;
 import com.mikkytrionze.auth.common.application.service.RateLimitService;
 import com.mikkytrionze.auth.common.application.service.StepUpGuardService;
 import com.mikkytrionze.auth.common.application.service.SuperAdminGovernanceService;
+import com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
+import com.mikkytrionze.auth.common.infrastructure.redis.RedisKeyNamespaces;
 import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
 import com.mikkytrionze.auth.roles.domain.model.Permission;
 import com.mikkytrionze.auth.roles.domain.model.Role;
@@ -174,7 +176,7 @@ public class UserGovernanceService {
     @Transactional
     public CredentialResetResponse resetCredential(Long targetUserId, String stepUpToken) {
         User actor = actor();
-        rateLimitService.check("credential-reset:" + actor.getUsername() + ":" + targetUserId,
+        rateLimitService.check(RedisKeyNamespaces.CREDENTIAL_RESET_PREFIX + actor.getUsername() + ":" + targetUserId,
                 rateLimitConfig.getCredentialResetMaxRequests(), rateLimitConfig.getCredentialResetWindowMinutes());
         User target = user(targetUserId);
         // The root account is immutable on every other governance path; credential reset must

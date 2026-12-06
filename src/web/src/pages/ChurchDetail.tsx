@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { useState, useMemo, useCallback, useEffect, useRef, useId } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
@@ -10,54 +10,45 @@ import { type PositionHolder, type Church, type Person, type SubChurchAdminAssig
 import { getActionableErrorMessage } from '../shared/utils/error'
 import Skeleton from '../shared/components/Skeleton'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
+import {
+  SearchIcon,
+  XIcon,
+  CheckIcon,
+  EyeIcon,
+  EditIcon,
+  TrashIcon,
+  ShieldIcon,
+  ChevronRightIcon,
+  ArrowLeftIcon,
+  UserPlusIcon,
+  PagingPrevIcon,
+  PagingNextIcon,
+} from '../components/icons'
 
 // ─── Inline SVG icons ───
-
-const IconChevron = ({ open }: { open: boolean }) => (
-  <svg className={`text-ink-muted cd-card-chevron ${open ? ' rotate-90' : ''}`} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-)
-const IconSearch = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-)
-const IconEdit = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-)
-const IconTrash = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-)
-const IconX = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconCheck = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-)
-const IconUserPlus = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-)
-const IconArrowLeft = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-)
-const IconEye = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-)
 
 // ─── Collapsible card ───
 
 function CollapsibleCard({ title, count, defaultOpen = false, onAdd, children }: { title: string; count: number; defaultOpen?: boolean; onAdd?: () => void; children: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
+  const panelId = useId()
   return (
     <section className={`min-w-0 rounded-card border border-line bg-surface shadow-card cd-card ${open ? '' : ''}`}>
-      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 cd-card-header" onClick={() => setOpen(!open)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(!open) } }}>
-        <IconChevron open={open} />
-        <h2 className="text-base font-semibold text-ink cd-card-title">{title}</h2>
-        <span className="rounded-pill bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink-secondary cd-card-badge">{count}</span>
+      <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 cd-card-header">
+        <h2 className="text-base font-semibold text-ink cd-card-title">
+          <button type="button" className="flex items-center gap-2" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+            <ChevronRightIcon size={16} className={`text-ink-muted cd-card-chevron${open ? ' rotate-90' : ''}`} />
+            {title}
+            <span className="rounded-pill bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink-secondary cd-card-badge">{count}</span>
+          </button>
+        </h2>
         {onAdd && (
-          <button className="text-xs font-semibold text-accent-strong hover:underline cd-add-btn" onClick={(e) => { e.stopPropagation(); onAdd() }} title={`Assign ${title}`}>
-            <IconSearch />
+          <button type="button" className="text-xs font-semibold text-accent-strong hover:underline cd-add-btn" onClick={() => onAdd()} title={`Assign ${title}`}>
+            <SearchIcon size={16} />
           </button>
         )}
       </header>
-      <div className="p-5 cd-card-body">{children}</div>
+      <div className="p-5 cd-card-body" id={panelId}>{children}</div>
     </section>
   )
 }
@@ -118,9 +109,9 @@ function SearchableTable<T extends Record<string, any>>({
   return (
     <div className="w-full border-collapse text-sm">
       <div className="relative st-search">
-        <IconSearch />
+        <SearchIcon size={16} />
         <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-3 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} />
-        {query && <button className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><IconX /></button>}
+        {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><XIcon size={14} /></button>}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm st-grid">
@@ -156,7 +147,7 @@ function SearchableTable<T extends Record<string, any>>({
       <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
         <span className="text-xs text-ink-muted">{filtered.length} of {data.length}</span>
         <div className="flex flex-wrap items-center gap-1">
-          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
           {Array.from({ length: totalPages }, (_, i) => i)
             .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
             .map((i, idx, arr) => (
@@ -165,7 +156,7 @@ function SearchableTable<T extends Record<string, any>>({
                 <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
               </span>
             ))}
-          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
+          <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
         </div>
       </div>
     </div>
@@ -378,7 +369,7 @@ function AssignPersonModal({
             </div>
           </div>
           <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={searching}>
-            {searching ? '…' : <><IconSearch /> Search</>}
+            {searching ? '…' : <><SearchIcon size={16} /> Search</>}
           </button>
         </form>
 
@@ -394,7 +385,7 @@ function AssignPersonModal({
                   <th>Name</th>
                   <th>Email</th>
                   <th>Phone</th>
-                  <th className="text-right w-[6rem]!" >Action</th>
+                  <th className="text-right w-24!" >Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -405,7 +396,7 @@ function AssignPersonModal({
                     <td>{p.phoneNumber || p.tel || '—'}</td>
                     <td className="text-right">
                       <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs btn btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
-                        {assigning === p.id ? '…' : <><IconUserPlus /> Assign</>}
+                        {assigning === p.id ? '…' : <><UserPlusIcon size={15} /> Assign</>}
                       </button>
                     </td>
                   </tr>
@@ -419,7 +410,7 @@ function AssignPersonModal({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t! border-line! pt-3! mt-1!" >
             <span className="text-xs text-ink-muted">{totalElements} total</span>
             <div className="flex flex-wrap items-center gap-1">
-              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)}>‹</button>
+              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage === 0} onClick={() => goToPage(safePage - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
               {Array.from({ length: totalPages }, (_, i) => i)
                 .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
                 .map((i, idx, arr) => (
@@ -428,7 +419,7 @@ function AssignPersonModal({
                     <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
                   </span>
                 ))}
-              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)}>›</button>
+              <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
             </div>
           </div>
         )}
@@ -493,7 +484,7 @@ function EditPositionModal({
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={onClose}>Cancel</button>
             <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={saving}>
-              {saving ? '…' : <><IconCheck /> Save</>}
+              {saving ? '…' : <><CheckIcon size={15} /> Save</>}
             </button>
           </div>
         </form>
@@ -659,9 +650,9 @@ export default function ChurchDetail() {
     return (
       <div className="space-y-6 cd-page">
         <div className="p-6 text-center text-sm text-ink-muted cd-empty">
-          <h2>{t('churches.notFound')}</h2>
+          <h1>{t('churches.notFound')}</h1>
           <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => navigate('/churches')}>
-            <IconArrowLeft /> {t('common.back')}
+            <ArrowLeftIcon size={14} /> {t('common.back')}
           </button>
         </div>
       </div>
@@ -690,12 +681,12 @@ export default function ChurchDetail() {
     return [
       {
         label: 'Edit',
-        icon: <IconEdit />,
+        icon: <EditIcon size={15} />,
         onClick: (holder) => setEditHolder({ holder, key }),
       },
       {
         label: 'Remove',
-        icon: <IconTrash />,
+        icon: <TrashIcon size={15} />,
         onClick: (holder) => handleRemove(key, holder),
       },
     ]
@@ -714,28 +705,28 @@ export default function ChurchDetail() {
   const childChurchActions: Action<Church>[] = [
     {
       label: 'View',
-      icon: <IconEye />,
+      icon: <EyeIcon size={16} />,
       onClick: (church) => navigate(`/churches/${church.id}`),
     },
   ]
 
   return (
     <div className="space-y-6 cd-page">
-      <nav className="flex flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
         <button className="text-info hover:underline cd-breadcrumb-link" onClick={() => navigate('/churches')}>
-          <IconArrowLeft /> Churches
+          <ArrowLeftIcon size={14} /> Churches
         </button>
         <span className="text-line-strong cd-breadcrumb-sep">/</span>
         <span className="font-medium text-ink cd-breadcrumb-current">{c.name}</span>
       </nav>
 
-      <header className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
+      <div className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
         <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
           <h1 className="text-xl font-semibold text-ink cd-hero-title">{c.name}</h1>
           <span className="inline-flex items-center rounded-pill bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info cd-hero-badge">#{c.id}</span>
           {churchAdmin && (
             <span className="inline-flex items-center rounded-pill bg-warning-surface px-2.5 py-0.5 text-xs font-semibold text-warning cd-hero-admin-badge">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <ShieldIcon filled size={11} />
               Admin: {churchAdmin.firstName} {churchAdmin.lastName}
             </span>
           )}
@@ -743,19 +734,19 @@ export default function ChurchDetail() {
         <p className="text-sm text-ink-secondary cd-hero-address">{c.address}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 cd-hero-meta">
           <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Parent Church</span>
+            <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Parent Church</span>
             <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{parentName()}</span>
           </div>
           <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Members</span>
+            <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Members</span>
             <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{membersList.length}</span>
           </div>
           <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Sub Churches</span>
+            <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Sub Churches</span>
             <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{subChurches.length}</span>
           </div>
         </div>
-      </header>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2 cd-tables">
         {visiblePositions.map((key) => (
@@ -789,7 +780,7 @@ export default function ChurchDetail() {
           {assignmentsLoading ? <p className="p-3">Loading...</p> : (
           <>
           <div className="flex justify-end mb-3">
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAssignAdmin(true)}><IconUserPlus /> Assign Admin</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAssignAdmin(true)}><UserPlusIcon size={15} /> Assign Admin</button>
           </div>
           <SearchableTable
             data={adminAssignments as any[]}
@@ -803,8 +794,8 @@ export default function ChurchDetail() {
             searchPlaceholder="Search assignments…"
             emptyMessage="No admin assignments"
             actions={[
-              { label: 'Change', icon: <IconEdit />, onClick: (a: any) => setChangeTarget(a as SubChurchAdminAssignmentResponse) },
-              { label: 'Remove', icon: <IconTrash />, onClick: (a: any) => setRemoveTarget(a as SubChurchAdminAssignmentResponse) },
+              { label: 'Change', icon: <EditIcon size={15} />, onClick: (a: any) => setChangeTarget(a as SubChurchAdminAssignmentResponse) },
+              { label: 'Remove', icon: <TrashIcon size={15} />, onClick: (a: any) => setRemoveTarget(a as SubChurchAdminAssignmentResponse) },
             ]}
           />
           </>)}
@@ -838,7 +829,7 @@ export default function ChurchDetail() {
             emptyMessage="No members in this church"
             pageSize={10}
             actions={[
-              { label: 'View', icon: <IconEye />, onClick: (p: Person) => navigate(`/members/${p.id}`) },
+              { label: 'View', icon: <EyeIcon size={16} />, onClick: (p: Person) => navigate(`/members/${p.id}`) },
             ]}
           />
         </CollapsibleCard>

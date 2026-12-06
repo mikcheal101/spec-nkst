@@ -1,7 +1,7 @@
 package com.mikkytrionze.announcement.api.request;
 
 import com.mikkytrionze.announcement.domain.model.Priority;
-import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -32,6 +32,6 @@ public class UpdateAnnouncementRequest {
     private List<String> rolesAllowed;
 
     @NotNull(message = "Expiration date is required")
-    @Future(message = "Expiration date must be in the future")
+    @FutureOrPresent(message = "Expiration date must be in the future")
     private LocalDateTime expiresAt;
 }

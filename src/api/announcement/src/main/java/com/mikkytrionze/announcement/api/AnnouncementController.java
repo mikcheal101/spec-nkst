@@ -2,6 +2,7 @@ package com.mikkytrionze.announcement.api;
 
 import com.mikkytrionze.announcement.api.request.CreateAnnouncementRequest;
 import com.mikkytrionze.announcement.api.request.UpdateAnnouncementRequest;
+import com.mikkytrionze.announcement.api.response.AnnouncementCountResponse;
 import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
 import com.mikkytrionze.announcement.domain.service.AnnouncementService;
 import lombok.RequiredArgsConstructor;
@@ -44,8 +45,8 @@ public class AnnouncementController {
 
     @GetMapping("/count")
     @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW')")
-    public ResponseEntity<java.util.Map<String, Long>> count(Authentication authentication) {
-        return ResponseEntity.ok(java.util.Map.of("count", announcementService.countVisible(authentication)));
+    public ResponseEntity<AnnouncementCountResponse> count(Authentication authentication) {
+        return ResponseEntity.ok(AnnouncementCountResponse.builder().count(announcementService.countVisible(authentication)).build());
     }
 
     @PostMapping
@@ -57,7 +58,7 @@ public class AnnouncementController {
 
     @PutMapping("/{id}")
     @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'UPDATE')")
-    public ResponseEntity<AnnouncementResponse> updateAnnouncement(@PathVariable("id") Long id, @RequestBody UpdateAnnouncementRequest request, Authentication authentication) {
+    public ResponseEntity<AnnouncementResponse> updateAnnouncement(@PathVariable("id") Long id, @Valid @RequestBody UpdateAnnouncementRequest request, Authentication authentication) {
         var response = announcementService.updateAnnouncement(id, request, authentication);
         return ResponseEntity.ok().body(response);
     }

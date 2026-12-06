@@ -22,20 +22,4 @@ public class BaptismRecordMapper {
                 .worshipCenter(baptismRecord.getWorshipCenter())
                 .build();
     }
-
-    public static BaptismRecord toEntity(BaptismRecordDTO baptismRecordDTO) {
-        if (Objects.isNull(baptismRecordDTO)) {
-            return null;
-        }
-
-        return BaptismRecord.builder()
-                .dateOfBaptism(baptismRecordDTO.getDateOfBaptism())
-                .worshipCenter(baptismRecordDTO.getWorshipCenter())
-                .baptizedBy(baptismRecordDTO.getBaptizedBy())
-                .bibleVerse(baptismRecordDTO.getBibleVerse())
-                .remark(baptismRecordDTO.getRemark())
-                .imageUri(baptismRecordDTO.getImageUri())
-                .serialNumber(baptismRecordDTO.getSerialNumber())
-                .build();
-    }
 }

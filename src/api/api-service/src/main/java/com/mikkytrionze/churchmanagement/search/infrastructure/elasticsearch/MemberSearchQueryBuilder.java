@@ -30,7 +30,7 @@ public class MemberSearchQueryBuilder {
                         "operator", "and",
                         "fuzziness", "AUTO",
                         "prefix_length", 1,
-                        "max_expansions", 20,
+                        "max_expansions", ElasticsearchQueryConstants.MAX_EXPANSIONS,
                         "boost", 1)),
                 Map.of("term", Map.of("tel", Map.of("value", query.normalizedQuery(), "boost", 2))),
                 Map.of("term", Map.of("emailAddress", Map.of("value", query.normalizedQuery(), "boost", 2)))));

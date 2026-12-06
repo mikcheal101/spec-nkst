@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.mikkytrionze.churchmanagement.church.application.dto.ChurchDTO;
 import com.mikkytrionze.churchmanagement.church.api.response.ChurchResponse;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
-import com.mikkytrionze.churchmanagement.member.application.dto.MemberDTO;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
-import com.mikkytrionze.churchmanagement.pastor.application.dto.PastorDTO;
-import com.mikkytrionze.churchmanagement.pastor.application.dto.PastorRoleDTO;
 import com.mikkytrionze.churchmanagement.pastor.domain.model.Pastor;
 import com.mikkytrionze.churchmanagement.pastor.domain.model.PastorRole;
 
@@ -52,26 +49,9 @@ class ChurchMapperTest {
     }
 
     @Test
-    void shouldMapDTOToEntityWithIgnoredId() {
-        ChurchDTO dto = ChurchDTO.builder()
-                .id(1L)
-                .name("Main Church")
-                .address("123 Main St")
-                .build();
-
-        Church church = ChurchMapper.toEntity(dto);
-
-        assertNotNull(church);
-        assertNull(church.getId());
-        assertEquals("Main Church", church.getName());
-        assertEquals("123 Main St", church.getAddress());
-    }
-
-    @Test
     void shouldReturnNullWhenChurchIsNull() {
         assertNull(ChurchMapper.toDTO(null, false));
         assertNull(ChurchMapper.toResponse(null));
-        assertNull(ChurchMapper.toEntity(null));
     }
 
     @Test
@@ -116,42 +96,6 @@ class ChurchMapperTest {
     }
 
     @Test
-    void shouldMapDTOToEntityWithNestedObjects() {
-        MemberDTO memberDTO = MemberDTO.builder()
-                .firstName("John")
-                .lastName("Doe")
-                .build();
-
-        PastorDTO pastorDTO = PastorDTO.builder()
-                .id(1L)
-                .memberDTO(memberDTO)
-                .pastorRoleDTO(PastorRoleDTO.builder().name("Lead Pastor").build())
-                .build();
-
-        ChurchDTO parentDTO = ChurchDTO.builder()
-                .id(2L)
-                .name("Parent Church")
-                .build();
-
-        ChurchDTO churchDTO = ChurchDTO.builder()
-                .id(1L)
-                .name("Main Church")
-                .address("123 Main St")
-                .parentChurch(parentDTO)
-                .pastors(List.of(pastorDTO))
-                .build();
-
-        Church church = ChurchMapper.toEntity(churchDTO);
-
-        assertNotNull(church);
-        assertNull(church.getId());
-        assertEquals("Main Church", church.getName());
-        assertNotNull(church.getParentChurch());
-        assertNull(church.getParentChurch().getId());
-        assertFalse(church.getPastors().isEmpty());
-    }
-
-    @Test
     void shouldMapEmptyPastorsSet() {
         Church church = Church.builder()
                 .id(1L)
@@ -189,30 +133,6 @@ class ChurchMapperTest {
     }
 
     @Test
-    void shouldMapPastorDTOWithNullRoleToEntity() {
-        MemberDTO memberDTO = MemberDTO.builder()
-                .firstName("John")
-                .lastName("Doe")
-                .build();
-
-        PastorDTO pastorDTO = PastorDTO.builder()
-                .id(1L)
-                .memberDTO(memberDTO)
-                .build();
-
-        ChurchDTO churchDTO = ChurchDTO.builder()
-                .id(1L)
-                .name("Church")
-                .pastors(List.of(pastorDTO))
-                .build();
-
-        Church church = ChurchMapper.toEntity(churchDTO);
-        assertNotNull(church);
-        assertFalse(church.getPastors().isEmpty());
-        assertNull(church.getPastors().iterator().next().getPastorRole());
-    }
-
-    @Test
     void shouldHandleNullPastorsSet() {
         Church church = Church.builder()
                         .id(1L)
@@ -222,18 +142,6 @@ class ChurchMapperTest {
         ChurchDTO dto = ChurchMapper.toDTO(church, true);
         assertNotNull(dto);
         assertTrue(dto.getPastors().isEmpty());
-    }
-
-    @Test
-    void shouldHandleNullPastorsListInDTO() {
-        ChurchDTO churchDTO = ChurchDTO.builder()
-                .id(1L)
-                .name("Church")
-                .build();
-
-        Church church = ChurchMapper.toEntity(churchDTO);
-        assertNotNull(church);
-        assertTrue(church.getPastors() == null || church.getPastors().isEmpty());
     }
 
     @Test
@@ -312,25 +220,5 @@ class ChurchMapperTest {
         assertNotNull(response);
         assertEquals(1, response.getSubChurches().size());
         assertEquals("Child Church", response.getSubChurches().getFirst().getName());
-    }
-
-    @Test
-    void shouldMapDTOToEntityWithSubChurches() {
-        ChurchDTO childDTO = ChurchDTO.builder()
-                .id(2L)
-                .name("Child Church")
-                .build();
-
-        ChurchDTO churchDTO = ChurchDTO.builder()
-                .id(1L)
-                .name("Main Church")
-                .subChurches(List.of(childDTO))
-                .build();
-
-        Church church = ChurchMapper.toEntity(churchDTO);
-
-        assertNotNull(church);
-        assertEquals(1, church.getSubChurches().size());
-        assertEquals("Child Church", church.getSubChurches().getFirst().getName());
     }
 }

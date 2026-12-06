@@ -32,7 +32,13 @@ public class ChurchController {
     private final SubChurchAdminAssignmentService subChurchAdminAssignmentService;
     private final SecurityUtils securityUtils;
 
-    /** Maximum accepted search term length after trimming, matching the selector contract. */
+    /**
+     * Maximum accepted church search-term length after trimming, matching the selector
+     * contract. Intentionally smaller than the global {@code SearchQueryNormalizer}
+     * bound (HYG-US3-MAG-004): the church path is a scoped prefix lookup with its own
+     * rejection message, so the two caps are not unified. Either bound rejects with the
+     * same observable 400 shape documented for its own endpoint.
+     */
     private static final int MAX_SEARCH_CODE_POINTS = 100;
 
     @GetMapping

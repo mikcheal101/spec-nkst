@@ -1,0 +1,132 @@
+/*
+ * Named utilities for FR-005 (T016).
+ * Each utility below replaces one observed magic bracket-hack value or
+ * ad-hoc background pattern with the verbatim value. Call sites keep
+ * every other class untouched; only the bracket segment is exchanged.
+ */
+
+/* Form controls inherit the application typeface. */
+@utility font-inherit {
+  font-family: inherit;
+}
+
+/* Auth split panel: 45% brand panel, 55% credential card. */
+@utility grid-cols-auth {
+  grid-template-columns: 45fr 55fr;
+}
+
+/* Church card grid: fill rows with 320px-minimum cards. */
+@utility grid-cols-church-cards {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+/* Permission action grid: fit 130px-minimum action columns. */
+@utility grid-cols-perm-grid {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+/* Dropdown panels float one small gap below their control. */
+@utility top-dropdown {
+  top: calc(100% + 4px);
+}
+
+/* Modal dialogs cap at nine tenths of the viewport height. */
+@utility max-h-dialog {
+  max-height: 90vh;
+}
+
+/* Permission drawer list cap, overriding the default menu height. */
+@utility max-h-perm {
+  max-height: 420px;
+}
+
+/* Combobox result list cap, overriding the default menu height. */
+@utility max-h-menu {
+  max-height: 280px;
+}
+
+/* Detail pages center on a narrow readable measure. */
+@utility max-w-detail {
+  max-width: 960px;
+}
+
+/* Narrow confirm dialog, overriding the default dialog width. */
+@utility dialog-narrow {
+  max-width: 420px;
+}
+
+/* Wide data dialog, overriding the default dialog width. */
+@utility dialog-wide {
+  max-width: 800px;
+}
+
+/* Announcement content clamp, overriding the table cell measure. */
+
+/* Announcement table cell measure before the clamp override. */
+
+/* Visually hidden live-region text (verifies as the sr-only shape). */
+@utility clip-rect-zero {
+  clip: rect(0 0 0 0);
+}
+
+/* Church card hover lift animates shadow and transform together. */
+@utility transition-card {
+  transition-property: box-shadow, transform;
+}
+
+/* Permission toggle knob travel when the permission is granted. */
+@utility translate-x-toggle {
+  --tw-translate-x: 18px;
+  translate: var(--tw-translate-x) var(--tw-translate-y, 0);
+}
+
+/* Group header rule below permission section titles. */
+@utility border-b-heavy {
+  border-bottom-width: 1.5px;
+}
+
+/* Brand avatar medallion: navy to cyan diagonal wash. */
+@utility bg-avatar-brand {
+  background-image: linear-gradient(135deg, var(--color-accent-strong), var(--color-nav));
+}
+
+/* Ember avatar medallion: navy to deep-red diagonal wash. */
+@utility bg-avatar-ember {
+  background-image: linear-gradient(135deg, var(--color-accent-strong), var(--color-ember));
+}
+
+/* Auth panel dot matrix, driven by the pattern tokens. */
+
+/* Form controls inherit the application typeface. */
+
+/* Search controls animate open and close in one step. */
+
+/* Empty-state illustration measure. */
+
+/* List avatar measure. */
+
+/* Card badge measure. */
+
+/* Feature glyph measure. */
+
+/* Detail avatar measure. */
+
+/* Tile glyph measure. */
+
+/* Profile portrait measure. */
+
+/* Status dot measure. */
+
+/* Revoke control measure, overriding the icon button size. */
+
+/* Sort control measure. */
+
+/* Action column measure. */
+
+/* Correlation identifier cell measure. */
+
+/* Search field minimum measure. */
+
+/* Submit control minimum measure. */
+
+/* Detail table measure. */

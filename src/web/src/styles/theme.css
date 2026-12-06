@@ -52,4 +52,60 @@
   --shadow-overlay: 0 20px 40px rgba(15, 23, 42, 0.18);
 
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* FR-005 relocation homes. T016/T017 move magic bracket values here.
+     Each token below replaces one observed magic value. */
+  --color-approve: #2e7d32;
+  --color-reject: #c62828;
+  --color-ember: #5c0e0e;
+
+  /* Ad-hoc tint and edge washes observed in list badges, combobox
+     selections, and status surfaces. Each value is verbatim. */
+  --color-tint-accent-12: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --color-tint-accent-strong-10: color-mix(in srgb, var(--color-accent-strong) 10%, transparent);
+  --color-tint-accent-strong-8: color-mix(in srgb, var(--color-accent-strong) 8%, transparent);
+  --color-tint-accent-surface-8: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface));
+  --color-tint-success-8: color-mix(in srgb, var(--color-success) 8%, transparent);
+  --color-tint-success-10: color-mix(in srgb, var(--color-success) 10%, transparent);
+  --color-tint-muted-10: color-mix(in srgb, var(--color-ink-muted) 10%, transparent);
+  --color-edge-success-20: color-mix(in srgb, var(--color-success) 20%, transparent);
+  --color-edge-success-15: color-mix(in srgb, var(--color-success) 15%, transparent);
+  --color-edge-muted-15: color-mix(in srgb, var(--color-ink-muted) 15%, transparent);
+  --color-edge-accent-35: color-mix(in srgb, var(--color-accent) 35%, var(--color-line));
+  --color-edge-accent-strong-30: color-mix(in srgb, var(--color-accent-strong) 30%, transparent);
+  --color-edge-accent-strong-15: color-mix(in srgb, var(--color-accent-strong) 15%, transparent);
+  --color-overlay-line: rgba(255, 255, 255, 0.3);
+
+  --radius-control: 10px;
+
+  --text-micro: 0.625rem;
+  --text-label: 0.6875rem;
+  --text-mini: 0.5625rem;
+  --text-compact: 0.7rem;
+  --text-note: 0.72rem;
+  --text-caption: 0.8125rem;
+  --text-subhead: 0.9375rem;
+  --text-title-sm: 1.0625rem;
+  --text-title: 1.375rem;
+  --text-hero: 2rem;
+
+  --tracking-label: 0.25em;
+  --tracking-display: 0.32em;
+  --tracking-badge: 0.03em;
+  --tracking-section: 0.04em;
+  --tracking-overline: 0.06em;
+  --tracking-title: -0.01em;
+
+  --shadow-pop: 0 6px 16px rgba(11, 37, 69, 0.18);
+
+  --animate-spin-fast: spin-fast 0.6s linear infinite;
+
+  @keyframes spin-fast {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  --pattern-dot-size: 18px;
+  --pattern-dot-radius: 1px;
 }

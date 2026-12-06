@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "IconCatalogEntry",
+  "type": "object",
+  "required": ["name", "decorative", "approval"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "meaning": { "type": "string" },
+    "decorative": { "type": "boolean" },
+    "accessibleLabel": { "type": "string" },
+    "approvedSites": { "type": "array", "items": { "type": "string" }, "default": [] },
+    "approval": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    { "if": { "properties": { "decorative": { "const": false } } }, "then": { "required": ["meaning", "accessibleLabel"] } }
+  ]
+}

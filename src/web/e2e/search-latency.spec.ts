@@ -101,7 +101,7 @@ function percentile(values: number[], fraction: number): number {
 async function waitForSuggestion(page: Page) {
   // The listbox only owns option/group children (axe requirement), so the
   // no-results text renders in the surrounding panel, not inside the listbox.
-  const panel = page.locator('.global-search-panel').first()
+  const panel = page.getByTestId('global-search-panel')
   const option = page.getByRole('listbox', { name: SEARCH_LABEL }).getByRole('option').first()
   const noResults = panel.getByText(/No results for/i).first()
   const error = panel.getByRole('alert').first()

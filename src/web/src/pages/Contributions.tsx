@@ -51,7 +51,7 @@ export default function Contributions() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('contributions.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('contributions.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('contributions.description')}</p>
         </div>
         <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" onClick={() => setShowForm(true)}>{t('contributions.newContribution')}</button>
@@ -61,7 +61,7 @@ export default function Contributions() {
 
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={() => setShowForm(false)}>
-          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl" role="dialog" aria-modal="true" aria-label={t('contributions.newContribution')} onClick={(e) => e.stopPropagation()}>
             <h3>{t('contributions.newContribution')}</h3>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">

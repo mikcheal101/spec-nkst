@@ -2,7 +2,7 @@ package com.mikkytrionze.churchmanagement.deacon.infrastructure.messaging.kafka;
 
 import com.mikkytrionze.deacon.application.dto.DeaconCreatedEvent;
 import com.mikkytrionze.churchmanagement.deacon.domain.gateway.DeaconEventPublisher;
-import com.mikkytrionze.churchmanagement.shared.exception.KafkaMessagingException;
+import com.mikkytrionze.churchmanagement.shared.messaging.kafka.KafkaPublishSupport;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,16 +21,7 @@ public class DeaconEventPublisherImpl implements DeaconEventPublisher {
 
     @Override
     public void publishDeaconCreated(DeaconCreatedEvent event) {
-        log.info("Publishing DeaconCreatedEvent for member ID: {} to topic: {}",
-                event.getMemberId(), deaconCreatedTopic);
-
-        try {
-            // Publishing with the memberId as the key to ensure event ordering
-            kafkaTemplate.send(deaconCreatedTopic, String.valueOf(event.getMemberId()), event);
-            log.debug("Successfully published DeaconCreatedEvent.");
-        } catch (Exception e) {
-            log.error("Failed to publish DeaconCreatedEvent for member ID: {}", event.getMemberId(), e);
-            throw new KafkaMessagingException(e);
-        }
+        KafkaPublishSupport.publishOrderedEvent(kafkaTemplate, deaconCreatedTopic,
+                String.valueOf(event.getMemberId()), event, "DeaconCreatedEvent", log);
     }
 }

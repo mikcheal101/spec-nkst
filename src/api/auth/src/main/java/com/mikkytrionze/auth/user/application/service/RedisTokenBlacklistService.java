@@ -1,5 +1,7 @@
 package com.mikkytrionze.auth.user.application.service;
 
+import com.mikkytrionze.auth.common.application.service.SensitiveLogRedactor;
+import com.mikkytrionze.auth.common.infrastructure.redis.RedisKeyNamespaces;
 import com.mikkytrionze.auth.user.domain.service.TokenBlacklistService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -11,8 +13,6 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Service
 public class RedisTokenBlacklistService implements TokenBlacklistService {
-
-    private static final String BLACKLIST_KEY_PREFIX = "blacklist:";
 
     private final StringRedisTemplate redisTemplate;
 
@@ -26,12 +26,13 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
     @Override
     public void blacklist(String jti, long ttlMillis) {
         if (redisTemplate == null) {
-            log.warn("Cannot blacklist token {} — Redis unavailable", jti);
+            // The identifier itself never reaches the log: only its truncated hash does.
+            log.warn("Cannot blacklist token hash {} — Redis unavailable", SensitiveLogRedactor.truncatedHash(jti));
             return;
         }
-        String key = BLACKLIST_KEY_PREFIX + jti;
+        String key = RedisKeyNamespaces.BLACKLIST_PREFIX + jti;
         redisTemplate.opsForValue().set(key, "1", ttlMillis, TimeUnit.MILLISECONDS);
-        log.info("Token blacklisted: {}", jti);
+        log.info("Token hash blacklisted: {}", SensitiveLogRedactor.truncatedHash(jti));
     }
 
     @Override
@@ -39,7 +40,7 @@ public class RedisTokenBlacklistService implements TokenBlacklistService {
         if (redisTemplate == null) {
             return false;
         }
-        String key = BLACKLIST_KEY_PREFIX + jti;
+        String key = RedisKeyNamespaces.BLACKLIST_PREFIX + jti;
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
     }
 }

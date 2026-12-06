@@ -346,26 +346,26 @@ describe('Members', () => {
 
   it('paginates', async () => {
     render(<Members />)
-    await waitFor(() => { expect(screen.getByText('›')).toBeInTheDocument() })
-    fireEvent.click(screen.getByText('›'))
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Next page' })).toBeInTheDocument() })
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
   })
 
   it('paginates to first page', async () => {
     render(<Members />)
-    await waitFor(() => { expect(screen.getByText('«')).toBeInTheDocument() })
-    fireEvent.click(screen.getByText('«'))
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'First page' })).toBeInTheDocument() })
+    fireEvent.click(screen.getByRole('button', { name: 'First page' }))
   })
 
   it('paginates to last page', async () => {
     render(<Members />)
-    await waitFor(() => { expect(screen.getByText('»')).toBeInTheDocument() })
-    fireEvent.click(screen.getByText('»'))
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Last page' })).toBeInTheDocument() })
+    fireEvent.click(screen.getByRole('button', { name: 'Last page' }))
   })
 
   it('paginates to previous page', async () => {
     render(<Members />)
-    await waitFor(() => { expect(screen.getByText('‹')).toBeInTheDocument() })
-    fireEvent.click(screen.getByText('‹'))
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Previous page' })).toBeInTheDocument() })
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
   })
 
   it('selects sort option', async () => {
@@ -729,7 +729,7 @@ describe('Members', () => {
       isLoading: false,
     } as any)
     render(<Members />)
-    fireEvent.click(screen.getByText('›'))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     expect(screen.getByText('2')).toBeInTheDocument()
   })
 
@@ -832,13 +832,13 @@ describe('Members', () => {
       isLoading: false,
     } as any)
     render(<Members />)
-    const nextBtn = screen.getByText('›')
+    const nextBtn = screen.getByRole('button', { name: 'Next page' })
     expect(nextBtn).toBeDisabled()
-    const lastBtn = screen.getByText('»')
+    const lastBtn = screen.getByRole('button', { name: 'Last page' })
     expect(lastBtn).toBeDisabled()
-    const prevBtn = screen.getByText('‹')
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' })
     expect(prevBtn).toBeDisabled()
-    const firstBtn = screen.getByText('«')
+    const firstBtn = screen.getByRole('button', { name: 'First page' })
     expect(firstBtn).toBeDisabled()
   })
 
@@ -1005,9 +1005,9 @@ describe('Members', () => {
     } as any)
     render(<Members />)
     fireEvent.click(screen.getByText('3'))
-    fireEvent.click(screen.getByText('«'))
-    fireEvent.click(screen.getByText('›'))
-    fireEvent.click(screen.getByText('‹'))
+    fireEvent.click(screen.getByRole('button', { name: 'First page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
   })
 
   it('fills baptism detail fields', async () => {

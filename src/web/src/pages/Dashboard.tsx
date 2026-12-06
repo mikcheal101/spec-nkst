@@ -3,6 +3,12 @@ import type { ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useDashboardCounters } from '../hooks/useDashboard'
 import Skeleton from '../shared/components/Skeleton'
+import {
+  UsersIcon,
+  BanknoteIcon,
+  ChurchIcon,
+  ClipboardIcon,
+} from '../components/icons'
 
 function formatNaira(amount: number): string {
   return '₦' + amount.toLocaleString(undefined, { maximumFractionDigits: 2 })
@@ -76,7 +82,7 @@ export default function Dashboard() {
         {!counters?.dailyMessage && <div className="mt-2 text-xs font-semibold text-ink-secondary verse-ref">&mdash; {t('verses.' + (new Date().getDate() % 5) + '.ref')}</div>}
       </div>
 
-      <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('dashboard.welcome', { username: user?.username })}</h2>
+      <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('dashboard.welcome', { username: user?.username })}</h1>
       <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('dashboard.description')}</p>
 
       <div className="stats-row grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -113,19 +119,19 @@ export default function Dashboard() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h3>👥 {t('dashboard.members')}</h3>
+            <h2><UsersIcon size={16} /> {t('dashboard.members')}</h2>
             <p>{t('dashboard.membersDesc')}</p>
           </div>
           <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h3>💰 {t('dashboard.contributions')}</h3>
+            <h2><BanknoteIcon size={16} /> {t('dashboard.contributions')}</h2>
             <p>{t('dashboard.contributionsDesc')}</p>
           </div>
           <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h3>⛪ {t('dashboard.churches')}</h3>
+            <h2><ChurchIcon size={16} /> {t('dashboard.churches')}</h2>
             <p>{t('dashboard.churchesDesc')}</p>
           </div>
           <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h3>📋 {t('dashboard.projects')}</h3>
+            <h2><ClipboardIcon size={16} /> {t('dashboard.projects')}</h2>
             <p>{t('dashboard.projectsDesc')}</p>
           </div>
         </div>

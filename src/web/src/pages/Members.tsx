@@ -17,55 +17,27 @@ import {
   getMemberApiErrorCode, getMemberChurchError, peopleApi,
   type Church, type Person, type MemberCreateResponse, type OneTimeCredential,
 } from '../services/api'
-
-const IconPlus = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-)
-const IconSearch = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-)
-const IconX = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconEye = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-)
-const IconEdit = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-)
-const IconTrash = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
-)
-const IconUser = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-)
-const IconClose = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-)
-const IconEmail = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-)
-const IconPhone = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-)
-const IconMapPin = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-)
-const IconChevronDown = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-)
-const IconCheck = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-)
-const IconShield = ({ filled }: { filled?: boolean }) => filled
-  ? <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-  : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-const IconCross = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M2 12h20" strokeWidth="3"/></svg>
-)
-const IconChurch = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-)
+import {
+  SearchIcon,
+  XIcon,
+  CheckIcon,
+  EyeIcon,
+  EditIcon,
+  TrashIcon,
+  ShieldIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  MapPinIcon,
+  MailIcon,
+  PhoneIcon,
+  UserIcon,
+  FacebookBrandIcon,
+  StarIcon,
+  PagingFirstIcon,
+  PagingPrevIcon,
+  PagingNextIcon,
+  PagingLastIcon,
+} from '../components/icons'
 
 const PAGE_SIZE = 12
 
@@ -144,7 +116,7 @@ function SelectFilter({ value, onChange, options, placeholder }: {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={placeholder ?? 'Filter'}
-        className="w-[110px] cursor-pointer appearance-none rounded-[6px] border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-[inherit] transition-colors duration-150"
+        className="w-27.5 cursor-pointer appearance-none rounded-sm border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-inherit transition-colors duration-150"
         style={{
           color: value ? 'var(--color-ink)' : 'var(--color-ink-muted)',
         }}
@@ -156,7 +128,7 @@ function SelectFilter({ value, onChange, options, placeholder }: {
         ))}
       </select>
       <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-        <IconChevronDown />
+        <ChevronDownIcon size={11} />
       </span>
     </div>
   )
@@ -713,31 +685,31 @@ export default function Members() {
     <div className="page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('members.title')}</h2>
+          <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('members.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary">{t('members.description')}</p>
         </div>
         {canCreate && (
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => openCreate(e.currentTarget)}><IconPlus /> {t('members.addMember')}</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => openCreate(e.currentTarget)}><PlusIcon size={14} /> {t('members.addMember')}</button>
         )}
       </div>
 
       <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+        <div className="relative flex-1 min-w-50 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-            <IconSearch />
+            <SearchIcon size={15} />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Search by name, email or phone" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            placeholder="Search by name, email or phone" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
             onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
             <button
               aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => handleSearch('')}
             >
-              <IconX />
+              <XIcon size={13} />
             </button>
           )}
         </div>
@@ -746,11 +718,11 @@ export default function Members() {
         <SelectFilter value={statusFilter} onChange={setStatusFilter} options={STATUSES} placeholder="Status" />
         <div className="flex items-center gap-1 ml-auto">
           {hasAnyFilter && (
-            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-[6px] bg-surface text-ink-secondary cursor-pointer font-[inherit] transition-colors duration-[120ms]"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
+            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-sm bg-surface text-ink-secondary cursor-pointer font-inherit transition-colors duration-120"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
               onClick={() => { setPosition(''); setGenderFilter(''); setStatusFilter(''); setQuery(''); setPage(0) }}
             >
-              <IconX /> Clear
+              <XIcon size={13} /> Clear
             </button>
           )}
           <SelectFilter value={sort} onChange={(v) => { setSort(v); setPage(0) }} options={SORTS} placeholder="Sort" />
@@ -763,7 +735,7 @@ export default function Members() {
       </div>
 
       {isLoading && (
-        <div className="p-[0_0_1rem]">
+        <div className="pb-4">
           <Skeleton.Table rows={5} cols={5} />
         </div>
       )}
@@ -772,8 +744,8 @@ export default function Members() {
         <div
           role="status"
           aria-live="polite" className="text-center px-4 py-16 text-ink-muted text-sm">
-          <div className="w-[48px] h-[48px] rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
-            <IconUser />
+          <div className="w-12 h-12 rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
+            <UserIcon size={14} />
           </div>
           {!hasAnyFilter && totalElements === 0 && hasNoManagedScope
             ? t('scoping.noAccessEmptyState')
@@ -811,7 +783,7 @@ export default function Members() {
                     <tr key={p.id} className="cursor-pointer"onClick={() => navigate(`/members/${p.id}`)}>
                       <td>
                         <div className="flex items-center gap-2.5">
-                          <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
+                          <div className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
                             background: isAdmin
                               ? 'linear-gradient(135deg, var(--color-accent), #b45309)'
                               : 'linear-gradient(135deg, var(--color-accent-strong), var(--color-nav))',
@@ -823,8 +795,8 @@ export default function Members() {
                             <div className="font-semibold text-sm flex items-center gap-1.5">
                               <span className="overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</span>
                               {isAdmin && (
-                                <span className="inline-flex items-center gap-0.75 px-1.75 py-[0.0625rem] rounded-full text-[0.5625rem] font-bold uppercase tracking-[0.03em] bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] text-accent shrink-0">
-                                  <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg>
+                                <span className="inline-flex items-center gap-0.75 px-1.75 py-px rounded-full text-mini font-bold uppercase tracking-badge bg-tint-accent-12 text-accent shrink-0">
+                                  <StarIcon size={8} />
                                   Admin
                                 </span>
                               )}
@@ -833,10 +805,10 @@ export default function Members() {
                           </div>
                         </div>
                       </td>
-                      <td className="text-[0.8125rem] text-ink-secondary">{p.tel || '—'}</td>
-                      <td className="text-[0.8125rem]">{churchName || <span className="text-ink-muted">—</span>}</td>
+                      <td className="text-caption text-ink-secondary">{p.tel || '—'}</td>
+                      <td className="text-caption">{churchName || <span className="text-ink-muted">—</span>}</td>
                       <td>
-                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.6875rem] font-semibold" style={{
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-label font-semibold" style={{
                           background: baptised
                             ? 'color-mix(in srgb, var(--color-success) 12%, transparent)'
                             : 'color-mix(in srgb, var(--color-ink-muted) 10%, transparent)',
@@ -851,11 +823,11 @@ export default function Members() {
                       <td className="text-right settings-td-actions">
                         <div className="flex items-center gap-1">
                           <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="View" aria-label="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
-                            <IconEye />
+                            <EyeIcon size={15} />
                           </button>
                           {canEditRow && (
                             <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="Edit" aria-label="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
-                              <IconEdit />
+                              <EditIcon size={14} />
                             </button>
                           )}
                           {canMakeAdminRow && p.church?.id && (
@@ -875,7 +847,7 @@ export default function Members() {
                                 setAdminTarget(p)
                               }}
                             >
-                              <IconShield filled={isAdmin} />
+                              <ShieldIcon filled={isAdmin} size={13} />
                             </button>
                           )}
                           {canDeleteRow && (
@@ -884,7 +856,7 @@ export default function Members() {
                               data-tooltip="Delete" aria-label="Delete"
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget(p) }}
                             >
-                              <IconTrash />
+                              <TrashIcon size={14} />
                             </button>
                           )}
                         </div>
@@ -897,8 +869,8 @@ export default function Members() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5! pagination" >
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)}>«</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)}>‹</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)} aria-label="First page"><PagingFirstIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(safePage - 1)} aria-label="Previous page"><PagingPrevIcon size={14} /></button>
             {Array.from({ length: totalPages }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
@@ -907,8 +879,8 @@ export default function Members() {
                   <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs ${i === safePage ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>›</button>
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)} aria-label="Last page"><PagingLastIcon size={14} /></button>
           </div>
         </>
       )}
@@ -917,7 +889,7 @@ export default function Members() {
         <section
           role="status"
           aria-live="polite"
-          aria-label={t('members.outcome.hiddenByFiltersLabel')} className="flex items-center justify-between gap-3 flex-wrap mb-4 px-4 py-3 border border-line rounded-[8px] bg-surface text-ink-secondary text-[0.8125rem]">
+          aria-label={t('members.outcome.hiddenByFiltersLabel')} className="flex items-center justify-between gap-3 flex-wrap mb-4 px-4 py-3 border border-line rounded-md bg-surface text-ink-secondary text-caption">
           <span>{t('members.outcome.hiddenByFilters', { name: hiddenMemberName })}</span>
           <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={revealHiddenMember}>
             {t('members.outcome.revealMember', { name: hiddenMemberName })}
@@ -929,17 +901,17 @@ export default function Members() {
         <section
           role="status"
           aria-live="polite"
-          aria-label={t('members.outcome.savedCredentialOutcome')} className="mb-4 px-4 py-3.5 border border-[color:color-mix(in_srgb,var(--color-accent)_35%,var(--color-line))] rounded-[8px] bg-[color-mix(in_srgb,var(--color-accent)_8%,var(--color-surface))] text-ink text-[0.8125rem]">
+          aria-label={t('members.outcome.savedCredentialOutcome')} className="mb-4 px-4 py-3.5 border border-edge-accent-35 rounded-md bg-tint-accent-surface-8 text-ink text-caption">
           <p className="m-0 font-semibold">
             {outcome.kind === 'FAILED'
               ? t('members.outcome.credentialFailed', { name: outcome.name })
               : t('members.outcome.credentialPending', { name: outcome.name })}
           </p>
-          <p className="m-[0.25rem_0_0] text-ink-secondary">
+          <p className="mt-1 text-ink-secondary">
             {t('members.outcome.notSignInReady')}
           </p>
           {retryFeedback && (
-            <p className="m-[0.25rem_0_0] text-ink-secondary">
+            <p className="mt-1 text-ink-secondary">
               {retryFeedback === 'ISSUED'
                 ? t('members.outcome.retryIssued')
                 : retryFeedback === 'FAILED'
@@ -978,7 +950,7 @@ export default function Members() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={requestClose}>
           <div
             ref={dialogRef}
-            className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
+            className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}
@@ -986,12 +958,12 @@ export default function Members() {
             onFocusCapture={handleDialogFocus}
           >
             <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><IconUser /></div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><UserIcon size={14} /></div>
               <div className="text-sm text-ink-secondary">
                 <h3 className="text-lg font-semibold text-ink" id={dialogTitleId}>{editing ? t('members.editMember') : t('members.addMember')}</h3>
                 <p className="text-xs text-ink-muted">{editing ? 'Update member information' : 'Add a new member to the church'}</p>
               </div>
-              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={requestClose} aria-label={t('common.close')}><IconClose /></button>
+              <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={requestClose} aria-label={t('common.close')}><XIcon size={16} /></button>
             </div>
             <form className="mf-form flex min-h-0 flex-1 flex-col space-y-5" onSubmit={handleSubmit} noValidate>
               <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
@@ -1001,12 +973,12 @@ export default function Members() {
                   </div>
                 )}
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><IconUser /> Personal Information</h4>
+                  <h4 className="text-base font-semibold text-ink"><UserIcon size={14} /> Personal Information</h4>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-first-name">{t('members.firstName')} <span className="text-danger">*</span></label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><UserIcon size={14} /></span>
                         <input
                           id="member-first-name"
                           className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
@@ -1023,7 +995,7 @@ export default function Members() {
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-last-name">{t('members.lastName')} <span className="text-danger">*</span></label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><UserIcon size={14} /></span>
                         <input
                           id="member-last-name"
                           className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
@@ -1040,14 +1012,14 @@ export default function Members() {
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-middle-name">Middle Name</label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><UserIcon size={14} /></span>
                         <input id="member-middle-name" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-gender">{t('members.gender')}</label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconUser /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><UserIcon size={14} /></span>
                         <select id="member-gender" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                           <option value="Male">Male</option>
                           <option value="Female">Female</option>
@@ -1057,26 +1029,26 @@ export default function Members() {
                     <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-address">Address</label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconMapPin /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><MapPinIcon size={13} /></span>
                         <input id="member-address" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><IconEmail /> Contact</h4>
+                  <h4 className="text-base font-semibold text-ink"><MailIcon size={13} /> Contact</h4>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-email">{t('members.email')}</label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconEmail /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><MailIcon size={13} /></span>
                         <input id="member-email" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"  type="email" value={form.emailAddress} onChange={(e) => setForm({ ...form, emailAddress: e.target.value })} />
                       </div>
                     </div>
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="member-phone">{t('members.phone')}</label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconPhone /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><PhoneIcon size={13} /></span>
                         <input
                           id="member-phone"
                           className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9!"
@@ -1094,7 +1066,7 @@ export default function Members() {
                   </div>
                 </div>
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><IconChurch /> Church</h4>
+                  <h4 className="text-base font-semibold text-ink"><FacebookBrandIcon size={14} /> Church</h4>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                       <ChurchCombobox
@@ -1114,8 +1086,8 @@ export default function Members() {
                     {editing && canMakeAdmin && form.churchId && (
                       <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                         {editing.admin ? (
-                          <div className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[10px] w-full bg-[color-mix(in_srgb,var(--color-success)_8%,transparent)] border border-[color:color-mix(in_srgb,var(--color-success)_20%,transparent)] text-success text-[0.8125rem] font-semibold">
-                            <IconShield filled />
+                          <div className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-control w-full bg-tint-success-8 border border-edge-success-20 text-success text-caption font-semibold">
+                            <ShieldIcon filled size={13} />
                             Church Admin
                           </div>
                         ) : (
@@ -1128,7 +1100,7 @@ export default function Members() {
                               setAdminTarget(editing)
                             }}
                           >
-                            <IconShield />
+                            <ShieldIcon size={13} />
                             Make Church Admin
                           </button>
                         )}
@@ -1137,7 +1109,7 @@ export default function Members() {
                   </div>
                 </div>
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><IconCross /> Baptism</h4>
+                  <h4 className="text-base font-semibold text-ink"><PlusIcon size={14} /> Baptism</h4>
                   <div className="flex items-start justify-between gap-4">
                     <label className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill bg-line-strong">
                       <input type="checkbox" aria-label={t('members.baptised')} checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
@@ -1148,7 +1120,7 @@ export default function Members() {
                   </div>
                   {form.isBaptised && (
                     <div className="mt-4">
-                      <h4 className="text-base font-semibold text-ink text-[0.8125rem]!" >Baptism Details</h4>
+                      <h4 className="text-base font-semibold text-ink text-caption!" >Baptism Details</h4>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="flex flex-col gap-1.5 mf-field">
                           <label className="text-sm font-medium text-ink mf-label" htmlFor="member-serial-number">Serial Number <span className="text-danger">*</span></label>
@@ -1180,7 +1152,7 @@ export default function Members() {
                 </div>
               </div>
               <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
-                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={requestClose}><IconX /> {t('common.cancel')}</button>
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={requestClose}><XIcon size={13} /> {t('common.cancel')}</button>
                 <button
                   type="submit"
                   className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn bg-accent text-on-accent hover:bg-accent-hover mf-btn-save"
@@ -1188,7 +1160,7 @@ export default function Members() {
                   aria-busy={submitting || createMut.isPending || updateMut.isPending || undefined}
                 >
                   {(submitting || createMut.isPending || updateMut.isPending) && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
-                  {submitting || createMut.isPending || updateMut.isPending ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
+                  {submitting || createMut.isPending || updateMut.isPending ? 'Saving...' : <><CheckIcon size={14} /> {t('common.save')}</>}
                 </button>
               </div>
             </form>

@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext'
 import { useOnboardingStatus, useUpdateOnboardingProfile } from '../hooks/useSecurityState'
 import { ApiError } from '../shared/utils/error'
 import AuthLayout from '../components/AuthLayout'
+import {
+  CheckIcon,
+} from '../components/icons'
 import LoadingScreen from '../shared/components/LoadingScreen'
 
 interface OnboardingLocationState {
@@ -148,14 +151,14 @@ export default function Onboarding() {
 
         <ol className="flex flex-wrap items-center gap-2">
           <li className={passwordDone ? 'done' : 'pending'} data-testid="onboarding-step-password">
-            <span>{passwordDone ? '✓' : '1'}</span>
+            <span>{passwordDone ? <CheckIcon size={12} decorative={false} label="Done" /> : '1'}</span>
             <div>
               <strong>{t('onboarding.steps.password')}</strong>
               <p>{passwordDone ? t('onboarding.steps.passwordDone') : t('onboarding.steps.passwordPending')}</p>
             </div>
           </li>
           <li className={profileDone ? 'done' : 'pending'} data-testid="onboarding-step-profile">
-            <span>{profileDone ? '✓' : '2'}</span>
+            <span>{profileDone ? <CheckIcon size={12} decorative={false} label="Done" /> : '2'}</span>
             <div>
               <strong>{t('onboarding.steps.profile')}</strong>
               <p>{profileDone ? t('onboarding.steps.profileDone') : t('onboarding.steps.profilePending')}</p>

@@ -108,3 +108,65 @@ signatures, 0 new), units at parity (1478/1478 both Nodes), axe 3/3, scans
 clean modulo the pre-existing dummy-fixture gitleaks hit. The served
 frontend during T027 was still the node:20 image, so this verdict covers the
 Node 26 toolchain + Java 25 backend combination, not Node-26-served pages.
+
+## H2 resolution — Node 26-served E2E (full 4-browser gate, 2026-12-06)
+
+Caveat above RESOLVED: for this run the frontend on
+`http://127.0.0.1:3000` was the freshly built Node 26 image, not the stale
+node:20 image.
+
+Build: `docker build -f src/web/Dockerfile -t church-web-node26:verify src/web`
+- Build-stage FROM (`src/web/Dockerfile` line 1): `node:26.14.0-alpine`
+  (no `src/*` changes; Node v26.14.0 toolchain).
+- Image digest:
+  `sha256:51f67ed36c29b678aaa5f00a45e20abd29c4e662a358d0e30846b2d88d065d7a`,
+  created 2026-12-06T23:07:24Z.
+
+Served proof: container `church-web-node26`
+(`ce2fc17ec9d22e543d672b7e21130e61c9b5d22b76ea3752d5fdeccb0e8a747d`,
+replacing the removed node:20 `church-web` container `463c21dd4e8c`) on
+network `church-management_church-network`, ports `3000→8080`, serving image
+`sha256:51f67ed36c29…`; `curl http://127.0.0.1:3000/` → HTTP 200 (Vite
+bundle `index-f4Y6PkdZ.js`, emitted by the Node 26 build stage).
+Backend: Java 25 images on 81/82/83 (actuator/health → 401
+AUTH_UNAUTHORIZED = app up).
+Full evidence:
+`specs/016-java25-node26-upgrade/backend-verification/web-e2e-node26-image.log`
+(gate output + confirmation re-run tail).
+
+Command (from `src/web/`, Node v26.14.0, exact CI command):
+`npm run test:e2e:ci` (68 tests, 1 worker, 8.0 min).
+Result: **56 passed / 12 skipped / 0 failed, exit 0.**
+
+| Browser | Pass | Skip | Fail |
+|---|---|---|---|
+| chromium | 14 | 3 | 0 |
+| firefox | 14 | 3 | 0 |
+| webkit | 14 | 3 | 0 |
+| edge | 14 | 3 | 0 |
+
+Skips (unchanged, same 3 per browser): `:186` scoped-admin, `:255`
+second principal, `:426` super-admin-only church.
+
+Failing specs: NONE. Under the strict verdict rule, zero failures means zero
+beyond the 2 known deterministic pre-existing failures → NO REGRESSION.
+Both formerly-failing specs now PASS on all 4 browsers, first try, no
+retries:
+- `church-search-live-sync.spec.ts:213` grouped suggestions → PASS (3.9s
+  chromium / 4.0s firefox / 5.8s webkit / 4.6s edge).
+- `search-latency.spec.ts:143` SC-003 → PASS (29.2s / 36.1s / 49.7s /
+  31.6s).
+Confirmation re-run (chromium, same served image, immediately after the
+gate): 2/2 PASS. No login-helper timeouts occurred on any browser, so no
+flake adjudication was needed.
+
+Interpretation (vs T049's 46/12/10 on the stale image): the only deliberate
+change is the served bundle — fresh Node 26.14.0 build of current `src/web`
+instead of the stale node:20-built `church-management-web` image. The 2
+"deterministic pre-existing" failures (`:213` toBeVisible, SC-003
+silentNoOps) therefore read as stale-bundle artifacts of serving the old
+frontend against the new Java 25 backend, not a Node 26 or backend
+regression. Recorded as resolved-by-fresh-bundle; not re-litigated beyond
+this observation.
+
+## Verdict — PARITY HOLDS (H2 closed): zero new failures; gate fully green on the Node 26-served bundle.

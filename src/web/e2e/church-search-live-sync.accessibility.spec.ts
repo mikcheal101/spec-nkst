@@ -109,6 +109,11 @@ for (const viewport of VIEWPORTS) {
 
       const panel = page.getByRole('listbox', { name: SEARCH_LABEL })
       await expect(panel).toBeVisible()
+      // The panel inherits the width of the search container (`left-0 right-0`),
+      // so a header that squeezes the search to a sliver leaves a technically
+      // "visible" but unusable panel. Assert a real box at every viewport.
+      const panelBox = await panel.boundingBox()
+      expect(panelBox?.width ?? 0, 'search panel must keep a usable width').toBeGreaterThan(96)
       await expectNoA11yViolations(page, { include: ['.global-search'] })
 
       const options = panel.getByRole('option')

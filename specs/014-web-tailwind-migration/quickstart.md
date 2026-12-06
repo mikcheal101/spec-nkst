@@ -131,7 +131,7 @@ No data migration, no feature flag, no backend state to unwind. Verify `/login` 
 - [x] 48 approved baseline replacements + added critical-journey baselines —
       `evidence/release-gate.md` §8 (48 regenerated + 16 new, all reviewed)
 - [x] Correction log (every intentional visual inconsistency fixed) —
-      `evidence/corrections.md` (42 entries, plus the accepted-differences section)
+      `evidence/corrections.md` (43 entries, plus the accepted-differences section)
 - [x] Threat-model note (credential reveal, overlay stacking, CSP) and negative checks —
       `evidence/threat-model.md`
 - [x] Exception register update closing `CE-011-01` and `CE-013-01` —

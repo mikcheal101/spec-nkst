@@ -178,6 +178,18 @@ Provenance:
 - The 12 skips are the pre-existing conditional skips (8 in phase A, 4 in B1) and are identical
   in every run recorded here.
 
+**CI-shape gate (release-required, separate from this matrix).** CI's browser job does not run
+this matrix; it runs `npm run test:e2e:ci` — three specs × chromium/firefox/webkit/edge, serial
+(`workers: 1`, `fullyParallel: false`). The launcher phases above are supplementary coverage and
+were not accepted as a substitute. On 2026-12-06 CI run 47588607445 failed the mobile-375
+accessibility case in Firefox and WebKit while the rails run was green: correction 43 fixed the
+mobile header regression that collapsed global search. The workflow step now calls the same
+package script that local pre-push uses, so the two commands cannot drift.
+
+**2026-12-06 — `npm run test:e2e:ci`: 56 passed / 0 failed / 12 skipped, `CI_EXIT=0`, 5.9 min**
+(chromium → firefox → webkit → edge, serial). At 375 px the search/panel measured 119 px and the
+listbox 117 px, with `scrollWidth == innerWidth == 375`.
+
 **Prior matrix runs (recorded as-is, not as passes).** The two `npm run test:e2e` runs were
 taken against a stale web image (correction 35); the three launcher runs are numbered #2–#4 in
 `corrections.md` entries 40–42.
@@ -206,8 +218,10 @@ was fixed in source or test determinism rather than by loosening an assertion:
 - 42: the loading-state test holds the real login response for 1.5 s so the spinner is
   observable, then still requires the sign-in to complete.
 
-**T085 and T103 are complete on this evidence.** Targeted runs that preceded it are recorded in
-`corrections.md` and are not presented as matrix passes.
+**T085 and T103 are complete on this evidence**, with the caveat that the parallel launcher is
+supplementary: the release CI gate is the serial `npm run test:e2e:ci` run recorded above.
+Targeted runs that preceded it are recorded in `corrections.md` and are not presented as matrix
+passes.
 
 ## 10. Not executed in this session (tracked, not claimed)
 

@@ -65,7 +65,7 @@ export default function GlobalSearch() {
   }
 
   return (
-    <div className="global-search relative w-full max-w-md relative! w-full!" ref={rootRef} >
+    <div className="global-search relative min-w-0 max-w-md flex-1" ref={rootRef} >
       <input
         type="text"
         role="combobox"

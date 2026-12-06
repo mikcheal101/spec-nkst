@@ -135,8 +135,8 @@ export default function Layout({ children }: { children: ReactNode }) {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
-          <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex h-16 items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <button ref={menuButtonRef} aria-label="Menu" aria-expanded={sidebarOpen} aria-controls="app-sidebar" className="inline-flex h-9 w-9 flex-col items-center justify-center gap-1 rounded-md text-ink-secondary hover:bg-surface-muted lg:hidden" onClick={() => setSidebarOpen(true)}>
                 <span className="block h-0.5 w-4 rounded bg-current" />
                 <span className="block h-0.5 w-4 rounded bg-current" />
@@ -147,14 +147,14 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <GlobalSearch />
               </div>
             </div>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="relative flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-ink-secondary">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <div className="relative flex items-center gap-1.5 rounded-md border border-line px-2 py-1.5 text-xs font-medium text-ink-secondary focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
                 <svg className="text-ink-muted" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"/>
                   <line x1="2" y1="12" x2="22" y2="12"/>
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
                 </svg>
-                <span className="text-ink-muted">{i18n.language.toUpperCase()}</span>
+                <span className="hidden text-ink-muted md:inline">{i18n.language.toUpperCase()}</span>
                 <svg className="text-ink-muted" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="6 9 12 15 18 9"/>
                 </svg>
@@ -162,6 +162,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   value={i18n.language}
                   onChange={(e) => { i18n.changeLanguage(e.target.value); localStorage.setItem('i18nextLng', e.target.value) }}
                   aria-label="Switch language"
+                  className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
                 >
                   {languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
                 </select>

@@ -55,6 +55,19 @@ export function normalizePermissions(perms: PermissionInput[] | null | undefined
   return out
 }
 
+/**
+ * True when a permission value resolves to a canonical key the granted set
+ * contains. Unresolvable values (`null`, blank strings, empty objects) are
+ * treated as not granted rather than as an error.
+ */
+export function hasNormalizedPermission(
+  granted: Set<string>,
+  permission: PermissionInput | null | undefined,
+): boolean {
+  const normalized = normalizePermission(permission)
+  return normalized !== null && granted.has(normalized)
+}
+
 export function hasPermission(userPerms: PermissionInput[] | null | undefined, required: string | string[]): boolean {
   const reqs = Array.isArray(required) ? required : [required]
   if (reqs.length === 0) return true

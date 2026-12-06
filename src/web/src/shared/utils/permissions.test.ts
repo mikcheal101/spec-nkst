@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasAnyPermission, hasPermission, normalizePermission, normalizePermissions } from './permissions'
+import { hasAnyPermission, hasNormalizedPermission, hasPermission, normalizePermission, normalizePermissions } from './permissions'
 
 describe('permissions utils', () => {
   it('normalizes legacy aliases to RESOURCE:ACTION', () => {
@@ -42,6 +42,19 @@ describe('permissions utils', () => {
     expect(normalizePermission({})).toBeNull()
     expect(normalizePermissions(null)).toEqual([])
     expect(normalizePermissions(undefined)).toEqual([])
+  })
+
+  it('checks a normalized grant set and rejects unresolvable permissions', () => {
+    const granted = new Set(['CHURCHES:READ', 'MEMBERS:UPDATE'])
+    expect(hasNormalizedPermission(granted, 'can_read_church')).toBe(true)
+    expect(hasNormalizedPermission(granted, 'MEMBERS:UPDATE')).toBe(true)
+    expect(hasNormalizedPermission(granted, 'CHURCHES:DELETE')).toBe(false)
+    expect(hasNormalizedPermission(granted, '')).toBe(false)
+    expect(hasNormalizedPermission(granted, '   ')).toBe(false)
+    expect(hasNormalizedPermission(granted, null)).toBe(false)
+    expect(hasNormalizedPermission(granted, undefined)).toBe(false)
+    expect(hasNormalizedPermission(granted, {})).toBe(false)
+    expect(hasNormalizedPermission(granted, { resource: 'church' })).toBe(false)
   })
 
   it('handles empty requirements, missing grants and invalid requirements', () => {

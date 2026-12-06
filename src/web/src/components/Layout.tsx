@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
-import { normalizePermission } from '../shared/utils/permissions'
+import { normalizePermission, hasNormalizedPermission } from '../shared/utils/permissions'
 import GlobalSearch from './GlobalSearch'
 
 const languages = [
@@ -111,10 +111,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   .map((p) => normalizePermission(String(p)))
                   .filter((p): p is string => Boolean(p)),
               )
-              return perms.some((p) => {
-                const normalized = normalizePermission(p)
-                return normalized ? userPerms.has(normalized) : false
-              })
+              return perms.some((p) => hasNormalizedPermission(userPerms, p))
             })
             .map((item) => (
             <NavLink

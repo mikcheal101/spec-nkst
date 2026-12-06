@@ -135,6 +135,21 @@ describe('Layout', () => {
     expect(document.activeElement).toBe(hamburger)
   })
 
+  it('ignores non-Escape keys while the sidebar is open', async () => {
+    renderLayout()
+    const hamburger = screen.getByLabelText('Menu')
+    await userEvent.setup().click(hamburger)
+    expect(document.querySelector('.layout')).toHaveClass('sidebar-open')
+
+    fireEvent.keyDown(document, { key: 'a' })
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.querySelector('.layout')).toHaveClass('sidebar-open')
+    expect(hamburger).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('.layout')).not.toHaveClass('sidebar-open')
+  })
+
   it('exposes all seven supported locales in the language selector', () => {
     renderLayout()
     const select = screen.getByLabelText('Switch language')

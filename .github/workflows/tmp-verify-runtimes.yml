@@ -1,0 +1,38 @@
+name: T001 tmp verify runtimes (016, delete after run)
+
+# TEMPORARY T001 probe for feature 016-java25-node26-upgrade.
+# Triggered manually via `gh workflow run`, then this file is deleted.
+# Pins mirror the security.yml env block exactly.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '25.0.5.1+2'
+  NODE_VERSION: '26.14.0'
+
+jobs:
+  verify-runtimes:
+    name: Verify Java 25 + Node 26 pins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Print runtime versions
+        run: |
+          set -euo pipefail
+          java --version
+          node --version
+          npm --version

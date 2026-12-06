@@ -16,8 +16,20 @@ const initialChurches: Church[] = [
   { id: '3', name: 'Mainland Church' },
 ]
 
-type RegistrationNavigationProp = NavigationProp<{ Dashboard: undefined }> & {
-  replace: (screen: 'Dashboard') => void
+// No stack navigator is declared in this app and neither
+// @react-navigation/stack nor @react-navigation/native-stack is installed,
+// so StackNavigationProp is unreachable without a new dependency (out of
+// scope). This mirrors its `replace` overload against the declared routes.
+type RegistrationStackParamList = {
+  Dashboard: undefined
+}
+
+type RegistrationNavigationProp = NavigationProp<RegistrationStackParamList> & {
+  replace<RouteName extends keyof RegistrationStackParamList>(
+    ...args: undefined extends RegistrationStackParamList[RouteName]
+      ? [screen: RouteName] | [screen: RouteName, params: RegistrationStackParamList[RouteName]]
+      : [screen: RouteName, params: RegistrationStackParamList[RouteName]]
+  ): void
 }
 
 export const RegistrationScreen = () => {

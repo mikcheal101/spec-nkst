@@ -1,6 +1,8 @@
-FROM node:20-alpine AS build
+FROM node:26.14.0-alpine AS build
 
 WORKDIR /app
+
+RUN node --version && npm --version
 
 # Copy the lockfile and use `npm ci` so the image builds the exact dependency graph
 # the repo tested. `npm install` without a lockfile resolved whatever npm published

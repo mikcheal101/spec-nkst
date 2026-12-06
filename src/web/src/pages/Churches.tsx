@@ -161,37 +161,23 @@ function SelectFilter({ value, onChange, options, ariaLabel }: {
   ariaLabel: string
 }) {
   return (
-    <div style={{ position: 'relative' }}>
+    <div className="relative">
       <select
         value={value}
         aria-label={ariaLabel}
         onChange={(e) => onChange(e.target.value)}
+        className="w-[110px] cursor-pointer appearance-none rounded-[6px] border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-[inherit] transition-colors duration-150"
         style={{
-          padding: '0.375rem 1.75rem 0.375rem 0.625rem',
-          fontSize: '0.75rem', fontWeight: 500,
-          border: '1px solid var(--color-border)',
-          borderRadius: 6,
-          background: 'var(--color-surface)',
-          color: value ? 'var(--color-text)' : 'var(--color-text-muted)',
-          outline: 'none', cursor: 'pointer',
-          fontFamily: 'inherit',
-          appearance: 'none',
-          minWidth: 110,
-          transition: 'border-color 0.15s',
+          color: value ? 'var(--color-ink)' : 'var(--color-ink-muted)',
         }}
-        onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-        onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+        onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+        onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
       >
         {options.map((opt) => (
           <option key={opt.value} value={opt.value}>{opt.label}</option>
         ))}
       </select>
-      <span style={{
-        position: 'absolute', right: '0.375rem', top: '50%',
-        transform: 'translateY(-50%)',
-        color: 'var(--color-text-muted)', pointerEvents: 'none',
-        display: 'flex',
-      }}>
+      <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
         <IconChevronDown />
       </span>
     </div>
@@ -403,92 +389,46 @@ export default function Churches() {
   const hasFilters = !!query
 
   return (
-    <div className="page">
+    <div className="page space-y-6">
       <div
         role="status"
-        aria-live="polite"
-        style={{
-          position: 'absolute', width: 1, height: 1, overflow: 'hidden',
-          clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap',
-        }}
-      >
+        aria-live="polite" className="absolute w-[1px] h-[1px] overflow-hidden [clip:rect(0_0_0_0)] whitespace-nowrap">
         {confirmation ?? ''}
       </div>
-      <div className="page-header">
+      <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="page-title">{t('churches.title')}</h2>
-          <p className="page-subtitle">{t('churches.description')}</p>
+          <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('churches.title')}</h2>
+          <p className="mt-1 text-sm text-ink-secondary">{t('churches.description')}</p>
         </div>
         {canCreate && (
-          <button className="btn btn-create" onClick={openCreate}>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={openCreate}>
             <IconPlus /> {t('churches.createChurch')}
           </button>
         )}
       </div>
 
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: '0.625rem',
-        marginBottom: '1rem', flexWrap: 'wrap',
-      }}>
-        <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 320 }}>
-          <span style={{
-            position: 'absolute', left: '0.625rem', top: '50%',
-            transform: 'translateY(-50%)',
-            color: 'var(--color-text-muted)', pointerEvents: 'none',
-            display: 'flex',
-          }}>
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <IconSearch />
           </span>
           <input
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder="Search churches by name or address"
-            style={{
-              width: '100%', padding: '0.4375rem 2rem 0.4375rem 2rem',
-              border: '1px solid var(--color-border)',
-              borderRadius: 6,
-              background: 'var(--color-surface)',
-              color: 'var(--color-text)',
-              fontSize: '0.8125rem', outline: 'none',
-              fontFamily: 'inherit',
-              transition: 'border-color 0.15s',
-            }}
-            onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-border)'}
+            placeholder="Search churches by name or address" className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-[6px] bg-surface text-ink text-[0.8125rem] outline-none font-[inherit] transition-colors duration-150"onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
-            <button
-              style={{
-                position: 'absolute', right: '0.375rem', top: '50%',
-                transform: 'translateY(-50%)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                width: '1.125rem', height: '1.125rem',
-                border: 'none', borderRadius: '50%',
-                background: 'var(--color-bg)', color: 'var(--color-text-muted)',
-                cursor: 'pointer', padding: 0,
-              }}
-              onClick={() => handleSearch('')}
+            <button aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0 search-clear"onClick={() => handleSearch('')}
             >
               <IconX />
             </button>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginLeft: 'auto' }}>
+        <div className="flex items-center gap-1 ml-auto">
           {hasFilters && (
-            <button
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '0.25rem',
-                padding: '0.375rem 0.625rem',
-                fontSize: '0.75rem', fontWeight: 500,
-                border: '1px solid var(--color-border)',
-                borderRadius: 6,
-                background: 'var(--color-surface)',
-                color: 'var(--color-text-secondary)',
-                cursor: 'pointer', fontFamily: 'inherit',
-                transition: 'background 0.12s',
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-bg)'}
+            <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-[6px] bg-surface text-ink-secondary cursor-pointer font-[inherit] transition-colors duration-[120ms]"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
               onClick={() => { setHighlightedChurchId(null); setPinnedChurch(null); setQuery(''); setPage(0) }}
             >
@@ -497,7 +437,7 @@ export default function Churches() {
           )}
           <SelectFilter value={sort} onChange={(v) => { setHighlightedChurchId(null); setPinnedChurch(null); setSort(v); setPage(0) }} options={SORTS} ariaLabel={t('churches.sort')} />
           {totalElements > 0 && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', marginLeft: '0.25rem' }}>
+            <span className="text-xs text-ink-muted whitespace-nowrap ml-1">
               {totalElements} church{totalElements !== 1 ? 'es' : ''}
             </span>
           )}
@@ -505,23 +445,14 @@ export default function Churches() {
       </div>
 
       {isLoading && (
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-          gap: '0.875rem',
-        }}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3.5">
           {Array.from({ length: 6 }, (_, i) => <Skeleton.Card key={i} />)}
         </div>
       )}
 
       {!isLoading && churches.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--color-text-muted)', fontSize: '0.875rem' }}>
-          <div style={{
-            width: 48, height: 48, borderRadius: '50%',
-            background: 'var(--color-bg)', margin: '0 auto 0.75rem',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: 'var(--color-text-muted)',
-          }}>
+        <div className="text-center px-4 py-16 text-ink-muted text-sm">
+          <div className="w-[48px] h-[48px] rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
             <IconChurch />
           </div>
           {query ? 'No churches match your search' : 'No churches found'}
@@ -530,11 +461,7 @@ export default function Churches() {
 
       {!isLoading && churches.length > 0 && (
         <>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: '0.875rem',
-          }}>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-3.5">
             {displayedChurches.map((church) => {
               const parent = parentName(church)
               const pastorCount = church.pastors?.length ?? 0
@@ -547,129 +474,72 @@ export default function Churches() {
                     if (node) churchCardRefs.current.set(church.id, node)
                     else churchCardRefs.current.delete(church.id)
                   }}
-                  className={church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'}
-                  style={{
-                    background: 'var(--color-surface)',
-                    border: '1px solid var(--color-border)',
-                    borderRadius: 12,
-                    padding: '1rem 1.125rem',
-                    cursor: 'pointer',
-                    transition: 'box-shadow 0.2s, transform 0.2s',
-                  }}
+                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-[12px] px-4.5 py-4 cursor-pointer transition-[box-shadow,transform] duration-200`}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)'
                     e.currentTarget.style.transform = 'translateY(-2px)'
-                    e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--color-primary) 25%, var(--color-border))'
+                    e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--color-accent-strong) 25%, var(--color-line))'
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.boxShadow = 'none'
                     e.currentTarget.style.transform = 'none'
-                    e.currentTarget.style.borderColor = 'var(--color-border)'
+                    e.currentTarget.style.borderColor = 'var(--color-line)'
                   }}
                   onClick={() => navigate(`/churches/${church.id}`)}
                 >
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                    <div style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      width: 44, height: 44, borderRadius: 10,
-                      background: 'linear-gradient(135deg, var(--color-primary), #5c0e0e)',
-                      color: '#fff', fontSize: '1.125rem', fontWeight: 700,
-                      flexShrink: 0,
-                    }}>
+                  <div className="flex items-start gap-3">
+                    <div className="flex items-center justify-center w-[44px] h-[44px] rounded-[10px] bg-[linear-gradient(135deg,var(--color-accent-strong),var(--color-nav))] text-white text-lg font-bold shrink-0">
                       {(church.name || '')[0] || '?'}
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--color-text)', marginBottom: '0.125rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{church.name}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[0.9375rem] font-semibold text-ink mb-0.5 flex items-center gap-1.5">
+                        <span className="overflow-hidden text-ellipsis whitespace-nowrap">{church.name}</span>
                         {adminStatusMap.get(church.id) && (
-                          <span style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '0.1875rem',
-                            padding: '0.0625rem 0.375rem', borderRadius: 999,
-                            fontSize: '0.5625rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em',
-                            background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
-                            color: 'var(--color-accent)',
-                            flexShrink: 0,
-                          }}>
+                          <span className="inline-flex items-center gap-0.75 px-1.5 py-[0.0625rem] rounded-full text-[0.5625rem] font-bold uppercase tracking-[0.03em] bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] text-accent shrink-0">
                             <IconShield /> Admin
                           </span>
                         )}
                       </div>
                       {church.address && (
-                        <div style={{
-                          display: 'flex', alignItems: 'center', gap: '0.25rem',
-                          fontSize: '0.75rem', color: 'var(--color-text-secondary)',
-                        }}>
+                        <div className="flex items-center gap-1 text-xs text-ink-secondary">
                           <IconMapPin /> {church.address}
                         </div>
                       )}
                       {parent && (
-                        <div style={{
-                          display: 'flex', alignItems: 'center', gap: '0.25rem',
-                          fontSize: '0.75rem', color: 'var(--color-text-muted)',
-                          marginTop: '0.125rem',
-                        }}>
+                        <div className="flex items-center gap-1 text-xs text-ink-muted mt-0.5">
                           <IconHierarchy /> Sub of {parent}
                         </div>
                       )}
                     </div>
                   </div>
-                  <div style={{
-                    display: 'flex', alignItems: 'center', gap: '0.5rem',
-                    marginTop: '0.75rem', paddingTop: '0.75rem',
-                    borderTop: '1px solid var(--color-border)',
-                  }}>
+                  <div className="flex items-center gap-2 mt-3 pt-3 border-t border-line">
                     {(pastorCount > 0 || elderCount > 0 || deaconCount > 0) ? (
-                      <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                      <div className="flex gap-1 flex-wrap">
                         {pastorCount > 0 && (
-                          <span style={{
-                            padding: '0.125rem 0.4375rem', borderRadius: 999,
-                            fontSize: '0.625rem', fontWeight: 600,
-                            background: 'color-mix(in srgb, var(--color-primary) 8%, transparent)',
-                            color: 'var(--color-primary)',
-                            border: '1px solid color-mix(in srgb, var(--color-primary) 15%, transparent)',
-                          }}>
+                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-accent-strong)_8%,transparent)] text-accent-strong border border-[color:color-mix(in_srgb,var(--color-accent-strong)_15%,transparent)]">
                             {pastorCount} pastor{pastorCount !== 1 ? 's' : ''}
                           </span>
                         )}
                         {elderCount > 0 && (
-                          <span style={{
-                            padding: '0.125rem 0.4375rem', borderRadius: 999,
-                            fontSize: '0.625rem', fontWeight: 600,
-                            background: 'color-mix(in srgb, var(--color-text-muted) 10%, transparent)',
-                            color: 'var(--color-text-secondary)',
-                            border: '1px solid color-mix(in srgb, var(--color-text-muted) 15%, transparent)',
-                          }}>
+                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-ink-muted)_10%,transparent)] text-ink-secondary border border-[color:color-mix(in_srgb,var(--color-ink-muted)_15%,transparent)]">
                             {elderCount} elder{elderCount !== 1 ? 's' : ''}
                           </span>
                         )}
                         {deaconCount > 0 && (
-                          <span style={{
-                            padding: '0.125rem 0.4375rem', borderRadius: 999,
-                            fontSize: '0.625rem', fontWeight: 600,
-                            background: 'color-mix(in srgb, var(--color-success) 10%, transparent)',
-                            color: 'var(--color-success)',
-                            border: '1px solid color-mix(in srgb, var(--color-success) 15%, transparent)',
-                          }}>
+                          <span className="px-1.75 py-0.5 rounded-full text-[0.625rem] font-semibold bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] text-success border border-[color:color-mix(in_srgb,var(--color-success)_15%,transparent)]">
                             {deaconCount} deacon{deaconCount !== 1 ? 's' : ''}
                           </span>
                         )}
                       </div>
                     ) : (
-                      <span style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
+                      <span className="text-[0.6875rem] text-ink-muted italic">
                         No leadership assigned
                       </span>
                     )}
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.125rem' }}>
+                    <div className="ml-auto flex gap-0.5">
                       {canRead && (
-                        <button
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            width: 28, height: 28, border: 'none', borderRadius: 6,
-                            background: 'transparent', color: 'var(--color-text-muted)',
-                            cursor: 'pointer', transition: 'background 0.12s, color 0.12s',
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-bg)'; e.currentTarget.style.color = 'var(--color-text)' }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-text-muted)' }}
+                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); navigate(`/churches/${church.id}`) }}
                           title="View"
                         >
@@ -677,15 +547,8 @@ export default function Churches() {
                         </button>
                       )}
                       {canUpdate && (
-                        <button
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            width: 28, height: 28, border: 'none', borderRadius: 6,
-                            background: 'transparent', color: 'var(--color-text-muted)',
-                            cursor: 'pointer', transition: 'background 0.12s, color 0.12s',
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-bg)'; e.currentTarget.style.color = 'var(--color-text)' }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-text-muted)' }}
+                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--color-page)'; e.currentTarget.style.color = 'var(--color-ink)' }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); openEdit(church) }}
                           title="Edit"
                         >
@@ -693,15 +556,8 @@ export default function Churches() {
                         </button>
                       )}
                       {canDelete && (
-                        <button
-                          style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            width: 28, height: 28, border: 'none', borderRadius: 6,
-                            background: 'transparent', color: 'var(--color-text-muted)',
-                            cursor: 'pointer', transition: 'background 0.12s, color 0.12s',
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, var(--color-error) 10%, transparent)'; e.currentTarget.style.color = 'var(--color-error)' }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-text-muted)' }}
+                        <button className="flex items-center justify-center w-[28px] h-[28px] border-0 rounded-[6px] bg-transparent text-ink-muted cursor-pointer transition-colors duration-[120ms]"onMouseEnter={(e) => { e.currentTarget.style.background = 'color-mix(in srgb, var(--color-danger) 10%, transparent)'; e.currentTarget.style.color = 'var(--color-danger)' }}
+                          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--color-ink-muted)' }}
                           onClick={(e) => { e.stopPropagation(); setDeleteTarget(church) }}
                           title="Delete"
                         >
@@ -715,27 +571,27 @@ export default function Churches() {
             })}
           </div>
 
-          <div className="pagination pagination-right" style={{ marginTop: '1.25rem' }}>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(0)}>«</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(safePage - 1)}>‹</button>
+          <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5! pagination" >
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(0)}>«</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => changePage(safePage - 1)}>‹</button>
             {Array.from({ length: Math.max(totalPages, 1) }, (_, i) => i)
               .filter((i) => totalPages <= 1 || i === 0 || i === totalPages - 1 || Math.abs(i - safePage) <= 1)
               .map((i, idx, arr) => (
-                <span key={i} style={{ display: 'contents' }}>
-                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="pagination-ellipsis">…</span>}
-                  <button className={`btn btn-sm ${i === safePage ? 'btn-primary' : 'btn-outline'}`} disabled={totalPages <= 1} onClick={() => changePage(i)}>{i + 1}</button>
+                <span key={i} className="contents">
+                  {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted pagination-ellipsis">…</span>}
+                  <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs ${i === safePage ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline'}`} disabled={totalPages <= 1} onClick={() => changePage(i)}>{i + 1}</button>
                 </span>
               ))}
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(safePage + 1)}>›</button>
-            <button className="btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(totalPages - 1)}>»</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(safePage + 1)}>›</button>
+            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => changePage(totalPages - 1)}>»</button>
           </div>
         </>
       )}
 
       {showForm && (
-        <div className="mf-overlay" onClick={closeForm}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={closeForm}>
           <div
-            className="mf-dialog"
+            className="flex max-h-[90vh] w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
             role="dialog"
             aria-modal="true"
             aria-label={editTarget ? 'Edit Church' : 'Create Church'}
@@ -743,27 +599,26 @@ export default function Churches() {
             ref={formDialogRef}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mf-header">
-              <div className="mf-header-icon"><IconChurch /></div>
-              <div className="mf-header-text">
-                <h3 className="mf-header-title">{editTarget ? 'Edit Church' : t('churches.createChurch')}</h3>
-                <p className="mf-header-sub">{editTarget ? 'Update church information' : 'Add a new church to the system'}</p>
+            <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><IconChurch /></div>
+              <div className="text-sm text-ink-secondary">
+                <h3 className="text-lg font-semibold text-ink">{editTarget ? 'Edit Church' : t('churches.createChurch')}</h3>
+                <p className="text-xs text-ink-muted">{editTarget ? 'Update church information' : 'Add a new church to the system'}</p>
               </div>
-              <button className="mf-close" onClick={closeForm}><IconClose /></button>
+              <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={closeForm}><IconClose /></button>
             </div>
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="mf-body">
-                <div className="mf-section">
-                  <h4 className="mf-section-title"><IconChurch /> Church Details</h4>
-                  <div className="mf-grid">
-                    <div className="mf-field">
-                      <label className="mf-label" htmlFor="church-name-input">{t('churches.name')} <span className="required">*</span></label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconChurch /></span>
+            <form className="mf-form flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit} noValidate>
+              <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
+                <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
+                  <h4 className="text-base font-semibold text-ink"><IconChurch /> Church Details</h4>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5 mf-field">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="church-name-input">{t('churches.name')} <span className="text-danger">*</span></label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><IconChurch /></span>
                         <input
                           id="church-name-input"
-                          className={`mf-input${formErrors.name ? ' mf-input-invalid' : ''}`}
-                          style={{ paddingLeft: '2.25rem' }}
+                          className={`w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9${formErrors.name ? ' mf-input-invalid' : ''}`}
                           value={form.name}
                           onChange={(e) => {
                             setForm((prev) => ({ ...prev, name: e.target.value }))
@@ -774,20 +629,19 @@ export default function Churches() {
                           required
                         />
                         {formErrors.name && (
-                          <span id="church-name-error" className="mf-field-error" role="alert" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.75rem', color: 'var(--color-error)' }}>
+                          <span id="church-name-error" className="mf-field-error text-xs font-medium text-danger block! mt-1! text-xs! text-danger!" role="alert" >
                             {formErrors.name}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="mf-field full">
-                      <label className="mf-label" htmlFor="church-address-input">{t('churches.address')} <span className="required">*</span></label>
-                      <div style={{ position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: '0.75rem', top: '0.75rem', color: 'var(--color-text-muted)', display: 'flex', pointerEvents: 'none' }}><IconMapPin /></span>
+                    <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
+                      <label className="text-sm font-medium text-ink mf-label" htmlFor="church-address-input">{t('churches.address')} <span className="text-danger">*</span></label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-3 text-ink-muted flex pointer-events-none"><IconMapPin /></span>
                         <textarea
                           id="church-address-input"
-                          className={`mf-input${formErrors.address ? ' mf-input-invalid' : ''}`}
-                          style={{ paddingLeft: '2.25rem', resize: 'vertical' }}
+                          className={`w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9 resize-y${formErrors.address ? ' mf-input-invalid' : ''}`}
                           value={form.address}
                           onChange={(e) => {
                             setForm((prev) => ({ ...prev, address: e.target.value }))
@@ -799,14 +653,14 @@ export default function Churches() {
                           required
                         />
                         {formErrors.address && (
-                          <span id="church-address-error" className="mf-field-error" role="alert" style={{ display: 'block', marginTop: '0.25rem', fontSize: '0.75rem', color: 'var(--color-error)' }}>
+                          <span id="church-address-error" className="mf-field-error text-xs font-medium text-danger block! mt-1! text-xs! text-danger!" role="alert" >
                             {formErrors.address}
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="mf-field full">
-                      <label className="mf-label">{t('churches.parentChurch')}</label>
+                    <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
+                      <label className="text-sm font-medium text-ink mf-label">{t('churches.parentChurch')}</label>
                       <SearchableSelect
                         options={allChurches.map((c) => ({ id: c.id, label: c.name }))}
                         value={form.parentChurchId}
@@ -818,10 +672,10 @@ export default function Churches() {
                   </div>
                 </div>
               </div>
-              <div className="mf-footer">
-                <button type="button" className="mf-btn mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
-                <button type="submit" className="mf-btn mf-btn-save" disabled={submitting || updateMut.isPending || createMut.isPending}>
-                  {(submitting || updateMut.isPending || createMut.isPending) && <span className="mf-spinner" />}
+              <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
+                <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={closeForm}><IconX /> {t('common.cancel')}</button>
+                <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn bg-accent text-on-accent hover:bg-accent-hover mf-btn-save" disabled={submitting || updateMut.isPending || createMut.isPending}>
+                  {(submitting || updateMut.isPending || createMut.isPending) && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mf-spinner" />}
                   {(submitting || updateMut.isPending || createMut.isPending) ? 'Saving...' : <><IconCheck /> {t('common.save')}</>}
                 </button>
               </div>

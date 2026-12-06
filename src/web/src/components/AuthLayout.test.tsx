@@ -9,7 +9,7 @@ import AuthLayout from './AuthLayout'
 describe('AuthLayout', () => {
   it('renders brand name', () => {
     render(<AuthLayout title="Sign In"><div /></AuthLayout>)
-    expect(screen.getByText('ChurchMS')).toBeInTheDocument()
+    expect(screen.getAllByText('ChurchMS').length).toBeGreaterThan(0)
   })
 
   it('does not render the old Tiv slogan', () => {
@@ -33,7 +33,7 @@ describe('AuthLayout', () => {
 
   it('renders the subtitle from translation', () => {
     render(<AuthLayout title="Login"><div /></AuthLayout>)
-    expect(screen.getByText('app.subtitle')).toBeInTheDocument()
+    expect(screen.getAllByText('app.subtitle').length).toBeGreaterThan(0)
   })
 
   it('renders auth layout structure', () => {

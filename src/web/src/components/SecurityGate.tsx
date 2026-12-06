@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import LoadingScreen from '../shared/components/LoadingScreen'
 
 /**
  * Client-side gate for every protected route. It mirrors the server's authoritative state:
@@ -15,7 +16,7 @@ export default function SecurityGate({ children }: { children: React.ReactNode }
   const { user, loading } = useAuth()
   const location = useLocation()
 
-  if (loading) return <div className="loading-screen">{t('common.loading')}</div>
+  if (loading) return <LoadingScreen message={t('common.loading')} />
   if (!user) return <Navigate to="/login" replace />
 
   const state = user.securityState

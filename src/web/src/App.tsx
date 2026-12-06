@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import './App.css'
 import { useAuth } from './context/AuthContext'
+import LoadingScreen from './shared/components/LoadingScreen'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
@@ -32,7 +32,7 @@ import PermissionRoute from './shared/components/PermissionRoute'
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const { user, loading } = useAuth()
-  if (loading) return <div className="loading-screen">{t('common.loading')}</div>
+  if (loading) return <LoadingScreen message={t('common.loading')} />
   if (user?.mustChangePassword) return <Navigate to="/first-login" replace />
   if (user?.securityState?.onboardingMissing?.includes('PROFILE')) return <Navigate to="/onboarding" replace />
   if (user) return <Navigate to="/dashboard" replace />

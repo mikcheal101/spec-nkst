@@ -1,10 +1,32 @@
 {
-  "app": { "title": "ChurchMS", "subtitle": "Sistema de Gestión de Iglesias" },
-  "nav": { "dashboard": "Panel", "pastors": "Pastores", "elders": "Ancianos", "deacons": "Diáconos", "people": "Personas", "churches": "Iglesias", "announcements": "Anuncios", "projects": "Proyectos", "contributions": "Contribuciones", "media": "Medios", "messages": "Mensajes", "payments": "Pagos", "workflow": "Flujo de trabajo", "settings": "Configuración" },
+  "app": {
+    "title": "ChurchMS",
+    "subtitle": "Sistema de Gestión de Iglesias",
+    "tagline": "Cada detalle cuenta"
+  },
+  "nav": {
+    "dashboard": "Panel",
+    "pastors": "Pastores",
+    "elders": "Ancianos",
+    "deacons": "Diáconos",
+    "people": "Personas",
+    "churches": "Iglesias",
+    "announcements": "Anuncios",
+    "projects": "Proyectos",
+    "contributions": "Contribuciones",
+    "media": "Medios",
+    "messages": "Mensajes",
+    "payments": "Pagos",
+    "workflow": "Flujo de trabajo",
+    "settings": "Configuración"
+  },
   "auth": {
-    "login": "Iniciar sesión", "logout": "Cerrar sesión",
-    "username": "Nombre de usuario", "password": "Contraseña",
-    "phoneNumber": "Número de teléfono", "baptismCardNumber": "Número de tarjeta de bautismo",
+    "login": "Iniciar sesión",
+    "logout": "Cerrar sesión",
+    "username": "Nombre de usuario",
+    "password": "Contraseña",
+    "phoneNumber": "Número de teléfono",
+    "baptismCardNumber": "Número de tarjeta de bautismo",
     "confirmPassword": "Confirmar contraseña",
     "forgotPassword": "¿Olvidó su contraseña?",
     "resetPassword": "Restablecer contraseña",
@@ -46,17 +68,40 @@
       "FORBIDDEN": "No permitido"
     }
   },
-  "common": { "loading": "Cargando...", "error": "Ocurrió un error", "save": "Guardar", "cancel": "Cancelar", "delete": "Eliminar", "edit": "Editar", "create": "Crear", "search": "Buscar", "noData": "No hay datos disponibles", "confirm": "Confirmar", "success": "Operación completada exitosamente", "thisWeek": "esta semana" , "back": "Volver"},
-  "validation": { "required": "Este campo es obligatorio", "requiredFields": "Por favor complete todos los campos requeridos", "email": "Dirección de correo inválida", "minLength": "Debe tener al menos {{min}} caracteres", "passwordMismatch": "Las contraseñas no coinciden", "passwordMinLength": "La contraseña debe tener al menos 8 caracteres", "phoneRequired": "Por favor ingrese su número de teléfono" },
+  "common": {
+    "loading": "Cargando...",
+    "error": "Ocurrió un error",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "create": "Crear",
+    "search": "Buscar",
+    "noData": "No hay datos disponibles",
+    "confirm": "Confirmar",
+    "success": "Operación completada exitosamente",
+    "thisWeek": "esta semana",
+    "back": "Volver"
+  },
+  "validation": {
+    "required": "Este campo es obligatorio",
+    "requiredFields": "Por favor complete todos los campos requeridos",
+    "email": "Dirección de correo inválida",
+    "minLength": "Debe tener al menos {{min}} caracteres",
+    "passwordMismatch": "Las contraseñas no coinciden",
+    "passwordMinLength": "La contraseña debe tener al menos 8 caracteres",
+    "phoneRequired": "Por favor ingrese su número de teléfono"
+  },
   "churches": {
-  "sort": "Ordenar iglesias",
+    "sort": "Ordenar iglesias",
     "createdToast": "\"{{name}}\" se creó correctamente",
     "highlighted": "\"{{name}}\" fue creada y está resaltada",
-    "notFound": "Iglesia no encontrada"  },
+    "notFound": "Iglesia no encontrada"
+  },
   "search": {
     "placeholder": "Buscar iglesias y personas",
-"minLength": "Escribe al menos 2 caracteres",
-"tooLong": "La búsqueda se limita a 200 caracteres",
+    "minLength": "Escribe al menos 2 caracteres",
+    "tooLong": "La búsqueda se limita a 200 caracteres",
     "loading": "Buscando…",
     "noResults": "No hay resultados para \"{{query}}\"",
     "error": "La búsqueda no está disponible temporalmente.",
@@ -66,7 +111,7 @@
       "people": "Personas"
     },
     "more": "Ver todos los resultados",
-"degraded": "Algunos resultados se sirven temporalmente desde el índice de respaldo.",
+    "degraded": "Algunos resultados se sirven temporalmente desde el índice de respaldo.",
     "openResult": "Abrir {{title}}"
   },
   "credentials": {
@@ -188,15 +233,14 @@
       "UNKNOWN": "La contraseña no cumple la política"
     }
   },
-
-    "scoping": {
-      "noManagedChurches": "No tienes iglesias asignadas. Pide a un superadministrador que te conceda un ámbito de iglesia.",
-      "selfRoleForbidden": "No puedes cambiar tus propios roles ni permisos.",
-      "selfTargetForbidden": "No puedes realizar esta acción sobre tu propio registro.",
-      "readOnlyProfileHeading": "Perfil del administrador de iglesia",
-      "readOnlyMemberHeading": "Perfil de miembro de solo lectura",
-      "directoryUnavailable": "Los datos del directorio no están disponibles temporalmente. Inténtalo más tarde.",
-      "noAccessEmptyState": "No hay miembros visibles en tus iglesias administradas.",
-      "governanceUnavailable": "La lista de cuentas no está disponible para tu rol. Los datos del directorio de miembros siguen visibles."
-    }
+  "scoping": {
+    "noManagedChurches": "No tienes iglesias asignadas. Pide a un superadministrador que te conceda un ámbito de iglesia.",
+    "selfRoleForbidden": "No puedes cambiar tus propios roles ni permisos.",
+    "selfTargetForbidden": "No puedes realizar esta acción sobre tu propio registro.",
+    "readOnlyProfileHeading": "Perfil del administrador de iglesia",
+    "readOnlyMemberHeading": "Perfil de miembro de solo lectura",
+    "directoryUnavailable": "Los datos del directorio no están disponibles temporalmente. Inténtalo más tarde.",
+    "noAccessEmptyState": "No hay miembros visibles en tus iglesias administradas.",
+    "governanceUnavailable": "La lista de cuentas no está disponible para tu rol. Los datos del directorio de miembros siguen visibles."
+  }
 }

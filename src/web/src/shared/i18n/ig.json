@@ -1,10 +1,32 @@
 {
-  "app": { "title": "ChurchMS", "subtitle": "Sistem Nlekọta Chọọchị" },
-  "nav": { "dashboard": "Dashboard", "pastors": "Ndị Pastọ", "elders": "Ndị Okenye", "deacons": "Ndị Dikọn", "people": "Ndị Mmadụ", "churches": "Chọọchị", "announcements": "Ọkwa", "projects": "Ọrụ", "contributions": "Onyinye", "media": "Mgbasa Ozi", "messages": "Ozi", "payments": "Ịkwụ Ụgwọ", "workflow": "Usoro Ọrụ", "settings": "Ntọala" },
+  "app": {
+    "title": "ChurchMS",
+    "subtitle": "Sistem Nlekọta Chọọchị",
+    "tagline": "Nkọwa ọ bụla dị mkpa"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "pastors": "Ndị Pastọ",
+    "elders": "Ndị Okenye",
+    "deacons": "Ndị Dikọn",
+    "people": "Ndị Mmadụ",
+    "churches": "Chọọchị",
+    "announcements": "Ọkwa",
+    "projects": "Ọrụ",
+    "contributions": "Onyinye",
+    "media": "Mgbasa Ozi",
+    "messages": "Ozi",
+    "payments": "Ịkwụ Ụgwọ",
+    "workflow": "Usoro Ọrụ",
+    "settings": "Ntọala"
+  },
   "auth": {
-    "login": "Banye", "logout": "Pụọ",
-    "username": "Aha Ojiji", "password": "Okwuntughe",
-    "phoneNumber": "Nọmba Ekwentị", "baptismCardNumber": "Nọmba Kaadị Baptizim",
+    "login": "Banye",
+    "logout": "Pụọ",
+    "username": "Aha Ojiji",
+    "password": "Okwuntughe",
+    "phoneNumber": "Nọmba Ekwentị",
+    "baptismCardNumber": "Nọmba Kaadị Baptizim",
     "confirmPassword": "Kwenye Okwuntughe",
     "forgotPassword": "Ị chefuru okwuntughe?",
     "resetPassword": "Tọgharia Okwuntughe",
@@ -46,17 +68,40 @@
       "FORBIDDEN": "Ekwenyereghị"
     }
   },
-  "common": { "loading": "Na-ebunye...", "error": "Ihe gara njọ", "save": "Chekwaa", "cancel": "Kagbuo", "delete": "Hichapụ", "edit": "Dezie", "create": "Mepụta", "search": "Chọọ", "noData": "Enweghị data", "confirm": "Kwenye", "success": "Emela nke ọma", "thisWeek": "izu a" , "back": "Laghachi"},
-  "validation": { "required": "A chọrọ mpaghara a", "requiredFields": "Biko dejupụta mpaghara niile achọrọ", "email": "Adreesị ozi-e na-ezighi ezi", "minLength": "Ga-abụ ma ọ dịkarịa ala mkpụrụedemede {{min}}", "passwordMismatch": "Okwuntughe ekwekọrọghị", "passwordMinLength": "Okwuntughe ga-abụ ma ọ dịkarịa ala mkpụrụedemede 8", "phoneRequired": "Biko tinye nọmba ekwentị gị" },
+  "common": {
+    "loading": "Na-ebunye...",
+    "error": "Ihe gara njọ",
+    "save": "Chekwaa",
+    "cancel": "Kagbuo",
+    "delete": "Hichapụ",
+    "edit": "Dezie",
+    "create": "Mepụta",
+    "search": "Chọọ",
+    "noData": "Enweghị data",
+    "confirm": "Kwenye",
+    "success": "Emela nke ọma",
+    "thisWeek": "izu a",
+    "back": "Laghachi"
+  },
+  "validation": {
+    "required": "A chọrọ mpaghara a",
+    "requiredFields": "Biko dejupụta mpaghara niile achọrọ",
+    "email": "Adreesị ozi-e na-ezighi ezi",
+    "minLength": "Ga-abụ ma ọ dịkarịa ala mkpụrụedemede {{min}}",
+    "passwordMismatch": "Okwuntughe ekwekọrọghị",
+    "passwordMinLength": "Okwuntughe ga-abụ ma ọ dịkarịa ala mkpụrụedemede 8",
+    "phoneRequired": "Biko tinye nọmba ekwentị gị"
+  },
   "churches": {
-  "sort": "Hazie ụka",
+    "sort": "Hazie ụka",
     "createdToast": "Emepụtara \"{{name}}\" nke ọma",
     "highlighted": "Emepụtara \"{{name}}\" ma kpọọ ya ìhè",
-    "notFound": "Ahụghị chọọchị"  },
+    "notFound": "Ahụghị chọọchị"
+  },
   "search": {
     "placeholder": "Chọọ ụka na ndị mmadụ",
-"minLength": "Pịnye opekata mpe mkpụrụ edemede 2",
-"tooLong": "A na-ejedebe ọchụchọ na mkpụrụ edemede 200",
+    "minLength": "Pịnye opekata mpe mkpụrụ edemede 2",
+    "tooLong": "A na-ejedebe ọchụchọ na mkpụrụ edemede 200",
     "loading": "Na-achọ…",
     "noResults": "Enweghị nsonaazụ maka \"{{query}}\"",
     "error": "Ọchịchọ adịghị ugbu a.",
@@ -66,7 +111,7 @@
       "people": "Ndị mmadụ"
     },
     "more": "Lee nsonaazụ niile",
-"degraded": "Ụfọdụ nsonaazụ na-abịa site na ndabere nwa oge.",
+    "degraded": "Ụfọdụ nsonaazụ na-abịa site na ndabere nwa oge.",
     "openResult": "Mepee {{title}}"
   },
   "credentials": {
@@ -188,15 +233,14 @@
       "UNKNOWN": "Paswọọdụ ezughị iwu"
     }
   },
-
-    "scoping": {
-      "noManagedChurches": "Enyeghị gị ụka ọ bụla. Rịọ nnukwu onye nchịkwa ka o nye gị ikike ụka.",
-      "selfRoleForbidden": "Ị nweghị ike ịgbanwe ọrụ ma ọ bụ ikike gị.",
-      "selfTargetForbidden": "Ị nweghị ike ịme ihe a na ndekọ gị.",
-      "readOnlyProfileHeading": "Profaịlụ onye nchịkwa ụka",
-      "readOnlyMemberHeading": "Profaịlụ onye otu naanị ọgụgụ",
-      "directoryUnavailable": "Ozi ndekọ adịghị ugbu a. Nwaa ọzọ ma emesịa.",
-      "noAccessEmptyState": "Ọ dịghị onye otu a na-ahụ n'ụka ndị ị na-elekọta.",
-      "governanceUnavailable": "Ndepụta akaụntụ adịghị maka ọrụ gị. A ka na-egosi ozi ndekọ ndị otu."
-    }
+  "scoping": {
+    "noManagedChurches": "Enyeghị gị ụka ọ bụla. Rịọ nnukwu onye nchịkwa ka o nye gị ikike ụka.",
+    "selfRoleForbidden": "Ị nweghị ike ịgbanwe ọrụ ma ọ bụ ikike gị.",
+    "selfTargetForbidden": "Ị nweghị ike ịme ihe a na ndekọ gị.",
+    "readOnlyProfileHeading": "Profaịlụ onye nchịkwa ụka",
+    "readOnlyMemberHeading": "Profaịlụ onye otu naanị ọgụgụ",
+    "directoryUnavailable": "Ozi ndekọ adịghị ugbu a. Nwaa ọzọ ma emesịa.",
+    "noAccessEmptyState": "Ọ dịghị onye otu a na-ahụ n'ụka ndị ị na-elekọta.",
+    "governanceUnavailable": "Ndepụta akaụntụ adịghị maka ọrụ gị. A ka na-egosi ozi ndekọ ndị otu."
+  }
 }

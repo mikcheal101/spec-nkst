@@ -138,7 +138,7 @@ describe('services/api request + wrappers', () => {
     expect(localStorage.getItem('accessToken')).toBe('new')
   })
 
-  it('handles 401 refresh failure with hadToken redirect to dashboard', async () => {
+  it('handles 401 refresh failure with hadToken redirect to login', async () => {
     vi.useFakeTimers()
     localStorage.setItem('accessToken', 'old')
     localStorage.setItem('refreshToken', 'rt')
@@ -150,7 +150,7 @@ describe('services/api request + wrappers', () => {
     expect(res.error).toBe('Session expired. Please login again.')
     expect(toastError).toHaveBeenCalled()
     vi.runAllTimers()
-    expect(window.location.href).toBe('/dashboard')
+    expect(window.location.href).toBe('/login')
   })
 
   it('handles 401 refresh failure without token redirects to login', async () => {

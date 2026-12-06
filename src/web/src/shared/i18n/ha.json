@@ -1,10 +1,35 @@
 {
-  "app": { "title": "ChurchMS", "subtitle": "Tsarin Gudanar da Coci" },
-  "nav": { "dashboard": "Dashboard", "pastors": "Fastoci", "elders": "Dattawa", "deacons": "Dikonai", "members": "Membobi", "admins": "Admins", "people": "Mutane", "churches": "Coci-coci", "announcements": "Sanarwa", "projects": "Ayyuka", "contributions": "Gudunmawa", "media": "Kafofin Watsa Labarai", "messages": "Saƙonni", "payments": "Biya", "workflow": "Ayyuka", "notifications": "Sanarwa", "settings": "Saituna" },
+  "app": {
+    "title": "ChurchMS",
+    "subtitle": "Tsarin Gudanar da Coci",
+    "tagline": "Kowane bayani yana da mahimmanci"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "pastors": "Fastoci",
+    "elders": "Dattawa",
+    "deacons": "Dikonai",
+    "members": "Membobi",
+    "admins": "Admins",
+    "people": "Mutane",
+    "churches": "Coci-coci",
+    "announcements": "Sanarwa",
+    "projects": "Ayyuka",
+    "contributions": "Gudunmawa",
+    "media": "Kafofin Watsa Labarai",
+    "messages": "Saƙonni",
+    "payments": "Biya",
+    "workflow": "Ayyuka",
+    "notifications": "Sanarwa",
+    "settings": "Saituna"
+  },
   "auth": {
-    "login": "Shiga", "logout": "Fita",
-    "username": "Sunan Mai Amfani", "password": "Kalmar Sirri",
-    "phoneNumber": "Lambar Wayya", "baptismCardNumber": "Lambar Katin Baftisma",
+    "login": "Shiga",
+    "logout": "Fita",
+    "username": "Sunan Mai Amfani",
+    "password": "Kalmar Sirri",
+    "phoneNumber": "Lambar Wayya",
+    "baptismCardNumber": "Lambar Katin Baftisma",
     "confirmPassword": "Tabbatar da Kalmar Sirri",
     "forgotPassword": "Ka Manta Kalmar Sirri?",
     "resetPassword": "Sake Saita Kalmar Sirri",
@@ -164,7 +189,10 @@
   "profile": {
     "title": "Bayanan Kai",
     "description": "Bayanan kai",
-    "tab": { "personalInfo": "Bayanan sirri", "security": "Tsaro" },
+    "tab": {
+      "personalInfo": "Bayanan sirri",
+      "security": "Tsaro"
+    },
     "changePassword": "Canza kalmar sirri",
     "currentPassword": "Kalmar sirri ta yanzu",
     "newPassword": "Sabuwar kalmar sirri",
@@ -176,23 +204,67 @@
     "superAdmin": "Babban Admin"
   },
   "verses": {
-    "0": { "text": "Gama Allah ya ƙaunaci duniya har ya ba da Ɗansa na Ƙaɗai, domin duk mai gaskatawa da shi kada ya halaka, amma ya sami rai madawwami.", "ref": "Yohanna 3:16" },
-    "1": { "text": "Zan iya yin kowane abu ta wurin Almasihu wanda yake ƙarfafa ni.", "ref": "Filibiyawa 4:13" },
-    "2": { "text": "Ubangiji makiyayi ne, ba ni bukatar kome.", "ref": "Zabura 23:1" },
-    "3": { "text": "Ka dogara ga Ubangiji da dukan zuciyarka, kada ka jingina ga hikimarka.", "ref": "Misalai 3:5" },
-    "4": { "text": "Ka yi ƙarfi, ka yi jajircewa. Kada ka tsorata ko ka firgita, gama Ubangiji Allahnka yana tare da kai.", "ref": "Yoshuwa 1:9" }
+    "0": {
+      "text": "Gama Allah ya ƙaunaci duniya har ya ba da Ɗansa na Ƙaɗai, domin duk mai gaskatawa da shi kada ya halaka, amma ya sami rai madawwami.",
+      "ref": "Yohanna 3:16"
+    },
+    "1": {
+      "text": "Zan iya yin kowane abu ta wurin Almasihu wanda yake ƙarfafa ni.",
+      "ref": "Filibiyawa 4:13"
+    },
+    "2": {
+      "text": "Ubangiji makiyayi ne, ba ni bukatar kome.",
+      "ref": "Zabura 23:1"
+    },
+    "3": {
+      "text": "Ka dogara ga Ubangiji da dukan zuciyarka, kada ka jingina ga hikimarka.",
+      "ref": "Misalai 3:5"
+    },
+    "4": {
+      "text": "Ka yi ƙarfi, ka yi jajircewa. Kada ka tsorata ko ka firgita, gama Ubangiji Allahnka yana tare da kai.",
+      "ref": "Yoshuwa 1:9"
+    }
   },
-  "common": { "loading": "Ana ɗauka...", "saving": "Ana ajiyewa...", "error": "Kuskure ya faru", "save": "Ajiye", "cancel": "Soke", "delete": "Share", "edit": "Gyara", "create": "Ƙirƙiri", "search": "Bincika", "noData": "Babu bayanai", "confirm": "Tabbatar", "success": "Aiki ya kammala cikin nasara", "thisWeek": "wannan makon", "close": "Rufe", "actions": "Ayyuka", "status": "Matsayi", "active": "Aiki", "inactive": "Ba aiki ba" , "back": "Koma"},
-  "validation": { "required": "Ana buƙatar wannan filin", "requiredFields": "Don Allah cika dukkan filaye da ake buƙata", "email": "Adireshin imel mara inganci", "minLength": "Dole ne ya zama aƙalla {{min}} haruffa", "passwordMismatch": "Kalmomin sirri ba su daidaita ba", "passwordMinLength": "Kalmar sirri dole ta zama aƙalla haruffa 8", "phoneRequired": "Don Allah shigar da lambar wayyarka" },
+  "common": {
+    "loading": "Ana ɗauka...",
+    "saving": "Ana ajiyewa...",
+    "error": "Kuskure ya faru",
+    "save": "Ajiye",
+    "cancel": "Soke",
+    "delete": "Share",
+    "edit": "Gyara",
+    "create": "Ƙirƙiri",
+    "search": "Bincika",
+    "noData": "Babu bayanai",
+    "confirm": "Tabbatar",
+    "success": "Aiki ya kammala cikin nasara",
+    "thisWeek": "wannan makon",
+    "close": "Rufe",
+    "actions": "Ayyuka",
+    "status": "Matsayi",
+    "active": "Aiki",
+    "inactive": "Ba aiki ba",
+    "back": "Koma"
+  },
+  "validation": {
+    "required": "Ana buƙatar wannan filin",
+    "requiredFields": "Don Allah cika dukkan filaye da ake buƙata",
+    "email": "Adireshin imel mara inganci",
+    "minLength": "Dole ne ya zama aƙalla {{min}} haruffa",
+    "passwordMismatch": "Kalmomin sirri ba su daidaita ba",
+    "passwordMinLength": "Kalmar sirri dole ta zama aƙalla haruffa 8",
+    "phoneRequired": "Don Allah shigar da lambar wayyarka"
+  },
   "churches": {
-  "sort": "Tsara majami'u",
+    "sort": "Tsara majami'u",
     "createdToast": "An ƙirƙiri \"{{name}}\" cikin nasara",
     "highlighted": "An ƙirƙiri \"{{name}}\" kuma an haskaka shi",
-    "notFound": "Ba a sami coci ba"  },
+    "notFound": "Ba a sami coci ba"
+  },
   "search": {
     "placeholder": "Nemo coci da mutane",
-"minLength": "Rubuta aƙalla haruffa 2",
-"tooLong": "An iyakance bincike ga haruffa 200",
+    "minLength": "Rubuta aƙalla haruffa 2",
+    "tooLong": "An iyakance bincike ga haruffa 200",
     "loading": "Ana bincike…",
     "noResults": "Babu sakamako don \"{{query}}\"",
     "error": "Bincike ba ya samuwa a yanzu.",
@@ -202,7 +274,7 @@
       "people": "Mutane"
     },
     "more": "Duba duk sakamako",
-"degraded": "Wasu sakamako ana ba da su na wucin gadi daga ajiyar madadin.",
+    "degraded": "Wasu sakamako ana ba da su na wucin gadi daga ajiyar madadin.",
     "openResult": "Buɗe {{title}}"
   },
   "credentials": {
@@ -253,15 +325,14 @@
       "UNKNOWN": "Kalmar ba ta cika ka’ida ba"
     }
   },
-
-    "scoping": {
-      "noManagedChurches": "Ba a ba ku coci-coci da aka sanya muku. Nemi babban mai kula da tsarin ya ba ku ikon coci.",
-      "selfRoleForbidden": "Ba za ku iya canza matsayinku ko izininku ba.",
-      "selfTargetForbidden": "Ba za ku iya yin wannan aikin a kan rikodin ku ba.",
-      "readOnlyProfileHeading": "Bayanan mai kula da coci",
-      "readOnlyMemberHeading": "Bayanan memba kawai karatu",
-      "directoryUnavailable": "Bayanan jagorar ba su samuwa a yanzu. Sake gwadawa daga baya.",
-      "noAccessEmptyState": "Babu wani memba da ake gani a cikin cocin da kuke kula da su.",
-      "governanceUnavailable": "Jerin asusu ba ya samuwa ga matsayinku. Ana ci gaba da nuna bayanan jagorar membobi."
-    }
+  "scoping": {
+    "noManagedChurches": "Ba a ba ku coci-coci da aka sanya muku. Nemi babban mai kula da tsarin ya ba ku ikon coci.",
+    "selfRoleForbidden": "Ba za ku iya canza matsayinku ko izininku ba.",
+    "selfTargetForbidden": "Ba za ku iya yin wannan aikin a kan rikodin ku ba.",
+    "readOnlyProfileHeading": "Bayanan mai kula da coci",
+    "readOnlyMemberHeading": "Bayanan memba kawai karatu",
+    "directoryUnavailable": "Bayanan jagorar ba su samuwa a yanzu. Sake gwadawa daga baya.",
+    "noAccessEmptyState": "Babu wani memba da ake gani a cikin cocin da kuke kula da su.",
+    "governanceUnavailable": "Jerin asusu ba ya samuwa ga matsayinku. Ana ci gaba da nuna bayanan jagorar membobi."
+  }
 }

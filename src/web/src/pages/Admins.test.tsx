@@ -271,13 +271,8 @@ describe('Admins', () => {
     render(<Admins />)
     const searchInput = screen.getByPlaceholderText('Search members...')
     await user.type(searchInput, 'test')
-    const clearBtns = document.querySelectorAll('button')
-    for (const btn of clearBtns) {
-      if (btn.closest('[style*="position: absolute"]') && btn.querySelector('svg')) {
-        await user.click(btn)
-        break
-      }
-    }
+    const clearBtn = screen.getByLabelText('Clear search')
+    await user.click(clearBtn)
     expect(searchInput).toHaveValue('')
   })
 

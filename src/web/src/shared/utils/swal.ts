@@ -1,18 +1,23 @@
 import Swal from 'sweetalert2'
 
+/**
+ * Third-party overlays are themed through SweetAlert's documented options so
+ * no global stylesheet overrides are required. Values mirror the Tailwind
+ * design tokens (navy/cyan/neutral).
+ */
 const theme = {
-  primary: '#8b1a1a',
-  primaryLight: '#b71c1c',
-  primaryDark: '#5c0e0e',
-  accent: '#d4a843',
-  success: '#2e7d32',
-  error: '#c62828',
-  bg: '#f5f0eb',
+  primary: '#0fb2d3',
+  primaryDark: '#0b8aa6',
+  accent: '#0fb2d3',
+  success: '#166534',
+  successSurface: '#e6fcef',
+  error: '#991b1b',
+  errorSurface: '#fee2e2',
   surface: '#ffffff',
-  text: '#1a1a1a',
-  textSecondary: '#5d4037',
-  textMuted: '#8d6e63',
-  border: '#d7ccc8',
+  text: '#1a1f2b',
+  textSecondary: '#4a5568',
+  muted: '#6b7a90',
+  border: '#e3e8ef',
 }
 
 function toastHtml(iconSvg: string, message: string) {
@@ -34,13 +39,7 @@ const Toast = Swal.mixin({
   showCloseButton: true,
   background: theme.surface,
   color: theme.text,
-  buttonsStyling: false,
-  customClass: {
-    popup: 'swal-toast-popup',
-    timerProgressBar: 'swal-toast-progress',
-    closeButton: 'swal-toast-close',
-    htmlContainer: 'swal-toast-html',
-  },
+  buttonsStyling: true,
 })
 
 export function showSuccessToast(message: string) {
@@ -103,37 +102,21 @@ export async function showConfirm(options: ConfirmOptions) {
     confirmButtonText: options.confirmButtonText || 'Yes, proceed',
     cancelButtonText: options.cancelButtonText || 'Cancel',
     iconColor: options.danger ? theme.error : theme.accent,
-    customClass: {
-      popup: 'swal-popup',
-      title: 'swal-title',
-      htmlContainer: 'swal-html',
-      confirmButton: `swal-btn ${options.danger ? 'swal-btn-danger' : 'swal-btn-confirm'}`,
-      cancelButton: 'swal-btn swal-btn-cancel',
-      icon: 'swal-icon',
-      footer: 'swal-footer',
-    },
+    confirmButtonColor: options.danger ? theme.error : theme.primary,
+    cancelButtonColor: theme.textSecondary,
   })
   return result.isConfirmed
 }
 
 const base = Swal.mixin({
   confirmButtonColor: theme.primary,
-  cancelButtonColor: '#d7ccc8',
+  cancelButtonColor: theme.textSecondary,
   background: theme.surface,
   color: theme.text,
   reverseButtons: true,
   heightAuto: false,
+  buttonsStyling: true,
   didOpen: (popup) => { popup.style.height = 'auto' },
-  buttonsStyling: false,
-  customClass: {
-    popup: 'swal-popup',
-    title: 'swal-title',
-    htmlContainer: 'swal-html',
-    confirmButton: 'swal-btn swal-btn-confirm',
-    cancelButton: 'swal-btn swal-btn-cancel',
-    icon: 'swal-icon',
-    footer: 'swal-footer',
-  },
 })
 
 const swal = base

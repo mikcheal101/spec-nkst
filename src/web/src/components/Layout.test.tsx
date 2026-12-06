@@ -124,6 +124,24 @@ describe('Layout', () => {
     }
   })
 
+  it('closes sidebar on Escape and returns focus to the menu button', async () => {
+    renderLayout()
+    const hamburger = screen.getByLabelText('Menu')
+    await userEvent.setup().click(hamburger)
+    expect(hamburger).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.querySelector('.layout')).not.toHaveClass('sidebar-open')
+    expect(hamburger).toHaveAttribute('aria-expanded', 'false')
+    expect(document.activeElement).toBe(hamburger)
+  })
+
+  it('exposes all seven supported locales in the language selector', () => {
+    renderLayout()
+    const select = screen.getByLabelText('Switch language')
+    const values = Array.from(select.querySelectorAll('option')).map((option) => (option as HTMLOptionElement).value)
+    expect(values).toEqual(['en', 'es', 'fr', 'ha', 'ig', 'tiv', 'yo'])
+  })
+
   it('renders search input', () => {
     renderLayout()
     expect(screen.getByPlaceholderText('common.search...')).toBeInTheDocument()
@@ -136,7 +154,7 @@ describe('Layout', () => {
 
   it('renders notification and profile links', () => {
     renderLayout()
-    expect(screen.getByText('🔔')).toBeInTheDocument()
+    expect(screen.getByLabelText('Notifications')).toHaveAttribute('href', '/notifications')
   })
 
   it('dashboard nav item has correct link', () => {

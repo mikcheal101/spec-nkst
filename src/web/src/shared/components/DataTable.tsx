@@ -16,11 +16,11 @@ interface DataTableProps<T> {
 
 export default function DataTable<T extends Record<string, any>>({ columns, data, loading, onRowClick, emptyMessage }: DataTableProps<T>) {
   const { t } = useTranslation();
-  if (loading) return <div className="table-loading">{t('common.loading')}</div>;
-  if (!data.length) return <div className="table-empty">{emptyMessage || t('common.noData')}</div>;
+  if (loading) return <div className="p-8 text-center text-sm text-ink-muted">{t('common.loading')}</div>;
+  if (!data.length) return <div className="p-8 text-center text-sm text-ink-muted">{emptyMessage || t('common.noData')}</div>;
   return (
-    <div className="data-table-wrapper">
-      <table className="data-table">
+    <div className="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+      <table className="w-full border-collapse text-sm">
         <thead>
           <tr>{columns.map((col) => <th key={col.key}>{col.header}</th>)}</tr>
         </thead>

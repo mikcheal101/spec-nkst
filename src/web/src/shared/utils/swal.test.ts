@@ -84,7 +84,7 @@ describe('showConfirm', () => {
     await showConfirm({ title: 'Delete?', danger: true })
 
     expect(mockFire).toHaveBeenCalledWith(
-      expect.objectContaining({ iconColor: '#c62828' }),
+      expect.objectContaining({ iconColor: '#991b1b' }),
     )
   })
 

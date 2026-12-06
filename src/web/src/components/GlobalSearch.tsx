@@ -65,7 +65,7 @@ export default function GlobalSearch() {
   }
 
   return (
-    <div className="global-search" ref={rootRef} style={{ position: 'relative', width: '100%' }}>
+    <div className="global-search relative w-full max-w-md relative! w-full!" ref={rootRef} >
       <input
         type="text"
         role="combobox"
@@ -89,46 +89,42 @@ export default function GlobalSearch() {
 
       {showPanel && (
         <div
-          className="global-search-panel"
-          style={{
-            position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 50,
-            background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-            borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', maxHeight: 420, overflowY: 'auto',
-          }}
+          className="global-search-panel absolute left-0 right-0 top-full z-30 mt-2 overflow-hidden rounded-card border border-line bg-surface shadow-overlay absolute! top-[calc(100%_+_4px)]! left-0! right-0! z-[50]! bg-surface! border! border-line! rounded-[8px]! shadow-raised! max-h-[420px]! overflow-y-auto!"
+          
         >
           {tooLong && (
-            <div role="status" style={{ padding: '0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            <div role="status" className="p-3 text-xs text-ink-muted">
               {t('search.tooLong')}
             </div>
           )}
 
           {tooShort && (
-            <div role="status" style={{ padding: '0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            <div role="status" className="p-3 text-xs text-ink-muted">
               {t('search.minLength')}
             </div>
           )}
 
           {!tooShort && !tooLong && isLoading && (
-            <div role="status" style={{ padding: '0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            <div role="status" className="p-3 text-xs text-ink-muted">
               {t('search.loading')}
             </div>
           )}
 
           {!tooShort && !tooLong && isError && (
-            <div role="alert" style={{ padding: '0.75rem', fontSize: '0.75rem', color: 'var(--color-error)' }}>
+            <div role="alert" className="p-3 text-xs text-danger">
               {t('search.error')}{' '}
               <button type="button" onClick={() => refetch()}>{t('search.retry')}</button>
             </div>
           )}
 
           {!tooShort && !tooLong && !isLoading && !isError && !hasResults && enabled && (
-            <div style={{ padding: '0.75rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+            <div className="p-3 text-xs text-ink-muted">
               {t('search.noResults', { query: debouncedQuery })}
             </div>
           )}
 
           {data?.degraded && !tooShort && !tooLong && !isLoading && !isError && (
-            <div role="status" style={{ padding: '0.5rem 0.75rem', fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>
+            <div role="status" className="px-3 py-2 text-[0.6875rem] text-ink-muted">
               {t('search.degraded')}
             </div>
           )}
@@ -147,9 +143,7 @@ export default function GlobalSearch() {
                   return (
                     <div key={group.type} role="group" aria-label={groupLabel}>
                       <div
-                        aria-hidden="true"
-                        style={{ padding: '0.375rem 0.75rem', fontSize: '0.625rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--color-text-muted)' }}
-                      >
+                        aria-hidden="true" className="px-3 py-1.5 text-[0.625rem] font-bold uppercase tracking-[0.04em] text-ink-muted">
                         {groupLabel} ({group.total})
                       </div>
                       {group.results.map((result) => {
@@ -162,14 +156,14 @@ export default function GlobalSearch() {
                             aria-selected={index === activeIndex}
                             onMouseDown={(event) => event.preventDefault()}
                             onClick={() => openResult(result)}
+                            className="px-3 py-2 cursor-pointer"
                             style={{
-                              padding: '0.5rem 0.75rem', cursor: 'pointer',
-                              background: index === activeIndex ? 'var(--color-bg)' : 'transparent',
+                              background: index === activeIndex ? 'var(--color-page)' : 'transparent',
                             }}
                           >
-                            <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{result.title}</div>
+                            <div className="text-[0.8125rem] font-semibold">{result.title}</div>
                             {result.context && (
-                              <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>{result.context}</div>
+                              <div className="text-[0.6875rem] text-ink-muted">{result.context}</div>
                             )}
                           </div>
                         )
@@ -187,9 +181,7 @@ export default function GlobalSearch() {
               onClick={() => {
                 setOpen(false)
                 navigate(`/search?q=${encodeURIComponent(query.trim())}`)
-              }}
-              style={{ width: '100%', padding: '0.5rem 0.75rem', border: 'none', borderTop: '1px solid var(--color-border)', background: 'transparent', cursor: 'pointer', fontSize: '0.75rem' }}
-            >
+              }} className="w-full px-3 py-2 border-0 border-t border-line bg-transparent cursor-pointer text-xs">
               {t('search.more')}
             </button>
           )}

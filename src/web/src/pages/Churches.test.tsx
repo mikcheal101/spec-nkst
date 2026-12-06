@@ -383,13 +383,9 @@ describe('Churches', () => {
     renderPage()
     const searchInput = screen.getByPlaceholderText('Search churches by name or address')
     await user.type(searchInput, 'test')
-    const clearBtns = document.querySelectorAll('button')
-    for (const btn of clearBtns) {
-      if (btn.querySelector('svg') && btn.closest('[style*="position: absolute"]')) {
-        await user.click(btn)
-        break
-      }
-    }
+    const clearBtn = screen.getByLabelText('Clear search')
+    await user.click(clearBtn)
+    expect(searchInput).toHaveValue('')
   })
 
   it('sort dropdown works', async () => {
@@ -414,7 +410,7 @@ describe('Churches', () => {
   it('navigates to church on card click', async () => {
     const user = userEvent.setup()
     renderPage()
-    const cards = document.querySelectorAll('[style*="cursor: pointer"]')
+    const cards = document.querySelectorAll('.church-card')
     if (cards.length > 0) await user.click(cards[0])
   })
 
@@ -517,7 +513,7 @@ describe('Churches', () => {
 
   it('mouse events on church card', async () => {
     renderPage()
-    const card = document.querySelector('[style*="cursor: pointer"]') as HTMLElement
+    const card = document.querySelector('.church-card') as HTMLElement
     if (card) {
       fireEvent.mouseEnter(card)
       fireEvent.mouseLeave(card)
@@ -933,7 +929,7 @@ describe('Churches', () => {
   it('hover on church card', async () => {
     renderPage()
     const churchText = screen.getByText('Grace Church')
-    const card = churchText.closest('div[style]')
+    const card = churchText.closest('.church-card')
     if (card) {
       fireEvent.mouseEnter(card)
       fireEvent.mouseLeave(card)

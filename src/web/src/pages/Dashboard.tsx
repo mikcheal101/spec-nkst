@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import type { ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useDashboardCounters } from '../hooks/useDashboard'
 import Skeleton from '../shared/components/Skeleton'
@@ -15,7 +16,7 @@ export default function Dashboard() {
   function unavailableValue(status = 'UNAVAILABLE', reason?: string | null) {
     const reasonLabel = reason ? t(`dashboard.unavailableReasons.${reason}`) : ''
     return (
-      <span className="stat-card-unavailable" data-status={status}>
+      <span className="text-sm font-medium text-warning stat-card-unavailable" data-status={status}>
         {t('dashboard.unavailable')}{reasonLabel ? `: ${reasonLabel}` : ''}
       </span>
     )
@@ -36,17 +37,49 @@ export default function Dashboard() {
     return formatter ? formatter(legacy) : legacy.toLocaleString()
   }
 
+  const kpis: Array<{
+    key: 'members' | 'contributions' | 'churches' | 'projects' | 'announcements'
+    label: string
+    value: ReactNode
+  }> = [
+    {
+      key: 'members',
+      label: t('dashboard.members'),
+      value: counterValue('members', counters?.members),
+    },
+    {
+      key: 'contributions',
+      label: t('dashboard.contributions'),
+      value: counterValue('contributions', counters?.contributions, formatNaira),
+    },
+    {
+      key: 'churches',
+      label: t('dashboard.churches'),
+      value: counterValue('churches', counters?.churches),
+    },
+    {
+      key: 'projects',
+      label: t('dashboard.projects'),
+      value: counterValue('projects', counters?.projects),
+    },
+    {
+      key: 'announcements',
+      label: t('dashboard.announcements'),
+      value: counterValue('announcements', counters?.announcements),
+    },
+  ]
+
   return (
-    <div className="dashboard">
-      <div className="verse-card">
-        <div className="verse-text">&ldquo;{counters?.dailyMessage ?? t('verses.' + (new Date().getDate() % 5) + '.text')}&rdquo;</div>
-        {!counters?.dailyMessage && <div className="verse-ref">&mdash; {t('verses.' + (new Date().getDate() % 5) + '.ref')}</div>}
+    <div className="space-y-6">
+      <div className="rounded-card border border-accent/20 bg-accent/5 p-5 text-center">
+        <div className="text-base italic text-ink-secondary">&ldquo;{counters?.dailyMessage ?? t('verses.' + (new Date().getDate() % 5) + '.text')}&rdquo;</div>
+        {!counters?.dailyMessage && <div className="mt-2 text-xs font-semibold text-ink-secondary verse-ref">&mdash; {t('verses.' + (new Date().getDate() % 5) + '.ref')}</div>}
       </div>
 
-      <h2 className="page-title">{t('dashboard.welcome', { username: user?.username })}</h2>
-      <p className="page-subtitle">{t('dashboard.description')}</p>
+      <h2 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('dashboard.welcome', { username: user?.username })}</h2>
+      <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('dashboard.description')}</p>
 
-      <div className="stats-row">
+      <div className="stats-row grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {isLoading ? (
           <>
             <Skeleton.Card rows={2} />
@@ -56,47 +89,21 @@ export default function Dashboard() {
             <Skeleton.Card rows={2} />
           </>
         ) : isError ? (
-          <div role="alert" className="stat-card-unavailable" style={{ gridColumn: '1 / -1', padding: '1.5rem' }}>
+          <div role="alert" className="text-sm font-medium text-warning stat-card-unavailable col-span-full! p-6!" >
             {t('dashboard.unavailable')}{' '}
             <button type="button" onClick={() => refetch()}>{t('search.retry')}</button>
           </div>
         ) : (
           <>
-            <div className="stat-card">
-              <div className="stat-card-header">
-                <div className="stat-card-icon green">👥</div>
+            {kpis.map((kpi) => (
+              <div
+                key={kpi.key}
+                className="relative rounded-card border border-line bg-surface p-5 shadow-card stat-card"
+              >
+                <div className="text-sm font-medium text-ink-secondary stat-card-label">{kpi.label}</div>
+                <div className="mt-3 text-3xl font-bold tabular-nums text-ink stat-card-value">{kpi.value}</div>
               </div>
-              <div className="stat-card-value">{counterValue('members', counters?.members)}</div>
-              <div className="stat-card-label">{t('dashboard.members')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-header">
-                <div className="stat-card-icon blue">💰</div>
-              </div>
-              <div className="stat-card-value">{counterValue('contributions', counters?.contributions, formatNaira)}</div>
-              <div className="stat-card-label">{t('dashboard.contributions')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-header">
-                <div className="stat-card-icon amber">⛪</div>
-              </div>
-              <div className="stat-card-value">{counterValue('churches', counters?.churches)}</div>
-              <div className="stat-card-label">{t('dashboard.churches')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-header">
-                <div className="stat-card-icon purple">📋</div>
-              </div>
-              <div className="stat-card-value">{counterValue('projects', counters?.projects)}</div>
-              <div className="stat-card-label">{t('dashboard.projects')}</div>
-            </div>
-            <div className="stat-card">
-              <div className="stat-card-header">
-                <div className="stat-card-icon teal">📢</div>
-              </div>
-              <div className="stat-card-value">{counterValue('announcements', counters?.announcements)}</div>
-              <div className="stat-card-label">{t('dashboard.announcements')}</div>
-            </div>
+            ))}
           </>
         )}
       </div>
@@ -104,20 +111,20 @@ export default function Dashboard() {
       {isLoading ? (
         <Skeleton.Table rows={4} cols={4} />
       ) : (
-        <div className="dashboard-cards">
-          <div className="card">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
             <h3>👥 {t('dashboard.members')}</h3>
             <p>{t('dashboard.membersDesc')}</p>
           </div>
-          <div className="card">
+          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
             <h3>💰 {t('dashboard.contributions')}</h3>
             <p>{t('dashboard.contributionsDesc')}</p>
           </div>
-          <div className="card">
+          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
             <h3>⛪ {t('dashboard.churches')}</h3>
             <p>{t('dashboard.churchesDesc')}</p>
           </div>
-          <div className="card">
+          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
             <h3>📋 {t('dashboard.projects')}</h3>
             <p>{t('dashboard.projectsDesc')}</p>
           </div>

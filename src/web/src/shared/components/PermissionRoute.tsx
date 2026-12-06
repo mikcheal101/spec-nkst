@@ -2,6 +2,7 @@ import { Navigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useAuth } from '../../context/AuthContext'
 import { hasAnyPermission, hasPermission } from '../utils/permissions'
+import LoadingScreen from './LoadingScreen'
 
 interface Props {
   children: React.ReactNode
@@ -14,7 +15,7 @@ interface Props {
 export default function PermissionRoute({ children, permission, anyPermission }: Props) {
   const { user, loading } = useAuth()
 
-  if (loading) return <div className="loading-screen">Loading...</div>
+  if (loading) return <LoadingScreen message="Loading..." />
   if (!user) return <Navigate to="/login" replace />
 
   const missingAll = permission ? !hasPermission(user.permissions, permission) : false

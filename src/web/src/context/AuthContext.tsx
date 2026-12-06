@@ -45,6 +45,7 @@ const AuthContext = createContext<AuthContextType | null>(null)
 function parseToken(token: string): User | null {
   try {
     const payload = JSON.parse(atob(token.split('.')[1]))
+    if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) return null
     const security = parseAccessTokenSecurityState(token)
     const permissions = Array.isArray(payload.permissions)
       ? payload.permissions

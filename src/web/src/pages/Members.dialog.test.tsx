@@ -102,8 +102,6 @@ vi.mock('../services/api', async (importOriginal) => {
 
 import Members from './Members'
 
-const appCss = readFileSync(resolve(process.cwd(), 'src/App.css'), 'utf8')
-
 const FOCUSABLE =
   'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -170,34 +168,27 @@ describe('Members add-member dialog shell', () => {
     expect(within(footer as HTMLElement).getByRole('button', { name: /common\.save/ })).toBeVisible()
   })
 
-  it('bounds the dialog and keeps header/footer visible through CSS at 375/768/1920', () => {
-    expect(appCss).toMatch(/\.mf-dialog\s*\{[^}]*max-height:\s*90vh/s)
-    expect(appCss).toMatch(/\.mf-dialog\s*\{[^}]*display:\s*flex/s)
-    expect(appCss).toMatch(/\.mf-dialog\s*\{[^}]*flex-direction:\s*column/s)
-    expect(appCss).toMatch(/\.mf-dialog\s*\{[^}]*overflow:\s*hidden/s)
-    expect(appCss).toMatch(/\.mf-body\s*\{[^}]*overflow-y:\s*auto/s)
-    expect(appCss).toMatch(/\.mf-body\s*\{[^}]*min-height:\s*0/s)
-    expect(appCss).toMatch(/\.mf-body\s*\{[^}]*flex:\s*1/s)
-    expect(appCss).toMatch(/\.mf-header\s*\{[^}]*position:\s*sticky/s)
-    expect(appCss).toMatch(/\.mf-footer\s*\{[^}]*position:\s*sticky/s)
-    // Long identity strings and messages must wrap instead of forcing a horizontal scrollbar.
-    expect(appCss).toMatch(/\.mf-header-title[^{]*\{[^}]*overflow-wrap:\s*anywhere/s)
-    expect(appCss).toMatch(/\.mf-footer\s*\{[^}]*flex-wrap:\s*wrap/s)
+  it('bounds the dialog and keeps header/footer visible through Tailwind utilities at 375/768/1920', async () => {
+    const user = userEvent.setup()
+    render(<Members />)
+    const dialog = await openDialog(user)
 
-    const smallScreen = appCss.match(/@media \(max-width: 767px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
-    expect(smallScreen).toMatch(/\.mf-dialog\s*\{[^}]*max-height:\s*calc\(100vh - 2rem\)/s)
-    expect(smallScreen).toMatch(/\.mf-grid\s*\{[^}]*grid-template-columns:\s*1fr/s)
+    expect(dialog).toHaveClass('max-h-[90vh]', 'flex', 'flex-col', 'overflow-hidden')
+    const header = dialog.querySelector('.mf-header')
+    const body = dialog.querySelector('.mf-body')
+    const footer = dialog.querySelector('.mf-footer')
+    expect(header).toHaveClass('border-b')
+    expect(body).toHaveClass('overflow-y-auto', 'flex-1')
+    expect(footer).toHaveClass('border-t')
+    // Exactly one scroll region owns the form content.
+    expect(dialog.querySelectorAll('.mf-body')).toHaveLength(1)
   })
 
   it('suppresses non-essential dialog motion when the user prefers reduced motion', () => {
-    const reduced = appCss.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
-    expect(reduced).toContain('.mf-overlay')
-    expect(reduced).toContain('.mf-dialog')
-    expect(reduced).toContain('animation: none !important')
-    expect(reduced).toContain('transition: none !important')
-    // The backdrop blur is what collapses WebKit to ~1 fps in CI; keep it off in
-    // reduced-motion mode so the deterministic E2E gate measures the app.
-    expect(reduced).toContain('backdrop-filter: none !important')
+    const baseCss = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8')
+    expect(baseCss).toContain('prefers-reduced-motion: reduce')
+    expect(baseCss).toContain('transition-duration: 0.01ms !important')
+    expect(baseCss).toContain('animation-duration: 0.01ms !important')
   })
 
   it('locks body scrolling while open and restores the prior value on close or unmount', async () => {

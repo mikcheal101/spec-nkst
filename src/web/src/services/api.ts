@@ -198,7 +198,7 @@ async function request<T>(
           if (hadToken) {
             toast.error('Session expired. Please login again.')
             setTimeout(() => {
-              if (typeof window !== 'undefined') window.location.href = '/dashboard'
+              if (typeof window !== 'undefined') window.location.href = '/login'
             }, 100)
           } else {
             window.location.href = '/login'

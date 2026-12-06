@@ -1,9 +1,9 @@
 import { useState, useRef } from 'react'
 import { View, Text, TextInput, Pressable, FlatList, ScrollView, Alert, ActivityIndicator, Switch, StyleSheet } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useFeatureFlag } from './featureFlags'
-import { useBaptism } from './hooks/useBaptism'
+import { useFeatureFlag } from '../featureFlags'
+import { useBaptism } from '../hooks/useBaptism'
 
 interface Church {
   id: string
@@ -16,11 +16,18 @@ const initialChurches: Church[] = [
   { id: '3', name: 'Mainland Church' },
 ]
 
+type RegistrationNavigationProp = NavigationProp<{ Dashboard: undefined }> & {
+  replace: (screen: 'Dashboard') => void
+}
+
 export const RegistrationScreen = () => {
   const { state: flagState, isLoading: flagLoading } = useFeatureFlag('church.features.memberSelfService')
-  const navigation = useNavigation()
+  const navigation = useNavigation<RegistrationNavigationProp>()
   const queryClient = useQueryClient()
   const { isBaptised, setIsBaptised, baptismalNumber, setBaptismalNumber } = useBaptism()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [selectedChurchId, setSelectedChurchId] = useState('')
   const [isLoading, _setIsLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const lastTapRef = useRef(Date.now())
@@ -143,7 +150,7 @@ export const RegistrationScreen = () => {
           value={isBaptised}
           onValueChange={setIsBaptised}
           thumbColor="#f0f0f0"
-          trackColor="#e0e0e0"
+          trackColor={{ false: '#e0e0e0', true: '#e0e0e0' }}
         />
         {isBaptised && flagState && (
           <View style={styles.baptismalNumberContainer}>

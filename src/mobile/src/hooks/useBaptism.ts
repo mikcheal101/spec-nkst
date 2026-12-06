@@ -1,11 +1,11 @@
 import { useState } from 'react'
 
 export const useBaptism = () => {
-  const [isBaptised, setIsBaptised] = useState(false)
+  const [isBaptised, setIsBaptisedState] = useState(false)
   const [baptismalNumber, setBaptismalNumber] = useState('')
 
   const setIsBaptised = (value: boolean) => {
-    setIsBaptised(value)
+    setIsBaptisedState(value)
     if (!value) {
       setBaptismalNumber('')
     }
@@ -17,5 +17,3 @@ export const useBaptism = () => {
 
   return { isBaptised, setIsBaptised, baptismalNumber, setBaptismalNumber: setBaptismalNumberValue }
 }
-
-export type { useBaptism }

@@ -114,11 +114,11 @@ function SearchableTable<T extends Record<string, any>>({
         {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><XIcon size={14} /></button>}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm st-grid">
+        <table className="w-full table-fixed border-collapse text-sm st-grid">
           <thead>
             <tr>
-              {columns.map((col) => <th key={col.key}>{col.header}</th>)}
-              {actions && <th className="text-right">Actions</th>}
+              {columns.map((col) => <th key={col.key} className="text-left">{col.header}</th>)}
+              {actions && <th className="w-24 text-right">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -127,9 +127,9 @@ function SearchableTable<T extends Record<string, any>>({
             )}
             {paged.map((item, i) => (
               <tr key={(item as any).id ?? (item as any).assignmentId ?? i}>
-                {columns.map((col) => <td key={col.key}>{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
+                {columns.map((col) => <td key={col.key} className="text-left">{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
                 {actions && (
-                  <td className="text-right">
+                  <td className="w-24 text-right">
                     <div className="flex items-center gap-1">
                       {actions.map((a) => (
                         <button key={a.label} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={() => a.onClick(item)} title={a.label}>
@@ -153,7 +153,7 @@ function SearchableTable<T extends Record<string, any>>({
             .map((i, idx, arr) => (
               <span key={i} className="contents">
                 {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted">…</span>}
-                <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent disabled:cursor-not-allowed disabled:opacity-55' : ''}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
               </span>
             ))}
           <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
@@ -377,23 +377,35 @@ function AssignPersonModal({
           {!searched ? (
             <p className="text-xs text-ink-muted">Enter search criteria above and click Search to find people.</p>
           ) : paged.length === 0 ? (
-            <p className="p-8 text-center text-sm text-ink-muted px-0! py-4!" >No matching people found</p>
-          ) : (
-            <table className="w-full border-collapse text-sm st-grid">
+            <table className="w-full table-fixed border-collapse text-sm st-grid">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
+                  <th className="text-left">Name</th>
+                  <th className="text-left">Email</th>
+                  <th className="text-left">Phone</th>
+                  <th className="text-right w-24!" >Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td colSpan={4} className="p-8 text-center text-sm text-ink-muted">No matching people found</td></tr>
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full table-fixed border-collapse text-sm st-grid">
+              <thead>
+                <tr>
+                  <th className="text-left">Name</th>
+                  <th className="text-left">Email</th>
+                  <th className="text-left">Phone</th>
                   <th className="text-right w-24!" >Action</th>
                 </tr>
               </thead>
               <tbody>
                 {paged.map((p) => (
                   <tr key={p.id}>
-                    <td>{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span className="ml-2 text-xs text-ink-muted">(no linked user)</span> : null}</td>
-                    <td>{p.email || p.emailAddress || '—'}</td>
-                    <td>{p.phoneNumber || p.tel || '—'}</td>
+                    <td className="text-left">{p.firstName} {p.lastName}{requireLinkedUser && !((p as any).userId) ? <span className="ml-2 text-xs text-ink-muted">(no linked user)</span> : null}</td>
+                    <td className="text-left">{p.email || p.emailAddress || '—'}</td>
+                    <td className="text-left">{p.phoneNumber || p.tel || '—'}</td>
                     <td className="text-right">
                       <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs btn btn-sm" onClick={() => handleAssign(p)} disabled={assigning === p.id || (requireLinkedUser && !((p as any).userId))}>
                         {assigning === p.id ? '…' : <><UserPlusIcon size={15} /> Assign</>}
@@ -416,7 +428,7 @@ function AssignPersonModal({
                 .map((i, idx, arr) => (
                   <span key={i} className="contents">
                     {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted">…</span>}
-                    <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
+                    <button className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn ${i === safePage ? ' border-accent bg-accent text-on-accent disabled:cursor-not-allowed disabled:opacity-55' : ''}`} disabled={searching || totalPages <= 1} onClick={() => goToPage(i)}>{i + 1}</button>
                   </span>
                 ))}
               <button className="inline-flex h-8 min-w-8 items-center justify-center rounded-md border border-line px-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted st-page-btn" disabled={searching || totalPages <= 1 || safePage >= totalPages - 1} onClick={() => goToPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>
@@ -733,17 +745,17 @@ export default function ChurchDetail() {
         </div>
         <p className="text-sm text-ink-secondary cd-hero-address">{c.address}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 cd-hero-meta">
-          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+          <div className="flex flex-col gap-1 rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
             <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Parent Church</span>
-            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{parentName()}</span>
+            <span className="text-sm font-medium text-ink cd-hero-meta-value">{parentName()}</span>
           </div>
-          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+          <div className="flex flex-col gap-1 rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
             <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Members</span>
-            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{membersList.length}</span>
+            <span className="text-sm font-medium text-ink cd-hero-meta-value">{membersList.length}</span>
           </div>
-          <div className="rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
+          <div className="flex flex-col gap-1 rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
             <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Sub Churches</span>
-            <span className="mt-0.5 text-sm font-medium text-ink cd-hero-meta-value">{subChurches.length}</span>
+            <span className="text-sm font-medium text-ink cd-hero-meta-value">{subChurches.length}</span>
           </div>
         </div>
       </div>
@@ -777,7 +789,7 @@ export default function ChurchDetail() {
 
         {canManageAssignments && (
         <CollapsibleCard title="Sub-Church Administrators" count={adminAssignments.length}>
-          {assignmentsLoading ? <p className="p-3">Loading...</p> : (
+          {assignmentsLoading ? <p role="status" className="p-8 text-center text-sm text-ink-muted">Loading...</p> : (
           <>
           <div className="flex justify-end mb-3">
             <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAssignAdmin(true)}><UserPlusIcon size={15} /> Assign Admin</button>

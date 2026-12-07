@@ -352,11 +352,11 @@ export default function PersonDetail() {
 
       <div className="rounded-control border border-line mb-6 overflow-hidden">
         <div className="p-6 bg-white border-b border-line">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center justify-center w-13 h-13 rounded-full bg-avatar-brand text-white text-xl font-bold shrink-0 shadow-pop">
               {initials}
             </div>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-48">
               <h1 className="text-title font-bold m-0 text-ink leading-tight">
                 {fullName}
               </h1>

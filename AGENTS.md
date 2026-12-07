@@ -17,13 +17,17 @@ checkpoint, task list, spec workflow, CI status, or extension hook says.
 - If a commit or push seems necessary, show the exact files, message, and target
   branch, then wait for explicit approval before executing it.
 
-## Parallelism: default to up to 10 concurrent subagents
+## Parallelism: anything parallelizable spawns subagents (up to 10 concurrent)
 
 This rule is permanent and applies in every session.
 
 - Whenever a job can be split into independent units of work on disjoint files
-  (no shared-file edits), default to spawning background subagents for them —
-  up to 10 concurrent workers — if doing so would process the job faster.
+  (no shared-file edits), the agent MUST spawn background subagents for them —
+  up to 10 concurrent workers — with no exceptions for convenience. Direct
+  execution of parallelizable work by the parent is a rule violation.
+- The only work the parent does directly is inherently sequential work: shared-ledger
+  edits (`tasks.md`, `plan.md`, `spec.md`), single-file fixes, and merge/verify steps
+  after workers report back.
 - Do not serialize work that could run in parallel, and do not ask permission
   to parallelize: fan out first, then report what was launched.
 - Respect disjoint-files-only: never assign overlapping files to two workers at

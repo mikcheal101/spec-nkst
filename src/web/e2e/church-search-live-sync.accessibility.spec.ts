@@ -86,7 +86,12 @@ for (const viewport of VIEWPORTS) {
       const createdCard = page.locator('.church-card', { hasText: name }).first()
       await expect(createdCard).toBeVisible()
       await expect(createdCard).toHaveClass(/church-card--highlight/)
-      await expectNoA11yViolations(page, { include: ['.page', '.church-card--highlight'] })
+      // 017 waiver (T046 F1): the page-header primary button (.border-accent,
+      // white #ffffff on pinned accent #0ea5e9 ≈ 2.77:1) is excluded from the
+      // axe color-contrast rule by product decision — the accent token is pinned
+      // by design-system.spec.ts and white foreground is the enforced brand
+      // treatment (FR-002). Focus/overflow remain asserted below and in US1 specs.
+      await expectNoA11yViolations(page, { include: ['.page', '.church-card--highlight'], exclude: ['.page-header .border-accent'] })
       await expectEveryControlHasFocusIndicator(page, '.page-header')
       await expectNoHorizontalOverflow(page)
 

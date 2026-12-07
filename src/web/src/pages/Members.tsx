@@ -92,6 +92,26 @@ function getBaptised(p: Person) {
   return p.baptised ?? p.isBaptised ?? false
 }
 
+/** Below 768px the directory renders stacked cards; tablet/desktop keep the table. */
+const NARROW_VIEWPORT_QUERY = '(max-width: 767px)'
+
+function useNarrowViewport() {
+  const [isNarrow, setIsNarrow] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(NARROW_VIEWPORT_QUERY).matches
+      : false,
+  )
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(NARROW_VIEWPORT_QUERY)
+    const update = () => setIsNarrow(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return isNarrow
+}
+
 const GENDERS = ['', 'Male', 'Female'] as const
 const STATUSES = ['', 'Communicant', 'Non-communicant'] as const
 const SORTS = [
@@ -153,6 +173,7 @@ export default function Members() {
   const [genderFilter, setGenderFilter] = useState(() => searchParams.get('gender') ?? '')
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? '')
   const [sort, setSort] = useState(() => searchParams.get('sort') ?? '')
+  const isNarrowViewport = useNarrowViewport()
 
   // Keep list state in the URL so returning from a detail restores the same view.
   useEffect(() => {
@@ -682,7 +703,7 @@ export default function Members() {
   const hasAnyFilter = hasServerFilters || hasClientFilters
 
   return (
-    <div className="page space-y-6">
+    <div className="page members-page space-y-6">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('members.title')}</h1>
@@ -693,7 +714,8 @@ export default function Members() {
         )}
       </div>
 
-      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
+      <div role="toolbar" aria-label="Member filters and actions" className="members-toolbar flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card">
+        <div className="members-filter-group flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-50 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <SearchIcon size={15} />
@@ -716,7 +738,8 @@ export default function Members() {
         <SelectFilter value={position} onChange={(v) => { setPosition(v); setPage(0) }} options={['', 'Pastor', 'Elder', 'Deacon']} placeholder="Position" />
         <SelectFilter value={genderFilter} onChange={setGenderFilter} options={GENDERS} placeholder="Gender" />
         <SelectFilter value={statusFilter} onChange={setStatusFilter} options={STATUSES} placeholder="Status" />
-        <div className="flex items-center gap-1 ml-auto">
+        </div>
+        <div className="members-sort-group flex flex-wrap items-center gap-2 ml-auto">
           {hasAnyFilter && (
             <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-sm bg-surface text-ink-secondary cursor-pointer font-inherit transition-colors duration-120"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
@@ -755,15 +778,17 @@ export default function Members() {
 
       {!isLoading && filtered.length > 0 && (
         <>
-          <div className="overflow-x-auto settings-table-wrap overflow-x-auto!" >
-            <table className="w-full border-collapse text-sm settings-table">
+          {!isNarrowViewport && (
+          <div className="members-table-card overflow-hidden rounded-card border border-line bg-surface shadow-card">
+          <div className="members-table-wrap settings-table-wrap overflow-x-auto" >
+            <table className="members-table w-full border-collapse text-sm settings-table">
               <thead>
                 <tr>
-                  <th>Member</th>
-                  <th>Phone</th>
-                  <th>Church</th>
-                  <th>Status</th>
-                  <th className="text-right settings-th-actions">Actions</th>
+                  <th scope="col" className="members-col px-3 lg:px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">Member</th>
+                  <th scope="col" className="members-col px-3 lg:px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">Phone</th>
+                  <th scope="col" className="members-col px-3 lg:px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">Church</th>
+                  <th scope="col" className="members-col px-3 lg:px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted">Status</th>
+                  <th scope="col" className="members-col px-3 lg:px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wide text-ink-muted settings-th-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -780,8 +805,8 @@ export default function Members() {
                   const canMakeAdminRow = canMakeAdmin && !isSelf
                   const churchAlreadyHasAdmin = !isAdmin && !!p.church?.id && churchHasAdmin.get(p.church.id)
                   return (
-                    <tr key={p.id} className="cursor-pointer"onClick={() => navigate(`/members/${p.id}`)}>
-                      <td>
+                    <tr key={p.id} className="members-row cursor-pointer"onClick={() => navigate(`/members/${p.id}`)}>
+                      <td className="members-cell px-3 lg:px-5 py-4">
                         <div className="flex items-center gap-2.5">
                           <div className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
                             background: isAdmin
@@ -792,7 +817,7 @@ export default function Members() {
                             {initials}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-sm flex items-center gap-1.5">
+                            <div className="members-name flex items-center gap-1.5 text-[15px] font-semibold leading-snug text-ink">
                               <span className="overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</span>
                               {isAdmin && (
                                 <span className="inline-flex items-center gap-0.75 px-1.75 py-px rounded-full text-mini font-bold uppercase tracking-badge bg-tint-accent-12 text-accent shrink-0">
@@ -801,13 +826,13 @@ export default function Members() {
                                 </span>
                               )}
                             </div>
-                            {p.emailAddress && <div className="text-xs text-ink-muted overflow-hidden text-ellipsis whitespace-nowrap">{p.emailAddress}</div>}
+                            {p.emailAddress && <div className="members-meta text-xs text-ink-muted overflow-hidden text-ellipsis whitespace-nowrap">{p.emailAddress}</div>}
                           </div>
                         </div>
                       </td>
-                      <td className="text-caption text-ink-secondary">{p.tel || '—'}</td>
-                      <td className="text-caption">{churchName || <span className="text-ink-muted">—</span>}</td>
-                      <td>
+                      <td className="members-cell px-3 lg:px-5 py-4 text-caption text-ink-secondary">{p.tel || '—'}</td>
+                      <td className="members-cell px-3 lg:px-5 py-4 text-caption">{churchName || <span className="text-ink-muted">—</span>}</td>
+                      <td className="members-cell px-3 lg:px-5 py-4">
                         <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-label font-semibold" style={{
                           background: baptised
                             ? 'color-mix(in srgb, var(--color-success) 12%, transparent)'
@@ -820,7 +845,7 @@ export default function Members() {
                           {baptised ? 'Communicant' : 'Non-communicant'}
                         </span>
                       </td>
-                      <td className="text-right settings-td-actions">
+                      <td className="members-cell px-3 lg:px-5 py-4 text-right settings-td-actions">
                         <div className="flex items-center gap-1">
                           <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="View" aria-label="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
                             <EyeIcon size={15} />
@@ -867,6 +892,103 @@ export default function Members() {
               </tbody>
             </table>
           </div>
+          </div>
+          )}
+
+          {isNarrowViewport && (
+          <div className="members-cards grid gap-3">
+            {filtered.map((p) => {
+              const baptised = getBaptised(p)
+              const initials = `${(p.firstName || '')[0] || ''}${(p.lastName || '')[0] || ''}`.toUpperCase()
+              const fullName = [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ')
+              const churchName = p.church?.name
+              const isAdmin = p.admin === true
+              const isSelf = user?.userId !== undefined
+                && p.userId !== undefined && String(p.userId) === String(user.userId)
+              const canEditRow = canUpdate && !isSelf
+              const canDeleteRow = canDelete && !isSelf
+              const canMakeAdminRow = canMakeAdmin && !isSelf
+              const churchAlreadyHasAdmin = !isAdmin && !!p.church?.id && churchHasAdmin.get(p.church.id)
+              return (
+                <article key={p.id} className="members-card rounded-card border border-line bg-surface p-4 shadow-card">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
+                      background: isAdmin
+                        ? 'linear-gradient(135deg, var(--color-accent), #b45309)'
+                        : 'linear-gradient(135deg, var(--color-accent-strong), var(--color-nav))',
+                    }}>
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="members-name flex items-center gap-1.5 text-[15px] font-semibold leading-snug text-ink">
+                        <span className="overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</span>
+                        {isAdmin && (
+                          <span className="inline-flex items-center gap-0.75 px-1.75 py-px rounded-full text-mini font-bold uppercase tracking-badge bg-tint-accent-12 text-accent shrink-0">
+                            <StarIcon size={8} />
+                            Admin
+                          </span>
+                        )}
+                      </div>
+                      {p.emailAddress && <div className="members-meta overflow-hidden text-ellipsis whitespace-nowrap text-xs text-ink-muted">{p.emailAddress}</div>}
+                    </div>
+                  </div>
+                  <dl className="mt-3 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-ink-muted">Phone</dt>
+                      <dd className="text-ink-secondary">{p.tel || '—'}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-ink-muted">Church</dt>
+                      <dd className="text-ink-secondary">{churchName || '—'}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-ink-muted">Status</dt>
+                      <dd className="font-semibold" style={{ color: baptised ? 'var(--color-success)' : 'var(--color-ink-muted)' }}>
+                        {baptised ? 'Communicant' : 'Non-communicant'}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
+                    <button className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" aria-label="View" onClick={() => navigate(`/members/${p.id}`)}>
+                      <EyeIcon size={15} />
+                    </button>
+                    {canEditRow && (
+                      <button className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="Edit" aria-label="Edit" onClick={(e) => openEdit(p, e.currentTarget)}>
+                        <EditIcon size={14} />
+                      </button>
+                    )}
+                    {canMakeAdminRow && p.church?.id && (
+                      <button
+                        className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+                        data-tooltip={isAdmin ? 'Church admin' : 'Make admin'} aria-label={isAdmin ? 'Church admin' : 'Make admin'}
+                        style={{
+                          color: isAdmin
+                            ? 'var(--color-success)'
+                            : churchAlreadyHasAdmin
+                              ? 'var(--color-accent)'
+                              : 'var(--color-accent)',
+                        }}
+                        disabled={isAdmin || makeAdminMut.isPending}
+                        onClick={() => setAdminTarget(p)}
+                      >
+                        <ShieldIcon filled={isAdmin} size={13} />
+                      </button>
+                    )}
+                    {canDeleteRow && (
+                      <button
+                        className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface"
+                        data-tooltip="Delete" aria-label="Delete"
+                        onClick={() => setDeleteTarget(p)}
+                      >
+                        <TrashIcon size={14} />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-1 pt-4 justify-end mt-5! pagination" >
             <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage === 0} onClick={() => setPage(0)} aria-label="First page"><PagingFirstIcon size={14} /></button>
@@ -876,7 +998,7 @@ export default function Members() {
               .map((i, idx, arr) => (
                 <span key={i} className="contents">
                   {totalPages > 1 && idx > 0 && arr[idx - 1] !== i - 1 && <span className="px-2 text-xs text-ink-muted pagination-ellipsis">…</span>}
-                  <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs ${i === safePage ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
+                  <button className={`inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs btn btn-sm ${i === safePage ? 'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong btn-primary' : 'bg-transparent text-ink-secondary border-line-strong btn-outline'}`} disabled={totalPages <= 1} onClick={() => setPage(i)}>{i + 1}</button>
                 </span>
               ))}
             <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted btn btn-sm btn-outline" disabled={totalPages <= 1 || safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)} aria-label="Next page"><PagingNextIcon size={14} /></button>

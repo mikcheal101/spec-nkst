@@ -179,7 +179,7 @@ jobs:
           # the verify steps still fail the gate on first attempt.
           attempt=1
           while [ "$attempt" -le 3 ]; do
-            if ./mvnw -B -N validate -f src/api/api-service/pom.xml; then
+            if (cd src/api/api-service && ./mvnw -B -N validate); then
               exit 0
             fi
             echo "::warning::Maven wrapper download attempt $attempt failed; retrying in 15s"
@@ -303,7 +303,7 @@ jobs:
           # the verify steps still fail the gate on first attempt.
           attempt=1
           while [ "$attempt" -le 3 ]; do
-            if ./mvnw -B -N validate -f src/api/api-service/pom.xml; then
+            if (cd src/api/api-service && ./mvnw -B -N validate); then
               exit 0
             fi
             echo "::warning::Maven wrapper download attempt $attempt failed; retrying in 15s"

@@ -68,6 +68,31 @@
       "FORBIDDEN": "No permitido"
     }
   },
+  "profile": {
+    "stepUpPassword": "Confirmación adicional",
+    "stepUpPlaceholder": "Vuelve a introducir tu contraseña para esta acción confidencial",
+    "account": {
+      "title": "Información de la cuenta",
+      "description": "Tu información de perfil guardada tras la incorporación.",
+      "incomplete": "Tu perfil está incompleto. Completa la incorporación para continuar.",
+      "goToOnboarding": "Ir a la incorporación",
+      "saved": "Cuenta guardada correctamente",
+      "saveFailed": "No se pudo guardar la cuenta",
+      "clearNotAllowed": "No se puede borrar este campo mientras el perfil esté incompleto",
+      "clear": "Borrar",
+      "clearWarning": "Borrar este campo reactivará la incorporación. Guarda de nuevo para confirmar.",
+      "confirmClear": "Confirmar borrado",
+      "fields": {
+        "fullName": "Nombre completo",
+        "email": "Correo electrónico",
+        "phoneNumber": "Número de teléfono"
+      },
+      "conflicts": {
+        "email": "Ese correo electrónico ya está en uso",
+        "phone": "Ese número de teléfono ya está en uso"
+      }
+    }
+  },
   "common": {
     "loading": "Cargando...",
     "error": "Ocurrió un error",

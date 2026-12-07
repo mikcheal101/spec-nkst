@@ -68,6 +68,31 @@
       "FORBIDDEN": "Ekwenyereghị"
     }
   },
+  "profile": {
+    "stepUpPassword": "Step-up confirmation",
+    "stepUpPlaceholder": "Enter your password again for this sensitive action",
+    "account": {
+      "title": "Account profile",
+      "description": "Your saved profile information from onboarding.",
+      "incomplete": "Your profile is incomplete. Finish onboarding to continue.",
+      "goToOnboarding": "Go to onboarding",
+      "saved": "Account profile saved",
+      "saveFailed": "Could not save your account profile",
+      "clearNotAllowed": "This field cannot be cleared while your profile is incomplete",
+      "clear": "Clear",
+      "clearWarning": "Clearing this field will re-arm onboarding. Save again to confirm.",
+      "confirmClear": "Confirm clear",
+      "fields": {
+        "fullName": "Full name",
+        "email": "Email",
+        "phoneNumber": "Phone number"
+      },
+      "conflicts": {
+        "email": "That email address is already in use",
+        "phone": "That phone number is already in use"
+      }
+    }
+  },
   "common": {
     "loading": "Na-ebunye...",
     "error": "Ihe gara njọ",

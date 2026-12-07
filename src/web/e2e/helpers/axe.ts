@@ -16,6 +16,8 @@ const BLOCKING_IMPACTS = new Set(['critical', 'serious'])
 export interface A11yOptions {
   /** CSS selectors whose union defines the scanned subtree. */
   include?: string[]
+  /** CSS selectors to exclude from the scan (documented waivers only). */
+  exclude?: string[]
   /** Rule ids to ignore, each with a written justification in the spec. */
   allowRules?: string[]
 }
@@ -32,6 +34,7 @@ function formatViolations(violations: Awaited<ReturnType<AxeBuilder['analyze']>>
 export async function expectNoA11yViolations(page: Page, options: A11yOptions = {}) {
   let builder = new AxeBuilder({ page }).withTags(WCAG_21_AA)
   for (const selector of options.include ?? []) builder = builder.include(selector)
+  for (const selector of options.exclude ?? []) builder = builder.exclude(selector)
   for (const rule of options.allowRules ?? []) builder = builder.disableRules(rule)
 
   const results = await builder.analyze()

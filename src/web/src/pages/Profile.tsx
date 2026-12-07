@@ -78,11 +78,11 @@ function AccountProfileSection() {
         return
       }
       if (apiError?.code === 'EMAIL_ALREADY_EXISTS') {
-        setError(t('onboarding.conflicts.email'))
+        setError(t('profile.account.conflicts.email'))
         return
       }
       if (apiError?.code === 'PHONE_ALREADY_EXISTS') {
-        setError(t('onboarding.conflicts.phone'))
+        setError(t('profile.account.conflicts.phone'))
         return
       }
       setError(apiError?.message || t('profile.account.saveFailed'))
@@ -102,7 +102,7 @@ function AccountProfileSection() {
       <form onSubmit={handleSubmit} noValidate>
         {(['fullName', 'email', 'phoneNumber'] as const).map((field) => (
           <div className="flex flex-col gap-1.5" key={field}>
-            <label htmlFor={`account-${field}`}>{t(`onboarding.fields.${field}`)}</label>
+            <label htmlFor={`account-${field}`}>{t(`profile.account.fields.${field}`)}</label>
             <input
               id={`account-${field}`}
               name={field}
@@ -368,29 +368,31 @@ export default function Profile() {
 
         {tab === 'security' && (
           <form onSubmit={handleChangePassword}>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="profile-current-password">{t('profile.currentPassword')}</label>
-              <InputWrap icon="🔒">
-                <input id="profile-current-password" name="currentPassword" type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })} required className="pl-9 w-full"/>
-              </InputWrap>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="profile-new-password">{t('profile.newPassword')}</label>
-              <InputWrap icon="🔒">
-                <input id="profile-new-password" name="newPassword" type="password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
-              </InputWrap>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="profile-confirm-password">{t('profile.confirmPassword')}</label>
-              <InputWrap icon="🔒">
-                <input id="profile-confirm-password" name="confirmPassword" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
-              </InputWrap>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="profile-step-up-password">Step-up confirmation password (required for protected accounts)</label>
-              <InputWrap icon="🛡️">
-                <input id="profile-step-up-password" name="stepUpPassword" type="password" value={pwForm.stepUpPassword} onChange={(e) => setPwForm({ ...pwForm, stepUpPassword: e.target.value })} className="pl-9 w-full" placeholder="Enter password again for sensitive action" />
-              </InputWrap>
+            <div className="password-grid grid grid-cols-1 gap-x-4 gap-y-5 md:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-current-password">{t('profile.currentPassword')}</label>
+                <InputWrap icon="🔒">
+                  <input id="profile-current-password" name="currentPassword" type="password" value={pwForm.currentPassword} onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })} required className="pl-9 w-full"/>
+                </InputWrap>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-new-password">{t('profile.newPassword')}</label>
+                <InputWrap icon="🔒">
+                  <input id="profile-new-password" name="newPassword" type="password" value={pwForm.newPassword} onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
+                </InputWrap>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-confirm-password">{t('profile.confirmPassword')}</label>
+                <InputWrap icon="🔒">
+                  <input id="profile-confirm-password" name="confirmPassword" type="password" value={pwForm.confirmPassword} onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })} required minLength={8} className="pl-9 w-full"/>
+                </InputWrap>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="profile-step-up-password">{t('profile.stepUpPassword')}</label>
+                <InputWrap icon="🛡️">
+                  <input id="profile-step-up-password" name="stepUpPassword" type="password" value={pwForm.stepUpPassword} onChange={(e) => setPwForm({ ...pwForm, stepUpPassword: e.target.value })} className="pl-9 w-full" placeholder={t('profile.stepUpPlaceholder')} />
+                </InputWrap>
+              </div>
             </div>
             <div className="mt-5">
               <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={changePwMut.isPending}>

@@ -199,9 +199,32 @@
     "confirmPassword": "Confirmer le nouveau mot de passe",
     "updatePassword": "Mettre à jour le mot de passe",
     "passwordChanged": "Mot de passe modifié avec succès",
+    "stepUpPassword": "Confirmation renforcée",
+    "stepUpPlaceholder": "Saisissez à nouveau votre mot de passe pour cette action sensible",
     "updateSuccess": "Profil mis à jour avec succès",
     "churchAdmin": "Admin d'église",
-    "superAdmin": "Super Admin"
+    "superAdmin": "Super Admin",
+    "account": {
+      "title": "Informations du compte",
+      "description": "Vos informations de profil enregistrées après l'intégration.",
+      "incomplete": "Votre profil est incomplet. Terminez l'intégration pour continuer.",
+      "goToOnboarding": "Aller à l'intégration",
+      "saved": "Compte enregistré avec succès",
+      "saveFailed": "Échec de l'enregistrement du compte",
+      "clearNotAllowed": "Impossible d'effacer ce champ tant que le profil est incomplet",
+      "clear": "Effacer",
+      "clearWarning": "Effacer ce champ réactivera l'intégration. Enregistrez à nouveau pour confirmer.",
+      "confirmClear": "Confirmer l'effacement",
+      "fields": {
+        "fullName": "Nom complet",
+        "email": "Adresse e-mail",
+        "phoneNumber": "Numéro de téléphone"
+      },
+      "conflicts": {
+        "email": "Cette adresse e-mail est déjà utilisée",
+        "phone": "Ce numéro de téléphone est déjà utilisé"
+      }
+    }
   },
   "verses": {
     "0": {

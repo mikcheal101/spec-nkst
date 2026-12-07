@@ -2,7 +2,13 @@ export const buttonBase =
   'inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55'
 
 export const buttonVariants = {
-  primary: 'bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong',
+  // US1 (contracts/button-surface.md): the primary foreground MUST stay pure
+  // white (#FFFFFF via text-ink-inverse) on the solid brand fill in default,
+  // hover, active, focus-visible, and disabled (reduced-opacity) states.
+  // text-ink-inverse is used instead of text-on-accent so the token cannot
+  // drift back to a blue-on-blue pairing; focus ring + disabled treatment
+  // come from buttonBase.
+  primary: 'bg-accent text-ink-inverse hover:bg-accent-hover active:bg-accent-strong',
   secondary: 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted',
   outline: 'border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted',
   danger: 'bg-danger-solid text-ink-inverse hover:bg-danger-solid/90',

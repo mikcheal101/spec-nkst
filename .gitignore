@@ -45,3 +45,6 @@ __pycache__/
 Thumbs.db
 *.tmp
 *.swp
+
+# TypeScript incremental build cache (regenerated per build, never track)
+*.tsbuildinfo

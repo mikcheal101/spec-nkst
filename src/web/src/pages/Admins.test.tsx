@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('react-i18next', () => ({
@@ -97,7 +97,7 @@ describe('Admins', () => {
     const user = userEvent.setup()
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
-    expect(screen.getByText('Create Auth Account')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Invite admin' })).toBeInTheDocument()
   })
 
   it('creates account successfully', async () => {
@@ -138,7 +138,7 @@ describe('Admins', () => {
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
     await user.click(screen.getByText('Cancel'))
-    expect(screen.queryByText('Create Auth Account')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /invite admin/i })).not.toBeInTheDocument()
   })
 
   it('makes admin for member with account', async () => {
@@ -335,8 +335,7 @@ describe('Admins', () => {
 })
 
 describe('Admins governance degradation', () => {
-  it('shows the explicit governance-unavailable state instead of treating every member as accountless', () => {
-    mockAuthUser.mockReturnValue({
+  it('shows the explicit governance-unavailable state instead of treating every member as accountless', () => {    mockAuthUser.mockReturnValue({
       user: { username: 'church-admin', permissions: ['can_update_church'], churchId: '1', roles: ['CHURCH_ADMIN'] } as any,
       login: vi.fn(), logout: vi.fn(), loading: false,
       refreshPermissions: vi.fn(),
@@ -356,5 +355,112 @@ describe('Admins governance degradation', () => {
       refreshPermissions: vi.fn(),
       hasPermission: () => true,
     })
+  })
+})
+
+describe('Admins branch coverage', () => {
+  const adminAuth = () => ({
+    user: { username: 'admin', permissions: ['can_update_church'], churchId: '1', roles: ['ADMIN'] } as any,
+    login: vi.fn(), logout: vi.fn(), loading: false,
+    refreshPermissions: vi.fn(),
+    hasPermission: () => true,
+  })
+
+  function stubMobileLayout() {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }))
+  }
+
+  afterEach(() => {
+    mockAuthUser.mockReturnValue(adminAuth() as any)
+    vi.unstubAllGlobals()
+  })
+
+  it('renders without role shortcuts when no user is signed in', () => {
+    mockAuthUser.mockReturnValue({
+      user: null, login: vi.fn(), logout: vi.fn(), loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: () => true,
+    } as any)
+    render(<Admins />)
+    expect(screen.getByText('Church Admins')).toBeInTheDocument()
+    expect(screen.getByText('John Doe')).toBeInTheDocument()
+  })
+
+  it('falls back to generic copy when the invite target leaves the directory', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<Admins />)
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+    expect(await screen.findByRole('dialog', { name: /invite admin/i })).toBeInTheDocument()
+    vi.mocked(usePeopleList).mockReturnValue({
+      data: { content: [defaultMembers[0]], totalPages: 1, totalElements: 1 },
+      isLoading: false,
+    } as any)
+    rerender(<Admins />)
+    expect(screen.getByText(/create a login account for a new administrator/i)).toBeInTheDocument()
+  })
+
+  it('falls back to the typed username and empty expiry when the response omits them', async () => {
+    mockMutateAsync.mockResolvedValueOnce({ oneTimePassword: 'Once!Only9' } as any)
+    const user = userEvent.setup()
+    render(<Admins />)
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+    const dialog = await screen.findByRole('dialog', { name: /invite admin/i })
+    await user.type(within(dialog).getByLabelText(/username/i), 'fallbackuser')
+    await user.click(within(dialog).getByRole('button', { name: /create account/i }))
+    expect(await screen.findByText('Once!Only9')).toBeInTheDocument()
+    expect(screen.getByText('fallbackuser')).toBeInTheDocument()
+  })
+
+  it('renders card fallbacks for missing church and phone details on narrow viewports', () => {
+    stubMobileLayout()
+    vi.mocked(usePeopleList).mockReturnValue({
+      data: {
+        content: [
+          { id: 11, firstName: 'No', lastName: 'Church', middleName: '', tel: null, church: null, userId: null, phoneNumber: '555-0001' },
+          { id: 12, firstName: 'No', lastName: 'Phone', middleName: '', tel: null, church: null, userId: null, phoneNumber: null },
+        ],
+        totalPages: 1, totalElements: 2,
+      },
+      isLoading: false,
+    } as any)
+    const { container } = render(<Admins />)
+    const cards = container.querySelectorAll('.admins-cards .admin-card')
+    expect(cards.length).toBe(2)
+    expect(cards[0]).toHaveTextContent('555-0001')
+    expect(cards[0]).toHaveTextContent('—')
+    expect(cards[1]).toHaveTextContent('—')
+  })
+
+  it('marks cards unavailable when governance is missing on narrow viewports', () => {
+    stubMobileLayout()
+    mockAuthUser.mockReturnValue({
+      user: { username: 'church-admin', permissions: ['can_update_church'], churchId: '1', roles: ['CHURCH_ADMIN'] } as any,
+      login: vi.fn(), logout: vi.fn(), loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: () => true,
+    } as any)
+    vi.mocked(useUsers).mockReturnValue({ data: [], isLoading: false } as any)
+    const { container } = render(<Admins />)
+    const unavailable = container.querySelectorAll('.admins-cards .admin-card')
+    expect(unavailable.length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('shows the member badge on narrow viewports for account holders without the admin role', () => {
+    stubMobileLayout()
+    vi.mocked(useUsers).mockReturnValue({
+      data: [{ id: 'u1', username: 'admin', roles: ['MEMBER'], status: 'active' }],
+      isLoading: false,
+    } as any)
+    const { container } = render(<Admins />)
+    const cards = container.querySelectorAll('.admins-cards .admin-card')
+    expect(cards.length).toBe(2)
+    expect(cards[0]).toHaveTextContent('Member')
   })
 })

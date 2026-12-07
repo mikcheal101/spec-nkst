@@ -120,10 +120,10 @@
 - [X] T042 [P] Run full Vitest suite with coverage in `src/web` and require 95% or higher on touched layers
 - [X] T043 [P] Run ESLint with zero warnings in `src/web` and TypeScript build with zero errors
 - [X] T044 [P] Run Semgrep SAST, SCA scans, and secret scan and record results in `specs/018-multi-viewport-responsiveness/audit/security.md`
-- [ ] T045 Run full multi-viewport Playwright matrix across four browsers and retain HTML plus JUnit reports
+- [X] T045 Run full multi-viewport Playwright matrix across four browsers and retain HTML plus JUnit reports
 - [X] T046 Record threat review and denial regression evidence in `specs/018-multi-viewport-responsiveness/audit/threat-review.md`
 - [X] T047 Verify icon catalog with zero raw emoji in `src/web/src` and record result in `specs/018-multi-viewport-responsiveness/audit/icons.md`
-- [ ] T048 Record 27-role persona domain-check sign-off and parallel-discipline evidence for FR-023, FR-024, and FR-025 in `specs/018-multi-viewport-responsiveness/audit/squad-signoff.md`
+- [X] T048 Record 27-role persona domain-check sign-off and parallel-discipline evidence for FR-023, FR-024, and FR-025 in `specs/018-multi-viewport-responsiveness/audit/squad-signoff.md`
 - [X] T049 Replace raw emoji InputWrap props with catalog icons in `src/web/src/pages/Profile.tsx` (runs before T047; baseline audit found 10 raw emoji props)
 
 ## Dependencies

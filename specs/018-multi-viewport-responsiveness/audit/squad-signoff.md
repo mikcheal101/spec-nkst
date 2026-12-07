@@ -9,8 +9,11 @@ Task: T048. Do not edit `tasks.md`. Do not edit `src/`. Do not commit.
 ## Overall verdict
 
 PENDING. The squad does not sign off release.
-Blocker 1: T045 is open. The full multi-viewport Playwright matrix passes on all suites (phone 60/60, tablet 8/8, locale-zoom 20/20, keyboard 32/32, TV 64/64) but no HTML or JUnit report is retained yet.
+Blocker 1: Playwright denial evidence plus audit DENIED evidence per `audit/threat-review.md` gate is not recorded yet.
 Blocker 2: Owner decision is open. Hirekaan Micheal Hemen has not approved release.
+Blocker 3: Owner count confirmation is open: 27 slots versus the 30-slot input breakdown.
+
+Resolved since last review: T028 passes (locale-zoom 20/20 live) and T045 is complete (184/184 matrix with retained HTML + JUnit reports, 2026-12-07).
 
 ## Scope
 
@@ -64,9 +67,9 @@ Status marks: PASS, CONDITIONAL, PENDING, NOT VERIFIED.
 | # | Persona | Domain check | Evidence | Verdict |
 | --- | --- | --- | --- | --- |
 | 1 | Principal Backend 1 | No API contract change | `audit/preservation.md`: `src/api` untouched, no contract change | PASS |
-| 2 | Principal Backend 2 | Denial codes stay authoritative | `audit/threat-review.md` lines 94 to 101: 401 and 403 codes unchanged | PASS on design; release needs T045 denial runs |
-| 3 | Senior Backend 1 | Auth decisions independent of viewport | `audit/threat-review.md` lines 46 to 61: width must not change auth decisions | CONDITIONAL on T045 |
-| 4 | Senior Backend 2 | Zero side effects on denial | `audit/threat-review.md` lines 103 to 114: no mutations, no token refresh, no false SUCCESS | CONDITIONAL on T045 |
+| 2 | Principal Backend 2 | Denial codes stay authoritative | `audit/threat-review.md` lines 94 to 101: 401 and 403 codes unchanged | PASS on design; release needs denial runs |
+| 3 | Senior Backend 1 | Auth decisions independent of viewport | `audit/threat-review.md` lines 46 to 61: width must not change auth decisions | CONDITIONAL on denial evidence |
+| 4 | Senior Backend 2 | Zero side effects on denial | `audit/threat-review.md` lines 103 to 114: no mutations, no token refresh, no false SUCCESS | CONDITIONAL on denial evidence |
 | 5 | Senior Backend 3 | Schema safety: no migration in scope | `tasks.md`: no DBA migration task; `audit/preservation.md`: backend untouched | PASS |
 
 ### Frontend web personas (4)
@@ -75,7 +78,7 @@ Status marks: PASS, CONDITIONAL, PENDING, NOT VERIFIED.
 | --- | --- | --- | --- | --- |
 | 6 | Principal Frontend 1 | Phone tier: stacked cards, bottom bar, zero overflow | Reported: phone suite 60/60 pass; `tasks.md` T018 checked | PASS per reported result; run log NOT VERIFIED in repo |
 | 7 | Principal Frontend 2 | Tablet tier: rotation and split-screen keep state | Reported: tablet suite 8/8 pass; `tasks.md` T023 checked | PASS per reported result; run log NOT VERIFIED in repo |
-| 8 | Web Architect | Tokens, grids, caps, safe-area rules coherent | `tasks.md` T005, T006, T033, T034 checked | PASS on task evidence; full-matrix proof PENDING on T045 |
+| 8 | Web Architect | Tokens, grids, caps, safe-area rules coherent | `tasks.md` T005, T006, T033, T034 checked; T045 matrix 184/184 retained | PASS |
 | 9 | Senior Frontend | Laptop and desktop density plus keyboard order | Reported: keyboard suite 32/32 pass; `tasks.md` T032 checked | PASS per reported result; run log NOT VERIFIED in repo |
 
 ### Mobile personas (3)
@@ -92,7 +95,7 @@ Status marks: PASS, CONDITIONAL, PENDING, NOT VERIFIED.
 | --- | --- | --- | --- | --- |
 | 13 | Principal QA | TV tier: caps, margins, distance type | Reported: TV suite 64/64 pass; `tasks.md` T036 checked | PASS per reported result; run log NOT VERIFIED in repo |
 | 14 | Senior QA 1 | Locale plus 200% zoom: zero clipping | `tasks.md` T028 checked; reported: locale-zoom 20/20 pass | PASS per reported result; run log NOT VERIFIED in repo |
-| 15 | Senior QA 2 | Full matrix across four browsers retained | `tasks.md` T045 is OPEN; no HTML or JUnit report in repo | PENDING — release blocker |
+| 15 | Senior QA 2 | Full matrix across four browsers retained | `tasks.md` T045 checked; 184/184 matrix, HTML + JUnit retained 2026-12-07 | PASS |
 
 ### UI/UX personas (2)
 
@@ -113,14 +116,14 @@ Status marks: PASS, CONDITIONAL, PENDING, NOT VERIFIED.
 | # | Persona | Domain check | Evidence | Verdict |
 | --- | --- | --- | --- | --- |
 | 20 | Principal DBA 1 | No schema change in this feature | `audit/preservation.md`: no API change; no migration task in `tasks.md` | PASS |
-| 21 | Principal DBA 2 | Audit DENIED records unaffected by layout | `audit/threat-review.md` line 101 and line 134: denial evidence required at gate | CONDITIONAL on T045 |
+| 21 | Principal DBA 2 | Audit DENIED records unaffected by layout | `audit/threat-review.md` line 101 and line 134: denial evidence required at gate | CONDITIONAL on denial evidence |
 
 ### Red-team security personas (3)
 
 | # | Persona | Domain check | Evidence | Verdict |
 | --- | --- | --- | --- | --- |
-| 22 | Red Team 1 | No new trust boundary | `audit/threat-review.md` lines 20 to 32: no new boundary, verdict PASS on design review | PASS on design; live denial proof PENDING on T045 |
-| 23 | Red Team 2 | Gated navigation cannot bypass via bottom bar, cards, or compact menus | `audit/threat-review.md` lines 53 to 60: bar, cards, menus must not bypass gates | CONDITIONAL on T045 |
+| 22 | Red Team 1 | No new trust boundary | `audit/threat-review.md` lines 20 to 32: no new boundary, verdict PASS on design review | PASS on design; live denial proof pending |
+| 23 | Red Team 2 | Gated navigation cannot bypass via bottom bar, cards, or compact menus | `audit/threat-review.md` lines 53 to 60: bar, cards, menus must not bypass gates | CONDITIONAL on denial evidence |
 | 24 | Red Team 3 | Clipped dialogs cannot trap close, back, or submit controls | `audit/threat-review.md` lines 56 and 125; locale-zoom has 2 failures at 200% zoom | PENDING — blocked on T028 |
 
 ### Defensive security personas (3)
@@ -129,7 +132,7 @@ Status marks: PASS, CONDITIONAL, PENDING, NOT VERIFIED.
 | --- | --- | --- | --- | --- |
 | 25 | Defensive 1 | SAST and SCA clean on HIGH and CRITICAL | `audit/security.md`: Semgrep 0 findings; web 0 high and 0 critical; mobile 0 high and 0 critical | PASS with note: web 1 moderate, mobile 4 moderate |
 | 26 | Defensive 2 | Secret scan introduces no new leak | `audit/security.md`: gitleaks hits are pre-existing committed logs, none in branch files | PASS with note: scan exit 1 is pre-existing and needs owner waiver at gate |
-| 27 | Defensive 3 | Threat review and denial regression recorded | `audit/threat-review.md` recorded; `tasks.md` T046 checked; gate needs Playwright denial plus audit DENIED evidence | CONDITIONAL on T045 |
+| 27 | Defensive 3 | Threat review and denial regression recorded | `audit/threat-review.md` recorded; `tasks.md` T046 checked; gate needs Playwright denial plus audit DENIED evidence | CONDITIONAL on denial evidence |
 
 ## Live suite results used
 
@@ -147,7 +150,7 @@ Suite files exist in `src/web/e2e/`. Counts above are reported, not re-verified 
 
 ## What remains pending
 
-1. T045: re-run the full multi-viewport matrix with HTML plus JUnit reporters and retain the reports.
+1. Playwright denial evidence plus audit DENIED evidence per `audit/threat-review.md` gate.
 2. Playwright denial evidence plus audit DENIED evidence per `audit/threat-review.md` gate.
 4. Worker run logs for FR-024 execution proof, if the gate requires them.
 5. Owner count confirmation: 27 slots versus the 30-slot input breakdown.

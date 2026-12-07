@@ -1,5 +1,5 @@
 export const buttonBase =
-  'inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55'
+  'inline-flex min-w-0 max-w-full items-center justify-center gap-1.5 whitespace-normal break-words rounded-md border border-transparent px-4 py-2.5 text-center text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55'
 
 export const buttonVariants = {
   // US1 (contracts/button-surface.md): the primary foreground MUST stay pure
@@ -18,12 +18,28 @@ export const buttonVariants = {
 export const buttonSizes = {
   sm: 'px-3 py-1.5 text-xs',
   md: 'px-4 py-2.5 text-sm',
+  // icon-only: no text content, so fixed h-8 w-8 cannot clip translated text.
+  // Text buttons (sm/md) use padding sizing only — no fixed heights.
   icon: 'h-8 w-8 p-0',
 } as const
 
 export const fieldBase = 'flex flex-col gap-1.5'
 
-export const labelBase = 'text-sm font-medium text-ink'
+export const labelBase = 'min-w-0 max-w-full whitespace-normal break-words text-sm font-medium leading-normal text-ink'
+
+// T015 (FR-013) wrap-first overflow: labels and buttons wrap to multiple
+// lines first. Ellipsis tokens below apply only when wrapping still fails,
+// and callers MUST pair them with a tooltip (title/aria-label) or an
+// expansion disclosure so full content stays reachable. Never pair these
+// tokens with a fixed height (h-*/max-h-*); padding plus min-h only, so
+// translated (40% expansion) strings are never clipped.
+export const labelWrap = 'min-w-0 max-w-full whitespace-normal break-words'
+
+export const buttonWrap = 'min-w-0 max-w-full whitespace-normal break-words text-center'
+
+// Second-stage fallback only: single-line ellipsis. Requires title tooltip
+// or expansion disclosure at the call site. Do not use as the default.
+export const textOverflowEllipsis = 'min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap'
 
 export const inputBase =
   'w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:bg-surface-muted'

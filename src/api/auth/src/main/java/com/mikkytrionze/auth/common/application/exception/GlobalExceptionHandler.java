@@ -24,11 +24,60 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    // T099 (019 residual) — scope note for the residual AUTH_* emitters below. The 019
+    // A1/A2/A3 operations throw bare contract codes explicitly via ApiException
+    // (INVALID_CREDENTIALS, TEMPORARY_PASSWORD_EXPIRED, VALIDATION_FAILED, RATE_LIMITED,
+    // UNAUTHENTICATED, ROTATION_* — handled by handleApiException untouched above), so
+    // these framework-fallback branches never face 019 mobile flows. They are explicitly
+    // scoped as pre-019 admin/legacy mappings (011 identity-credentials contract) and
+    // retained unchanged under the additive-only rule: BadCredentialsException stays
+    // AUTH_INVALID_CREDENTIALS, Disabled/Locked stays AUTH_ACCOUNT_NOT_ELIGIBLE, and the
+    // generic AuthenticationException stays AUTH_UNAUTHORIZED. Changing them globally
+    // would break pre-019 consumers pinning those codes.
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiErrorResponse> handleApiException(ApiException ex, HttpServletRequest request) {
-        return build(ex.getStatus(), ex.getCode(), ex.getMessage(), request, ex.getDetails());
+        return build(ex.getStatus(), ex.getCode(), ex.getMessage(), request, conflictDetails(ex));
     }
 
+    /**
+     * T136 (FR-121): auth profile 409 exact signals must carry
+     * {@code details.conflictingField} so {@code PUT
+     * /api/v1/auth/onboarding/profile} clients can highlight the field
+     * without parsing message text. The service already sets it; this is a
+     * safety net for any direct {@code ApiException} throw that forgot it:
+     * {@code PHONE_CONFLICT}/{@code PHONE_ALREADY_EXISTS} → {@code phone},
+     * {@code EMAIL_CONFLICT}/{@code EMAIL_ALREADY_EXISTS} → {@code email}.
+     * {@code MEMBER_*} codes are left intact (sibling-owned api-service
+     * vocabulary). There is no sibling profile advice in auth (single
+     * {@code @RestControllerAdvice}), so ordering is not a factor.
+     */
+    public static Map<String, Object> conflictDetails(ApiException ex) {
+        Map<String, Object> details = ex.getDetails();
+        String field = switch (ex.getCode() == null ? "" : ex.getCode()) {
+            case "PHONE_CONFLICT", "PHONE_ALREADY_EXISTS" -> "phone";
+            case "EMAIL_CONFLICT", "EMAIL_ALREADY_EXISTS" -> "email";
+            default -> null;
+        };
+        if (field == null) {
+            return details;
+        }
+        if (details != null && details.containsKey("conflictingField")) {
+            return details;
+        }
+        Map<String, Object> enriched = new LinkedHashMap<>();
+        if (details != null) {
+            enriched.putAll(details);
+        }
+        enriched.put("conflictingField", field);
+        return enriched;
+    }
+
+    // T160 (019; FR-112) — framework validation surface. Blank refresh /
+    // sign-out bodies reach this `@Valid` fallback as `400 VALIDATION_ERROR`
+    // (pre-019 surface, additive-only retained), distinct from the manual A3 /
+    // sign-in `422 VALIDATION_FAILED` shape. Pinned by GlobalExceptionHandlerTest
+    // and AuthContractIntegrationTest refresh/sign-out blank-body cases.
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
         Map<String, Object> details = new LinkedHashMap<>();

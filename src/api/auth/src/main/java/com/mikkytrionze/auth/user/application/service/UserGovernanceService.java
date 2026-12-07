@@ -206,14 +206,26 @@ public class UserGovernanceService {
 
     /**
      * Write scope for credential reset: a super admin may reset any non-root account; a
-     * non-super-admin operator may reset only its own credential. Church-scoped operators must
-     * never receive another account's plaintext.
+     * non-super-admin operator may reset only its own steady-state credential. Reprovisioning
+     * a temporary member credential (019 R-02/FR-009: rotation still pending) is admin-only:
+     * a member must never mint a fresh temporary credential for itself, so self-service reset
+     * of a rotation-gated account is denied with {@code AUTH_FORBIDDEN} and only a super-admin
+     * reprovision may renew the 7-day window (version bump plus {@code CREDENTIAL_RESET} audit
+     * happen in {@code CredentialLifecycleService.reset}).
      */
     private void assertCanResetTarget(User actor, User target) {
         if (governanceService.isSuperAdmin(actor)) return;
-        if (sameUser(actor, target)) return;
+        if (sameUser(actor, target) && !isTemporaryReprovision(target)) return;
         throw new ApiException(HttpStatus.FORBIDDEN, "AUTH_FORBIDDEN",
                 "Only Super Admin can reset another account's credential");
+    }
+
+    /**
+     * A rotation-gated account still holds a single-reveal temporary credential (issued or
+     * expired). Renewing it is a reprovision, not a steady-state reset, and is admin-only.
+     */
+    private boolean isTemporaryReprovision(User target) {
+        return target != null && target.isMustChangePassword();
     }
 
     private boolean sameUser(User actor, User target) {

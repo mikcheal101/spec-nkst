@@ -173,6 +173,7 @@ class ProfileSecurityControllerTest {
                 new MockHttpServletRequest("POST", "/api/v1/profile/change-password")));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
         assertEquals(originalHash, user.getPassword());
         verify(userRepository, never()).save(any(User.class));
         verifyNoInteractions(stepUpGuardService, sessionCutoffService);

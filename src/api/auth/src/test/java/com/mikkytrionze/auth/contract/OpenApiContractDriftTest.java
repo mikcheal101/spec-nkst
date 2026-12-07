@@ -107,6 +107,11 @@ class OpenApiContractDriftTest {
 
     @Test
     void representativeBodiesMatchTheDocumentedSchemas() {
+        // T099 (019 residual): this ErrorResponse representative uses the pre-019
+        // admin-surface code AUTH_SECURITY_STATE_REQUIRED because the drift gate targets
+        // the 011 identity-credentials contract, which documents that code. The sole
+        // 019-mobile-facing gate (403 ROTATION_REQUIRED) is pinned instead in
+        // GatedTokenContractTest, which the IMPLEMENTED/COVERED manifests link above.
         validate(Map.of(
                 "status", 403,
                 "error", "Forbidden",
@@ -123,6 +128,8 @@ class OpenApiContractDriftTest {
                 "credentialState", "TEMPORARY",
                 "credentialEpoch", 1), schema("SecurityState"), "SecurityState");
 
+        // T099: top-level mustChangePassword is the permanent additive mirror of
+        // securityState.mustChangePassword (retained, not removed — see SignInResponse).
         validate(Map.of(
                 "accessToken", "access",
                 "refreshToken", "refresh",

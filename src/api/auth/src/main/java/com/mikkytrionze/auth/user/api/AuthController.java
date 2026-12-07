@@ -26,12 +26,20 @@ public class AuthController {
     private final RefreshTokenService refreshTokenService;
 
     @PostMapping("/sign-in")
-    public ResponseEntity<SignInResponse> authenticateUser(@RequestBody @Valid SignInRequest signInRequest) {
+    public ResponseEntity<SignInResponse> authenticateUser(@RequestBody(required = false) SignInRequest signInRequest) {
         SignInResponse response = authService.authenticateUser(signInRequest);
         return ResponseEntity.ok().body(response);
     }
 
     @PostMapping("/refresh")
+    // T160 (019; FR-112) — scope note: blank refresh/sign-out bodies stay the
+    // framework `@Valid` surface (`400 VALIDATION_ERROR` via
+    // GlobalExceptionHandler.handleValidation), not the manual A3/sign-in
+    // `422 VALIDATION_FAILED` shape. The framework surface predates 019 and is
+    // retained unchanged under the additive-only rule; `@Valid` remains the
+    // second validation layer. Pinned by
+    // AuthContractIntegrationTest.refresh_missingToken_returns400 and
+    // signOut_missingFields_returns400.
     public ResponseEntity<RefreshTokenResponse> refreshToken(@RequestBody @Valid RefreshTokenRequest refreshTokenRequest) {
         RefreshTokenResponse token = refreshTokenService.getRefreshToken(refreshTokenRequest);
         return ResponseEntity.ok().body(token);

@@ -43,4 +43,36 @@ public final class AuthPolicyConstants {
     public static final int DEFAULT_FIRST_LOGIN_WINDOW_MINUTES = 15;
     public static final int DEFAULT_CREDENTIAL_RESET_MAX_REQUESTS = 5;
     public static final int DEFAULT_CREDENTIAL_RESET_WINDOW_MINUTES = 15;
+
+    /**
+     * T104 (019): the common limiter fails CLOSED on Redis errors by default.
+     * Set {@code auth.ratelimit.fail-open-enabled=true} only as a deliberate,
+     * time-bound local/test override; production stays fail-closed per FR-012.
+     *
+     * <p>T128 (019; FR-012) — time-bound risk acceptance for the residual risk
+     * below (T104 hardened the default in place; this record closes its "or risk
+     * acceptance" arm):
+     * <ul>
+     *   <li>Scope: (a) the {@code auth.ratelimit.fail-open-enabled} override flag
+     *   itself, and (b) the continued single-key ({@code check(key, max, window)})
+     *   use of this common limiter on non-019 governance surfaces
+     *   ({@code SystemConfigurationController}, {@code AuditLogController},
+     *   {@code ProfileSecurityController}, {@code StepUpController},
+     *   {@code UserGovernanceService#resetCredential}). The 019 member paths
+     *   (A1/A2/A3/refresh) never use this limiter — they run through the
+     *   fail-closed per-principal plus per-source member limiter, so 019
+     *   behavior is unaffected by either residual.</li>
+     *   <li>Owner: Hirekaan Micheal Hemen — sign-off GRANTED 2026-12-07; review 2027-03-07.</li>
+     *   <li>Rationale: the override exists solely to keep local/test environments
+     *   operable without Redis; non-019 governance surfaces keep single-key
+     *   buckets because per-principal correlation there is a follow-up migration
+     *   (see UserGovernanceService resetCredential path). Fail-closed remains
+     *   the default and the only production posture.</li>
+     *   <li>Expiry/review: 2027-03-07 (90 days). Re-confirm or complete the
+     *   migration (per-key buckets or member-limiter adoption) by then; until
+     *   the owner signs, production deployments keep the default
+     *   {@code false}.</li>
+     * </ul>
+     */
+    public static final boolean DEFAULT_RATE_LIMIT_FAIL_OPEN_ENABLED = false;
 }

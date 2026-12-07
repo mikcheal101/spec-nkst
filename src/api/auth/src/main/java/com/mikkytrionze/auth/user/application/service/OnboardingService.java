@@ -79,13 +79,18 @@ public class OnboardingService {
 
         if (email != null && user.getId() != null
                 && userRepository.existsByEmailIgnoreCaseAndIdNot(email, user.getId())) {
+            // T136 (FR-121): 409 exact signals carry the conflicting field in
+            // details so mobile clients can highlight it without parsing text.
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS",
-                    "The email address is not available");
+                    "The email address is not available",
+                    Map.of("conflictingField", "email"));
         }
         if (phoneNumber != null && user.getId() != null
                 && userRepository.existsByPhoneNumberAndIdNot(phoneNumber, user.getId())) {
+            // T136 (FR-121): see above — phone twin of the email mapping.
             throw new ApiException(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS",
-                    "The phone number is not available");
+                    "The phone number is not available",
+                    Map.of("conflictingField", "phone"));
         }
 
         boolean wasComplete = !isIncomplete(user);

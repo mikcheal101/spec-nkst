@@ -31,21 +31,45 @@ import java.util.UUID;
  * token; that filter owns signatures, expiry, revocation and claim shape. This filter only
  * decides whether the current database credential/profile state permits the route.
  *
- * <p>Unknown or undeterminable state fails closed with {@code 403 AUTH_SECURITY_STATE_REQUIRED}.
- * Disabled/suspended/deleted accounts are denied with {@code 401 AUTH_ACCOUNT_NOT_ELIGIBLE}.</p>
+ * <p>Rotation-incomplete accounts fail closed with authoritative {@code 403
+ * ROTATION_REQUIRED} (auth-contract &sect;2.3; contracts win over research R-01).
+ * Profile-only gating and unknown or undeterminable state fail closed with {@code 403
+ * AUTH_SECURITY_STATE_REQUIRED}. Disabled/suspended/deleted accounts are denied with
+ * {@code 401 AUTH_ACCOUNT_NOT_ELIGIBLE}.</p>
+ *
+ * <p>T099 (019 residual) — code scoping note. {@code 403 ROTATION_REQUIRED} is the sole
+ * 019-mobile-facing gate (auth-contract &sect;2.3). The remaining codes are explicitly
+ * scoped as pre-019 admin/legacy surfaces and retained unchanged under the additive-only
+ * rule (011 identity-credentials contract plus pre-019 consumers pin them): {@code 403
+ * AUTH_SECURITY_STATE_REQUIRED} for profile-only/undeterminable state, and {@code 401
+ * AUTH_ACCOUNT_NOT_ELIGIBLE} for disabled/suspended/deleted/unknown accounts. The 019
+ * mobile client only matches {@code status 403 + code ROTATION_REQUIRED} and treats every
+ * other denial fail-closed, so these legacy codes never steer 019 navigation.</p>
+ *
+ * <p>T068 (019; auth-contract &sect;2.3; profile-contract &sect;3.4): the
+ * rotation-gated allow-list reaches only the A2 rotation operation, the rotation
+ * status read, refresh, sign-out, and sign-in. {@code PUT
+ * /api/v1/auth/onboarding/profile} is denied with {@code 403 ROTATION_REQUIRED}
+ * while rotation is incomplete — the A1/A2 rotation flow never needs it (A1
+ * issues the limited session, A2 closes the gate; profile completion happens
+ * after rotation, and the app opens onboarding only on A2 success). The profile
+ * write stays reachable only for profile-only-gated accounts (rotation cleared,
+ * profile still incomplete) so onboarding can complete.</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SecurityStateFilter extends OncePerRequestFilter {
 
-    /** Exact method/path pairs a gated account may still call. */
+    /** Exact method/path pairs a rotation-gated account may still call. */
     private static final Set<String> ALLOWED_GATED_GET = Set.of(
             "/api/v1/auth/onboarding/status"
     );
-    private static final Set<String> ALLOWED_GATED_PUT = Set.of(
-            "/api/v1/auth/onboarding/profile"
-    );
+    /**
+     * Profile completion write. Never allow-listed while rotation-gated; reachable
+     * only for profile-only-gated accounts (checked after evaluation, below).
+     */
+    private static final String ONBOARDING_PROFILE_PATH = "/api/v1/auth/onboarding/profile";
     private static final Set<String> ALLOWED_GATED_POST = Set.of(
             "/api/v1/auth/first-login/change-password",
             "/api/v1/auth/refresh",
@@ -108,7 +132,24 @@ public class SecurityStateFilter extends OncePerRequestFilter {
             return;
         }
 
+        if (evaluation.rotationRequired()) {
+            credentialAuditService.record(CredentialAuditService.SECURITY_STATE_DENIED, user.getId(),
+                    "DENIED", "GATED_ROUTE", user.getId(), user.getUsername());
+            credentialMetrics.gatedDenial("GATED_ROUTE");
+            deny(request, response, HttpStatus.FORBIDDEN, "ROTATION_REQUIRED",
+                    "Rotation is required before this resource is available", user);
+            return;
+        }
+
         if (evaluation.onboardingRequired()) {
+            // Rotation has cleared but the profile gate is still armed: the
+            // profile completion write stays reachable so onboarding can
+            // complete. While rotation is still required the branch above has
+            // already denied this write with ROTATION_REQUIRED.
+            if (isProfileCompletionWrite(request)) {
+                filterChain.doFilter(request, response);
+                return;
+            }
             credentialAuditService.record(CredentialAuditService.SECURITY_STATE_DENIED, user.getId(),
                     "DENIED", "GATED_ROUTE", user.getId(), user.getUsername());
             credentialMetrics.gatedDenial("GATED_ROUTE");
@@ -124,10 +165,14 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         if (method == null) return false;
         return switch (method.toUpperCase()) {
             case "GET" -> ALLOWED_GATED_GET.contains(path);
-            case "PUT" -> ALLOWED_GATED_PUT.contains(path);
             case "POST" -> ALLOWED_GATED_POST.contains(path);
             default -> false;
         };
+    }
+
+    private boolean isProfileCompletionWrite(HttpServletRequest request) {
+        return "PUT".equalsIgnoreCase(request.getMethod())
+                && ONBOARDING_PROFILE_PATH.equals(request.getRequestURI());
     }
 
     private void deny(HttpServletRequest request, HttpServletResponse response, HttpStatus status,

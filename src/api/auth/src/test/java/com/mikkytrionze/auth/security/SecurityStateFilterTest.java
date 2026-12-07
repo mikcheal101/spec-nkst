@@ -43,6 +43,12 @@ import static org.mockito.Mockito.when;
  * US2/T048. The filter is the authoritative DB-state gate: it decides routes from database
  * credential/profile state only. Token authenticity, expiry, epoch and claim shape belong to
  * {@code AuthTokenFilter}, so these tests never provide claims at all.
+ *
+ * <p>T099 (019 residual) scope note: {@code 403 ROTATION_REQUIRED} is the sole
+ * 019-mobile-facing gate. The {@code AUTH_SECURITY_STATE_REQUIRED} (profile-only /
+ * undeterminable) and {@code 401 AUTH_ACCOUNT_NOT_ELIGIBLE} (disabled/suspended/deleted/
+ * unknown) assertions below are explicitly scoped as pre-019 admin/legacy surfaces
+ * (011 identity-credentials contract), retained unchanged under the additive-only rule.</p>
  */
 @ExtendWith(MockitoExtension.class)
 class SecurityStateFilterTest {
@@ -104,7 +110,7 @@ class SecurityStateFilterTest {
         filter.doFilter(request, response, chain);
 
         assertEquals(403, response.getStatus());
-        assertTrue(response.getContentAsString().contains("AUTH_SECURITY_STATE_REQUIRED"));
+        assertTrue(response.getContentAsString().contains("ROTATION_REQUIRED"));
         assertNull(chain.getRequest());
         verify(credentialAuditService).record(eq(CredentialAuditService.SECURITY_STATE_DENIED),
                 eq(1L), eq("DENIED"), eq("GATED_ROUTE"), eq(1L), eq("gated-user"));
@@ -183,7 +189,37 @@ class SecurityStateFilterTest {
     @Test
     void allowListsOnlyTheTwoOnboardingRoutes() throws Exception {
         assertAllowed("GET", "/api/v1/auth/onboarding/status");
-        assertAllowed("PUT", "/api/v1/auth/onboarding/profile");
+
+        // Rotation-gated accounts cannot use the profile write; onboarding
+        // completes after rotation.
+        when(userRepository.findByUsername("gated-user")).thenReturn(Optional.of(activeUser()));
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(gatedEvaluation("PASSWORD"));
+
+        MockHttpServletResponse response =
+                runWithMethod("PUT", "/api/v1/auth/onboarding/profile");
+
+        assertEquals(403, response.getStatus());
+        assertTrue(response.getContentAsString().contains("ROTATION_REQUIRED"));
+    }
+
+    @Test
+    void profileGatedAccountKeepsOnboardingProfileWriteReachable() throws Exception {
+        User user = User.builder().id(6L).username("gated-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).profileRequired(true).build();
+        when(userRepository.findByUsername("gated-user")).thenReturn(Optional.of(user));
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new CredentialEvaluation(CredentialState.ACTIVE, false, false, true, true,
+                        List.of("PROFILE")));
+
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("PUT", "/api/v1/auth/onboarding/profile");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, response, chain);
+
+        assertEquals(200, response.getStatus());
+        assertNotNull(chain.getRequest());
     }
 
     @Test
@@ -216,7 +252,7 @@ class SecurityStateFilterTest {
         MockHttpServletResponse response = run("/api/v1/members/first-login");
 
         assertEquals(403, response.getStatus());
-        assertTrue(response.getContentAsString().contains("AUTH_SECURITY_STATE_REQUIRED"));
+        assertTrue(response.getContentAsString().contains("ROTATION_REQUIRED"));
     }
 
     private void assertAllowed(String method, String path) throws Exception {

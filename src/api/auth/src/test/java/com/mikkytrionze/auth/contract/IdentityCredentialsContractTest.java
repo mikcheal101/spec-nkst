@@ -96,6 +96,7 @@ class IdentityCredentialsContractTest {
 
     @BeforeEach
     void ensureBaselineRoles() {
+        TestInfraConfig.reset();
         ensureRole(ERole.MEMBER_UNBAPTISED, Set.of());
         ensureRole(ERole.CHURCH_ADMIN, Set.of("MEMBERS:CREATE", "MEMBERS:UPDATE", "MEMBERS:READ"));
         ensureRole(ERole.SUPER_ADMIN, Set.of("MEMBERS:CREATE", "MEMBERS:UPDATE", "MEMBERS:READ",
@@ -128,7 +129,7 @@ class IdentityCredentialsContractTest {
         assertError(mockMvc.perform(post("/api/v1/auth/sign-in")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(signInBody(username, "wrong-password"))),
-                401, "AUTH_INVALID_CREDENTIALS", "/api/v1/auth/sign-in");
+                401, "INVALID_CREDENTIALS", "/api/v1/auth/sign-in");
     }
 
     @Test
@@ -173,16 +174,23 @@ class IdentityCredentialsContractTest {
 
     @Test
     void refresh_rejectsUnknownTokenWith401() throws Exception {
+        // T094 (019; FR-015): unknown refresh tokens share the exact
+        // non-disclosing 401 INVALID_CREDENTIALS shape as every other refresh
+        // denial — the wire response never distinguishes unknown, reused, or
+        // expired tokens.
         assertError(mockMvc.perform(post("/api/v1/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"not-a-token\"}")),
-                401, "AUTH_INVALID_REFRESH_TOKEN", "/api/v1/auth/refresh");
+                401, "INVALID_CREDENTIALS", "/api/v1/auth/refresh");
     }
 
     @Test
     void refresh_rateLimitedReturns429WithRetryAfter() throws Exception {
-        int previous = rateLimitConfig.getRefreshMaxRequests();
-        rateLimitConfig.setRefreshMaxRequests(1);
+        // T089 (019; FR-012): refresh runs through the 019 member limiter,
+        // so it consumes the sign-in budget (principal "refresh:<source>"
+        // plus source buckets) — never the fail-open common refresh budget.
+        int previous = rateLimitConfig.getSigninMaxAttempts();
+        rateLimitConfig.setSigninMaxAttempts(1);
         try {
             mockMvc.perform(post("/api/v1/auth/refresh")
                             .with(request -> { request.setRemoteAddr("10.8.0.2"); return request; })
@@ -196,7 +204,7 @@ class IdentityCredentialsContractTest {
                             .content("{\"refreshToken\":\"bad\"}")),
                     429, "RATE_LIMITED", "/api/v1/auth/refresh");
         } finally {
-            rateLimitConfig.setRefreshMaxRequests(previous);
+            rateLimitConfig.setSigninMaxAttempts(previous);
         }
     }
 
@@ -213,7 +221,7 @@ class IdentityCredentialsContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(firstLoginBody(PASSWORD, "N3w!SecurePassphrase", "N3w!SecurePassphrase")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mustChangePassword").value(false))
+                .andExpect(jsonPath("$.rotationRequired").value(false))
                 .andExpect(jsonPath("$.credentialState").value("ACTIVE"));
     }
 
@@ -225,8 +233,8 @@ class IdentityCredentialsContractTest {
                         .header("Authorization", bearer(user))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(firstLoginBody(PASSWORD, "short", "short")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PASSWORD_POLICY_VIOLATION"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.details.violations").isArray())
                 .andExpect(jsonPath("$.details.violations[0].code").exists());
     }
@@ -239,7 +247,7 @@ class IdentityCredentialsContractTest {
                         .header("Authorization", bearer(user))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(firstLoginBody("wrong-current", "N3w!SecurePassphrase", "N3w!SecurePassphrase"))),
-                401, "AUTH_INVALID_CREDENTIALS", "/api/v1/auth/first-login/change-password");
+                401, "INVALID_CREDENTIALS", "/api/v1/auth/first-login/change-password");
     }
 
     @Test
@@ -250,7 +258,7 @@ class IdentityCredentialsContractTest {
                         .header("Authorization", bearer(user))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(firstLoginBody(PASSWORD, "N3w!SecurePassphrase", "N3w!SecurePassphrase"))),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/auth/first-login/change-password");
+                403, "ROTATION_NOT_REQUIRED", "/api/v1/auth/first-login/change-password");
     }
 
     @Test
@@ -260,12 +268,14 @@ class IdentityCredentialsContractTest {
         rateLimitConfig.setFirstLoginMaxAttempts(1);
         try {
             mockMvc.perform(post("/api/v1/auth/first-login/change-password")
+                            .with(request -> { request.setRemoteAddr("10.8.0.3"); return request; })
                             .header("Authorization", bearer(user))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(firstLoginBody("wrong", "N3w!SecurePassphrase", "N3w!SecurePassphrase")))
                     .andExpect(status().isUnauthorized());
 
             assertError(mockMvc.perform(post("/api/v1/auth/first-login/change-password")
+                            .with(request -> { request.setRemoteAddr("10.8.0.3"); return request; })
                             .header("Authorization", bearer(user))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(firstLoginBody(PASSWORD, "N3w!SecurePassphrase", "N3w!SecurePassphrase"))),
@@ -294,7 +304,7 @@ class IdentityCredentialsContractTest {
     @Test
     void onboardingStatus_withoutTokenReturns401() throws Exception {
         assertError(mockMvc.perform(get("/api/v1/auth/onboarding/status")),
-                401, "AUTH_UNAUTHORIZED", "/api/v1/auth/onboarding/status");
+                401, "UNAUTHENTICATED", "/api/v1/auth/onboarding/status");
     }
 
     @Test
@@ -327,7 +337,7 @@ class IdentityCredentialsContractTest {
         assertError(mockMvc.perform(put("/api/v1/auth/onboarding/profile")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Ada\",\"email\":\"ada@example.org\",\"phoneNumber\":\"08012345678\"}")),
-                401, "AUTH_UNAUTHORIZED", "/api/v1/auth/onboarding/profile");
+                401, "UNAUTHENTICATED", "/api/v1/auth/onboarding/profile");
     }
 
     @Test

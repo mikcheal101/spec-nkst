@@ -52,11 +52,14 @@ class AuthGovernanceIntegrationTest {
     @TestConfiguration
     static class RedisStubConfig {
         static final ConcurrentHashMap<String, String> store = new ConcurrentHashMap<>();
+        // T140: counters live as long as the singleton mock bean, while
+        // setup() only cleared the string store. Promote to static and clear
+        // per test so per-principal/per-source budgets never leak across tests.
+        static final ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
         @Bean @Primary
         StringRedisTemplate stringRedisTemplate() {
             StringRedisTemplate t = mock(StringRedisTemplate.class);
             ValueOperations<String, String> ops = mock(ValueOperations.class);
-            ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
             lenient().when(t.opsForValue()).thenReturn(ops);
             lenient().when(ops.get(anyString())).thenAnswer(inv -> store.get(inv.getArgument(0)));
             lenient().doAnswer(inv -> { store.put(inv.getArgument(0), inv.getArgument(1)); return null; }).when(ops).set(anyString(), anyString());
@@ -86,6 +89,7 @@ class AuthGovernanceIntegrationTest {
     @BeforeEach
     void setup() throws Exception {
         RedisStubConfig.store.clear();
+        RedisStubConfig.counters.clear();
         ensureRole(ERole.SUPER_ADMIN, true);
         ensureRole(ERole.CHURCH_ADMIN, false);
         ensureRole(ERole.MEMBER_BAPTISED, false);

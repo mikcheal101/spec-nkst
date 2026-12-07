@@ -50,11 +50,13 @@ class AuthLifecycleGovernanceIntegrationTest {
     @TestConfiguration
     static class RedisStubConfig {
         static final ConcurrentHashMap<String, String> store = new ConcurrentHashMap<>();
+        // T140: see AuthGovernanceIntegrationTest — counters must be static
+        // and cleared per test, otherwise budgets leak across tests (429).
+        static final ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
         @Bean @Primary
         StringRedisTemplate stringRedisTemplate() {
             StringRedisTemplate t = mock(StringRedisTemplate.class);
             ValueOperations<String, String> ops = mock(ValueOperations.class);
-            ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
             lenient().when(t.opsForValue()).thenReturn(ops);
             lenient().when(ops.get(anyString())).thenAnswer(inv -> store.get(inv.getArgument(0)));
             lenient().doAnswer(inv -> { store.put(inv.getArgument(0), inv.getArgument(1)); return null; }).when(ops).set(anyString(), anyString());
@@ -78,6 +80,7 @@ class AuthLifecycleGovernanceIntegrationTest {
     @BeforeEach
     void setUp() {
         RedisStubConfig.store.clear();
+        RedisStubConfig.counters.clear();
         ensurePerm("SETTINGS:READ", "can_read_settings");
         ensurePerm("SETTINGS:UPDATE", "can_update_settings");
     }
@@ -109,12 +112,12 @@ class AuthLifecycleGovernanceIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/sign-in").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"suspended-u\",\"password\":\"Password123!\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("AUTH_ACCOUNT_NOT_ELIGIBLE"));
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
 
         mockMvc.perform(post("/api/v1/auth/sign-in").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"disabled-u\",\"password\":\"Password123!\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("AUTH_ACCOUNT_NOT_ELIGIBLE"));
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 
     @Test

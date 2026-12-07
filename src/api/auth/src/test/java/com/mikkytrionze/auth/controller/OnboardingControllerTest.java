@@ -126,7 +126,7 @@ class OnboardingControllerTest {
     void rejectsUnauthenticatedCallBeforeLookup() {
         ApiException ex = assertThrows(ApiException.class, () -> controller.status(null));
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
-        assertEquals("AUTH_UNAUTHORIZED", ex.getCode());
+        assertEquals("UNAUTHENTICATED", ex.getCode());
         verifyNoInteractions(userRepository);
     }
 
@@ -196,6 +196,8 @@ class OnboardingControllerTest {
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
         assertEquals("EMAIL_ALREADY_EXISTS", ex.getCode());
+        // T136: exact signal carries the conflicting field for client highlight.
+        assertEquals("email", ex.getDetails().get("conflictingField"));
         assertFalse(ex.getMessage().toLowerCase().contains("root-user"));
         assertFalse(ex.getMessage().toLowerCase().contains("user "));
         verify(userRepository, never()).save(any());
@@ -212,6 +214,8 @@ class OnboardingControllerTest {
 
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
         assertEquals("PHONE_ALREADY_EXISTS", ex.getCode());
+        // T136: exact signal carries the conflicting field for client highlight.
+        assertEquals("phone", ex.getDetails().get("conflictingField"));
         verify(userRepository, never()).save(any());
     }
 
@@ -293,7 +297,7 @@ class OnboardingControllerTest {
 
         ApiException ex = assertThrows(ApiException.class, () -> controller.status(nameless));
 
-        assertEquals("AUTH_UNAUTHORIZED", ex.getCode());
+        assertEquals("UNAUTHENTICATED", ex.getCode());
         verifyNoInteractions(userRepository);
     }
 
@@ -305,6 +309,6 @@ class OnboardingControllerTest {
                 () -> controller.status(authentication));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
-        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        assertEquals("UNAUTHENTICATED", ex.getCode());
     }
 }

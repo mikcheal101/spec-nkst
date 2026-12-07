@@ -21,4 +21,5 @@ public class RateLimitConfig {
     @Value("${auth.ratelimit.first-login.window-minutes:" + AuthPolicyConstants.DEFAULT_FIRST_LOGIN_WINDOW_MINUTES + "}") private int firstLoginWindowMinutes;
     @Value("${auth.ratelimit.reset.max-requests:" + AuthPolicyConstants.DEFAULT_CREDENTIAL_RESET_MAX_REQUESTS + "}") private int credentialResetMaxRequests;
     @Value("${auth.ratelimit.reset.window-minutes:" + AuthPolicyConstants.DEFAULT_CREDENTIAL_RESET_WINDOW_MINUTES + "}") private int credentialResetWindowMinutes;
+    @Value("${auth.ratelimit.fail-open-enabled:" + AuthPolicyConstants.DEFAULT_RATE_LIMIT_FAIL_OPEN_ENABLED + "}") private boolean failOpenEnabled;
 }

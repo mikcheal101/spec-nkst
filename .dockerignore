@@ -17,3 +17,5 @@ out/
 coverage/
 test-results/
 playwright-report/
+.git/
+*.log*

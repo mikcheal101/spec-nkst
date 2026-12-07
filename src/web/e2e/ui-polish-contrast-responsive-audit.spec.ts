@@ -30,8 +30,8 @@ import {
  * are re-asserted in every matrix cell).
  *
  * NOTE on ratio assertions (matches the T011/US1 precedent): the brand fill is
- * pinned to `--color-accent` (#0ea5e9) by `design-system.spec.ts`, on which
- * white computes to ~2.77:1, so a literal 4.5:1 gate on the default fill is
+ * pinned to `--color-accent` (#0284c7) by `design-system.spec.ts`, on which
+ * white computes to ~4.10:1, so a literal 4.5:1 gate on the default fill is
  * unsatisfiable without changing the brand color. This spec asserts the
  * contract's enforceable guarantees instead — white foreground across states,
  * the disabled surface, icon inheritance, and focus visibility — and documents

@@ -12,7 +12,7 @@
   --color-nav-text: #c2d2e2;
   --color-nav-muted: #8299b3;
 
-  --color-accent: #0ea5e9;
+  --color-accent: #0284c7;
   --color-accent-hover: #0284c7;
   --color-accent-strong: #0369a1;
   --color-on-accent: #ffffff;
@@ -108,4 +108,40 @@
 
   --pattern-dot-size: 18px;
   --pattern-dot-radius: 1px;
+
+  /* 018 multi-viewport tiers. FR-002 boundaries with tier bands.
+     Breakpoint tokens emit min-* variants (phone:, tablet:, ...).
+     Band tokens pin deterministic behavior at each boundary. */
+  --breakpoint-phone: 375px;
+  --breakpoint-tablet: 600px;
+  --breakpoint-laptop: 1024px;
+  --breakpoint-desktop: 1440px;
+  --breakpoint-tv: 1920px;
+  --breakpoint-tv-wide: 2560px;
+  --breakpoint-tv-4k: 3840px;
+
+  --tier-phone-min: 320px;
+  --tier-phone-max: 599px;
+  --tier-tablet-min: 600px;
+  --tier-tablet-max: 1023px;
+  --tier-laptop-min: 1024px;
+  --tier-laptop-max: 1439px;
+  --tier-desktop-min: 1440px;
+  --tier-desktop-max: 1919px;
+  --tier-tv-min: 1920px;
+
+  /* 018 content cap and readable measure for large/TV tiers. */
+  --layout-content-max: 80rem;
+  --measure-tv-min: 60ch;
+  --measure-tv-max: 90ch;
+
+  /* 018 TV distance type scale. Steps above --text-hero. */
+  --text-tv-body: 1.125rem;
+  --text-tv-title: 1.75rem;
+  --text-tv-hero: 2.5rem;
+  --text-tv-display: 3rem;
+
+  /* 018 TV overscan safe area. Keep critical controls outside
+     this margin on each TV edge. */
+  --safe-area-tv: 5%;
 }

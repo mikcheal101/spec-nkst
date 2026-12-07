@@ -68,10 +68,16 @@ describe('RegistrationScreen regression (T030)', () => {
     assert.match(src, /placeholder="Password"/, 'expected password placeholder');
   });
 
-  it('locks render: church list via FlatList', () => {
+  it('locks render: church list via ScrollView plus map', () => {
     const src = screenSource();
-    assert.ok(src.includes('FlatList'), 'expected a FlatList church list');
+    assert.ok(src.includes('ScrollView'), 'expected a ScrollView church list container');
+    assert.match(src, /churches\.map/, 'expected churches.map rendering');
     assert.ok(src.includes('Lagos Island Church'), 'expected seeded church data');
+    const scrollStart = src.indexOf('<ScrollView');
+    const scrollEnd = src.indexOf('</ScrollView>');
+    assert.ok(scrollStart !== -1 && scrollEnd > scrollStart, 'expected a ScrollView block');
+    const insideScroll = src.slice(scrollStart, scrollEnd);
+    assert.ok(!insideScroll.includes('FlatList'), 'expected no FlatList inside ScrollView');
   });
 
   it('locks render: baptism Switch bound to isBaptised', () => {

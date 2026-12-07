@@ -50,11 +50,11 @@ test.describe('design system tokens and auth surface', () => {
     await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible()
 
     await expect.poll(() => token(page, '--color-nav')).toBe('#0b2545')
-    await expect.poll(() => token(page, '--color-accent')).toBe('#0ea5e9')
+    await expect.poll(() => token(page, '--color-accent')).toBe('#0284c7')
     await expect.poll(() => token(page, '--color-page')).toBe('#f8fafc')
 
     const primary = page.getByRole('button', { name: /sign in/i })
-    await expect(primary).toHaveCSS('background-color', 'rgb(14, 165, 233)')
+    await expect(primary).toHaveCSS('background-color', 'rgb(2, 132, 199)')
 
     await expectVisibleFocus(page.getByLabel(/username/i))
     await expectNoA11yViolations(page)
@@ -86,7 +86,7 @@ test.describe('authenticated shell', () => {
 
     const activeItem = sidebar.locator('a[aria-current="page"]').first()
     await expect(activeItem).toBeVisible()
-    await expect(activeItem).toHaveCSS('background-color', 'rgb(14, 165, 233)')
+    await expect(activeItem).toHaveCSS('background-color', 'rgb(2, 132, 199)')
 
     await expect(page.getByRole('heading', { name: /welcome,/i })).toBeVisible()
     await expectNoA11yViolations(page)

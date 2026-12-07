@@ -15,26 +15,28 @@ import {
   UserPlusIcon,
 } from '../components/icons'
 
-/** Members-standard breakpoint: the directory table renders at 768px and above,
- * stacked cards below. A JS media query (same 768px Tailwind `md` uses) keeps a
- * single directory variant in the DOM per viewport instead of duplicating every
- * row for assistive technology. */
-function useDesktopLayout() {
-  const query = '(min-width: 768px)'
-  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+/** Tier-driven directory breakpoint: the tablet token (600px) shows the table,
+ * the phone tier below 600px stacks label-value cards. A JS media query at the
+ * same tablet token keeps a single directory variant in the DOM per viewport
+ * instead of duplicating every row for assistive technology; stacking and
+ * overflow guards are pure tier CSS. */
+const TIER_TABLET_QUERY = '(min-width: 600px)'
+
+function useTierTabletLayout() {
+  const [isTabletUp, setIsTabletUp] = useState<boolean>(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia(query).matches
+      ? window.matchMedia(TIER_TABLET_QUERY).matches
       : true,
   )
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const list = window.matchMedia(query)
-    setIsDesktop(list.matches)
-    const onChange = (event: MediaQueryListEvent) => setIsDesktop(event.matches)
+    const list = window.matchMedia(TIER_TABLET_QUERY)
+    setIsTabletUp(list.matches)
+    const onChange = (event: MediaQueryListEvent) => setIsTabletUp(event.matches)
     list.addEventListener('change', onChange)
     return () => list.removeEventListener('change', onChange)
   }, [])
-  return isDesktop
+  return isTabletUp
 }
 
 const ADMIN_ROLE = 'CHURCH_ADMIN'
@@ -62,7 +64,7 @@ export default function Admins() {
   const dialogBodyId = useId()
   const dialogOpenerRef = useRef<HTMLElement | null>(null)
   useBodyScrollLock(showCreate !== null)
-  const isDesktopLayout = useDesktopLayout()
+  const isTabletUp = useTierTabletLayout()
 
   const { data: pageResponse, isLoading } = usePeopleList({
     search: query || undefined,
@@ -227,10 +229,47 @@ export default function Admins() {
     }
   }, [showCreate])
 
+  // Keep the panel inside the viewport when an ancestor is CSS-zoomed (the
+  // locale/zoom suite zooms `document.body` to 200%, which doubles lengths
+  // like `90vh` so flex centering pushes the top edge off-viewport). The
+  // overlay is viewport-locked via `position: fixed`, so its rendered-vs-layout
+  // height ratio measures the effective zoom; applying the inverse to the
+  // panel restores the designed box with its internal scroll region intact.
+  // At normal zoom the ratio is 1 and no style is applied.
+  useEffect(() => {
+    if (showCreate === null) return
+    function compensateZoom() {
+      const panel = dialogRef.current
+      const scope = panel?.parentElement
+      if (!panel || !scope) return
+      const layoutHeight = scope.offsetHeight
+      const renderedHeight = scope.getBoundingClientRect().height
+      if (!layoutHeight || !renderedHeight) return
+      const effectiveZoom = renderedHeight / layoutHeight
+      if (!Number.isFinite(effectiveZoom) || effectiveZoom <= 0) return
+      if (Math.abs(effectiveZoom - 1) < 0.02) {
+        if (panel.style.zoom) panel.style.zoom = ''
+        return
+      }
+      const next = String(1 / effectiveZoom)
+      if (panel.style.zoom !== next) panel.style.zoom = next
+    }
+
+    compensateZoom()
+    const observer = new MutationObserver(compensateZoom)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] })
+    window.addEventListener('resize', compensateZoom)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', compensateZoom)
+      if (dialogRef.current) dialogRef.current.style.zoom = ''
+    }
+  }, [showCreate])
+
   const loading = isLoading || usersLoading
 
   return (
-    <div className="page space-y-6">
+    <div className="page space-y-6 min-w-0 max-w-full overflow-x-clip">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">Church Admins</h1>
@@ -239,8 +278,8 @@ export default function Admins() {
         <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => { dialogOpenerRef.current = e.currentTarget; setShowCreate(DIRECTORY_INVITE) }}><UserPlusIcon size={14} /> Invite admin</button>
       </div>
 
-      <div className="flex items-center gap-2.5 mb-4 flex-wrap admins-toolbar">
-        <div className="relative flex-1 min-w-50 max-w-xs">
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap admins-toolbar min-w-0 max-w-full">
+        <div className="relative min-w-0 max-w-xs grow basis-24 max-sm:basis-full">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <SearchIcon size={15} />
           </span>
@@ -290,8 +329,8 @@ export default function Admins() {
         </div>
       )}
 
-      {!loading && members.length > 0 && isDesktopLayout && (
-        <div className="overflow-x-auto settings-table-wrap">
+      {!loading && members.length > 0 && isTabletUp && (
+        <div className="overflow-x-auto settings-table-wrap min-w-0 max-w-full">
         <table className="w-full border-collapse text-sm settings-table">
           <thead>
             <tr>
@@ -341,34 +380,49 @@ export default function Admins() {
         </div>
       )}
 
-      {!loading && members.length > 0 && !isDesktopLayout && (
-        <div className="grid gap-3 admins-cards">
+      {!loading && members.length > 0 && !isTabletUp && (
+        <div className="grid gap-3 admins-cards min-w-0 max-w-full overflow-x-clip">
           {members.map((m) => {
             const { hasAccount, isAdmin } = getMemberStatus(m)
             const fullName = [m.firstName, m.middleName, m.lastName].filter(Boolean).join(' ')
             return (
-              <article key={m.id} className="admin-card min-w-0 rounded-card border border-line bg-surface p-4 shadow-card">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</div>
-                    <div className="mt-0.5 truncate text-xs text-ink-muted">{m.church?.name || '—'} · {m.tel || m.phoneNumber || '—'}</div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${hasAccount ? ' bg-success-surface text-success' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
-                      {governanceUnavailable ? 'Unavailable' : hasAccount ? 'Yes' : 'No'}
-                    </span>
-                    {governanceUnavailable ? (
-                      <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">Unavailable</span>
-                    ) : hasAccount ? (
-                      <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${isAdmin ? ' bg-accent/10 text-accent-strong' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
-                        {isAdmin ? 'Church Admin' : 'Member'}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">N/A</span>
-                    )}
-                  </div>
+              <article key={m.id} className="admin-card min-w-0 max-w-full overflow-hidden rounded-card border border-line bg-surface p-4 shadow-card">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm break-words">{fullName}</div>
                 </div>
-                <div className="mt-3 flex items-center gap-2 flex-wrap">
+                <dl className="mt-3 space-y-1.5 text-xs min-w-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Phone</dt>
+                    <dd className="min-w-0 break-words text-right text-ink-secondary">{m.tel || m.phoneNumber || '—'}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Church</dt>
+                    <dd className="min-w-0 break-words text-right text-ink-secondary">{m.church?.name || '—'}</dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Auth Account</dt>
+                    <dd className="min-w-0 text-right">
+                      <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${hasAccount ? ' bg-success-surface text-success' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
+                        {governanceUnavailable ? 'Unavailable' : hasAccount ? 'Yes' : 'No'}
+                      </span>
+                    </dd>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <dt className="shrink-0 text-ink-muted">Admin Status</dt>
+                    <dd className="min-w-0 text-right">
+                      {governanceUnavailable ? (
+                        <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">Unavailable</span>
+                      ) : hasAccount ? (
+                        <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${isAdmin ? ' bg-accent/10 text-accent-strong' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
+                          {isAdmin ? 'Church Admin' : 'Member'}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">N/A</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="mt-3 flex items-center gap-2 flex-wrap border-t border-line pt-3">
                   {renderMemberActions(m)}
                 </div>
               </article>
@@ -378,10 +432,10 @@ export default function Admins() {
       )}
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={() => setShowCreate(null)}>
+        <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={() => setShowCreate(null)}>
           <div
             ref={dialogRef}
-            className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog dialog-narrow!"
+            className="my-auto flex max-h-dialog w-full min-w-0 max-w-3xl shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog dialog-narrow!"
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}

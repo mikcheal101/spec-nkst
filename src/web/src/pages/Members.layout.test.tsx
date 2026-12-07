@@ -261,7 +261,7 @@ describe('Members layout (US4)', () => {
     expect(tableWrap!.querySelectorAll('tbody tr')).toHaveLength(2)
   })
 
-  it('renders stacked cards instead of the table below 768px', async () => {
+  it('renders stacked cards instead of the table below 600px', async () => {
     mockMatchMedia(true)
     await renderPopulated()
     const cards = document.querySelector('.members-cards')
@@ -580,7 +580,7 @@ describe('Members list chrome', () => {
     await waitFor(() => expect(screen.getByText(/John/)).toBeInTheDocument())
     expect(document.querySelector('.members-table-wrap')).toBeInTheDocument()
     matches = true
-    act(() => { added.get('(max-width: 767px)')?.({} as Event) })
+    act(() => { added.get('(max-width: 599px)')?.({} as Event) })
     await waitFor(() => expect(document.querySelector('.members-cards')).toBeInTheDocument())
     unmount()
     expect(removed.length).toBeGreaterThan(0)

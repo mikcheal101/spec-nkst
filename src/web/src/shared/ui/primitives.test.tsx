@@ -68,7 +68,7 @@ describe('primitives buttonVariants.primary (US1 white-foreground token)', () =>
   })
 
   it('leaves the pinned brand fill untouched (design-system.spec compatibility)', () => {
-    expect(themeToken('--color-accent')).toBe('#0ea5e9')
+    expect(themeToken('--color-accent')).toBe('#0284c7')
   })
 })
 

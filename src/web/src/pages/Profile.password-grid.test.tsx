@@ -107,12 +107,10 @@ describe('Profile password grid', () => {
     const { container } = openSecurityTab()
     const grid = container.querySelector('.password-grid') as HTMLElement
     expect(grid).toBeInTheDocument()
-    const text = grid.textContent ?? ''
-    expect(text.match(/🔒/g)?.length).toBe(3)
-    expect(text.match(/🛡️/g)?.length).toBe(1)
+    expect(grid.querySelectorAll('svg').length).toBe(4)
     for (const name of ['currentPassword', 'newPassword', 'confirmPassword', 'stepUpPassword']) {
       const input = grid.querySelector(`input[name="${name}"]`)?.closest('div')
-      expect(input?.textContent ?? '', `field ${name} keeps its aligned icon`).toMatch(/🔒|🛡️/)
+      expect(input?.querySelectorAll('svg').length ?? 0, `field ${name} keeps its aligned icon`).toBe(1)
     }
   })
 

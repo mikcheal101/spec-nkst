@@ -160,10 +160,34 @@ jobs:
           "$RUNNER_TEMP/temurin-25/bin/java" -version
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (v4 tip)
         with:
-          path: ~/.m2/repository
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-maven-
+
+      - name: Prime Maven wrapper distribution (retry network flakes)
+        run: |
+          set -euo pipefail
+          # Guardrail: ./mvnw downloads its Maven distribution on first use
+          # and Maven Central fetches flake (run 47809521482 died on exactly
+          # this with `wget: Failed to fetch ... apache-maven-3.10.2-bin.zip`
+          # before compiling anything). All three modules pin the same
+          # distributionUrl, so one prime covers every ./mvnw call below.
+          # Retries are confined to the DOWNLOAD: real build/test failures in
+          # the verify steps still fail the gate on first attempt.
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if (cd src/api/api-service && ./mvnw -B -N validate); then
+              exit 0
+            fi
+            echo "::warning::Maven wrapper download attempt $attempt failed; retrying in 15s"
+            attempt=$((attempt + 1))
+            sleep 15
+          done
+          echo "::error::Maven wrapper distribution download failed after 3 attempts"
+          exit 1
 
       - name: Install shared modules
         run: |
@@ -261,10 +285,34 @@ jobs:
           "$RUNNER_TEMP/temurin-25/bin/java" -version
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (v4 tip)
         with:
-          path: ~/.m2/repository
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-maven-
+      - name: Prime Maven wrapper distribution (retry network flakes)
+        run: |
+          set -euo pipefail
+          # Guardrail: ./mvnw downloads its Maven distribution on first use
+          # and Maven Central fetches flake (run 47809521482 died on exactly
+          # this with `wget: Failed to fetch ... apache-maven-3.10.2-bin.zip`
+          # before compiling anything). All three modules pin the same
+          # distributionUrl, so one prime covers every ./mvnw call below.
+          # Retries are confined to the DOWNLOAD: real build/test failures in
+          # the verify steps still fail the gate on first attempt.
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            if (cd src/api/api-service && ./mvnw -B -N validate); then
+              exit 0
+            fi
+            echo "::warning::Maven wrapper download attempt $attempt failed; retrying in 15s"
+            attempt=$((attempt + 1))
+            sleep 15
+          done
+          echo "::error::Maven wrapper distribution download failed after 3 attempts"
+          exit 1
+
       - name: Install shared modules
         run: |
           set -euo pipefail

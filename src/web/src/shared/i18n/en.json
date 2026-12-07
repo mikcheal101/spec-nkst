@@ -16,7 +16,8 @@
     "contributions": "Contributions",
     "notifications": "Notifications",
     "settings": "Settings",
-    "churches": "Churches"
+    "churches": "Churches",
+    "skipToContent": "Skip to main content"
   },
   "auth": {
     "login": "Login",

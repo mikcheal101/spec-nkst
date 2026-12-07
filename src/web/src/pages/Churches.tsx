@@ -214,6 +214,20 @@ export default function Churches() {
   const totalPages = data?.totalPages ?? 0
   const allChurches = allData?.content ?? []
 
+  // Stable combobox identities across re-renders (e.g. background refetches
+  // or ancestor updates during rotation/continuous resize). The create/edit
+  // dialog keeps its field values in component state, so the parent-church
+  // options and the edit-target exclusion set must not churn identity per
+  // render and disturb the combobox's in-progress search/selection.
+  const parentOptions = useMemo(
+    () => allChurches.map((c) => ({ id: c.id, label: c.name })),
+    [allChurches],
+  )
+  const editExclusion = useMemo(
+    () => (editTarget ? new Set([editTarget.id]) : undefined),
+    [editTarget],
+  )
+
   const churchIds = useMemo(() => churches.map((c) => c.id), [churches])
   const adminStatusMap = useChurchesAdminStatus(churchIds)
 
@@ -367,7 +381,7 @@ export default function Churches() {
   const hasFilters = !!query
 
   return (
-    <div className="page space-y-6">
+    <div className="page space-y-6 min-w-0 max-w-full overflow-x-clip">
       <div
         role="status"
         aria-live="polite" className="absolute w-px h-px overflow-hidden clip-rect-zero whitespace-nowrap">
@@ -385,8 +399,8 @@ export default function Churches() {
         )}
       </div>
 
-      <div className="flex items-center gap-2.5 mb-4 flex-wrap">
-        <div className="relative flex-1 min-w-50 max-w-xs">
+      <div className="flex flex-wrap items-center gap-2.5 mb-4 min-w-0 max-w-full">
+        <div className="relative flex-1 min-w-0 max-w-xs">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <SearchIcon size={15} />
           </span>
@@ -404,7 +418,7 @@ export default function Churches() {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1 ml-auto">
+        <div className="flex flex-wrap items-center gap-1 ml-auto min-w-0 max-w-full">
           {hasFilters && (
             <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-sm bg-surface text-ink-secondary cursor-pointer font-inherit transition-colors duration-120"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
@@ -423,7 +437,7 @@ export default function Churches() {
       </div>
 
       {isLoading && (
-        <div className="grid grid-cols-church-cards gap-3.5">
+        <div className="tier-grid-auto min-w-0 max-w-full overflow-x-clip">
           {Array.from({ length: 6 }, (_, i) => <Skeleton.Card key={i} />)}
         </div>
       )}
@@ -439,7 +453,7 @@ export default function Churches() {
 
       {!isLoading && churches.length > 0 && (
         <>
-          <div className="grid grid-cols-church-cards gap-3.5">
+          <div className="tier-grid-auto min-w-0 max-w-full overflow-x-clip">
             {displayedChurches.map((church) => {
               const parent = parentName(church)
               const pastorCount = church.pastors?.length ?? 0
@@ -452,7 +466,7 @@ export default function Churches() {
                     if (node) churchCardRefs.current.set(church.id, node)
                     else churchCardRefs.current.delete(church.id)
                   }}
-                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-card px-4.5 py-4 cursor-pointer transition-card duration-200`}
+                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-card px-4.5 py-4 cursor-pointer transition-card duration-200 min-w-0 max-w-full overflow-hidden`}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)'
                     e.currentTarget.style.transform = 'translateY(-2px)'
@@ -479,7 +493,7 @@ export default function Churches() {
                         )}
                       </div>
                       {church.address && (
-                        <div className="flex items-center gap-1 text-xs text-ink-secondary">
+                        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs break-words text-ink-secondary">
                           <MapPinIcon size={13} /> {church.address}
                         </div>
                       )}
@@ -490,7 +504,7 @@ export default function Churches() {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 mt-3 pt-3 border-t border-line">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 mt-3 pt-3 border-t border-line">
                     {(pastorCount > 0 || elderCount > 0 || deaconCount > 0) ? (
                       <div className="flex gap-1 flex-wrap">
                         {pastorCount > 0 && (
@@ -640,11 +654,11 @@ export default function Churches() {
                     <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                       <label className="text-sm font-medium text-ink mf-label">{t('churches.parentChurch')}</label>
                       <SearchableSelect
-                        options={allChurches.map((c) => ({ id: c.id, label: c.name }))}
+                        options={parentOptions}
                         value={form.parentChurchId}
                         onChange={(id) => setForm((prev) => ({ ...prev, parentChurchId: id }))}
                         placeholder="Search parent church..."
-                        excludeIds={editTarget ? new Set([editTarget.id]) : undefined}
+                        excludeIds={editExclusion}
                       />
                     </div>
                   </div>

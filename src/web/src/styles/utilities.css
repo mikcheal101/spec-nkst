@@ -130,3 +130,110 @@
 /* Submit control minimum measure. */
 
 /* Detail table measure. */
+
+/*
+ * Fluid grid and tier container utilities for FR-003 and FR-004 (T006).
+ * Tier bands follow the viewport layout contract: phone 320 to 599,
+ * tablet 600 to 1023, laptop 1024 to 1439, desktop 1440 to 1919, and
+ * large/TV 1920 and above. Caps use rem bounds so columns grow and
+ * shrink with viewport width and never force page-level overflow.
+ * Gutters and margins scale proportionally through clamp and percent
+ * terms. Large and TV tiers center content under an 80rem (1280px) cap
+ * and keep critical controls clear of the 5% TV safe-area margin.
+ */
+
+/* Base tier container: full width, centered, proportional inline padding. */
+@utility tier-container {
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+/* Phone tier container: caps at the 599px phone band edge. */
+@utility tier-container-phone {
+  width: 100%;
+  max-width: 37.4375rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 1.5rem);
+}
+
+/* Tablet tier container: caps at the 1023px tablet band edge. */
+@utility tier-container-tablet {
+  width: 100%;
+  max-width: 63.9375rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 1.5rem);
+}
+
+/* Laptop tier container: caps at the 1439px laptop band edge. */
+@utility tier-container-laptop {
+  width: 100%;
+  max-width: 89.9375rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+/* Desktop tier container: caps at the 1919px desktop band edge. */
+@utility tier-container-desktop {
+  width: 100%;
+  max-width: 119.9375rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+/* Large/TV tier container: caps at 1280px and centers for viewing distance. */
+@utility tier-container-tv {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2rem);
+}
+
+/* Large/TV content cap: 1280px centered column for desktop and TV tiers. */
+@utility tier-cap {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+}
+
+/* Proportional grid gutter: scales with viewport width. */
+@utility tier-gutter {
+  gap: clamp(0.75rem, 2vw + 0.25rem, 1.5rem);
+}
+
+/* Proportional outer margin for full-bleed page sections. */
+@utility tier-margin {
+  margin-inline: clamp(1rem, 4vw, 2rem);
+}
+
+/* TV safe-area margin: keeps critical controls clear of overscan. */
+@utility tier-safe {
+  padding-inline: 5%;
+}
+
+/* Fluid 12-column grid: columns grow and shrink with viewport width. */
+@utility tier-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(0.75rem, 2vw + 0.25rem, 1.5rem);
+  width: 100%;
+}
+
+/* Fluid auto-fit grid: columns reflow without page-level overflow. */
+@utility tier-grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: clamp(0.75rem, 2vw + 0.25rem, 1.5rem);
+  width: 100%;
+}
+
+/* Readable line length: keeps body text between 60 and 90 characters.
+   Calibrated at the 16 px document root: the `ch` unit tracks the wide `0`
+   glyph while running text averages narrower, so 80ch holds about 99 average
+   characters per line (measured in Chromium at 1920, 2560, and 3840 px).
+   66ch holds about 82, inside the contract band with margin for font
+   fallback variance. */
+@utility tier-measure {
+  max-width: 66ch;
+}

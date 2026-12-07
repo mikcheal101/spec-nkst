@@ -256,9 +256,73 @@
     "confirmPassword": "Confirm New Password",
     "updatePassword": "Update Password",
     "passwordChanged": "Password changed successfully",
+    "stepUpPassword": "Step-up confirmation",
+    "stepUpPlaceholder": "Enter your password again for this sensitive action",
     "updateSuccess": "Profile updated successfully",
     "churchAdmin": "Church Admin",
-    "superAdmin": "Super Admin"
+    "superAdmin": "Super Admin",
+    "account": {
+      "title": "Account profile",
+      "description": "Your saved profile information from onboarding.",
+      "incomplete": "Your profile is incomplete. Finish onboarding to continue.",
+      "goToOnboarding": "Go to onboarding",
+      "saved": "Account profile saved",
+      "saveFailed": "Could not save your account profile",
+      "clearNotAllowed": "This field cannot be cleared while your profile is incomplete",
+      "clear": "Clear",
+      "clearWarning": "Clearing this field will re-arm onboarding. Save again to confirm.",
+      "confirmClear": "Confirm clear",
+      "fields": {
+        "fullName": "Full name",
+        "email": "Email",
+        "phoneNumber": "Phone number"
+      },
+      "conflicts": {
+        "email": "That email address is already in use",
+        "phone": "That phone number is already in use"
+      }
+    }
+  },
+  "onboarding": {
+    "title": "Complete your profile",
+    "description": "Tell us a little about yourself to finish setting up your account.",
+    "passwordFirst": "Set a new password first, then come back to complete your profile.",
+    "goToPassword": "Set new password",
+    "save": "Save profile",
+    "saving": "Saving profile...",
+    "signedInAs": "Signed in as {{username}}",
+    "steps": {
+      "password": "Password",
+      "passwordDone": "Password is set",
+      "passwordPending": "Password is not set yet",
+      "profile": "Profile",
+      "profileDone": "Profile is complete",
+      "profilePending": "Profile is not complete yet"
+    },
+    "fields": {
+      "fullName": "Full name",
+      "email": "Email",
+      "phoneNumber": "Phone number"
+    },
+    "conflicts": {
+      "email": "That email address is already in use",
+      "phone": "That phone number is already in use"
+    },
+    "errors": {
+      "fullNameRequired": "Full name is required",
+      "fullNameTooLong": "Full name must be 255 characters or fewer",
+      "emailRequired": "Email is required",
+      "emailInvalid": "Enter a valid email address",
+      "phoneRequired": "Phone number is required",
+      "phoneInvalid": "Enter digits only, up to 32 characters",
+      "clearNotAllowed": "This field cannot be cleared while your profile is incomplete",
+      "generic": "Something went wrong. Please try again."
+    },
+    "success": {
+      "title": "Profile complete",
+      "description": "Your profile information has been saved.",
+      "continue": "Continue"
+    }
   },
   "common": {
     "loading": "Loading...",
@@ -270,6 +334,7 @@
     "edit": "Edit",
     "create": "Create",
     "search": "Search",
+    "retry": "Retry",
     "noData": "No data available",
     "confirm": "Confirm",
     "success": "Operation completed successfully",

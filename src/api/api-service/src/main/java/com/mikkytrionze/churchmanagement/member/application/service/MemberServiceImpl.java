@@ -39,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -50,6 +51,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @Slf4j
@@ -65,6 +67,7 @@ public class MemberServiceImpl implements MemberService {
     private final CredentialProvisioningClient credentialProvisioningClient;
     private final PhoneNumberNormalizer phoneNumberNormalizer;
     private final PlatformTransactionManager transactionManager;
+    private final JdbcTemplate jdbcTemplate;
     private final SelfTargetGuard selfTargetGuard;
     private final SecurityDenialAuditService denialAuditService;
     private final IdentityDirectoryClient identityDirectoryClient;
@@ -103,6 +106,14 @@ public class MemberServiceImpl implements MemberService {
         Member member = findById(id, null);
         assertMemberWritable(member, "MEMBER_DELETE");
 
+        // T135/T145 product decision (FR-117): soft-delete only flips the
+        // visibility flag and never clears the canonical contact columns. The
+        // database uniques on canonical_tel/canonical_email cover every row
+        // including soft-deleted ones (MySQL/MariaDB have no partial unique
+        // index), so contact identity is never recycled: reusing a deleted
+        // member's phone/email is rejected with the exact conflict signal by
+        // the deleted-inclusive pre-checks, and re-registration must use a new
+        // contact.
         member.setDeleted(true);
         // A deleted member can never remain a church administrator; the role rows are removed
         // below so the scoped deacon/elder lists stop returning them as well.
@@ -162,17 +173,36 @@ public class MemberServiceImpl implements MemberService {
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
 
         String canonicalTel = canonicalPhone(memberRequest.getTel());
+        String canonicalEmail = canonicalEmail(memberRequest.getEmailAddress());
         String username = !canonicalTel.isBlank()
                 ? canonicalTel
-                : (memberRequest.getEmailAddress() == null ? ""
-                        : memberRequest.getEmailAddress().trim().toLowerCase());
+                : canonicalEmail;
         if (username.isBlank()) {
             throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
                     "VALIDATION_ERROR");
         }
-        if (memberRepository.existsByTel(canonicalTel)) {
+        // T119 (FR-121): global canonical uniqueness pre-check on both contacts. The
+        // database uniques on canonical_tel/canonical_email arbitrate the residual race
+        // and the catch below attributes the loser to the exact signal.
+        // T145 product decision (FR-117): deleted contacts never free. The
+        // production target (MySQL/MariaDB) has no partial unique index, so the
+        // database uniques — and therefore this pre-check — cover every row
+        // including soft-deleted ones; re-registration must use a new contact.
+        // The canonical legs are deleted-inclusive JDBC lookups (a fixed column
+        // name is interpolated, never client input) because derived repository
+        // checks inherit the {@code deleted = false} entity restriction and
+        // would let a deleted-held contact pass the check only to fail at
+        // flush. The literal {@code existsByTel} leg stays as a backstop for
+        // legacy rows whose canonical column is still null. The residual race
+        // is attributed by {@link #attributeCreateConflict} below.
+        if (!canonicalTel.isBlank() && (memberRepository.existsByTel(canonicalTel)
+                || canonicalTakenByAnyone("canonical_tel", canonicalTel))) {
             throw new ConflictException("MEMBER_PHONE_CONFLICT",
                     "A member with this canonical phone number already exists");
+        }
+        if (!canonicalEmail.isBlank() && canonicalTakenByAnyone("canonical_email", canonicalEmail)) {
+            throw new ConflictException("MEMBER_EMAIL_CONFLICT",
+                    "A member with this canonical email address already exists");
         }
 
         Member member = Member.builder()
@@ -180,7 +210,7 @@ public class MemberServiceImpl implements MemberService {
                 .firstName(memberRequest.getFirstName())
                 .middleName(memberRequest.getMiddleName())
                 .lastName(memberRequest.getLastName())
-                .emailAddress(memberRequest.getEmailAddress())
+                .emailAddress(canonicalEmail.isBlank() ? null : canonicalEmail)
                 .gender(Gender.valueOf(memberRequest.getGender().toUpperCase()))
                 .isBaptised(memberRequest.getIsBaptised())
                 .address(memberRequest.getAddress())
@@ -218,11 +248,11 @@ public class MemberServiceImpl implements MemberService {
                 return new CommittedMember(persisted, mapped, outbox);
             });
         } catch (DataIntegrityViolationException duplicate) {
-            // Two concurrent creates can both pass the existsByTel pre-check; the database
-            // unique constraint on members.tel is the arbiter, and the loser must surface the
-            // same truthful conflict instead of a generic 500.
-            throw new ConflictException("MEMBER_PHONE_CONFLICT",
-                    "A member with this canonical phone number already exists");
+            // T119 (FR-121): two concurrent creates can both pass the exists pre-checks; the
+            // database unique constraints on members canonical columns are the arbiter, and
+            // the loser must surface the exact truthful signal (phone vs email) instead of
+            // a fixed phone conflict or a generic 500.
+            throw attributeCreateConflict(duplicate, canonicalTel, canonicalEmail);
         }
         if (committed == null) {
             throw new IllegalStateException("Member transaction did not commit");
@@ -300,6 +330,76 @@ public class MemberServiceImpl implements MemberService {
         }
     }
 
+    private static String canonicalEmail(String raw) {
+        if (raw == null) return "";
+        return raw.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * T145 (019-member-mobile-onboarding, FR-117/FR-121): deleted-inclusive
+     * canonical existence check for the admin-create path. The database unique
+     * constraints on the canonical columns cover every row including
+     * soft-deleted ones (no partial-index alternative on MySQL/MariaDB), so
+     * the pre-check must see them too — otherwise a deleted-held contact
+     * passes here and only fails at flush. A fixed column name from the two
+     * constants above is interpolated (never client input). Derived repository
+     * checks cannot be used: they inherit the {@code deleted = false} entity
+     * restriction.
+     */
+    private boolean canonicalTakenByAnyone(String column, String value) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM members WHERE " + column + " = ?",
+                Integer.class, value);
+        return count != null && count > 0;
+    }
+
+    /**
+     * T119 (019-member-mobile-onboarding, FR-121): attributes an admin-create unique
+     * violation to the exact conflicting contact. The fired constraint name is
+     * authoritative (H2 reports the named constraint/index, MySQL the key name); an
+     * unrecognised violation keeps the historical {@code MEMBER_PHONE_CONFLICT} signal
+     * rather than escaping as a shapeless 409.
+     *
+     * <p>Package-visible for tests.
+     */
+    static ConflictException attributeCreateConflict(DataIntegrityViolationException duplicate,
+            String canonicalTel, String canonicalEmail) {
+        String hint = createConflictHint(duplicate);
+        if ("email".equals(hint)) {
+            return new ConflictException("MEMBER_EMAIL_CONFLICT",
+                    "A member with this canonical email address already exists");
+        }
+        return new ConflictException("MEMBER_PHONE_CONFLICT",
+                "A member with this canonical phone number already exists");
+    }
+
+    /**
+     * T119: reads the fired constraint name from the database error text. Matching is
+     * case-insensitive and canonical names are tested before the {@code tel} substring
+     * they contain.
+     *
+     * <p>Package-visible for tests.
+     */
+    static String createConflictHint(DataIntegrityViolationException duplicate) {
+        Throwable specific = duplicate.getMostSpecificCause();
+        String raw = (specific != null ? String.valueOf(specific.getMessage())
+                : String.valueOf(duplicate.getMessage())).toLowerCase(Locale.ROOT);
+        if (raw.contains("canonical_tel")) {
+            return "phone";
+        }
+        if (raw.contains("canonical_email")) {
+            return "email";
+        }
+        if (raw.contains("email_address")) {
+            return "email";
+        }
+        if (raw.contains("members(tel") || raw.contains("members (tel")
+                || raw.contains("`tel`") || raw.contains("'tel'")) {
+            return "phone";
+        }
+        return null;
+    }
+
     private record CommittedMember(Member member, MemberResponse response,
                                    MemberEventOutbox.Enqueued outbox) {
     }
@@ -361,6 +461,9 @@ public class MemberServiceImpl implements MemberService {
         log.info("Fetching members based on: {}, baptised: {}", pageable, baptised);
 
         Page<Member> members;
+        // T120 (SC-004): the unscoped findAll/findAllByIsBaptised reads run only for a super
+        // admin, who is unrestricted by definition. Every other caller is filtered in the
+        // database by getScopedChurchIds(); see MemberRepository for the per-query contract.
         if (securityUtils.isSuperAdmin()) {
             members = baptised == null
                     ? memberRepository.findAll(pageable)
@@ -458,6 +561,8 @@ public class MemberServiceImpl implements MemberService {
         String effectiveQuery = query == null ? "" : query.trim();
         // A super admin has no member row, so resolving "the logged-in user's church" would throw
         // and break timeout reconciliation for global operators. Super admins search every church.
+        // T120 (SC-004): the unscoped searchAll/searchAllByIsBaptised reads run only here for
+        // a super admin; scoped callers use the searchByChurchIdIn... variants below.
         if (securityUtils.isSuperAdmin()) {
             return baptised == null
                     ? memberRepository.searchAll(effectiveQuery, pageable).map(MemberMapper::toResponse)

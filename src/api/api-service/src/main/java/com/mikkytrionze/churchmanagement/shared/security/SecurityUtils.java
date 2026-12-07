@@ -66,6 +66,13 @@ public class SecurityUtils {
             "CHURCH:UPDATE");
 
 
+    /**
+     * T120 (SC-004): self-identity resolution, not a data disclosure. Looks up the caller's
+     * own member row by the verified principal identifier (or the {@code uid} claim
+     * fallback) via the unscoped {@code findByIdentifier}/{@code findByUserId} reads. The
+     * returned row identifies the caller; every member-data read built on it still
+     * scope-checks the row's church before returning rows to the caller.
+     */
     public Member getCurrentMemberOrNull() {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
@@ -269,6 +276,12 @@ public class SecurityUtils {
         if (!canManageSubChurchTarget(targetChurchId)) throw new AccessDeniedException("Church scope denied");
     }
 
+    /**
+     * T120 (SC-004): resolves the caller's own church through the unscoped
+     * {@code findChurchIdByIdentifier} read. The identifier comes from the verified
+     * authentication principal (never from client input), and the result scopes the
+     * caller's own reads; it never returns another church's rows.
+     */
     public Church getLoggedInUserChurch() throws ResourceNotFoundException {
         try {
             String identifier = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -286,6 +299,12 @@ public class SecurityUtils {
         }
     }
 
+    /**
+     * T120 (SC-004): resolves the caller's own member row through the unscoped
+     * {@code findByIdentifier}/{@code findByUserId} reads. Same self-identity contract as
+     * {@link #getCurrentMemberOrNull}: the identifier is the verified principal, and every
+     * downstream data read scope-checks the resolved church.
+     */
     public Member getLoggedInUser() throws ResourceNotFoundException {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();

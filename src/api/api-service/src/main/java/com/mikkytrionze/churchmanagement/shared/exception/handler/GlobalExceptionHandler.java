@@ -3,7 +3,6 @@ package com.mikkytrionze.churchmanagement.shared.exception.handler;
 import com.mikkytrionze.churchmanagement.shared.dto.response.ErrorResponse;
 import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
 import com.mikkytrionze.churchmanagement.shared.exception.KafkaMessagingException;
-import com.mikkytrionze.churchmanagement.shared.exception.ProfileContactConflictException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -46,12 +45,6 @@ public class GlobalExceptionHandler {
      */
     private static final String MESSAGING_UNAVAILABLE_MESSAGE =
             "Messaging service temporarily unavailable. Please try again later.";
-
-    @ExceptionHandler(ProfileContactConflictException.class)
-    public ResponseEntity<ErrorResponse> handleProfileContactConflict(ProfileContactConflictException ex, HttpServletRequest request) {
-        log.warn("Profile contact conflict: {}", ex.getMessage());
-        return build(HttpStatus.CONFLICT, "PROFILE_CONTACT_CONFLICT", "Unable to update profile with the provided information.", request, null);
-    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFoundException(ResourceNotFoundException ex, HttpServletRequest request) {
@@ -118,7 +111,28 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(com.mikkytrionze.churchmanagement.shared.exception.ConflictException ex, HttpServletRequest request) {
-        return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, null);
+        return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, conflictDetails(ex));
+    }
+
+    /**
+     * T152 (019-member-mobile-onboarding, FR-121): legacy {@code /api/v1/profile}
+     * 409 exact signals must carry {@code details.conflictingField} so clients can
+     * highlight the field without parsing message text. Safety net mirroring the
+     * auth {@code conflictDetails} mapping: {@code PHONE_CONFLICT}/
+     * {@code PHONE_ALREADY_EXISTS} to {@code phone}, {@code EMAIL_CONFLICT}/
+     * {@code EMAIL_ALREADY_EXISTS} to {@code email}. {@code MEMBER_*} codes are
+     * left intact (sibling-owned member vocabulary).
+     */
+    static Map<String, Object> conflictDetails(com.mikkytrionze.churchmanagement.shared.exception.ConflictException ex) {
+        String field = switch (ex.getCode() == null ? "" : ex.getCode()) {
+            case "PHONE_CONFLICT", "PHONE_ALREADY_EXISTS" -> "phone";
+            case "EMAIL_CONFLICT", "EMAIL_ALREADY_EXISTS" -> "email";
+            default -> null;
+        };
+        if (field == null) {
+            return null;
+        }
+        return Map.of("conflictingField", field);
     }
 
     @ExceptionHandler(com.mikkytrionze.churchmanagement.search.domain.exception.SearchException.class)

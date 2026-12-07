@@ -3,6 +3,7 @@ package com.mikkytrionze.churchmanagement.member.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -63,6 +64,9 @@ class MemberServiceImplScopeTest {
     @Mock
     private com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.MemberEventOutbox memberEventOutbox;
 
+    @Mock
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @InjectMocks
     private MemberServiceImpl service;
 
@@ -91,6 +95,35 @@ class MemberServiceImplScopeTest {
     }
 
     @Test
+    void superAdminBaptisedListUsesTheUnscopedRead() {
+        // T120 (SC-004): the unscoped findAllByIsBaptised runs only for a super admin.
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(memberRepository.findAllByIsBaptised(true, pageable))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.getAllMembers(pageable, true);
+
+        verify(memberRepository).findAllByIsBaptised(true, pageable);
+        verify(memberRepository, never()).findAllByChurchIdInAndIsBaptisedExcluding(
+                any(), anyBoolean(), any(), any());
+    }
+
+    @Test
+    void scopedActorBaptisedListNeverTouchesUnscopedReads() {
+        // T120 (SC-004): scoped callers stay inside the church-predicate variant.
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(scope);
+        when(memberRepository.findAllByChurchIdInAndIsBaptisedExcluding(scope, true, null, pageable))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.getAllMembers(pageable, true);
+
+        verify(memberRepository).findAllByChurchIdInAndIsBaptisedExcluding(scope, true, null, pageable);
+        verify(memberRepository, never()).findAll(any(Pageable.class));
+        verify(memberRepository, never()).findAllByIsBaptised(anyBoolean(), any(Pageable.class));
+    }
+
+    @Test
     void scopedListUsesEveryManagedChurchAndExcludesNothingForNonManagementViewer() {
         when(securityUtils.isSuperAdmin()).thenReturn(false);
         when(securityUtils.getScopedChurchIds()).thenReturn(scope);
@@ -113,7 +146,9 @@ class MemberServiceImplScopeTest {
         assertThat(service.searchMembers("grace", pageable).getTotalElements()).isZero();
         assertThat(service.searchMembers("grace", pageable, false).getTotalElements()).isZero();
         verify(memberRepository, never()).findAll(any(Pageable.class));
+        verify(memberRepository, never()).findAllByIsBaptised(anyBoolean(), any(Pageable.class));
         verify(memberRepository, never()).searchAll(any(), any());
+        verify(memberRepository, never()).searchAllByIsBaptised(any(), anyBoolean(), any());
     }
 
     @Test
@@ -127,6 +162,41 @@ class MemberServiceImplScopeTest {
 
         verify(memberRepository).searchByChurchIdInExcluding(scope, "grace", null, pageable);
         verify(securityUtils, never()).getLoggedInUserChurch();
+    }
+
+    @Test
+    void scopedSearchNeverTouchesUnscopedReads() {
+        // T120 (SC-004): scoped search stays inside the church-predicate variants, both
+        // plain and baptised.
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        when(securityUtils.getScopedChurchIds()).thenReturn(scope);
+        when(memberRepository.searchByChurchIdInExcluding(eq(scope), eq("grace"), any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(memberRepository.searchByChurchIdInAndIsBaptisedExcluding(
+                        eq(scope), eq("grace"), eq(true), any(), eq(pageable)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.searchMembers("grace", pageable);
+        service.searchMembers("grace", pageable, true);
+
+        verify(memberRepository, never()).searchAll(any(), any(Pageable.class));
+        verify(memberRepository, never()).searchAllByIsBaptised(any(), anyBoolean(), any(Pageable.class));
+    }
+
+    @Test
+    void superAdminSearchUsesUnscopedReads() {
+        // T120 (SC-004): the unscoped searchAll reads run only for a super admin.
+        when(securityUtils.isSuperAdmin()).thenReturn(true);
+        when(memberRepository.searchAll(eq("grace"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(memberRepository.searchAllByIsBaptised(eq("grace"), eq(false), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.searchMembers("grace", pageable);
+        service.searchMembers("grace", pageable, false);
+
+        verify(memberRepository).searchAll(eq("grace"), any(Pageable.class));
+        verify(memberRepository).searchAllByIsBaptised(eq("grace"), eq(false), any(Pageable.class));
     }
 
     @Test

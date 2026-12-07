@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
@@ -37,6 +38,7 @@ class ProfileIntegrationTest {
     @Autowired JwtUtil jwtUtil;
     @Autowired MemberRepository memberRepository;
     @Autowired ChurchRepository churchRepository;
+    @Autowired JdbcTemplate jdbcTemplate;
 
     Church church;
     Member member;
@@ -95,7 +97,8 @@ class ProfileIntegrationTest {
     }
 
     @Test
-    void updateProfile_duplicateContact_returnsGeneric409NoPersistence() throws Exception {
+    void updateProfile_duplicateContact_returnsExact409NoPersistence() throws Exception {
+        // T118 (FR-121): canonical pre-check with the exact PHONE_CONFLICT signal.
         memberRepository.save(Member.builder().tel("9999999999").firstName("Other").lastName("User")
                 .emailAddress("other@test.com").gender(Gender.MALE).church(church).userId(101L).build());
 
@@ -103,12 +106,77 @@ class ProfileIntegrationTest {
         mockMvc.perform(post("/api/v1/profile").header("Authorization", "Bearer " + token(member))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PROFILE_CONTACT_CONFLICT"))
-                .andExpect(jsonPath("$.message").value("Unable to update profile with the provided information."))
-                .andExpect(jsonPath("$.details").doesNotExist());
+                .andExpect(jsonPath("$.code").value("PHONE_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("phone already exists"))
+                .andExpect(jsonPath("$.details.conflictingField").value("phone"));
 
         Member reloaded = memberRepository.findById(member.getId()).orElseThrow();
         assertThat(reloaded.getTel()).isEqualTo("1234567890");
+    }
+
+    @Test
+    void updateProfile_canonicalFormatDuplicate_returnsPhoneConflict() throws Exception {
+        // T118 (FR-121): formatting variants collapse to the same canonical digits.
+        memberRepository.save(Member.builder().tel("2348031234567").firstName("Other").lastName("User")
+                .emailAddress("other@test.com").gender(Gender.MALE).church(church).userId(102L).build());
+
+        String body = "{\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"tel\":\"+234 803-123-4567\",\"emailAddress\":\"john@test.com\"}";
+        mockMvc.perform(post("/api/v1/profile").header("Authorization", "Bearer " + token(member))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PHONE_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("phone already exists"));
+
+        Member reloaded = memberRepository.findById(member.getId()).orElseThrow();
+        assertThat(reloaded.getTel()).isEqualTo("1234567890");
+    }
+
+    @Test
+    void updateProfile_caseVariantEmailDuplicate_returnsEmailConflict() throws Exception {
+        // T118 (FR-121): emails compare trim plus lower-case.
+        memberRepository.save(Member.builder().tel("0800000001").firstName("Other").lastName("User")
+                .emailAddress("taken@test.com").gender(Gender.MALE).church(church).userId(103L).build());
+
+        String body = "{\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"tel\":\"1234567890\",\"emailAddress\":\"TAKEN@test.com\"}";
+        mockMvc.perform(post("/api/v1/profile").header("Authorization", "Bearer " + token(member))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EMAIL_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("email already exists"))
+                .andExpect(jsonPath("$.details.conflictingField").value("email"));
+
+        Member reloaded = memberRepository.findById(member.getId()).orElseThrow();
+        assertThat(reloaded.getEmailAddress()).isEqualTo("john@test.com");
+    }
+
+    @Test
+    void updateProfile_deletedHeldPhone_returnsExactPhoneConflictNoPersistence() throws Exception {
+        // T135 (FR-121): a phone held by a soft-deleted row is denied with the
+        // exact PHONE_CONFLICT signal from the deleted-inclusive pre-check
+        // (deleted contacts never free), with no state change.
+        Member holder = memberRepository.save(Member.builder().tel("0999999979")
+                .firstName("Gone").lastName("Holder")
+                .emailAddress("gone.holder.019@example.test").gender(Gender.MALE)
+                .church(church).userId(197L).build());
+        holder.setDeleted(true);
+        memberRepository.saveAndFlush(holder);
+        try {
+            String body = "{\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"tel\":\"0999999979\",\"emailAddress\":\"john@test.com\"}";
+            mockMvc.perform(post("/api/v1/profile").header("Authorization", "Bearer " + token(member))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("PHONE_CONFLICT"))
+                    .andExpect(jsonPath("$.message").value("phone already exists"));
+
+            Member reloaded = memberRepository.findById(member.getId()).orElseThrow();
+            assertThat(reloaded.getTel()).isEqualTo("1234567890");
+        } finally {
+            // Self-cleaning: the soft-deleted holder is invisible to the
+            // @SQLRestriction-filtered deleteAll() in setUp, so a plain
+            // repository cleanup would leave it behind and break later church
+            // deletes (FK). Hard-remove the fixture row via JdbcTemplate.
+            jdbcTemplate.update("DELETE FROM members WHERE id = ?", holder.getId());
+        }
     }
 
     @Test

@@ -2,7 +2,9 @@ package com.mikkytrionze.churchmanagement.search.infrastructure.fallback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -130,6 +132,22 @@ class MySqlSearchGatewayTest {
 
         assertThat(results.get(0).facets()).isEmpty();
         assertThat(results.get(0).context()).isNull();
+    }
+
+    @Test
+    void scopedMemberSearchNeverTouchesUnscopedReads() {
+        // T120 (SC-004): a scoped caller stays inside searchByChurchIdIn; searchAll (and its
+        // baptised variant) run only on the unrestricted super-admin branch.
+        MemberMySqlSearchQuery realQuery = new MemberMySqlSearchQuery(memberRepository);
+        when(memberRepository.searchByChurchIdIn(any(), eq("ada"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 5), 0));
+
+        realQuery.search(new SearchQuery("ada", "ada", "ada", Set.of(SearchEntityType.MEMBER), 5, 0, false),
+                Set.of(9L), false);
+
+        verify(memberRepository).searchByChurchIdIn(eq(Set.of(9L)), eq("ada"), any(Pageable.class));
+        verify(memberRepository, never()).searchAll(any(), any(Pageable.class));
+        verify(memberRepository, never()).searchAllByIsBaptised(any(), anyBoolean(), any(Pageable.class));
     }
 
     @Test

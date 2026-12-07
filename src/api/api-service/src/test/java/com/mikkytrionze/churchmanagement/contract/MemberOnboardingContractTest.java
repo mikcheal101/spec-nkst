@@ -281,17 +281,17 @@ class MemberOnboardingContractTest {
                         .header("Authorization", gated)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREATED)),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/members");
+                403, "ROTATION_REQUIRED", "/api/v1/members");
 
         assertError(mockMvc.perform(post("/api/v1/members/77/credentials/retry")
                         .header("Authorization", gated)),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/members/77/credentials/retry");
+                403, "ROTATION_REQUIRED", "/api/v1/members/77/credentials/retry");
 
         assertError(mockMvc.perform(get("/api/v1/churches").header("Authorization", gated)),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/churches");
+                403, "ROTATION_REQUIRED", "/api/v1/churches");
 
         assertError(mockMvc.perform(get("/api/v1/churches/1").header("Authorization", gated)),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/churches/1");
+                403, "ROTATION_REQUIRED", "/api/v1/churches/1");
     }
 
     @Test

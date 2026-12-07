@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -206,5 +207,32 @@ describe('Admins invite-admin modal dialog (US5 T040)', () => {
     const dialog = await screen.findByRole('dialog', { name: /invite admin/i })
     expect(dialog).toBeInTheDocument()
     expect(within(dialog).getAllByText(/jane smith/i).length).toBe(2)
+  })
+
+  it('captures the opener from the active element when the ref is empty (StrictMode remount)', async () => {
+    render(<StrictMode><Admins /></StrictMode>)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /invite admin/i }))
+    const dialog = await screen.findByRole('dialog', { name: /invite admin/i })
+    expect(dialog).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: /invite admin/i })).not.toBeInTheDocument()
+  })
+
+  it('handles tab and focus guards when the dialog node is absent (member id 0)', async () => {
+    vi.mocked(usePeopleList).mockReturnValue({
+      data: {
+        content: [{ id: 0, firstName: 'Zero', lastName: 'Id', middleName: '', tel: '1', church: { id: 1, name: 'Grace Church' }, userId: null, phoneNumber: '1' }],
+        totalPages: 1, totalElements: 1,
+      },
+      isLoading: false,
+    } as any)
+    render(<Admins />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /create account/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.tab()
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

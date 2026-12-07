@@ -165,3 +165,128 @@ export async function forEachBundledLocale(
     await callback(lng)
   }
 }
+
+/**
+ * T026 — 40% long-string expansion matrix (spec 018 US5, FR-013 / SC-003).
+ *
+ * Multi-locale risk coverage: a translated string can run at least 40%
+ * longer than its base text. These fixtures are pseudo-locale stress strings,
+ * not real translations. Each bundled locale pairs with pre-expanded samples
+ * so the locale-plus-zoom suite can load a long-string locale at 375 px and
+ * 200% zoom and confirm wrap-first behaviour. Existing exports above
+ * (`BUNDLED_LOCALES`, scan helpers, `setLocale`, `forEachBundledLocale`) stay
+ * unchanged.
+ */
+
+/** Required text-expansion ratio for long-string risk coverage (40%). */
+export const LONG_STRING_EXPANSION_RATIO = 0.4
+
+/** Wrappable pad unit used to reach the expansion target (spaces allow wrap). */
+export const LONG_STRING_PAD_UNIT = ' · more'
+
+/** Representative critical labels (navigation, buttons, headers, form labels). */
+export const LONG_STRING_BASE_SAMPLES: readonly string[] = [
+  'Members',
+  'Churches',
+  'Save changes',
+  'Church name',
+  'Search members',
+  'Confirm delete',
+]
+
+/** Expand `text` to at least `(1 + ratio)` times its length. */
+export function expandWithLongString(
+  text: string,
+  ratio: number = LONG_STRING_EXPANSION_RATIO,
+): string {
+  const base = text.length > 0 ? text : 'Label'
+  const target = Math.ceil(base.length * (1 + ratio))
+  if (base.length >= target) return base
+  let expanded = base
+  while (expanded.length < target) expanded += LONG_STRING_PAD_UNIT
+  return expanded
+}
+
+/** True when `expanded` reaches at least `(1 + ratio)` times `baseLength`. */
+export function meetsExpansionRatio(
+  expanded: string,
+  baseLength: number,
+  ratio: number = LONG_STRING_EXPANSION_RATIO,
+): boolean {
+  if (baseLength <= 0) return expanded.length > 0
+  return expanded.length >= Math.ceil(baseLength * (1 + ratio))
+}
+
+function buildLongStringSamples(locale: BundledLocale): readonly string[] {
+  return LONG_STRING_BASE_SAMPLES.map((sample) => expandWithLongString(`[${locale}] ${sample}`))
+}
+
+/** One bundled locale paired with its pre-expanded stress samples. */
+export interface LongStringLocaleCase {
+  readonly locale: BundledLocale
+  readonly samples: readonly string[]
+}
+
+/** Pre-expanded pseudo-locale samples per bundled locale (each at least +40%). */
+export const LONG_STRING_FIXTURES: Record<BundledLocale, readonly string[]> = {
+  en: buildLongStringSamples('en'),
+  es: buildLongStringSamples('es'),
+  fr: buildLongStringSamples('fr'),
+  ha: buildLongStringSamples('ha'),
+  ig: buildLongStringSamples('ig'),
+  tiv: buildLongStringSamples('tiv'),
+  yo: buildLongStringSamples('yo'),
+}
+
+/** Locale matrix for long-string coverage (one entry per bundled locale). */
+export const LONG_STRING_LOCALE_MATRIX: readonly LongStringLocaleCase[] = BUNDLED_LOCALES.map(
+  (locale) => ({
+    locale,
+    samples: LONG_STRING_FIXTURES[locale],
+  }),
+)
+
+/**
+ * Expand visible text under `scope` in place to simulate a 40%-longer
+ * locale. Runs after `setLocale` so the stress applies per bundled locale.
+ */
+export async function applyLongStringExpansion(
+  page: Page,
+  scope = 'body',
+  ratio: number = LONG_STRING_EXPANSION_RATIO,
+): Promise<void> {
+  await page.locator(scope).evaluate(
+    (root, expansionRatio) => {
+      const unit = ' · more'
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const nodes: Text[] = []
+      let node = walker.nextNode()
+      while (node) {
+        if ((node.nodeValue ?? '').trim()) nodes.push(node as Text)
+        node = walker.nextNode()
+      }
+      for (const textNode of nodes) {
+        const value = textNode.nodeValue ?? ''
+        const target = Math.ceil(value.length * (1 + expansionRatio))
+        if (value.length >= target) continue
+        let expanded = value
+        while (expanded.length < target) expanded += unit
+        textNode.nodeValue = expanded
+      }
+    },
+    ratio,
+  )
+}
+
+/** Run a callback once per bundled locale with long-string stress applied. */
+export async function forEachLongStringLocale(
+  page: Page,
+  callback: (lng: BundledLocale, samples: readonly string[]) => Promise<unknown>,
+  locales: readonly BundledLocale[] = BUNDLED_LOCALES,
+): Promise<void> {
+  for (const lng of locales) {
+    await setLocale(page, lng)
+    await applyLongStringExpansion(page)
+    await callback(lng, LONG_STRING_FIXTURES[lng])
+  }
+}

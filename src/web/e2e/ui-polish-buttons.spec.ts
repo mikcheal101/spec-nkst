@@ -19,7 +19,7 @@ import { runViewportMatrix } from './helpers/viewport-matrix'
  * legacy `.btn-primary` hook on the Churches pagination path.
  *
  * NOTE on ratio assertions: the brand fill is pinned to `--color-accent`
- * (#0ea5e9) by `design-system.spec.ts`, on which white computes to ~2.77:1.
+ * (#0284c7) by `design-system.spec.ts`, on which white computes to ~4.10:1.
  * A literal 4.5:1 assertion on the default fill therefore cannot pass without
  * darkening the brand fill (a US6 audit decision — it would break the pinned
  * token assertion). This spec asserts the contract's explicit, enforceable

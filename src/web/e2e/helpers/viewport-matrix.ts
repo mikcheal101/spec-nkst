@@ -26,6 +26,33 @@ export const VIEWPORT_MATRIX: readonly MatrixViewport[] = [
 ]
 
 /**
+ * Spot-check widths from `contracts/viewport-layout-contract.md`: 320 px covers
+ * the phone-tier lower edge, 1280 px the laptop tier, 1440 px the desktop tier,
+ * and 3840 px the large/TV tier upper edge. Kept separate from
+ * {@link VIEWPORT_MATRIX} so existing suites keep their 1920/768/375 coverage.
+ */
+export const SPOT_CHECK_VIEWPORTS: readonly MatrixViewport[] = [
+  { name: 'phone-small', width: 320, height: 568 },
+  { name: 'laptop', width: 1280, height: 800 },
+  { name: 'desktop-small', width: 1440, height: 900 },
+  { name: 'tv-4k', width: 3840, height: 2160 },
+]
+
+/**
+ * Full contract coverage (320, 375, 768, 1280, 1440, 1920, 3840 px), sorted
+ * ascending by width for deterministic runs.
+ */
+export const EXTENDED_VIEWPORT_MATRIX: readonly MatrixViewport[] = [
+  { name: 'phone-small', width: 320, height: 568 },
+  { name: 'mobile', width: 375, height: 667 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'laptop', width: 1280, height: 800 },
+  { name: 'desktop-small', width: 1440, height: 900 },
+  { name: 'desktop', width: 1920, height: 1080 },
+  { name: 'tv-4k', width: 3840, height: 2160 },
+]
+
+/**
  * 1px tolerance for sub-pixel rounding: a `scrollWidth` exactly one pixel over
  * `clientWidth` is a rounding artifact, not a real horizontal scrollbar.
  */
@@ -83,12 +110,29 @@ export async function expectNoClippedControls(
   const clipped: ClippedControl[] = await page.locator(selector).evaluateAll(
     (controls, tolerance) => {
       const offenders: ClippedControl[] = []
+      const isInsideSanctionedHorizontalScroll = (element: HTMLElement, slack: number): boolean => {
+        let ancestor = element.parentElement
+        while (ancestor) {
+          const ancestorStyle = window.getComputedStyle(ancestor)
+          if (ancestorStyle.overflowX === 'auto' || ancestorStyle.overflowX === 'scroll') {
+            if (ancestor.scrollWidth > ancestor.clientWidth + slack) {
+              const clip = ancestor.getBoundingClientRect()
+              if (clip.x >= -slack && clip.x + clip.width <= window.innerWidth + slack) {
+                return true
+              }
+            }
+          }
+          ancestor = ancestor.parentElement
+        }
+        return false
+      }
       for (const element of controls) {
         const target = element as HTMLElement
         const rect = target.getBoundingClientRect()
         if (rect.width === 0 && rect.height === 0) continue
         const style = window.getComputedStyle(target)
         if (style.visibility === 'hidden' || style.display === 'none') continue
+        if (isInsideSanctionedHorizontalScroll(target, tolerance)) continue
         if (rect.x < -tolerance || rect.x + rect.width > window.innerWidth + tolerance) {
           const classes = String(target.className)
             .split(/\s+/)

@@ -87,7 +87,7 @@ for (const viewport of VIEWPORTS) {
       await expect(createdCard).toBeVisible()
       await expect(createdCard).toHaveClass(/church-card--highlight/)
       // 017 waiver (T046 F1): the page-header primary button (.border-accent,
-      // white #ffffff on pinned accent #0ea5e9 ≈ 2.77:1) is excluded from the
+      // white #ffffff on pinned accent #0284c7 ≈ 4.10:1) is excluded from the
       // axe color-contrast rule by product decision — the accent token is pinned
       // by design-system.spec.ts and white foreground is the enforced brand
       // treatment (FR-002). Focus/overflow remain asserted below and in US1 specs.

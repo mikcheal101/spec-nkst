@@ -84,7 +84,7 @@ function PermissionToggles({ selected, onToggle }: { selected: string[]; onToggl
                 const action = permAction(perm)
                 return (
                   <td key={perm} className="text-center perm-td-check">
-                    <label className={`relative inline-flex h-5 w-9 items-center rounded-pill transition-colors perm-cell-toggle ${selected.includes(perm) ? 'bg-accent' : 'bg-line-strong'}`} data-checked={selected.includes(perm)} style={{ backgroundColor: selected.includes(perm) ? permActionColor[action] : undefined }}>
+                    <label className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-pill transition-colors perm-cell-toggle focus-within:outline-none focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 ${selected.includes(perm) ? 'bg-accent' : 'bg-line-strong'}`} data-checked={selected.includes(perm)} style={{ backgroundColor: selected.includes(perm) ? permActionColor[action] : undefined }}>
                       <input type="checkbox" className="sr-only" aria-label={`${category} ${action}`} checked={selected.includes(perm)} onChange={() => onToggle(perm)} />
                       <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform perm-cell-track ${selected.includes(perm) ? 'translate-x-toggle' : 'translate-x-1'}`} />
                     </label>
@@ -108,11 +108,11 @@ export default function Settings() {
   const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
   const canViewAudit = hasPermission(['SETTINGS:READ']) || hasPermission(['ROLES:READ']) || hasPermission(['USERS:READ'])
   const tabClass = (key: typeof activeTab) => key === activeTab
-    ? 'settings-tab is-active inline-flex items-center gap-2 rounded-md bg-accent/10 px-3 py-2 text-sm font-medium text-accent-strong'
-    : 'settings-tab inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted'
+    ? 'settings-tab is-active inline-flex items-center gap-2 rounded-md bg-accent/10 px-3 py-2 text-sm font-medium text-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+    : 'settings-tab inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
 
   return (
-    <div className="page space-y-6">
+    <div className="page min-w-0 max-w-full space-y-6 overflow-x-clip">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('settings.title')}</h1>
@@ -120,26 +120,26 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-line pb-2 settings-tabs">
-        <button className={tabClass('roles')} onClick={() => setActiveTab('roles')}>
+      <div className="flex min-w-0 max-w-full flex-wrap gap-1 border-b border-line pb-2 settings-tabs">
+        <button type="button" className={tabClass('roles')} aria-current={activeTab === 'roles' ? true : undefined} onClick={() => setActiveTab('roles')}>
           <ShieldIcon size={16} />
           {t('settings.roles')}
         </button>
         {canManageUsers && (
-          <button className={tabClass('users')} onClick={() => setActiveTab('users')}>
+          <button type="button" className={tabClass('users')} aria-current={activeTab === 'users' ? true : undefined} onClick={() => setActiveTab('users')}>
             <UsersIcon size={16} />
             {t('settings.manageUsers')}
           </button>
         )}
         {canManageConfig && (
-          <button className={tabClass('config')} onClick={() => setActiveTab('config')}>
+          <button type="button" className={tabClass('config')} aria-current={activeTab === 'config' ? true : undefined} onClick={() => setActiveTab('config')}>
             <SettingsIconVariant size={16} />
             {t('settings.systemConfig')}
           </button>
         )}
 
         {canViewAudit && (
-          <button className={tabClass('audit')} onClick={() => setActiveTab('audit')}>
+          <button type="button" className={tabClass('audit')} aria-current={activeTab === 'audit' ? true : undefined} onClick={() => setActiveTab('audit')}>
             <DocumentIcon size={16} />
             Audit Logs
           </button>
@@ -238,9 +238,9 @@ function RolesPanel() {
   if (editingRole) {
     return (
       <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
-        <div className="border-b border-line px-5 py-4 settings-panel-header">
-          <div className="flex items-center gap-3">
-            <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={closeEdit} title="Back">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2" onClick={closeEdit} title="Back" aria-label="Back">
               <ArrowLeftIcon size={18} />
             </button>
             <div>
@@ -268,12 +268,12 @@ function RolesPanel() {
 
           <div className="space-y-3 settings-edit-section">
             <div className="text-sm font-semibold text-ink settings-edit-section-title">Permissions</div>
-            <div className="max-h-96 overflow-y-auto perm-scroll max-h-perm!" >
+            <div className="max-h-96 min-w-0 max-w-full overflow-y-auto perm-scroll max-h-perm!" >
               <PermissionToggles selected={selectedPerms} onToggle={togglePerm} />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 settings-edit-bar">
+          <div className="flex min-w-0 max-w-full flex-wrap justify-end gap-2 pt-2 settings-edit-bar">
             <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={updateMut.isPending || !canUpdateRoles} title={!canUpdateRoles ? 'No permission to update roles' : ''}>
               {updateMut.isPending ? 'Saving…' : 'Save Changes'}
             </button>
@@ -290,22 +290,22 @@ function RolesPanel() {
 
       {roles.length === 0 && <div className="rounded-card border border-dashed border-line bg-surface p-10 text-center text-sm text-ink-muted">{t('common.noData')}</div>}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 settings-cards">
+      <div className="grid min-w-0 max-w-full gap-3 sm:grid-cols-2 lg:grid-cols-3 settings-cards">
         {roles.map((role: any) => (
-          <div key={role.id || role.name} className="rounded-card border border-line bg-surface p-4 shadow-card settings-card">
-            <div className="flex items-start justify-between gap-2 settings-card-head">
+          <div key={role.id || role.name} className="rounded-card min-w-0 max-w-full border border-line bg-surface p-4 shadow-card settings-card">
+            <div className="flex min-w-0 max-w-full flex-wrap items-start justify-between gap-2 settings-card-head">
               <div>
                 <h2 className="text-sm font-semibold text-ink settings-card-name">{role.name.replace(/_/g, ' ')}</h2>
                 {role.description && <p className="mt-1 text-xs text-ink-secondary settings-card-desc">{role.description}</p>}
               </div>
-              <div className="mt-3 flex gap-2 settings-card-actions">
+              <div className="mt-3 flex min-w-0 flex-wrap gap-2 settings-card-actions">
                 {canUpdateRoles && (
-                  <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={() => openEdit(role)} title="Edit">
+                  <button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2" onClick={() => openEdit(role)} title="Edit" aria-label="Edit">
                     <EditIcon size={15} />
                   </button>
                 )}
                 {canDeleteRoles && (
-                  <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface" onClick={() => handleDelete(role)} title="Delete">
+                  <button type="button" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 border-danger/30 text-danger hover:bg-danger-surface" onClick={() => handleDelete(role)} title="Delete" aria-label="Delete">
                     <TrashIcon size={15} />
                   </button>
                 )}
@@ -529,14 +529,14 @@ function UsersPanel() {
 
   return (
     <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
-      <div className="border-b border-line px-5 py-4 settings-panel-header">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
         <p className="text-sm text-ink-secondary settings-panel-desc">{t('churchUsers.title')}</p>
         {canManageUsers && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAdd(true)}>{t('settings.addUser')}</button>}
       </div>
 
       {queryError && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{queryError instanceof Error ? queryError.message : 'Error loading users'}</div>}
 
-      <div className="overflow-x-auto settings-table-wrap">
+      <div className="min-w-0 max-w-full overflow-x-auto settings-table-wrap">
         <table className="w-full border-collapse text-sm settings-table">
           <thead>
             <tr>
@@ -569,15 +569,15 @@ function UsersPanel() {
                       {(u.roles || []).map((r: string) => (
                         <span key={r} className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary inline-flex! gap-1! items-center!" >
                           {r}
-                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink size-4.5!"  title={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
+                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 size-4.5!"  title={`Revoke ${r}`} aria-label={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
                         </span>
                       ))}
                     </div>
                   </td>
                   <td><span className={`settings-status inline-flex items-center rounded-pill px-2 py-0.5 text-xs font-semibold ${String(u.status).toLowerCase() === 'active' ? 'is-active bg-success-surface text-success' : 'is-inactive bg-surface-muted text-ink-muted'}`}>{u.status || 'ACTIVE'}</span></td>
                   <td className="text-right settings-td-actions">
-                    <div className="flex gap-2 flex-wrap">
-                      <select aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canManageUsers || isRoot}>
+                    <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+                      <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canManageUsers || isRoot}>
                         <option value="">Assign role…</option>
                         {roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}
                       </select>
@@ -620,7 +620,7 @@ function UsersPanel() {
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-phone">{t('auth.phoneNumber')}</label><input id="settings-new-phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></div>
               <p className="text-xs text-ink-muted">A one-time temporary password is generated automatically and shown once after the account is created.</p>
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-role">Role</label><select id="settings-new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
-              <div className="mt-6 flex justify-end gap-2">
+              <div className="mt-6 flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                 <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => setShowAdd(false)}>Cancel</button>
                 <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={registerMut.isPending}>{registerMut.isPending ? 'Saving…' : 'Save'}</button>
               </div>
@@ -655,7 +655,7 @@ function StepUpModal({ open, loading, onClose, onConfirm }: { open: boolean; loa
         <p className="text-sm text-ink-muted mb-4">Confirm your password to continue this sensitive governance action.</p>
         <form onSubmit={async (e) => { e.preventDefault(); await onConfirm(password); setPassword('') }} className="space-y-4 dialog-form">
           <div className="flex flex-col gap-1.5"><label htmlFor="settings-step-up-password">Password</label><input id="settings-step-up-password" type="password" value={password} onChange={(e)=>setPassword(e.target.value)} required /></div>
-          <div className="mt-6 flex justify-end gap-2">
+          <div className="mt-6 flex min-w-0 max-w-full flex-wrap justify-end gap-2">
             <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={onClose} disabled={loading}>Cancel</button>
             <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={loading || !password}>{loading ? 'Confirming…' : 'Confirm'}</button>
           </div>
@@ -720,7 +720,7 @@ function ConfigPanel() {
             <option value="USD">USD — US Dollar</option>
           </select>
         </div>
-        <div className="flex justify-end gap-2 settings-config-bar">
+        <div className="flex min-w-0 max-w-full flex-wrap justify-end gap-2 settings-config-bar">
           <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={updateMut.isPending || !dirty || !canUpdate}>{updateMut.isPending ? 'Saving…' : 'Save Changes'}</button>
           {!dirty && <span className="text-xs text-ink-muted settings-config-hint">No changes to save</span>}
         </div>
@@ -729,7 +729,7 @@ function ConfigPanel() {
       <div className="space-y-4 settings-config-form">
         <h2 className="mb-3">System Configuration Entries</h2>
         {sysError && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{sysError instanceof Error ? sysError.message : 'Failed to load configurations'}</div>}
-        <div className="overflow-x-auto settings-table-wrap mb-4!" >
+        <div className="min-w-0 max-w-full overflow-x-auto settings-table-wrap mb-4!" >
           <table className="w-full border-collapse text-sm settings-table">
             <thead><tr><th>Key</th><th>Value</th><th>Description</th><th>Updated</th></tr></thead>
             <tbody>
@@ -784,18 +784,18 @@ function AuditLogPanel() {
 
   return (
     <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
-      <div className="border-b border-line px-5 py-4 settings-panel-header">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
         <p className="text-sm text-ink-secondary settings-panel-desc">Governance and security audit events (append-only).</p>
         <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 mb-4!" >
+      <div className="grid min-w-0 max-w-full gap-4 sm:grid-cols-2 mb-4!" >
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-audit-action">Action</label><input id="settings-audit-action" value={action} onChange={e=>setAction(e.target.value)} placeholder="Filter action" /></div>
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-audit-actor">Actor</label><input id="settings-audit-actor" value={actor} onChange={e=>setActor(e.target.value)} placeholder="Filter actor" /></div>
         <div className="flex flex-col gap-1.5"><label htmlFor="settings-audit-correlation">Correlation ID</label><input id="settings-audit-correlation" value={correlationId} onChange={e=>setCorrelationId(e.target.value)} placeholder="Filter correlation" /></div>
       </div>
       <div className="mb-4"><button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={load} disabled={loading}>Apply Filters</button></div>
       {error && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{error}</div>}
-      <div className="overflow-x-auto settings-table-wrap">
+      <div className="min-w-0 max-w-full overflow-x-auto settings-table-wrap">
         <table className="w-full border-collapse text-sm settings-table">
           <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Resource</th><th>Outcome</th><th>Correlation</th></tr></thead>
           <tbody>

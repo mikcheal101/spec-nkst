@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -55,18 +55,18 @@ describe('Layout', () => {
   it('renders sidebar navigation items based on permissions', () => {
     renderLayout()
     expect(screen.getAllByText('nav.dashboard').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('nav.churches')).toBeInTheDocument()
-    expect(screen.getByText('nav.members')).toBeInTheDocument()
-    expect(screen.getByText('nav.contributions')).toBeInTheDocument()
-    expect(screen.getByText('nav.announcements')).toBeInTheDocument()
+    expect(screen.getAllByText('nav.churches').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('nav.members').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('nav.contributions').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('nav.announcements').length).toBeGreaterThanOrEqual(1)
   })
 
   it('matches permissions case-insensitively', () => {
     const saved = { ...mockAuthData.user }
     mockAuthData.user = { ...saved, permissions: ['CAN_READ_ANNOUNCEMENTS', 'CAN_READ_MEMBERS', 'CAN_READ_CHURCH'] }
     renderLayout()
-    expect(screen.getByText('nav.announcements')).toBeInTheDocument()
-    expect(screen.getByText('nav.members')).toBeInTheDocument()
+    expect(screen.getAllByText('nav.announcements').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('nav.members').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('nav.pastors')).not.toBeInTheDocument()
     mockAuthData.user = saved
   })
@@ -82,7 +82,7 @@ describe('Layout', () => {
     const saved = { ...mockAuthData.user }
     mockAuthData.user = { ...saved, permissions: ['CHURCH:UPDATE'] }
     renderLayout()
-    expect(screen.getByText('nav.admins')).toBeInTheDocument()
+    expect(screen.getAllByText('nav.admins').length).toBeGreaterThanOrEqual(1)
     mockAuthData.user = saved
   })
 
@@ -224,5 +224,136 @@ describe('Layout', () => {
     expect(screen.getByText('U')).toBeInTheDocument()
     expect(screen.queryByText('nav.churches')).not.toBeInTheDocument()
     mockAuthData.user = saved
+  })
+
+  it('renders the phone bottom bar with primary destinations and a More disclosure', () => {
+    window.innerWidth = 500
+    renderLayout()
+    const bar = screen.getByTestId('bottom-bar')
+    expect(bar).toHaveAttribute('aria-label', 'Primary mobile')
+    expect(within(bar).getByText('nav.dashboard')).toBeInTheDocument()
+    expect(within(bar).getByText('nav.churches')).toBeInTheDocument()
+    expect(within(bar).getByText('nav.members')).toBeInTheDocument()
+    expect(within(bar).getByText('nav.contributions')).toBeInTheDocument()
+    const moreButton = within(bar).getByRole('button', { name: 'nav.more' })
+    expect(moreButton).toHaveAttribute('aria-expanded', 'false')
+    expect(moreButton).toHaveAttribute('aria-controls', 'bottom-bar-more')
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+  })
+
+  it('opens the More disclosure on toggle and closes it on second toggle', async () => {
+    renderLayout()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'nav.more' }))
+    const moreButton = screen.getByRole('button', { name: 'nav.more' })
+    expect(moreButton).toHaveAttribute('aria-expanded', 'true')
+    const panel = document.getElementById('bottom-bar-more')
+    expect(panel).toBeInTheDocument()
+    expect(within(panel as HTMLElement).getByText('nav.announcements')).toBeInTheDocument()
+    await user.click(moreButton)
+    expect(screen.getByRole('button', { name: 'nav.more' })).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+  })
+
+  it('closes the More disclosure on Escape and returns focus to the More button', async () => {
+    renderLayout()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'nav.more' }))
+    expect(document.getElementById('bottom-bar-more')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+    const moreButton = screen.getByRole('button', { name: 'nav.more' })
+    expect(moreButton).toHaveAttribute('aria-expanded', 'false')
+    expect(document.activeElement).toBe(moreButton)
+  })
+
+  it('ignores non-Escape keys while the More disclosure is open', async () => {
+    renderLayout()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'nav.more' }))
+    expect(document.getElementById('bottom-bar-more')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'a' })
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.getElementById('bottom-bar-more')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'nav.more' })).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+  })
+
+  it('closes the More disclosure when a bottom-bar destination is activated', async () => {
+    renderLayout()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'nav.more' }))
+    const panel = document.getElementById('bottom-bar-more') as HTMLElement
+    await user.click(within(panel).getByText('nav.announcements'))
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'nav.more' }))
+    expect(document.getElementById('bottom-bar-more')).toBeInTheDocument()
+    await user.click(within(screen.getByTestId('bottom-bar')).getByText('nav.dashboard'))
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+  })
+
+  it('marks the matching overflow destination active inside the More disclosure', async () => {
+    render(
+      <MemoryRouter initialEntries={['/announcements']}>
+        <Layout>Child content</Layout>
+      </MemoryRouter>
+    )
+    await userEvent.setup().click(screen.getByRole('button', { name: 'nav.more' }))
+    const panel = document.getElementById('bottom-bar-more') as HTMLElement
+    const link = within(panel).getByText('nav.announcements').closest('a')
+    expect(link).toHaveClass('bg-accent')
+  })
+
+  it('hides the More disclosure when every destination fits the primary row', () => {
+    const saved = { ...mockAuthData.user }
+    mockAuthData.user = { ...saved, permissions: [] as string[] }
+    renderLayout()
+    const bar = screen.getByTestId('bottom-bar')
+    expect(within(bar).getByText('nav.dashboard')).toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: 'nav.more' })).not.toBeInTheDocument()
+    expect(document.getElementById('bottom-bar-more')).not.toBeInTheDocument()
+    mockAuthData.user = saved
+  })
+
+  it('shares one permission-filtered list between the sidebar and the bottom bar', () => {
+    renderLayout()
+    const sidebar = screen.getByRole('navigation', { name: 'Primary' })
+    const bar = screen.getByTestId('bottom-bar')
+    for (const key of ['nav.dashboard', 'nav.churches', 'nav.members', 'nav.contributions', 'nav.announcements']) {
+      expect(within(sidebar).getByText(key)).toBeInTheDocument()
+    }
+    for (const key of ['nav.dashboard', 'nav.churches', 'nav.members', 'nav.contributions']) {
+      expect(within(bar).getByText(key)).toBeInTheDocument()
+    }
+    expect(within(bar).queryByText('nav.announcements')).not.toBeInTheDocument()
+    expect(within(sidebar).queryByText('nav.pastors')).not.toBeInTheDocument()
+    expect(within(bar).queryByText('nav.pastors')).not.toBeInTheDocument()
+  })
+
+  it('wraps page content in the tier-cap container', () => {
+    renderLayout()
+    const child = screen.getByText('Child content')
+    expect(child.closest('.tier-cap')).toBeInTheDocument()
+  })
+
+  it('exposes a skip link as the first content Tab stop', () => {
+    renderLayout()
+    const skip = screen.getByRole('link', { name: 'nav.skipToContent' })
+    expect(skip).toHaveAttribute('href', '#main-content')
+    const target = document.getElementById('main-content')
+    expect(target).not.toBeNull()
+    expect(target).toHaveClass('tier-cap')
+    expect(target).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByText('Child content').closest('.tier-cap')).toBe(target)
+  })
+
+  it('renders nav labels with wrap-first classes', () => {
+    renderLayout()
+    const bar = screen.getByTestId('bottom-bar')
+    const wrapped = Array.from(bar.querySelectorAll('span')).filter(
+      (el) => el.className.includes('whitespace-normal') && el.className.includes('break-words'),
+    )
+    expect(wrapped.length).toBeGreaterThan(0)
+    const sidebar = screen.getByRole('navigation', { name: 'Primary' })
+    expect(sidebar.querySelector('.whitespace-normal.break-words')).toBeInTheDocument()
   })
 })

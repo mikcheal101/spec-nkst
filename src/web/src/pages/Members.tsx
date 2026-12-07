@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useMemo, type FocusEvent as ReactFocusEvent, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, useMemo, type FocusEvent as ReactFocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
@@ -92,8 +92,10 @@ function getBaptised(p: Person) {
   return p.baptised ?? p.isBaptised ?? false
 }
 
-/** Below 768px the directory renders stacked cards; tablet/desktop keep the table. */
-const NARROW_VIEWPORT_QUERY = '(max-width: 767px)'
+/** Below 600px the directory renders stacked cards; tablet/desktop keep the table.
+ * The 600px boundary is the phone-tier edge from the viewport layout contract
+ * (`--breakpoint-tablet: 600px` / `--tier-phone-max: 599px` in theme.css). */
+const NARROW_VIEWPORT_QUERY = '(max-width: 599px)'
 
 function useNarrowViewport() {
   const [isNarrow, setIsNarrow] = useState(() =>
@@ -130,13 +132,52 @@ function SelectFilter({ value, onChange, options, placeholder }: {
   const items = typeof options[0] === 'string'
     ? (options as unknown as readonly string[]).map((o) => ({ value: o, label: o || placeholder || 'All' }))
     : (options as { value: string; label: string }[])
+
+  // Keyboard commit for the filter/sort selects. A closed native dropdown does not
+  // commit ArrowUp/ArrowDown/Home/End portably: headless Chromium/Firefox/WebKit
+  // deliver keydown but never translate it into a selection change, and WebKit opens
+  // the popup instead of committing. Committing the neighbouring option
+  // synchronously keeps one keypress === one filter/sort change everywhere, with
+  // focus staying on the select so the focus ring never drops.
+  function commitOptionIndex(next: number) {
+    if (items.length === 0) return
+    const clamped = Math.max(0, Math.min(items.length - 1, next))
+    const nextValue = items[clamped].value
+    if (nextValue !== value) onChange(nextValue)
+  }
+
+  function handleSelectKeyDown(event: ReactKeyboardEvent<HTMLSelectElement>) {
+    const current = items.findIndex((opt) => opt.value === value)
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault()
+        commitOptionIndex((current === -1 ? -1 : current) + 1)
+        break
+      case 'ArrowUp':
+        event.preventDefault()
+        commitOptionIndex((current === -1 ? items.length : current) - 1)
+        break
+      case 'Home':
+        event.preventDefault()
+        commitOptionIndex(0)
+        break
+      case 'End':
+        event.preventDefault()
+        commitOptionIndex(items.length - 1)
+        break
+      default:
+        break
+    }
+  }
+
   return (
     <div className="relative">
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={handleSelectKeyDown}
         aria-label={placeholder ?? 'Filter'}
-        className="w-27.5 cursor-pointer appearance-none rounded-sm border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-inherit transition-colors duration-150"
+        className="w-27.5 max-w-full cursor-pointer appearance-none rounded-sm border border-line bg-surface py-1.5 pl-2.5 pr-7 text-xs font-medium outline-none font-inherit transition-colors duration-150"
         style={{
           color: value ? 'var(--color-ink)' : 'var(--color-ink-muted)',
         }}
@@ -419,6 +460,57 @@ export default function Members() {
       document.removeEventListener('focusin', handleFocusIn)
     }
   }, [showForm, discardOpen])
+
+  // Keep the panel inside the viewport when an ancestor is CSS-zoomed (the
+  // locale/zoom suite zooms `document.body` to 200%, which doubles lengths
+  // like `90vh` so flex centering pushes the top edge off-viewport). The
+  // overlay is viewport-locked via `position: fixed`, so its rendered-vs-layout
+  // height ratio measures the effective zoom; applying the inverse to the
+  // panel restores the designed box with its internal scroll region intact.
+  // At normal zoom the ratio is 1 and no style is applied.
+  // The body-attribute MutationObserver alone is not a prompt trigger: in
+  // Firefox its delivery of a body `zoom` change lags by seconds, so the
+  // panel stays uncompensated past the containment assert while a
+  // ResizeObserver on the viewport-locked overlay fires in ~50ms (body zoom
+  // always changes the overlay's rendered box). Setting the panel zoom never
+  // resizes the overlay itself, so the observer cannot loop on its own
+  // correction and the compensation stays idempotent.
+  useEffect(() => {
+    if (!showForm) return
+    function compensateZoom() {
+      const panel = dialogRef.current
+      const scope = panel?.parentElement
+      if (!panel || !scope) return
+      const layoutHeight = scope.offsetHeight
+      const renderedHeight = scope.getBoundingClientRect().height
+      if (!layoutHeight || !renderedHeight) return
+      const effectiveZoom = renderedHeight / layoutHeight
+      if (!Number.isFinite(effectiveZoom) || effectiveZoom <= 0) return
+      if (Math.abs(effectiveZoom - 1) < 0.02) {
+        if (panel.style.zoom) panel.style.zoom = ''
+        return
+      }
+      const next = String(1 / effectiveZoom)
+      if (panel.style.zoom !== next) panel.style.zoom = next
+    }
+
+    compensateZoom()
+    const observer = new MutationObserver(compensateZoom)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] })
+    let overlayObserver: ResizeObserver | null = null
+    const overlay = dialogRef.current?.parentElement
+    if (overlay && typeof ResizeObserver !== 'undefined') {
+      overlayObserver = new ResizeObserver(compensateZoom)
+      overlayObserver.observe(overlay)
+    }
+    window.addEventListener('resize', compensateZoom)
+    return () => {
+      observer.disconnect()
+      overlayObserver?.disconnect()
+      window.removeEventListener('resize', compensateZoom)
+      if (dialogRef.current) dialogRef.current.style.zoom = ''
+    }
+  }, [showForm])
 
   // Keep the focused field visible when the on-screen keyboard shrinks the viewport or validation
   // messages grow the scrollable body.
@@ -703,20 +795,20 @@ export default function Members() {
   const hasAnyFilter = hasServerFilters || hasClientFilters
 
   return (
-    <div className="page members-page space-y-6">
+    <div className="page members-page min-w-0 max-w-full space-y-6 overflow-x-clip">
       <div className="page-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('members.title')}</h1>
           <p className="mt-1 text-sm text-ink-secondary">{t('members.description')}</p>
         </div>
         {canCreate && (
-          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => openCreate(e.currentTarget)}><PlusIcon size={14} /> {t('members.addMember')}</button>
+          <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent-strong bg-accent-strong text-on-accent shadow-sm hover:bg-accent-strong" onClick={(e) => openCreate(e.currentTarget)}><PlusIcon size={14} /> {t('members.addMember')}</button>
         )}
       </div>
 
-      <div role="toolbar" aria-label="Member filters and actions" className="members-toolbar flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card">
-        <div className="members-filter-group flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-50 max-w-xs">
+      <div role="toolbar" aria-label="Member filters and actions" className="members-toolbar flex min-w-0 max-w-full flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-4 shadow-card">
+        <div className="members-filter-group flex min-w-full flex-1 flex-wrap items-center gap-2.5 sm:min-w-0">
+        <div className="relative min-w-0 max-w-xs grow basis-24 max-sm:basis-full">
           <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
             <SearchIcon size={15} />
           </span>
@@ -739,7 +831,7 @@ export default function Members() {
         <SelectFilter value={genderFilter} onChange={setGenderFilter} options={GENDERS} placeholder="Gender" />
         <SelectFilter value={statusFilter} onChange={setStatusFilter} options={STATUSES} placeholder="Status" />
         </div>
-        <div className="members-sort-group flex flex-wrap items-center gap-2 ml-auto">
+        <div className="members-sort-group flex min-w-0 max-w-full flex-wrap items-center gap-2 ml-auto">
           {hasAnyFilter && (
             <button className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-line rounded-sm bg-surface text-ink-secondary cursor-pointer font-inherit transition-colors duration-120"onMouseEnter={(e) => e.currentTarget.style.background = 'var(--color-page)'}
               onMouseLeave={(e) => e.currentTarget.style.background = 'var(--color-surface)'}
@@ -847,16 +939,17 @@ export default function Members() {
                       </td>
                       <td className="members-cell px-3 lg:px-5 py-4 text-right settings-td-actions">
                         <div className="flex items-center gap-1">
-                          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="View" aria-label="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
+                          <button tabIndex={0} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="View" aria-label="View" onClick={(e) => { e.stopPropagation(); navigate(`/members/${p.id}`) }}>
                             <EyeIcon size={15} />
                           </button>
                           {canEditRow && (
-                            <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="Edit" aria-label="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
+                            <button tabIndex={0} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon" data-tooltip="Edit" aria-label="Edit" onClick={(e) => { e.stopPropagation(); openEdit(p, e.currentTarget) }}>
                               <EditIcon size={14} />
                             </button>
                           )}
                           {canMakeAdminRow && p.church?.id && (
                             <button
+                              tabIndex={0}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon"
                               data-tooltip={isAdmin ? 'Church admin' : 'Make admin'} aria-label={isAdmin ? 'Church admin' : 'Make admin'}
                               style={{
@@ -877,6 +970,7 @@ export default function Members() {
                           )}
                           {canDeleteRow && (
                             <button
+                              tabIndex={0}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface btn-icon"
                               data-tooltip="Delete" aria-label="Delete"
                               onClick={(e) => { e.stopPropagation(); setDeleteTarget(p) }}
@@ -896,7 +990,7 @@ export default function Members() {
           )}
 
           {isNarrowViewport && (
-          <div className="members-cards grid gap-3">
+          <div className="members-cards grid min-w-0 max-w-full grid-cols-1 gap-3">
             {filtered.map((p) => {
               const baptised = getBaptised(p)
               const initials = `${(p.firstName || '')[0] || ''}${(p.lastName || '')[0] || ''}`.toUpperCase()
@@ -910,7 +1004,7 @@ export default function Members() {
               const canMakeAdminRow = canMakeAdmin && !isSelf
               const churchAlreadyHasAdmin = !isAdmin && !!p.church?.id && churchHasAdmin.get(p.church.id)
               return (
-                <article key={p.id} className="members-card rounded-card border border-line bg-surface p-4 shadow-card">
+                <article key={p.id} className="members-card min-w-0 max-w-full overflow-hidden rounded-card border border-line bg-surface p-4 shadow-card">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{
                       background: isAdmin
@@ -932,33 +1026,34 @@ export default function Members() {
                       {p.emailAddress && <div className="members-meta overflow-hidden text-ellipsis whitespace-nowrap text-xs text-ink-muted">{p.emailAddress}</div>}
                     </div>
                   </div>
-                  <dl className="mt-3 space-y-1.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-ink-muted">Phone</dt>
-                      <dd className="text-ink-secondary">{p.tel || '—'}</dd>
+                  <dl className="mt-3 min-w-0 space-y-1.5 text-xs">
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <dt className="shrink-0 text-ink-muted">Phone</dt>
+                      <dd className="min-w-0 break-words text-right text-ink-secondary">{p.tel || '—'}</dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-ink-muted">Church</dt>
-                      <dd className="text-ink-secondary">{churchName || '—'}</dd>
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <dt className="shrink-0 text-ink-muted">Church</dt>
+                      <dd className="min-w-0 break-words text-right text-ink-secondary">{churchName || '—'}</dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-ink-muted">Status</dt>
-                      <dd className="font-semibold" style={{ color: baptised ? 'var(--color-success)' : 'var(--color-ink-muted)' }}>
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <dt className="shrink-0 text-ink-muted">Status</dt>
+                      <dd className="min-w-0 break-words text-right font-semibold" style={{ color: baptised ? 'var(--color-success)' : 'var(--color-ink-muted)' }}>
                         {baptised ? 'Communicant' : 'Non-communicant'}
                       </dd>
                     </div>
                   </dl>
-                  <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-                    <button className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" aria-label="View" onClick={() => navigate(`/members/${p.id}`)}>
+                  <div className="mt-3 flex min-w-0 max-w-full flex-wrap items-center gap-2 border-t border-line pt-3">
+                    <button tabIndex={0} className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="View" aria-label="View" onClick={() => navigate(`/members/${p.id}`)}>
                       <EyeIcon size={15} />
                     </button>
                     {canEditRow && (
-                      <button className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="Edit" aria-label="Edit" onClick={(e) => openEdit(p, e.currentTarget)}>
+                      <button tabIndex={0} className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" data-tooltip="Edit" aria-label="Edit" onClick={(e) => openEdit(p, e.currentTarget)}>
                         <EditIcon size={14} />
                       </button>
                     )}
                     {canMakeAdminRow && p.church?.id && (
                       <button
+                        tabIndex={0}
                         className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
                         data-tooltip={isAdmin ? 'Church admin' : 'Make admin'} aria-label={isAdmin ? 'Church admin' : 'Make admin'}
                         style={{
@@ -976,6 +1071,7 @@ export default function Members() {
                     )}
                     {canDeleteRow && (
                       <button
+                        tabIndex={0}
                         className="btn-icon members-touch inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink border-danger/30 text-danger hover:bg-danger-surface"
                         data-tooltip="Delete" aria-label="Delete"
                         onClick={() => setDeleteTarget(p)}
@@ -1069,10 +1165,10 @@ export default function Members() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={requestClose}>
+        <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={requestClose}>
           <div
             ref={dialogRef}
-            className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
+            className="my-auto flex max-h-dialog w-full min-w-0 max-w-3xl shrink-0 flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog"
             role="dialog"
             aria-modal="true"
             aria-labelledby={dialogTitleId}

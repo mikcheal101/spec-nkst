@@ -33,7 +33,7 @@ function CollapsibleCard({ title, count, defaultOpen = false, onAdd, children }:
   const [open, setOpen] = useState(defaultOpen)
   const panelId = useId()
   return (
-    <section className={`min-w-0 rounded-card border border-line bg-surface shadow-card cd-card ${open ? '' : ''}`}>
+    <section className={`min-w-0 max-w-full rounded-card border border-line bg-surface shadow-card cd-card ${open ? '' : ''}`}>
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 cd-card-header">
         <h2 className="text-base font-semibold text-ink cd-card-title">
           <button type="button" className="flex items-center gap-2" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
@@ -48,7 +48,7 @@ function CollapsibleCard({ title, count, defaultOpen = false, onAdd, children }:
           </button>
         )}
       </header>
-      <div className="p-5 cd-card-body" id={panelId}>{children}</div>
+      <div className="min-w-0 p-5 cd-card-body" id={panelId}>{children}</div>
     </section>
   )
 }
@@ -107,18 +107,18 @@ function SearchableTable<T extends Record<string, any>>({
   const colCount = columns.length + (actions ? 1 : 0)
 
   return (
-    <div className="w-full border-collapse text-sm">
+    <div className="w-full min-w-0 max-w-full border-collapse text-sm">
       <div className="relative st-search">
         <SearchIcon size={16} />
         <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-3 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={searchPlaceholder} />
         {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => setQuery('')} tabIndex={-1}><XIcon size={14} /></button>}
       </div>
-      <div className="overflow-x-auto">
+      <div className="min-w-0 max-w-full overflow-x-auto">
         <table className="w-full table-fixed border-collapse text-sm st-grid">
           <thead>
             <tr>
-              {columns.map((col) => <th key={col.key} className="text-left">{col.header}</th>)}
-              {actions && <th className="w-24 text-right">Actions</th>}
+              {columns.map((col) => <th key={col.key} className="sticky top-0 z-10 bg-surface text-left">{col.header}</th>)}
+              {actions && <th className="sticky top-0 z-10 w-24 bg-surface text-right">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -127,7 +127,7 @@ function SearchableTable<T extends Record<string, any>>({
             )}
             {paged.map((item, i) => (
               <tr key={(item as any).id ?? (item as any).assignmentId ?? i}>
-                {columns.map((col) => <td key={col.key} className="text-left">{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
+                {columns.map((col) => <td key={col.key} className="break-words text-left">{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
                 {actions && (
                   <td className="w-24 text-right">
                     <div className="flex items-center gap-1">
@@ -373,7 +373,7 @@ function AssignPersonModal({
           </button>
         </form>
 
-        <div className="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+        <div className="min-w-0 max-w-full overflow-x-auto rounded-card border border-line bg-surface shadow-card">
           {!searched ? (
             <p className="text-xs text-ink-muted">Enter search criteria above and click Search to find people.</p>
           ) : paged.length === 0 ? (
@@ -647,7 +647,7 @@ export default function ChurchDetail() {
 
   if (churchLoading) {
     return (
-      <div className="space-y-6 cd-page">
+      <div className="tier-container min-w-0 max-w-full space-y-6 overflow-x-clip cd-page">
         <div className="p-6">
           <Skeleton.Card rows={2} />
           <div className="mt-6">
@@ -660,7 +660,7 @@ export default function ChurchDetail() {
 
   if (!church) {
     return (
-      <div className="space-y-6 cd-page">
+      <div className="tier-container min-w-0 max-w-full space-y-6 overflow-x-clip cd-page">
         <div className="p-6 text-center text-sm text-ink-muted cd-empty">
           <h1>{t('churches.notFound')}</h1>
           <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => navigate('/churches')}>
@@ -723,8 +723,8 @@ export default function ChurchDetail() {
   ]
 
   return (
-    <div className="space-y-6 cd-page">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
+    <div className="tier-container min-w-0 max-w-full space-y-6 overflow-x-clip cd-page">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
         <button className="text-info hover:underline cd-breadcrumb-link" onClick={() => navigate('/churches')}>
           <ArrowLeftIcon size={14} /> Churches
         </button>
@@ -732,7 +732,7 @@ export default function ChurchDetail() {
         <span className="font-medium text-ink cd-breadcrumb-current">{c.name}</span>
       </nav>
 
-      <div className="rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
+      <div className="min-w-0 max-w-full rounded-card border border-line bg-surface p-6 shadow-card cd-hero">
         <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
           <h1 className="text-xl font-semibold text-ink cd-hero-title">{c.name}</h1>
           <span className="inline-flex items-center rounded-pill bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info cd-hero-badge">#{c.id}</span>
@@ -744,7 +744,7 @@ export default function ChurchDetail() {
           )}
         </div>
         <p className="text-sm text-ink-secondary cd-hero-address">{c.address}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 cd-hero-meta">
+        <div className="mt-4 grid min-w-0 max-w-full gap-3 sm:grid-cols-2 lg:grid-cols-4 cd-hero-meta">
           <div className="flex flex-col gap-1 rounded-md bg-surface-muted px-3 py-2 cd-hero-meta-item">
             <span className="text-label font-semibold uppercase tracking-wide text-ink-muted cd-hero-meta-label">Parent Church</span>
             <span className="text-sm font-medium text-ink cd-hero-meta-value">{parentName()}</span>
@@ -760,7 +760,7 @@ export default function ChurchDetail() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2 cd-tables">
+      <div className="grid min-w-0 max-w-full gap-4 lg:grid-cols-2 cd-tables">
         {visiblePositions.map((key) => (
           <CollapsibleCard key={key} title={key.charAt(0).toUpperCase() + key.slice(1)} count={c[key]?.length ?? 0} onAdd={() => setAssignTarget(key)}>
             <SearchableTable

@@ -76,16 +76,16 @@ export default function Dashboard() {
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-clip">
       <div className="rounded-card border border-accent/20 bg-accent/5 p-5 text-center">
         <div className="text-base italic text-ink-secondary">&ldquo;{counters?.dailyMessage ?? t('verses.' + (new Date().getDate() % 5) + '.text')}&rdquo;</div>
         {!counters?.dailyMessage && <div className="mt-2 text-xs font-semibold text-ink-secondary verse-ref">&mdash; {t('verses.' + (new Date().getDate() % 5) + '.ref')}</div>}
       </div>
 
-      <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">{t('dashboard.welcome', { username: user?.username })}</h1>
-      <p className="mt-1 text-sm text-ink-secondary page-subtitle">{t('dashboard.description')}</p>
+      <h1 className="page-title min-w-0 max-w-full break-words text-2xl font-semibold tracking-tight text-ink">{t('dashboard.welcome', { username: user?.username })}</h1>
+      <p className="mt-1 min-w-0 max-w-full break-words text-sm text-ink-secondary page-subtitle">{t('dashboard.description')}</p>
 
-      <div className="stats-row grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="stats-row grid min-w-0 max-w-full gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {isLoading ? (
           <>
             <Skeleton.Card rows={2} />
@@ -104,10 +104,10 @@ export default function Dashboard() {
             {kpis.map((kpi) => (
               <div
                 key={kpi.key}
-                className="relative rounded-card border border-line bg-surface p-5 shadow-card stat-card"
+                className="relative min-w-0 max-w-full rounded-card border border-line bg-surface p-5 shadow-card stat-card"
               >
-                <div className="text-sm font-medium text-ink-secondary stat-card-label">{kpi.label}</div>
-                <div className="mt-3 text-3xl font-bold tabular-nums text-ink stat-card-value">{kpi.value}</div>
+                <div className="min-w-0 max-w-full break-words text-sm font-medium text-ink-secondary stat-card-label">{kpi.label}</div>
+                <div className="mt-3 min-w-0 max-w-full break-words text-3xl font-bold tabular-nums text-ink stat-card-value">{kpi.value}</div>
               </div>
             ))}
           </>
@@ -117,22 +117,22 @@ export default function Dashboard() {
       {isLoading ? (
         <Skeleton.Table rows={4} cols={4} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h2><UsersIcon size={16} /> {t('dashboard.members')}</h2>
-            <p>{t('dashboard.membersDesc')}</p>
+        <div className="grid min-w-0 max-w-full gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="min-w-0 max-w-full rounded-card border border-line bg-surface p-5 shadow-card">
+            <h2 className="min-w-0 max-w-full break-words"><UsersIcon size={16} /> {t('dashboard.members')}</h2>
+            <p className="min-w-0 max-w-full break-words">{t('dashboard.membersDesc')}</p>
           </div>
-          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h2><BanknoteIcon size={16} /> {t('dashboard.contributions')}</h2>
-            <p>{t('dashboard.contributionsDesc')}</p>
+          <div className="min-w-0 max-w-full rounded-card border border-line bg-surface p-5 shadow-card">
+            <h2 className="min-w-0 max-w-full break-words"><BanknoteIcon size={16} /> {t('dashboard.contributions')}</h2>
+            <p className="min-w-0 max-w-full break-words">{t('dashboard.contributionsDesc')}</p>
           </div>
-          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h2><ChurchIcon size={16} /> {t('dashboard.churches')}</h2>
-            <p>{t('dashboard.churchesDesc')}</p>
+          <div className="min-w-0 max-w-full rounded-card border border-line bg-surface p-5 shadow-card">
+            <h2 className="min-w-0 max-w-full break-words"><ChurchIcon size={16} /> {t('dashboard.churches')}</h2>
+            <p className="min-w-0 max-w-full break-words">{t('dashboard.churchesDesc')}</p>
           </div>
-          <div className="rounded-card border border-line bg-surface p-5 shadow-card">
-            <h2><ClipboardIcon size={16} /> {t('dashboard.projects')}</h2>
-            <p>{t('dashboard.projectsDesc')}</p>
+          <div className="min-w-0 max-w-full rounded-card border border-line bg-surface p-5 shadow-card">
+            <h2 className="min-w-0 max-w-full break-words"><ClipboardIcon size={16} /> {t('dashboard.projects')}</h2>
+            <p className="min-w-0 max-w-full break-words">{t('dashboard.projectsDesc')}</p>
           </div>
         </div>
       )}

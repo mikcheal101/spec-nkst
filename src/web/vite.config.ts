@@ -66,8 +66,9 @@ export default defineConfig({
        * measured in specs/010-church-search-live-sync/coverage-baseline.md.
        * `Settings.tsx` and `PastorDetail.tsx` were only edited for lint
        * compliance (escaped entities / a stale disable comment), not for this
-       * feature, so they keep their pre-existing baseline. No in-scope file is
-       * excluded here.
+       * feature, so they keep their pre-existing baseline. `ChurchDetail.tsx`
+       * is in-scope (edited for this feature) and is therefore NOT excluded
+       * here; it must clear its per-file threshold below.
        */
       exclude: [
         'src/test/**',
@@ -79,7 +80,6 @@ export default defineConfig({
         'src/main.tsx',
         'src/shared/index.ts',
         'src/hooks/useConfig.ts',
-        'src/pages/ChurchDetail.tsx',
         'src/pages/PersonDetail.tsx',
         'src/pages/Settings.tsx',
         'src/pages/Notifications.tsx',
@@ -103,6 +103,7 @@ export default defineConfig({
         'src/hooks/useDashboard.ts': { statements: 95, branches: 95, functions: 95, lines: 95 },
         'src/hooks/useAnnouncements.ts': { statements: 95, branches: 95, functions: 95, lines: 95 },
         'src/pages/Churches.tsx': { statements: 95, branches: 95, functions: 95, lines: 95 },
+        'src/pages/ChurchDetail.tsx': { statements: 95, branches: 95, functions: 95, lines: 95 },
         'src/pages/Dashboard.tsx': { statements: 95, branches: 95, functions: 95, lines: 95 },
         'src/pages/SearchResults.tsx': { statements: 95, branches: 95, functions: 95, lines: 95 },
         'src/services/api.ts': { statements: 95, branches: 95, functions: 95, lines: 95 },

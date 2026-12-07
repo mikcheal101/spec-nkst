@@ -1,9 +1,17 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../shared/i18n/i18n'
+import Profile from './Profile'
+import { ApiError } from '../shared/utils/error'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}))
+/**
+ * Profile account-section behavior tests (post-remediation).
+ *
+ * Runs against the REAL locale bundles (no `react-i18next` identity mock):
+ * every assertion uses translated human copy, and an after-each scan fails
+ * the file if a raw i18n key ever renders again (contracts/screen-layout.md §1).
+ */
+
 vi.mock('react-router-dom', () => ({
   Link: ({ to, children }: any) => <a href={to}>{children}</a>,
 }))
@@ -39,8 +47,46 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: mockUser, updateProfileContext: vi.fn() }),
 }))
 
-import Profile from './Profile'
-import { ApiError } from '../shared/utils/error'
+/** Mirrors the T006 locale-scan helper (e2e/helpers/locale-scan.ts): per-text-node
+ *  collection, so element-boundary concatenation can never forge a dotted key. */
+// eslint-disable-next-line security/detect-unsafe-regex -- mirrors the vetted T006 helper pattern
+const RAW_KEY_PATTERN = /\b[a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)+\b/g
+const NON_KEY_TAILS = new Set([
+  'com', 'org', 'net', 'io', 'dev', 'app', 'json',
+  'ts', 'tsx', 'js', 'css', 'html', 'svg', 'png', 'jpg',
+])
+const PROSE_ABBREVIATIONS = new Set(['e.g', 'i.e'])
+const NON_RENDERED_TAGS = new Set(['script', 'style', 'noscript', 'option'])
+
+function collectRawI18nKeys(): string[] {
+  const found = new Set<string>()
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node) {
+    const text = node.nodeValue ?? ''
+    const parent = (node as Text).parentElement
+    if (text.trim() && parent && !NON_RENDERED_TAGS.has(parent.tagName.toLowerCase())) {
+      for (const match of text.match(RAW_KEY_PATTERN) ?? []) {
+        const tail = match.split('.').pop()?.toLowerCase() ?? ''
+        if (NON_KEY_TAILS.has(tail)) continue
+        if (PROSE_ABBREVIATIONS.has(match.toLowerCase())) continue
+        found.add(match)
+      }
+    }
+    node = walker.nextNode()
+  }
+  return [...found].sort()
+}
+
+function expectNoRawI18nKeys() {
+  const keys = collectRawI18nKeys()
+  expect(keys, `raw i18n keys visible: ${keys.join(', ')}`).toEqual([])
+}
+
+/** Scope queries to the account section: the personal-info form below reuses labels like Email. */
+async function accountSection() {
+  return within(await screen.findByTestId('account-profile-section'))
+}
 
 function completeStatus(overrides: Record<string, unknown> = {}) {
   return {
@@ -73,31 +119,34 @@ describe('Profile account section', () => {
   it('displays the persisted onboarding profile after onboarding', async () => {
     render(<Profile />)
 
-    expect(await screen.findByTestId('account-profile-section')).toBeInTheDocument()
-    expect(screen.getByLabelText('onboarding.fields.fullName')).toHaveValue('Ada N. Operator')
-    expect(screen.getByLabelText('onboarding.fields.email')).toHaveValue('ada@example.org')
-    expect(screen.getByLabelText('onboarding.fields.phoneNumber')).toHaveValue('08012345678')
+    const section = await accountSection()
+    expect(section.getByRole('heading', { name: 'Account profile' })).toBeInTheDocument()
+    expect(section.getByLabelText('Full name')).toHaveValue('Ada N. Operator')
+    expect(section.getByLabelText('Email')).toHaveValue('ada@example.org')
+    expect(section.getByLabelText('Phone number')).toHaveValue('08012345678')
+    expectNoRawI18nKeys()
   })
 
   it('warns before sending an explicit clear and requires a second save', async () => {
     const user = userEvent.setup()
     render(<Profile />)
 
-    await screen.findByTestId('account-profile-section')
-    const clearButtons = screen.getAllByText('profile.account.clear')
+    const section = await accountSection()
+    const clearButtons = section.getAllByText('Clear')
     await user.click(clearButtons[1]) // email
     await user.click(screen.getByTestId('account-profile-save'))
 
     expect(mockUpdateAccount).not.toHaveBeenCalled()
-    expect(screen.getByText('profile.account.clearWarning')).toBeInTheDocument()
-    expect(screen.getByText('profile.account.confirmClear')).toBeInTheDocument()
+    expect(section.getByText('Clearing this field will re-arm onboarding. Save again to confirm.')).toBeInTheDocument()
+    expect(section.getByText('Confirm clear')).toBeInTheDocument()
 
-    await user.click(screen.getByText('profile.account.confirmClear'))
+    await user.click(section.getByText('Confirm clear'))
     await waitFor(() => expect(mockUpdateAccount).toHaveBeenCalledWith({
       fullName: 'Ada N. Operator',
       email: '',
       phoneNumber: '08012345678',
     }))
+    expectNoRawI18nKeys()
   })
 
   it('cannot silently remove a field while already incomplete and shows guidance', async () => {
@@ -108,24 +157,27 @@ describe('Profile account section', () => {
     }))
     render(<Profile />)
 
-    expect(await screen.findByText('profile.account.incomplete')).toBeInTheDocument()
-    expect(screen.getByText('profile.account.goToOnboarding')).toBeInTheDocument()
-    const clearButtons = screen.getAllByText('profile.account.clear') as HTMLButtonElement[]
+    const section = await accountSection()
+    expect(await section.findByText('Your profile is incomplete. Finish onboarding to continue.')).toBeInTheDocument()
+    expect(section.getByText('Go to onboarding')).toBeInTheDocument()
+    const clearButtons = section.getAllByText('Clear') as HTMLButtonElement[]
     expect(clearButtons.every((button) => button.disabled)).toBe(true)
+    expectNoRawI18nKeys()
   })
 
   it('shows conflict guidance for email and phone without disclosing the other account', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<Profile />)
-    await screen.findByTestId('account-profile-section')
+    let section = await accountSection()
 
     mockUpdateAccount.mockRejectedValueOnce(new ApiError('email', {
       status: 409,
       code: 'EMAIL_ALREADY_EXISTS',
     }))
-    await user.type(screen.getByLabelText('onboarding.fields.email'), '.other')
+    await user.type(section.getByLabelText('Email'), '.other')
     await user.click(screen.getByTestId('account-profile-save'))
-    expect(await screen.findByText('onboarding.conflicts.email')).toBeInTheDocument()
+    expect(await section.findByText('That email address is already in use')).toBeInTheDocument()
+    expectNoRawI18nKeys()
     unmount()
 
     mockUpdateAccount.mockRejectedValueOnce(new ApiError('phone', {
@@ -133,46 +185,50 @@ describe('Profile account section', () => {
       code: 'PHONE_ALREADY_EXISTS',
     }))
     render(<Profile />)
-    await screen.findByTestId('account-profile-section')
-    await user.type(screen.getByLabelText('onboarding.fields.phoneNumber'), '9')
+    section = await accountSection()
+    await user.type(section.getByLabelText('Phone number'), '9')
     await user.click(screen.getByTestId('account-profile-save'))
-    expect(await screen.findByText('onboarding.conflicts.phone')).toBeInTheDocument()
+    expect(await section.findByText('That phone number is already in use')).toBeInTheDocument()
+    expectNoRawI18nKeys()
   })
 
   it('shows the explicit-clear rejection after the confirmation step', async () => {
     const user = userEvent.setup()
     render(<Profile />)
-    await screen.findByTestId('account-profile-section')
+    const section = await accountSection()
 
-    await user.click(screen.getAllByText('profile.account.clear')[1])
+    await user.click(section.getAllByText('Clear')[1])
     await user.click(screen.getByTestId('account-profile-save'))
-    expect(screen.getByText('profile.account.clearWarning')).toBeInTheDocument()
+    expect(section.getByText('Clearing this field will re-arm onboarding. Save again to confirm.')).toBeInTheDocument()
 
     mockUpdateAccount.mockRejectedValueOnce(new ApiError('clear', {
       status: 400,
       code: 'PROFILE_CLEAR_NOT_ALLOWED',
     }))
-    await user.click(screen.getByText('profile.account.confirmClear'))
-    expect(await screen.findByText('profile.account.clearNotAllowed')).toBeInTheDocument()
+    await user.click(section.getByText('Confirm clear'))
+    expect(await section.findByText('This field cannot be cleared while your profile is incomplete')).toBeInTheDocument()
+    expectNoRawI18nKeys()
   })
 
   it('shows the API message or the generic save fallback for other failures', async () => {
     const user = userEvent.setup()
     const { unmount } = render(<Profile />)
-    await screen.findByTestId('account-profile-section')
+    let section = await accountSection()
 
     mockUpdateAccount.mockRejectedValueOnce(new ApiError('Profile service unavailable', { status: 503 }))
-    await user.type(screen.getByLabelText('onboarding.fields.fullName'), '!')
+    await user.type(section.getByLabelText('Full name'), '!')
     await user.click(screen.getByTestId('account-profile-save'))
-    expect(await screen.findByText('Profile service unavailable')).toBeInTheDocument()
+    expect(await section.findByText('Profile service unavailable')).toBeInTheDocument()
+    expectNoRawI18nKeys()
     unmount()
 
     mockUpdateAccount.mockRejectedValueOnce(new Error('socket closed'))
     render(<Profile />)
-    await screen.findByTestId('account-profile-section')
-    await user.type(screen.getByLabelText('onboarding.fields.fullName'), '!')
+    section = await accountSection()
+    await user.type(section.getByLabelText('Full name'), '!')
     await user.click(screen.getByTestId('account-profile-save'))
-    expect(await screen.findByText('profile.account.saveFailed')).toBeInTheDocument()
+    expect(await section.findByText('Could not save your account profile')).toBeInTheDocument()
+    expectNoRawI18nKeys()
   })
 
   it('renders nothing while the status is loading or absent', () => {
@@ -184,15 +240,17 @@ describe('Profile account section', () => {
     mockStatus.mockReturnValue({ data: undefined, isLoading: false })
     render(<Profile />)
     expect(screen.queryByTestId('account-profile-section')).not.toBeInTheDocument()
+    expectNoRawI18nKeys()
   })
 
   it('falls back to empty fields when persisted values are null', async () => {
     mockStatus.mockReturnValue(completeStatus({ fullName: null, email: null, phoneNumber: null }))
     render(<Profile />)
 
-    await screen.findByTestId('account-profile-section')
-    expect(screen.getByLabelText('onboarding.fields.fullName')).toHaveValue('')
-    expect(screen.getByLabelText('onboarding.fields.email')).toHaveValue('')
-    expect(screen.getByLabelText('onboarding.fields.phoneNumber')).toHaveValue('')
+    const section = await accountSection()
+    expect(section.getByLabelText('Full name')).toHaveValue('')
+    expect(section.getByLabelText('Email')).toHaveValue('')
+    expect(section.getByLabelText('Phone number')).toHaveValue('')
+    expectNoRawI18nKeys()
   })
 })

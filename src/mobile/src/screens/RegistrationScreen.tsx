@@ -1,9 +1,10 @@
 import { useState, useRef } from 'react'
-import { View, Text, TextInput, Pressable, FlatList, ScrollView, Alert, ActivityIndicator, Switch, StyleSheet } from 'react-native'
+import { View, Text, TextInput, Pressable, ScrollView, Alert, ActivityIndicator, Switch, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native'
 import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useFeatureFlag } from '../featureFlags'
 import { useBaptism } from '../hooks/useBaptism'
+import { colors, spacing, radius, typography } from '../theme/tokens'
 
 interface Church {
   id: string
@@ -15,6 +16,10 @@ const initialChurches: Church[] = [
   { id: '2', name: 'Surulere Church' },
   { id: '3', name: 'Mainland Church' },
 ]
+
+// Minimum touch target height (WCAG 44px). No token exists for this in
+// theme/tokens.ts, so a single named constant is used instead of literals.
+const MIN_TOUCH_TARGET = 44
 
 // No stack navigator is declared in this app and neither
 // @react-navigation/stack nor @react-navigation/native-stack is installed,
@@ -116,161 +121,199 @@ export const RegistrationScreen = () => {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Register</Text>
-      </View>
-      <View style={styles.inputGroup}>
-        <TextInput
-          placeholder="Username (phone/card number)"
-          value={username}
-          onChangeText={setUsername}
-          style={styles.input}
-          autoCapitalize="none"
-        />
-        <TextInput
-          placeholder="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          style={styles.input}
-        />
-      </View>
-      <View style={styles.churchGroup}>
-        <Text style={styles.label}>Church</Text>
-        <FlatList
-          data={churches}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <Pressable
-              style={[
-                styles.churchButton,
-                selectedChurchId === item.id && styles.churchButtonActive,
-              ]}
-              onPress={() => setSelectedChurchId(item.id)}
-            >
-              <Text style={styles.churchText}>{item.name}</Text>
-            </Pressable>
-          )}
-        />
-      </View>
-      <View style={styles.baptismGroup}>
-        <Text style={styles.label}>
-          <Text>{isBaptised ? 'I am baptized' : 'I am not baptized'}</Text>
-        </Text>
-        <Switch
-          value={isBaptised}
-          onValueChange={setIsBaptised}
-          thumbColor="#f0f0f0"
-          trackColor={{ false: '#e0e0e0', true: '#e0e0e0' }}
-        />
-        {isBaptised && flagState && (
-          <View style={styles.baptismalNumberContainer}>
-            <Text style={styles.label}>Baptismal number</Text>
-            <TextInput
-              placeholder="Baptismal number"
-              value={baptismalNumber}
-              onChangeText={setBaptismalNumber}
-              style={styles.input}
-              autoCapitalize="none"
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    >
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <Text style={styles.title}>Register</Text>
+        </View>
+        <View style={styles.inputGroup}>
+          <TextInput
+            placeholder="Username (phone/card number)"
+            value={username}
+            onChangeText={setUsername}
+            style={styles.input}
+            autoCapitalize="none"
+            returnKeyType="next"
+            accessibilityLabel="Username, phone or card number"
+          />
+          <TextInput
+            placeholder="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            style={styles.input}
+            returnKeyType="done"
+            accessibilityLabel="Password"
+          />
+        </View>
+        <View style={styles.churchGroup}>
+          <Text style={styles.label}>Church</Text>
+          {churches.map(item => {
+            const selected = selectedChurchId === item.id
+            return (
+              <Pressable
+                key={item.id}
+                style={[styles.churchButton, selected && styles.churchButtonActive]}
+                onPress={() => setSelectedChurchId(item.id)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={item.name}
+                accessibilityState={{ selected }}
+              >
+                <Text style={[styles.churchText, selected && styles.churchTextActive]}>{item.name}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+        <View style={styles.baptismGroup}>
+          <Text style={styles.label}>
+            <Text>{isBaptised ? 'I am baptized' : 'I am not baptized'}</Text>
+          </Text>
+          <View style={styles.switchRow}>
+            <Switch
+              value={isBaptised}
+              onValueChange={setIsBaptised}
+              thumbColor={colors.switchThumb}
+              trackColor={{ false: colors.switchTrack, true: colors.switchTrack }}
+              accessibilityRole="switch"
+              accessibilityLabel="Baptized status"
             />
           </View>
-        )}
-      </View>
-      <Pressable
-        style={[
-          styles.submitButton,
-          submitted && styles.submitButtonDisabled,
-          isLoading && styles.submitButtonDisabled,
-        ]}
-        onPress={handleSubmit}
-      >
-        {isLoading ? (
-          <ActivityIndicator size="small" />
-        ) : (
-          <Text style={styles.submitText}>Submit</Text>
-        )}
-      </Pressable>
-    </ScrollView>
+          {isBaptised && flagState && (
+            <View style={styles.baptismalNumberContainer}>
+              <Text style={styles.label}>Baptismal number</Text>
+              <TextInput
+                placeholder="Baptismal number"
+                value={baptismalNumber}
+                onChangeText={setBaptismalNumber}
+                style={styles.input}
+                autoCapitalize="none"
+                returnKeyType="done"
+                accessibilityLabel="Baptismal number"
+              />
+            </View>
+          )}
+        </View>
+        <Pressable
+          style={[
+            styles.submitButton,
+            submitted && styles.submitButtonDisabled,
+            isLoading && styles.submitButtonDisabled,
+          ]}
+          onPress={handleSubmit}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Submit registration"
+          accessibilityState={{ disabled: submitted || isLoading }}
+        >
+          {isLoading ? (
+            <ActivityIndicator size="small" />
+          ) : (
+            <Text style={styles.submitText}>Submit</Text>
+          )}
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
   message: {
-    fontSize: 18,
-    color: '#666',
+    fontSize: typography.message,
+    color: colors.textSecondary,
   },
   scroll: {
-    padding: 20,
+    flexGrow: 1,
+    padding: spacing.screen,
   },
   header: {
-    marginBottom: 20,
+    marginBottom: spacing.screen,
     alignItems: 'center',
   },
   title: {
-    fontSize: 24,
+    fontSize: typography.title,
     fontWeight: 'bold',
-    marginBottom: 10,
+    marginBottom: spacing.titleGap,
   },
   inputGroup: {
-    marginBottom: 15,
+    marginBottom: spacing.group,
   },
   input: {
-    borderColor: '#ccc',
+    borderColor: colors.line,
     borderWidth: 1,
-    borderRadius: 4,
-    padding: 8,
-    fontSize: 16,
-    marginBottom: 8,
+    borderRadius: radius.control,
+    padding: spacing.control,
+    fontSize: typography.body,
+    marginBottom: spacing.control,
+    minHeight: MIN_TOUCH_TARGET,
   },
   churchGroup: {
-    marginBottom: 15,
+    marginBottom: spacing.group,
   },
   label: {
-    fontSize: 16,
-    marginBottom: 5,
+    fontSize: typography.body,
+    marginBottom: spacing.labelGap,
   },
   churchButton: {
-    borderColor: '#ccc',
+    borderColor: colors.line,
     borderWidth: 1,
-    borderRadius: 4,
-    padding: 8,
-    backgroundColor: '#f9f9f9',
+    borderRadius: radius.control,
+    padding: spacing.control,
+    backgroundColor: colors.surfaceMuted,
+    minHeight: MIN_TOUCH_TARGET,
+    justifyContent: 'center',
+    marginBottom: spacing.control,
   },
   churchButtonActive: {
     borderWidth: 2,
-    fontWeight: 'bold',
+    borderColor: colors.primary,
   },
   churchText: {
-    fontSize: 16,
+    fontSize: typography.body,
+  },
+  churchTextActive: {
+    fontWeight: 'bold',
   },
   baptismGroup: {
-    marginBottom: 15,
+    marginBottom: spacing.group,
+  },
+  switchRow: {
+    minHeight: MIN_TOUCH_TARGET,
+    justifyContent: 'center',
   },
   baptismalNumberContainer: {
-    marginBottom: 15,
+    marginBottom: spacing.group,
   },
   error: {
-    color: 'red',
-    marginBottom: 10,
+    color: colors.error,
+    marginBottom: spacing.titleGap,
   },
   submitButton: {
-    backgroundColor: '#0066ff',
-    padding: 12,
-    borderRadius: 4,
+    backgroundColor: colors.primary,
+    padding: spacing.button,
+    borderRadius: radius.control,
     alignItems: 'center',
-    marginTop: 10,
+    justifyContent: 'center',
+    minHeight: MIN_TOUCH_TARGET,
+    marginTop: spacing.titleGap,
   },
   submitButtonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: colors.line,
   },
   submitText: {
-    color: '#fff',
-    fontSize: 16,
+    color: colors.onPrimary,
+    fontSize: typography.body,
   },
 })

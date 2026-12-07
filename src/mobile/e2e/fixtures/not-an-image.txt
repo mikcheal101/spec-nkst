@@ -1,0 +1,1 @@
+This fixture is not an image. It is used to verify photo upload rejects non-image file types (FR-105).

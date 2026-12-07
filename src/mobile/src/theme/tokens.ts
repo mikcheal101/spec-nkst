@@ -9,11 +9,12 @@ export const colors = {
   surface: '#fff',
   surfaceMuted: '#f9f9f9',
   line: '#ccc',
+  text: '#1a1a1a',
   textSecondary: '#666',
   primary: '#0066ff',
   switchThumb: '#f0f0f0',
   switchTrack: '#e0e0e0',
-  error: 'red',
+  error: '#B00020',
   onPrimary: '#fff',
 } as const;
 

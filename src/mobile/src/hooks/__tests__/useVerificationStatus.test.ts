@@ -1,0 +1,127 @@
+/**
+ * T091 — Mobile verification-gate matcher tests (verification-contract section 4).
+ *
+ * Contract authority: `specs/019-member-mobile-onboarding/contracts/verification-contract.md`
+ *   - Section 4.4: a restricted feature denied by verification status returns
+ *     the canonical server envelope `{ status: 403, error: 'Forbidden',
+ *     code: 'STATUS_GATED', message, path, correlationId, ... }` — the machine
+ *     code lives in the `code` slot (`error` is the HTTP reason phrase).
+ *   - Legacy `{ status, error: <CODE>, message, requestId }` bodies (machine
+ *     code in `error`, `requestId` instead of `correlationId`) are still
+ *     recognised: the `code` slot wins, the legacy slot is tolerated.
+ *
+ * Fail-first contract (TDD): `isVerificationGatedError` in
+ * `../useVerificationStatus` currently matches `record.error === 'STATUS_GATED'`,
+ * so the canonical-envelope assertions below MUST FAIL until T091 switches the
+ * matcher to `errorCodeOf(record) === 'STATUS_GATED'`.
+ *
+ * Runner: Jest + React Native Testing Library per plan.md (R-08); strict TS.
+ */
+
+import {
+  isVerificationGatedError,
+  STATUS_ROUTE,
+  RESTRICTED_ROUTES,
+  canAccessRestricted,
+  shouldRedirectToStatus,
+} from '../useVerificationStatus';
+
+function canonicalGatedEnvelope(): Record<string, unknown> {
+  return {
+    status: 403,
+    error: 'Forbidden',
+    code: 'STATUS_GATED',
+    message: 'Verification is pending.',
+    path: '/api/v1/members/restricted',
+    correlationId: 'corr-gated-1',
+  };
+}
+
+describe('isVerificationGatedError (T091; verification-contract section 4)', () => {
+  it('matches the canonical 403 envelope carrying STATUS_GATED in the code slot', () => {
+    expect(isVerificationGatedError(canonicalGatedEnvelope())).toBe(true);
+  });
+
+  it('still recognises the legacy envelope carrying the code in `error` with a `requestId`', () => {
+    expect(
+      isVerificationGatedError({
+        status: 403,
+        error: 'STATUS_GATED',
+        message: 'Verification is pending.',
+        requestId: 'req-gated-1',
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects the same code on a different status (401 carries no STATUS_GATED denial)', () => {
+    expect(
+      isVerificationGatedError({
+        status: 401,
+        error: 'Unauthorized',
+        code: 'STATUS_GATED',
+        message: 'Verification is pending.',
+        path: '/api/v1/members/restricted',
+        correlationId: 'corr-gated-2',
+      }),
+    ).toBe(false);
+    expect(
+      isVerificationGatedError({
+        status: 401,
+        error: 'STATUS_GATED',
+        message: 'Verification is pending.',
+        requestId: 'req-gated-2',
+      }),
+    ).toBe(false);
+  });
+
+  it('rejects near-miss codes on 403', () => {
+    for (const code of ['STATUS_GATE', 'STATUS_GATED2', 'STATUS-GATED', 'status_gated']) {
+      expect(
+        isVerificationGatedError({
+          status: 403,
+          error: 'Forbidden',
+          code,
+          message: 'Verification is pending.',
+          path: '/api/v1/members/restricted',
+          correlationId: 'corr-gated-near-miss',
+        }),
+      ).toBe(false);
+    }
+  });
+
+  it('rejects other 403 codes and envelopes with no machine-code slot', () => {
+    expect(
+      isVerificationGatedError({
+        status: 403,
+        error: 'Forbidden',
+        code: 'ROTATION_REQUIRED',
+        message: 'Password rotation is required before continuing.',
+        path: '/api/v1/members/profile',
+        correlationId: 'corr-rotation-1',
+      }),
+    ).toBe(false);
+    expect(
+      isVerificationGatedError({
+        status: 403,
+        error: 'Forbidden',
+        message: 'Verification is pending.',
+        path: '/api/v1/members/restricted',
+        correlationId: 'corr-gated-no-code',
+      }),
+    ).toBe(false);
+    expect(isVerificationGatedError(null)).toBe(false);
+    expect(isVerificationGatedError('STATUS_GATED')).toBe(false);
+  });
+
+  it('keeps the surrounding gate constants intact', () => {
+    expect(STATUS_ROUTE).toBe('/status');
+    expect(RESTRICTED_ROUTES).toEqual([
+      '/restricted/contributions',
+      '/restricted/directory',
+      '/restricted/workflows',
+    ]);
+    expect(canAccessRestricted('verified')).toBe(true);
+    expect(canAccessRestricted('pending_verification')).toBe(false);
+    expect(shouldRedirectToStatus('pending_verification', '/restricted/contributions')).toBe(true);
+  });
+});

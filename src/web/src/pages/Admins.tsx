@@ -1,7 +1,8 @@
-import { useState, useMemo, type FormEvent } from 'react'
+import { useState, useMemo, useEffect, useId, useRef, type FormEvent } from 'react'
 import toast from 'react-hot-toast'
 import { usePeopleList } from '../hooks/usePeople'
 import { useUsers, useAssignRole, useRevokeRole, useRegister } from '../hooks/useAuth'
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock'
 import { useAuth } from '../context/AuthContext'
 import { useTranslation } from 'react-i18next'
 import Skeleton from '../shared/components/Skeleton'
@@ -14,7 +15,32 @@ import {
   UserPlusIcon,
 } from '../components/icons'
 
+/** Members-standard breakpoint: the directory table renders at 768px and above,
+ * stacked cards below. A JS media query (same 768px Tailwind `md` uses) keeps a
+ * single directory variant in the DOM per viewport instead of duplicating every
+ * row for assistive technology. */
+function useDesktopLayout() {
+  const query = '(min-width: 768px)'
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(query).matches
+      : true,
+  )
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const list = window.matchMedia(query)
+    setIsDesktop(list.matches)
+    const onChange = (event: MediaQueryListEvent) => setIsDesktop(event.matches)
+    list.addEventListener('change', onChange)
+    return () => list.removeEventListener('change', onChange)
+  }, [])
+  return isDesktop
+}
+
 const ADMIN_ROLE = 'CHURCH_ADMIN'
+
+/** Directory-level invite entry: opens the provisioning dialog without a member row. */
+const DIRECTORY_INVITE = -1
 
 export default function Admins() {
   const { t } = useTranslation()
@@ -31,12 +57,19 @@ export default function Admins() {
     temporaryPassword: string
     expiresAt: string
   } | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const dialogTitleId = useId()
+  const dialogBodyId = useId()
+  const dialogOpenerRef = useRef<HTMLElement | null>(null)
+  useBodyScrollLock(showCreate !== null)
+  const isDesktopLayout = useDesktopLayout()
 
   const { data: pageResponse, isLoading } = usePeopleList({
     search: query || undefined,
     size: 200,
   })
   const members = pageResponse?.content ?? []
+  const totalElements = pageResponse?.totalElements ?? members.length
 
   const { data: managedUsers = [], isLoading: usersLoading } = useUsers()
   // The auth governance list intentionally returns nothing to a church-scoped
@@ -54,6 +87,13 @@ export default function Admins() {
     }
     return map
   }, [managedUsers])
+
+  const inviteTarget = showCreate !== null && showCreate !== DIRECTORY_INVITE
+    ? members.find((m) => m.id === showCreate) ?? null
+    : null
+  const inviteTargetName = inviteTarget
+    ? [inviteTarget.firstName, inviteTarget.middleName, inviteTarget.lastName].filter(Boolean).join(' ')
+    : ''
 
   function getMemberStatus(member: typeof members[0]) {
     const uid = member.userId
@@ -100,6 +140,93 @@ export default function Admins() {
     }
   }
 
+  function renderMemberActions(m: (typeof members)[number]) {
+    const { hasAccount, isAdmin } = getMemberStatus(m)
+    if (governanceUnavailable) {
+      return <span className="text-ink-muted">—</span>
+    }
+    if (!hasAccount) {
+      return (
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={(e) => { dialogOpenerRef.current = e.currentTarget; setShowCreate(m.id) }}>
+          <UserPlusIcon size={14} /> Create Account
+        </button>
+      )
+    }
+    if (!isAdmin) {
+      return (
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" onClick={() => handleAssign(m.id, m.userId!)} disabled={assignMut.isPending}>
+          Make Admin
+        </button>
+      )
+    }
+    return (
+      <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted text-danger!"  onClick={() => handleRevoke(m.id, m.userId!)} disabled={revokeMut.isPending}>
+        Remove Admin
+      </button>
+    )
+  }
+
+  // Invite dialog shell: focus management mirrors ConfirmDialog (initial focus,
+  // ESC-to-cancel, Tab trap, focus-in guard, opener focus restore). All cancel
+  // paths only close the dialog; provisioning happens solely on form submit.
+  useEffect(() => {
+    if (showCreate === null) return
+    if (!dialogOpenerRef.current) {
+      dialogOpenerRef.current = document.activeElement as HTMLElement | null
+    }
+    document.getElementById('admin-invite-username')?.focus()
+
+    function focusableElements(): HTMLElement[] {
+      const dialog = dialogRef.current
+      if (!dialog) return []
+      return Array.from(dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ))
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setShowCreate(null)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const elements = focusableElements()
+      if (elements.length === 0) return
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      const active = document.activeElement
+      const inside = !!dialogRef.current?.contains(active)
+      const index = elements.indexOf(active as HTMLElement)
+      if (event.shiftKey) {
+        event.preventDefault()
+        if (!inside || index <= 0) last.focus()
+        else elements[index - 1].focus()
+        return
+      }
+      event.preventDefault()
+      if (!inside || index === -1 || index >= elements.length - 1) first.focus()
+      else elements[index + 1].focus()
+    }
+
+    function handleFocusIn(event: FocusEvent) {
+      const dialog = dialogRef.current
+      if (!dialog) return
+      if (event.target instanceof Node && dialog.contains(event.target)) return
+      focusableElements()[0]?.focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('focusin', handleFocusIn)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('focusin', handleFocusIn)
+      const opener = dialogOpenerRef.current
+      dialogOpenerRef.current = null
+      if (opener && opener !== document.body && typeof opener.focus === 'function') opener.focus()
+    }
+  }, [showCreate])
+
   const loading = isLoading || usersLoading
 
   return (
@@ -109,23 +236,35 @@ export default function Admins() {
           <h1 className="page-title text-2xl font-semibold tracking-tight text-ink">Church Admins</h1>
           <p className="mt-1 text-sm text-ink-secondary page-subtitle">Manage which members have church admin access</p>
         </div>
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-accent bg-accent text-on-accent shadow-sm hover:bg-accent-hover" onClick={(e) => { dialogOpenerRef.current = e.currentTarget; setShowCreate(DIRECTORY_INVITE) }}><UserPlusIcon size={14} /> Invite admin</button>
       </div>
 
-      <div className="relative max-w-xs mb-4">
-        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
-          <SearchIcon size={15} />
-        </span>
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search members..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150"/>
-        {query && (
-          <button aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0 search-clear"onClick={() => setQuery('')}
-          >
-            <XIcon size={13} />
-          </button>
-        )}
+      <div className="flex items-center gap-2.5 mb-4 flex-wrap admins-toolbar">
+        <div className="relative flex-1 min-w-50 max-w-xs">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none flex">
+            <SearchIcon size={15} />
+          </span>
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search members..." className="w-full pt-1.75 pr-8 pb-1.75 pl-8 border border-line rounded-sm bg-surface text-ink text-caption outline-none font-inherit transition-colors duration-150" onFocus={(e) => e.currentTarget.style.borderColor = 'var(--color-accent-strong)'}
+            onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
+          />
+          {query && (
+            <button aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0 search-clear" onClick={() => setQuery('')}
+            >
+              <XIcon size={13} />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-1 ml-auto">
+          {members.length > 0 && (
+            <span className="text-xs text-ink-muted whitespace-nowrap ml-1" aria-live="polite">
+              {members.length} of {totalElements}
+            </span>
+          )}
+        </div>
       </div>
 
       {governanceUnavailable && (
@@ -137,11 +276,13 @@ export default function Admins() {
       )}
 
       {loading && (
-        <Skeleton.Table rows={5} cols={5} />
+        <div className="pb-4">
+          <Skeleton.Table rows={5} cols={5} />
+        </div>
       )}
 
       {!loading && members.length === 0 && (
-        <div className="text-center px-4 py-16 text-ink-muted">
+        <div role="status" aria-live="polite" className="text-center px-4 py-16 text-ink-muted text-sm">
           <div className="w-12 h-12 rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center">
             <ShieldIcon size={14} />
           </div>
@@ -149,9 +290,9 @@ export default function Admins() {
         </div>
       )}
 
-      {!loading && members.length > 0 && (
-        <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+      {!loading && members.length > 0 && isDesktopLayout && (
+        <div className="overflow-x-auto settings-table-wrap">
+        <table className="w-full border-collapse text-sm settings-table">
           <thead>
             <tr>
               <th>Name</th>
@@ -159,7 +300,7 @@ export default function Admins() {
               <th>Church</th>
               <th>Auth Account</th>
               <th>Admin Status</th>
-              <th>Actions</th>
+              <th className="text-right settings-th-actions">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -168,7 +309,7 @@ export default function Admins() {
               const fullName = [m.firstName, m.middleName, m.lastName].filter(Boolean).join(' ')
               return (
                 <tr key={m.id}>
-                  <td className="font-medium">{fullName}</td>
+                  <td className="font-semibold">{fullName}</td>
                   <td>{m.tel || m.phoneNumber || '-'}</td>
                   <td>{m.church?.name || '-'}</td>
                   <td>
@@ -187,25 +328,10 @@ export default function Admins() {
                       <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">N/A</span>
                     )}
                   </td>
-                  <td className="flex items-center gap-1">
-                    {governanceUnavailable ? (
-                      <span className="text-ink-muted">—</span>
-                    ) : null}
-                    {!governanceUnavailable && !hasAccount && (
-                      <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => setShowCreate(m.id)}>
-                        <UserPlusIcon size={14} /> Create Account
-                      </button>
-                    )}
-                    {!governanceUnavailable && hasAccount && !isAdmin && (
-                      <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" onClick={() => handleAssign(m.id, m.userId!)} disabled={assignMut.isPending}>
-                        Make Admin
-                      </button>
-                    )}
-                    {!governanceUnavailable && hasAccount && isAdmin && (
-                      <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted text-danger!"  onClick={() => handleRevoke(m.id, m.userId!)} disabled={revokeMut.isPending}>
-                        Remove Admin
-                      </button>
-                    )}
+                  <td className="text-right settings-td-actions">
+                    <div className="flex items-center gap-1 justify-end">
+                      {renderMemberActions(m)}
+                    </div>
                   </td>
                 </tr>
               )
@@ -215,26 +341,78 @@ export default function Admins() {
         </div>
       )}
 
+      {!loading && members.length > 0 && !isDesktopLayout && (
+        <div className="grid gap-3 admins-cards">
+          {members.map((m) => {
+            const { hasAccount, isAdmin } = getMemberStatus(m)
+            const fullName = [m.firstName, m.middleName, m.lastName].filter(Boolean).join(' ')
+            return (
+              <article key={m.id} className="admin-card min-w-0 rounded-card border border-line bg-surface p-4 shadow-card">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm overflow-hidden text-ellipsis whitespace-nowrap">{fullName}</div>
+                    <div className="mt-0.5 truncate text-xs text-ink-muted">{m.church?.name || '—'} · {m.tel || m.phoneNumber || '—'}</div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${hasAccount ? ' bg-success-surface text-success' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
+                      {governanceUnavailable ? 'Unavailable' : hasAccount ? 'Yes' : 'No'}
+                    </span>
+                    {governanceUnavailable ? (
+                      <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">Unavailable</span>
+                    ) : hasAccount ? (
+                      <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${isAdmin ? ' bg-accent/10 text-accent-strong' : ' border border-line bg-surface-muted text-ink-secondary'}`}>
+                        {isAdmin ? 'Church Admin' : 'Member'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary">N/A</span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 flex-wrap">
+                  {renderMemberActions(m)}
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      )}
+
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm mf-overlay" onClick={() => setShowCreate(null)}>
-          <div className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog dialog-narrow!" role="dialog" aria-modal="true" aria-label="Create Auth Account" onClick={(e) => e.stopPropagation()} >
+          <div
+            ref={dialogRef}
+            className="flex max-h-dialog w-full min-w-0 max-w-3xl flex-col overflow-hidden rounded-card border border-line bg-surface shadow-overlay mf-dialog dialog-narrow!"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={dialogTitleId}
+            aria-describedby={dialogBodyId}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><UserPlusIcon size={14} /></div>
               <div className="text-sm text-ink-secondary">
-                <h3 className="text-lg font-semibold text-ink">Create Auth Account</h3>
-                <p className="text-xs text-ink-muted">Create a login account for this member</p>
+                <h3 className="text-lg font-semibold text-ink" id={dialogTitleId}>Invite admin</h3>
+                <p className="text-xs text-ink-muted">
+                  {inviteTargetName ? `Create a login account for ${inviteTargetName}` : 'Create a login account for a new administrator'}
+                </p>
               </div>
               <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={() => setShowCreate(null)}><XIcon size={16} /></button>
             </div>
             <form className="mf-form flex min-h-0 flex-1 flex-col" onSubmit={handleCreateAccount}>
-              <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
+              <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5" id={dialogBodyId}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
-                    <label className="text-sm font-medium text-ink mf-label">Username <span className="text-danger">*</span></label>
-                    <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required autoFocus />
+                    <label className="text-sm font-medium text-ink mf-label" htmlFor="admin-invite-username">Username <span className="text-danger">*</span></label>
+                    <input id="admin-invite-username" className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required autoFocus />
                   </div>
                   <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
                     <p className="text-xs text-ink-muted">A one-time temporary password is generated automatically and shown once after creation.</p>
+                    <p className="text-xs text-ink-muted">
+                      {inviteTargetName
+                        ? `${inviteTargetName} will use this username to sign in and receives login access. After creation, use Make Admin to grant the Church Admin role.`
+                        : 'The person who signs in with this username receives login access. After creation, use Make Admin on their directory row to grant the Church Admin role.'}
+                    </p>
+                    <p className="text-xs text-ink-muted">You can cancel at any time — closing this dialog creates nothing.</p>
                   </div>
                 </div>
               </div>

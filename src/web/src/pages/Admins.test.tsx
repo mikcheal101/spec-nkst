@@ -97,7 +97,7 @@ describe('Admins', () => {
     const user = userEvent.setup()
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
-    expect(screen.getByText('Create Auth Account')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Invite admin' })).toBeInTheDocument()
   })
 
   it('creates account successfully', async () => {
@@ -138,7 +138,7 @@ describe('Admins', () => {
     render(<Admins />)
     await user.click(screen.getByText('Create Account'))
     await user.click(screen.getByText('Cancel'))
-    expect(screen.queryByText('Create Auth Account')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: /invite admin/i })).not.toBeInTheDocument()
   })
 
   it('makes admin for member with account', async () => {

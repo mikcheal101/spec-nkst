@@ -64,8 +64,10 @@ export function canAccessRestricted(status: VerificationGateStatus): boolean {
  * so there is no redirect loop) never redirect.
  */
 export function isRestrictedRoute(currentRoute: string): boolean {
-  const pathname = currentRoute.split('?')[0];
-  return RESTRICTED_ROUTES.includes(pathname);
+  // T196: strip the #fragment as well as the query string, so
+  // `/restricted/contributions#x` still counts as restricted.
+  const pathname = currentRoute.split('?')[0]?.split('#')[0];
+  return pathname !== undefined && RESTRICTED_ROUTES.includes(pathname);
 }
 
 /**
@@ -78,7 +80,9 @@ export function shouldRedirectToStatus(
   status: VerificationGateStatus,
   currentRoute: string,
 ): boolean {
-  const pathname = currentRoute.split('?')[0];
+  // T196: strip the #fragment as well as the query string, so `/status#done`
+  // counts as the status route (no redirect loop).
+  const pathname = currentRoute.split('?')[0]?.split('#')[0];
   if (pathname === STATUS_ROUTE) return false;
   return isRestrictedRoute(currentRoute) && !canAccessRestricted(status);
 }

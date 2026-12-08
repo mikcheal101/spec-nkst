@@ -22,7 +22,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { ApiClient } from '../../api/client';
 import type { ApiFetcher } from '../../api/client';
-import { PHOTO_CONSENT_LABEL, PhotoUpload } from '../PhotoUpload';
+import { PHOTO_CONSENT_LABEL, PhotoUpload, validatePhotoFile } from '../PhotoUpload';
 
 jest.mock(
   'expo-secure-store',
@@ -239,6 +239,12 @@ describe('PhotoUpload idempotent replay matcher (T110, FR-116)', () => {
     });
     expect(screen.queryByTestId('photo-preview')).toBeNull();
     expect(onPhotoUploaded).not.toHaveBeenCalled();
+  });
+
+  it('T195 requires MIME AND extension both pass (text/plain named photo.jpg is rejected)', () => {
+    expect(
+      validatePhotoFile({ uri: 'file:///spoof.jpg', name: 'photo.jpg', mimeType: 'text/plain', sizeBytes: 240000 }),
+    ).toBe('Accepted file types: JPG, JPEG, PNG, WEBP.');
   });
 
   it('treats a bare HTTP phrase in the error slot as an ordinary failure', async () => {

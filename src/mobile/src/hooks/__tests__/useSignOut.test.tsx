@@ -150,6 +150,18 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     expect(await readSession()).toBeNull();
   });
 
+  it('T177 always-cleanup: store delete failure still calls onCleared, resolves, and marks sessionExpired', async () => {
+    await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
+    const onCleared = jest.fn();
+    const { result } = renderHook(() => useSignOut({ onCleared }));
+    deleteItemMock.mockRejectedValueOnce(new Error('keystore locked'));
+    await act(async () => {
+      await result.current.handleSessionExpiry();
+    });
+    expect(onCleared).toHaveBeenCalledTimes(1);
+    expect(result.current.sessionExpired).toBe(true);
+  });
+
   it('sessionExpired renders the sign-in branch with no restricted data (T092 no-leak proof)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     const { result } = renderHook(() => useSignOut());

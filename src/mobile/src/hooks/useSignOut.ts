@@ -117,17 +117,35 @@ async function revokeServerSession(
   }
 }
 
-/** Revoke-then-clear shared by explicit sign-out and session expiry. */
+/**
+ * Revoke-then-clear shared by explicit sign-out and session expiry (T177:
+ * always-cleanup). The keystore clear is wrapped in `try/catch` and
+ * `onCleared` runs in the `finally`, so a locked/failing store can never
+ * reject the callback or skip the shell hook: both callbacks resolve with
+ * the local state cleared as far as the device allows. A throwing `read`
+ * likewise falls through to the clear instead of rejecting for store
+ * reasons (revocation itself is already best-effort and never throws).
+ */
 async function signOutAndClear(
   resolved: { baseUrl: string; fetcher?: UseSignOutOptions['fetcher']; onCleared?: () => void },
 ): Promise<void> {
   try {
-    const session = await readSession();
+    let session: Awaited<ReturnType<typeof readSession>> = null;
+    try {
+      session = await readSession();
+    } catch {
+      session = null;
+    }
     if (session !== null) {
       await revokeServerSession(session.accessToken, session.refreshToken, resolved);
     }
   } finally {
-    await clearSession();
+    try {
+      await clearSession();
+    } catch {
+      // Locked/failing keystore: the session is already unusable in memory
+      // and revocation was attempted; never reject for store reasons.
+    }
     resolved.onCleared?.();
   }
 }

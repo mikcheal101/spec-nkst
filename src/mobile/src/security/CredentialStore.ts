@@ -104,11 +104,20 @@ function isSessionBlobV1(value: unknown): value is SessionBlobV1 {
   return tokensOf(value as Record<string, unknown>) !== null;
 }
 
-/** Fail-closed gate defaults: a partial save hydrates as LIMITED, never full. */
+/**
+ * Fail-closed gate defaults: a partial save hydrates as LIMITED, never full.
+ * T186 invariant: whenever `credentialState` is not `ACTIVE`, `rotationRequired`
+ * is forced to `true` — a `{ rotationRequired: false, credentialState:
+ * 'TEMPORARY' }` pair can never persist or hydrate as full access.
+ */
 function gateOf(session: SaveSessionInput): { rotationRequired: boolean; credentialState: CredentialState } {
+  const credentialState = isCredentialState(session.credentialState) ? session.credentialState : 'TEMPORARY';
   return {
-    rotationRequired: typeof session.rotationRequired === 'boolean' ? session.rotationRequired : true,
-    credentialState: isCredentialState(session.credentialState) ? session.credentialState : 'TEMPORARY',
+    rotationRequired:
+      credentialState === 'ACTIVE'
+        ? (typeof session.rotationRequired === 'boolean' ? session.rotationRequired : true)
+        : true,
+    credentialState,
   };
 }
 
@@ -122,6 +131,9 @@ function gateOf(session: SaveSessionInput): { rotationRequired: boolean; credent
  * gate fields default fail-closed to LIMITED.
  */
 export async function saveSession(session: SaveSessionInput): Promise<void> {
+  if (!isNonEmptyString(session.accessToken) || !isNonEmptyString(session.refreshToken)) {
+    throw new Error('saveSession requires non-empty accessToken and refreshToken; nothing was written.');
+  }
   const gate = gateOf(session);
   const blob: SessionBlobV2 = {
     version: 2,
@@ -154,7 +166,10 @@ export async function readSession(): Promise<PersistedSession | null> {
       return {
         accessToken: parsed.accessToken,
         refreshToken: parsed.refreshToken,
-        rotationRequired: parsed.rotationRequired,
+        // T186: enforce the gate invariant on the read path too, so a stale
+        // blob pairing `rotationRequired: false` with a non-ACTIVE state
+        // hydrates as LIMITED.
+        rotationRequired: parsed.credentialState === 'ACTIVE' ? parsed.rotationRequired : true,
         credentialState: parsed.credentialState,
       };
     }

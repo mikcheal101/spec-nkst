@@ -143,10 +143,17 @@ export function sessionPersistOf(value: unknown): {
   if (!isRecord(value)) return null;
   const tokens = sessionTokensOf(value);
   if (tokens === null) return null;
+  // T186 invariant: a non-ACTIVE credentialState always pairs with
+  // `rotationRequired: true`, so a partial/mismatched auth body can never
+  // persist as full access.
+  const credentialState = isCredentialState(value.credentialState) ? value.credentialState : 'TEMPORARY';
   return {
     ...tokens,
-    rotationRequired: typeof value.rotationRequired === 'boolean' ? value.rotationRequired : true,
-    credentialState: isCredentialState(value.credentialState) ? value.credentialState : 'TEMPORARY',
+    rotationRequired:
+      credentialState === 'ACTIVE'
+        ? (typeof value.rotationRequired === 'boolean' ? value.rotationRequired : true)
+        : true,
+    credentialState,
   };
 }
 
@@ -347,19 +354,41 @@ export class ApiClient {
     if (response.status < 200 || response.status >= 300) {
       throw withRateLimitWait(response);
     }
-    this.syncGateFromBody(response.body);
+    this.syncGateFromBody(path, response.body);
     return response.body as T;
   }
 
-  private syncGateFromBody(body: unknown): void {
+  /**
+   * T187 auth-only gate sync: only auth-operation responses (first-login,
+   * rotation, rotation-status) may move the gate. Draft/profile/photo (P1–P4)
+   * 2xx bodies — which carry no gate authority — are ignored, so a stray
+   * `rotationRequired` field on a non-auth body can neither clear nor set the
+   * gate. T186 invariant is enforced on the applied pair: a non-ACTIVE
+   * `credentialState` always pairs with `rotationRequired: true`.
+   */
+  private syncGateFromBody(path: string, body: unknown): void {
     if (this.session === null) return;
+    const pathname = path.split('?')[0]?.split('#')[0];
+    if (
+      pathname !== FIRST_LOGIN_OPERATION_PATH &&
+      pathname !== ROTATION_OPERATION_PATH &&
+      pathname !== ROTATION_STATUS_PATH
+    ) {
+      return;
+    }
     if (typeof body !== 'object' || body === null) return;
     const record = body as Record<string, unknown>;
-    if (typeof record.rotationRequired === 'boolean') {
-      this.session = { ...this.session, rotationRequired: record.rotationRequired };
-    }
-    if (isCredentialState(record.credentialState)) {
-      this.session = { ...this.session, credentialState: record.credentialState };
-    }
+    const nextCredentialState = isCredentialState(record.credentialState)
+      ? record.credentialState
+      : this.session.credentialState;
+    const nextRotationRequired =
+      typeof record.rotationRequired === 'boolean'
+        ? record.rotationRequired
+        : this.session.rotationRequired;
+    this.session = {
+      ...this.session,
+      rotationRequired: nextCredentialState === 'ACTIVE' ? nextRotationRequired : true,
+      credentialState: nextCredentialState,
+    };
   }
 }

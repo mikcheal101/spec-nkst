@@ -482,6 +482,28 @@ describe('mobile API client session-expiry gate (T092)', () => {
   });
 });
 
+// --- T187 auth-only gate sync: non-auth 2xx bodies must not move the gate. ---
+describe('mobile API client auth-only gate sync (T187)', () => {
+  it('T187 limited session on a non-auth draft path redirects with no network and stays limited', async () => {
+    const { client, calls, redirects } = makeClient(LIMITED_SESSION, [
+      { status: 200, body: { draft: {}, rotationRequired: false, credentialState: 'ACTIVE' } },
+    ]);
+    await client.request('/api/v1/members/me/profile/draft', { method: 'GET' });
+    expect(calls.length).toBe(0);
+    expect(redirects).toEqual([ROTATION_ROUTE]);
+    expect(client.requiresRotation()).toBe(true);
+  });
+
+  it('T187 ignores a spurious rotationRequired:true carried by a draft body on a non-auth path', async () => {
+    const { client, calls } = makeClient(FULL_SESSION, [
+      { status: 200, body: { draft: {}, rotationRequired: true, credentialState: 'TEMPORARY' } },
+    ]);
+    await client.request('/api/v1/members/me/profile/draft', { method: 'GET' });
+    expect(calls.length).toBe(1);
+    expect(client.requiresRotation()).toBe(false);
+  });
+});
+
 // --- T163 session clearing (FR-006): `clearSession` drops the in-memory session. ---
 describe('mobile API client session clearing (T163)', () => {
   it('drops the session so later requests send no Authorization header and the gate opens', async () => {

@@ -26,7 +26,9 @@ export function shouldRedirectToRotation(
   currentRoute: string,
 ): boolean {
   if (securityState?.mustChangePassword !== true) return false;
-  const pathname = currentRoute.split('?')[0];
+  // T196: strip the #fragment as well as the query string, so `/rotation#reason`
+  // counts as the rotation route (no redirect loop).
+  const pathname = currentRoute.split('?')[0]?.split('#')[0];
   return pathname !== ROTATION_ROUTE;
 }
 

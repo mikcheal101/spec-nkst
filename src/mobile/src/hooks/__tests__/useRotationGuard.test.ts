@@ -128,6 +128,12 @@ describe('rotation guard hook (T024; FR-002/FR-003)', () => {
     }
   });
 
+  it('T196 strips #fragment: /rotation#reason is no-redirect', () => {
+    const state = gatedState();
+    expect(shouldRedirectToRotation(state, '/rotation#reason')).toBe(false);
+    expect(shouldRedirectToRotation(state, '/rotation#reason?fresh=1')).toBe(false);
+  });
+
   it('never redirects on an absent security state (convenience-only guard; backend is authoritative)', () => {
     expect(shouldRedirectToRotation(null, '/onboarding')).toBe(false);
     expect(shouldRedirectToRotation(undefined, '/members/restricted')).toBe(false);

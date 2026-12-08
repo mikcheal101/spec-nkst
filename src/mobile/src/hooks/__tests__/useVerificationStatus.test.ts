@@ -113,6 +113,12 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     expect(isVerificationGatedError('STATUS_GATED')).toBe(false);
   });
 
+  it('T196 strips #fragment: restricted route with fragment still counts as restricted', () => {
+    expect(shouldRedirectToStatus('pending_verification', '/restricted/contributions#x')).toBe(true);
+    expect(shouldRedirectToStatus('verified', '/restricted/contributions#x')).toBe(false);
+    expect(shouldRedirectToStatus('pending_verification', '/status#done')).toBe(false);
+  });
+
   it('keeps the surrounding gate constants intact', () => {
     expect(STATUS_ROUTE).toBe('/status');
     expect(RESTRICTED_ROUTES).toEqual([

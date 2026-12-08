@@ -110,6 +110,32 @@ describe('CredentialStore gate persistence (T134, FR-010)', () => {
     });
   });
 
+  it('T186 forces rotationRequired=true whenever credentialState is not ACTIVE', async () => {
+    await saveSession({
+      accessToken: 'mismatch-access-t186',
+      refreshToken: 'mismatch-refresh-t186',
+      rotationRequired: false,
+      credentialState: 'TEMPORARY',
+    });
+    const hydrated = await readSession();
+    expect(hydrated).toMatchObject({
+      accessToken: 'mismatch-access-t186',
+      refreshToken: 'mismatch-refresh-t186',
+      rotationRequired: true,
+      credentialState: 'TEMPORARY',
+    });
+  });
+
+  it('T197 saveSession throws on empty tokens and writes nothing', async () => {
+    await expect(
+      saveSession({ accessToken: '', refreshToken: 'refresh-t197' }),
+    ).rejects.toThrow();
+    await expect(
+      saveSession({ accessToken: 'access-t197', refreshToken: '' }),
+    ).rejects.toThrow();
+    expect(setItemMock).not.toHaveBeenCalled();
+  });
+
   it('clearSession removes versioned and legacy keys so hydration finds nothing', async () => {
     await saveSession({
       accessToken: 'clear-access-t134',

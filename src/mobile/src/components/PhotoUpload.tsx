@@ -182,7 +182,9 @@ const ALLOWED_EXTENSIONS: readonly string[] = ['.jpg', '.jpeg', '.png', '.webp']
 export function validatePhotoFile(file: PendingPhoto): string | null {
   const mimeOk = ALLOWED_MIME_TYPES.includes(file.mimeType.toLowerCase());
   const extOk = ALLOWED_EXTENSIONS.includes(fileExtension(file.name));
-  if (!mimeOk && !extOk) {
+  // T195: MIME type AND extension must both pass — a spoofed pairing (e.g.
+  // `text/plain` named `photo.jpg`) is rejected with the accepted-types error.
+  if (!mimeOk || !extOk) {
     return `Accepted file types: ${PHOTO_ACCEPTED_TYPES_LABEL}.`;
   }
   if (file.sizeBytes > PHOTO_MAX_BYTES) {

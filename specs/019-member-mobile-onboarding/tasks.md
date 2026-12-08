@@ -413,3 +413,42 @@ With multiple developers (up to 10 parallel workers on disjoint files):
 ## Phase 14: Convergence
 
 - [X] T171 Refresh the two sign-off pending comments to the GRANTED 2026-12-07 record per T138 plus T128 (partial)
+
+---
+
+## Phase 15: Odin remediation (PR #17 review findings)
+
+- [X] T172 Add caller church-scope check to verification approve plus reject per Odin C1 (contradicts)
+- [X] T173 Re-check the current password on the locked rotation row per Odin H1 (partial)
+- [X] T174 Serialize concurrent refreshes with a pessimistic write lock per Odin H2 (partial)
+- [X] T175 Check current status before returning idempotency replays per Odin H3 (partial)
+- [X] T176 Add audit idempotency unique key plus violation-to-replay mapping per Odin H4 (partial)
+- [X] T177 Make expiry cleanup always run even when the keystore delete throws per Odin H5 (partial)
+- [X] T178 Set rate-limiter count plus TTL atomically per Odin M1 (partial)
+- [X] T179 Split member plus governance credential TTL properties per Odin M2 (partial)
+- [X] T180 Make logout all-or-nothing when blacklist write fails per Odin M3 (partial)
+- [X] T181 Fail step-up closed when the token store write fails per Odin M4 (partial)
+- [X] T182 Ensure anonymous approve plus reject callers get 401 per Odin M5 (partial)
+- [X] T183 Return uniform 422 for missing plus foreign photo IDs per Odin M6 (partial)
+- [X] T184 Treat explicit nulls uniformly across draft fields per Odin M7 (partial)
+- [X] T185 Guard the photo idempotency token at the database level per Odin M8 (partial)
+- [X] T186 Force rotationRequired when credentialState is not ACTIVE per Odin M9 (partial)
+- [X] T187 Sync the client gate from auth-operation bodies only per Odin M10 (partial)
+- [X] T188 Lowercase the first-login rate-limit principal key per Odin L1 (partial)
+- [X] T189 Document the expired-password oracle plus pin response parity per Odin L2 (partial)
+- [X] T190 Map concurrent profile-duplicate violations to 409 per Odin L3 (partial)
+- [X] T191 Match the gate allow-list on servlet path with slash normalization per Odin L4 (partial)
+- [X] T192 Normalize unknown stored status to onboarding_incomplete per Odin L5 (partial)
+- [X] T193 Hash the full scoped photo token instead of trimming per Odin L6 (partial)
+- [X] T194 Re-check profile lock after acquiring the stripe lock per Odin L7 (partial)
+- [X] T195 Require MIME plus extension agreement in photo validation per Odin L8 (partial)
+- [X] T196 Strip hash fragments in route-guard matchers per Odin L9 (partial)
+- [X] T197 Reject empty-string tokens at session persist per Odin L10 (partial)
+
+---
+
+## Phase 16: CI backend-verify remediation (run 47933881425, job 147029220613)
+
+- [X] T198 Raise auth branch coverage from 0.88 to >=0.95 per backend-verify JaCoCo gate (contradicts)
+- [ ] T199 Keep api-service plus announcement branch coverage >=0.95 and backend verify green per T102/T103 (partial)
+- [ ] T200 Re-run backend verify (checkstyle plus spotbugs plus jacoco) green before merge per CI gate (partial)

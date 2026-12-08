@@ -33,6 +33,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -52,11 +54,14 @@ class AuthGovernanceIntegrationTest {
     @TestConfiguration
     static class RedisStubConfig {
         static final ConcurrentHashMap<String, String> store = new ConcurrentHashMap<>();
+        // T140: counters live as long as the singleton mock bean, while
+        // setup() only cleared the string store. Promote to static and clear
+        // per test so per-principal/per-source budgets never leak across tests.
+        static final ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
         @Bean @Primary
         StringRedisTemplate stringRedisTemplate() {
             StringRedisTemplate t = mock(StringRedisTemplate.class);
             ValueOperations<String, String> ops = mock(ValueOperations.class);
-            ConcurrentHashMap<String, AtomicLong> counters = new ConcurrentHashMap<>();
             lenient().when(t.opsForValue()).thenReturn(ops);
             lenient().when(ops.get(anyString())).thenAnswer(inv -> store.get(inv.getArgument(0)));
             lenient().doAnswer(inv -> { store.put(inv.getArgument(0), inv.getArgument(1)); return null; }).when(ops).set(anyString(), anyString());
@@ -64,6 +69,14 @@ class AuthGovernanceIntegrationTest {
             lenient().when(t.delete(anyString())).thenAnswer(inv -> store.remove((String)inv.getArgument(0)) != null);
             lenient().when(t.hasKey(anyString())).thenAnswer(inv -> store.containsKey(inv.getArgument(0)));
             lenient().when(ops.increment(anyString())).thenAnswer(inv -> counters.computeIfAbsent(inv.getArgument(0), k -> new AtomicLong()).incrementAndGet());
+            // T178 (019; Odin M1): the member limiter now counts plus arms
+            // the TTL with one atomic script per bucket (no separate
+            // increment/expire calls), so the stub mirrors that atomicity on
+            // the same counters.
+            lenient().when(t.execute(any(org.springframework.data.redis.core.script.RedisScript.class), anyList(), any())).thenAnswer(inv -> {
+                java.util.List<String> keys = inv.getArgument(1);
+                return counters.computeIfAbsent(keys.get(0), k -> new AtomicLong()).incrementAndGet();
+            });
             lenient().when(t.expire(anyString(), org.mockito.ArgumentMatchers.<Duration>any())).thenReturn(true);
             return t;
         }
@@ -86,6 +99,7 @@ class AuthGovernanceIntegrationTest {
     @BeforeEach
     void setup() throws Exception {
         RedisStubConfig.store.clear();
+        RedisStubConfig.counters.clear();
         ensureRole(ERole.SUPER_ADMIN, true);
         ensureRole(ERole.CHURCH_ADMIN, false);
         ensureRole(ERole.MEMBER_BAPTISED, false);

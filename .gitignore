@@ -14,6 +14,7 @@ coverage-json/
 .opencode/
 playwright-report/
 coverage/
+!specs/019-member-mobile-onboarding/coverage/
 src/web/coverage/*
 .specify/extensions/.cache/
 
@@ -48,3 +49,7 @@ Thumbs.db
 
 # TypeScript incremental build cache (regenerated per build, never track)
 *.tsbuildinfo
+
+# Expo mobile local state and env variants (regenerated per run, never track)
+.expo/
+.env*

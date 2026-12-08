@@ -53,6 +53,9 @@ class MemberServiceImplSelfExclusionTest {
     @Mock
     private com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository assignmentRepository;
 
+    @Mock
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @InjectMocks
     private MemberServiceImpl service;
 

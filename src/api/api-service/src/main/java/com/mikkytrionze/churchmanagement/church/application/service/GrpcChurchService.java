@@ -35,6 +35,7 @@ public class GrpcChurchService extends ChurchServiceGrpc.ChurchServiceImplBase {
 
             var identifier = jwtUtil.getUsernameFromToken(token);
 
+            // T147 (FR-021) scope: JWT-owner-self lookup only — resolves the presenting principal's own church; auth enforces self-only, church-scope enforcement lives on api-service church-scoped ops.
             var church = memberRepository.findChurchByIdentifier(identifier)
                     .orElseThrow(() -> new RuntimeException("Church not found for identifier: " + identifier));
 

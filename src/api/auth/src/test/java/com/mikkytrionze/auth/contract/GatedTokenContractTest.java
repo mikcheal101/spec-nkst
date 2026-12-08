@@ -54,10 +54,18 @@ import org.springframework.test.web.servlet.ResultActions;
  *
  * <p>{@code AuthTokenFilter} owns authenticity and claim shape (401
  * {@code AUTH_TOKEN_REVOKED}/{@code AUTH_TOKEN_STALE}); {@code SecurityStateFilter} owns
- * the authoritative DB gate (403 {@code AUTH_SECURITY_STATE_REQUIRED}) and account
+ * the authoritative DB gate (rotation-incomplete: 403 {@code ROTATION_REQUIRED};
+ * profile-only or undeterminable: 403 {@code AUTH_SECURITY_STATE_REQUIRED}) and account
  * eligibility (401 {@code AUTH_ACCOUNT_NOT_ELIGIBLE}). The protected route used here,
  * {@code GET /api/v1/me/permissions}, is not allow-listed while gated and has no method
  * security, so every assertion observes the filters rather than an authorization helper.</p>
+ *
+ * <p>T099 (019 residual) scope note: {@code 403 ROTATION_REQUIRED} is the sole
+ * 019-mobile-facing gate (auth-contract &sect;2.3; the mobile client matches only
+ * {@code status 403 + code ROTATION_REQUIRED}). The {@code AUTH_*} codes asserted below
+ * are explicitly scoped as pre-019 admin/legacy surfaces (011 identity-credentials
+ * contract) and are retained unchanged under the additive-only rule — the 019 mobile
+ * client treats them fail-closed and never navigates on them.</p>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "spring.liquibase.enabled=false",
@@ -103,10 +111,13 @@ class GatedTokenContractTest {
 
     @BeforeEach
     void ensureBaselineRoles() {
+        TestInfraConfig.reset();
         ensureRole(ERole.MEMBER_UNBAPTISED, Set.of());
     }
 
     // ---------------------------------------------------------------------------------
+    // 401 legacy token-integrity signals (T099: pre-019 scope; 019 mobile treats any
+    // filter 401 as session-expiry — only 403 ROTATION_REQUIRED steers navigation).
     // 401 AUTH_UNAUTHORIZED / AUTH_TOKEN_REVOKED / AUTH_TOKEN_STALE
     // ---------------------------------------------------------------------------------
 
@@ -229,7 +240,8 @@ class GatedTokenContractTest {
     }
 
     // ---------------------------------------------------------------------------------
-    // 403 AUTH_SECURITY_STATE_REQUIRED
+    // 403 gate: ROTATION_REQUIRED while rotation is incomplete (sole 019-facing gate),
+    // AUTH_SECURITY_STATE_REQUIRED for profile-only or undeterminable state (T099: pre-019 scope)
     // ---------------------------------------------------------------------------------
 
     @Test
@@ -237,7 +249,7 @@ class GatedTokenContractTest {
         User user = createUser(AccountStatus.ACTIVE, true, false);
 
         assertError(mockMvc.perform(get(PROTECTED).header("Authorization", bearer(user))),
-                403, "AUTH_SECURITY_STATE_REQUIRED", PROTECTED);
+                403, "ROTATION_REQUIRED", PROTECTED);
     }
 
     @Test
@@ -262,7 +274,8 @@ class GatedTokenContractTest {
     }
 
     // ---------------------------------------------------------------------------------
-    // 401 AUTH_ACCOUNT_NOT_ELIGIBLE
+    // 401 AUTH_ACCOUNT_NOT_ELIGIBLE (T099: pre-019 admin-surface scope; 019 A1/A2/A3 use
+    // bare INVALID_CREDENTIALS for non-disclosing account denial instead)
     // ---------------------------------------------------------------------------------
 
     @Test
@@ -303,12 +316,23 @@ class GatedTokenContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.onboardingRequired").value(true));
 
-        mockMvc.perform(put("/api/v1/auth/onboarding/profile")
+        // Rotation-gated profile writes stay denied; onboarding completes after rotation.
+        assertError(mockMvc.perform(put("/api/v1/auth/onboarding/profile")
                         .header("Authorization", bearer(user))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Gated Member\",\"email\":\""
                                 + user.getUsername() + "@example.test\",\"phoneNumber\":\""
-                                + user.getPhoneNumber() + "\"}"))
+                                + user.getPhoneNumber() + "\"}")),
+                403, "ROTATION_REQUIRED", "/api/v1/auth/onboarding/profile");
+
+        // Profile-only-gated accounts keep the profile write reachable.
+        User profileGated = createUser(AccountStatus.ACTIVE, false, true);
+        mockMvc.perform(put("/api/v1/auth/onboarding/profile")
+                        .header("Authorization", bearer(profileGated))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Profile Member\",\"email\":\""
+                                + profileGated.getUsername() + "@example.test\",\"phoneNumber\":\""
+                                + uniquePhone() + "\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/auth/sign-in")
@@ -316,7 +340,10 @@ class GatedTokenContractTest {
                         .content("{\"username\":\"" + user.getUsername()
                                 + "\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isOk())
+                // T099: canonical gate plus the permanent additive mirrors.
                 .andExpect(jsonPath("$.securityState.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.mustChangePassword").value(true))
+                .andExpect(jsonPath("$.rotationRequired").value(true))
                 .andExpect(jsonPath("$.accessToken", not(emptyOrNullString())))
                 .andExpect(jsonPath("$.refreshToken", not(emptyOrNullString())));
 
@@ -337,10 +364,10 @@ class GatedTokenContractTest {
 
         // Same gated state, but not allow-listed.
         assertError(mockMvc.perform(get(PROTECTED).header("Authorization", bearer(user))),
-                403, "AUTH_SECURITY_STATE_REQUIRED", PROTECTED);
+                403, "ROTATION_REQUIRED", PROTECTED);
 
         assertError(mockMvc.perform(get("/api/v1/users").header("Authorization", bearer(user))),
-                403, "AUTH_SECURITY_STATE_REQUIRED", "/api/v1/users");
+                403, "ROTATION_REQUIRED", "/api/v1/users");
     }
 
     @Test
@@ -353,7 +380,8 @@ class GatedTokenContractTest {
                         .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\""
                                 + ROTATED_PASSWORD + "\",\"confirmPassword\":\"" + ROTATED_PASSWORD + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.mustChangePassword").value(false));
+                .andExpect(jsonPath("$.rotationRequired").value(false))
+                .andExpect(jsonPath("$.credentialState").value("ACTIVE"));
     }
 
     // ---------------------------------------------------------------------------------

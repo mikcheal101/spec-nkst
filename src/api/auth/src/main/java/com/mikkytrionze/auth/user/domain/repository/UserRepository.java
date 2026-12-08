@@ -1,8 +1,10 @@
 package com.mikkytrionze.auth.user.domain.repository;
 
 import com.mikkytrionze.auth.user.domain.model.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -31,4 +33,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
             ORDER BY u.id ASC
             """)
     List<User> findPageAfter(@Param("cursor") long cursor, Pageable pageable);
+
+    /**
+     * T029 (019 US1; FR-006) — re-reads the rotation row under a write lock so
+     * concurrent rotations serialize and exactly one winner consumes the
+     * temporary credential.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
 }

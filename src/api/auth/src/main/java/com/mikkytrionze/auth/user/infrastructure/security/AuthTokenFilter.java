@@ -31,6 +31,16 @@ import java.util.UUID;
 /**
  * Token authenticity and B1 claim validation only. Gate decisions (403) and account
  * eligibility belong to {@link SecurityStateFilter}, which runs after this filter.
+ *
+ * <p>T099 (019 residual) — {@code AUTH_TOKEN_REVOKED}/{@code AUTH_TOKEN_STALE} are
+ * explicitly scoped as pre-019 token-integrity signals (011 identity-credentials contract).
+ * They are retained unchanged under the additive-only rule: pre-019 consumers and the
+ * 011 OpenAPI/error envelopes pin them, and the 019 mobile client treats any filter-level
+ * 401 on a protected route as session-expiry regardless of the code slot. The 019
+ * contract's session codes are {@code UNAUTHENTICATED}/{@code INVALID_CREDENTIALS} at
+ * the A1/A2/A3 operations; this filter's codes stay as internal integrity signals and
+ * are never the 019 rotation gate (only {@code 403 ROTATION_REQUIRED} from
+ * {@code SecurityStateFilter} is).</p>
  */
 @Slf4j
 @Component

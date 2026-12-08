@@ -51,7 +51,7 @@ class CredentialLeakageTest {
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final TemporaryCredentialService temporaryCredentialService =
-            new TemporaryCredentialService(new PasswordPolicyService(), passwordEncoder, 30);
+            new TemporaryCredentialService(new PasswordPolicyService(), passwordEncoder, 30, 30);
 
     @Mock AuditLogService auditLogService;
 
@@ -127,13 +127,17 @@ class CredentialLeakageTest {
     @Test
     void errorBodiesAndUrlsNeverCarryTheGeneratedPassword() {
         String password = generatePassword();
+        // T099 (019 residual): bare 019 contract codes (auth-contract §§2.1/3.4/4.4/2.3).
+        // The legacy AUTH_* shapes travel the same envelope path, so leak-freedom here
+        // covers them by construction; their fail-closed behaviour is pinned in
+        // GatedTokenContractTest.
         List<String> codes = List.of(
-                "AUTH_INVALID_CREDENTIALS",
+                "INVALID_CREDENTIALS",
                 "PASSWORD_POLICY_VIOLATION",
                 "TOO_MANY_REQUESTS",
-                "AUTH_SECURITY_STATE_REQUIRED",
+                "ROTATION_REQUIRED",
                 "IDENTITY_CONFLICT",
-                "AUTH_TEMPORARY_CREDENTIAL_EXPIRED");
+                "TEMPORARY_PASSWORD_EXPIRED");
 
         for (String code : codes) {
             ApiErrorResponse error = ApiErrorResponse.of(400, "Bad Request", code,

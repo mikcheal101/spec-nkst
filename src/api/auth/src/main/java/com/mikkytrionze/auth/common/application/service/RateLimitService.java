@@ -17,6 +17,30 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Service
 @RequiredArgsConstructor
 public class RateLimitService {
+    /**
+     * T104 (019 / FR-012): this common limiter fails CLOSED on Redis errors.
+     *
+     * <p>Previously a Redis error fell back to an in-memory window counter
+     * (fail-open). All remaining callers of this limiter are non-019 governance
+     * surfaces ({@code SystemConfigurationController},
+     * {@code AuditLogController}, {@code ProfileSecurityController},
+     * {@code StepUpController}, {@code UserGovernanceService#resetCredential}).
+     * The 019 member paths already use the fail-closed member limiter, so this
+     * change alters no 019 behavior; it only closes the residual fail-open
+     * window on the non-019 controllers.
+     *
+     * <p>Fail-open local fallback survives only behind the explicit policy flag
+     * {@code auth.ratelimit.fail-open-enabled=true} (default {@code false}),
+     * intended solely as a time-bound local/test override — never for
+     * production. The explicit {@code memory} store selection keeps its local
+     * counters by configuration, not by error fallback.
+     *
+     * <p>T128 (019; FR-012) — the time-bound risk acceptance for this flag and
+     * for single-key use is recorded on
+     * {@link com.mikkytrionze.auth.common.infrastructure.config.AuthPolicyConstants#DEFAULT_RATE_LIMIT_FAIL_OPEN_ENABLED}
+     * (owner/rationale/expiry; sign-off GRANTED 2026-12-07, review 2027-03-07). This limiter's 019 exposure
+     * is nil: A1/A2/A3/refresh use the member limiter, never this one.
+     */
     private final RateLimitConfig config;
     private final StringRedisTemplate redisTemplate;
     private final ConcurrentHashMap<String, WindowCounter> local = new ConcurrentHashMap<>();
@@ -28,8 +52,13 @@ public class RateLimitService {
             if ("memory".equalsIgnoreCase(config.getStore())) allowed = checkLocal(key, max, windowMinutes);
             else allowed = checkRedis(key, max, windowMinutes);
         } catch (Exception e) {
-            log.warn("Rate limit store unavailable, using local fallback: {}", e.getMessage());
-            allowed = checkLocal(key, max, windowMinutes); // local/test fallback; production should be configured to fail closed by policy
+            if (config.isFailOpenEnabled()) {
+                log.warn("Rate limit store unavailable, using local fallback (fail-open override enabled): {}", e.getMessage());
+                allowed = checkLocal(key, max, windowMinutes);
+            } else {
+                log.warn("Rate limit store unavailable, failing closed: {}", e.getMessage());
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests", Map.of("retryAfterSeconds", retryAfter));
+            }
         }
         if (!allowed) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests", Map.of("retryAfterSeconds", retryAfter));

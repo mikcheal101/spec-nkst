@@ -61,9 +61,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     String corr = request.getHeader("X-Correlation-ID");
                     if (corr == null || corr.isBlank()) corr = UUID.randomUUID().toString();
                     response.setStatus(429); response.setHeader("Retry-After", String.valueOf(RETRY_AFTER_SECONDS)); response.setHeader("X-Correlation-ID",corr); response.setContentType("application/json");
+                    // T044 scoped branch: profile-contract envelope (status/error/message/requestId)
+                    // for /members/me/profile/** only; every other path keeps the global shape.
+                    if (com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.isProfilePath(request.getRequestURI())) {
+                        response.getWriter().write(mapper.writeValueAsString( // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
+                                com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.body(
+                                        429, "RATE_LIMITED", "Rate limit exceeded", corr, null, null)));
+                        return;
+                    }
                     // JSON error envelope with a fixed message; no HTML is written.
-                    // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
-                    response.getWriter().write(mapper.writeValueAsString(ErrorResponse.builder().timestamp(Instant.now()).status(429).error("Too Many Requests").code("RATE_LIMITED").message("Rate limit exceeded").path(request.getRequestURI()).correlationId(corr).details(java.util.Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS)).build()));
+                    response.getWriter().write(mapper.writeValueAsString(ErrorResponse.builder().timestamp(Instant.now()).status(429).error("Too Many Requests").code("RATE_LIMITED").message("Rate limit exceeded").path(request.getRequestURI()).correlationId(corr).details(java.util.Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS)).build())); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer
                     return;
                 }
             } catch (Exception ignored) {}

@@ -6,6 +6,7 @@ import com.mikkytrionze.auth.user.application.service.CredentialAuditService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation;
 import com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState;
+import com.mikkytrionze.auth.user.application.service.PasswordPolicyService;
 import com.mikkytrionze.auth.user.application.service.SessionCutoffService;
 import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService;
 import com.mikkytrionze.auth.user.application.service.TemporaryCredentialService.TemporaryCredential;
@@ -17,11 +18,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,9 +35,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,6 +54,7 @@ class CredentialLifecycleServiceTest {
     @Mock UserRepository userRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock CredentialMetrics credentialMetrics;
+    @Mock PasswordPolicyService passwordPolicyService;
     @InjectMocks CredentialLifecycleService service;
 
     private TemporaryCredential credential() {
@@ -81,17 +88,35 @@ class CredentialLifecycleServiceTest {
                 .credentialStateVersion(4L)
                 .build();
         when(passwordEncoder.encode("Str0ng!Passw0rd")).thenReturn("new-hash");
+        // T173: the presented current password must match the locked row.
+        when(passwordEncoder.matches(eq("Old!Temp1234"), eq("legacy"))).thenReturn(true);
+        when(passwordPolicyService.validate(eq("Str0ng!Passw0rd"), eq("Str0ng!Passw0rd"),
+                isNull(), any())).thenReturn(List.of());
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+        // Real T028 guard logic end to end: nested isConsumed/isExpired calls on the
+        // mock must also dispatch to real code, otherwise they default to false.
+        doCallRealMethod().when(temporaryCredentialService).assertRotationAllowed(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).isConsumed(any());
+        doCallRealMethod().when(temporaryCredentialService).isExpired(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).markConsumed(any(), any());
 
-        service.rotate(user, "Str0ng!Passw0rd", 9L, "admin");
+        service.rotate(user, "Old!Temp1234", "Str0ng!Passw0rd", 9L, "admin");
 
         assertFalse(user.isMustChangePassword());
         assertEquals("new-hash", user.getPassword());
         assertNotNull(user.getTemporaryCredentialConsumedAt());
         assertEquals(5L, user.getCredentialStateVersion());
+        // Snapshot plus locked-row checks plus markConsumed's internal re-validation.
+        verify(temporaryCredentialService, times(3)).assertRotationAllowed(eq(user), any());
+        verify(temporaryCredentialService).markConsumed(eq(user), any());
         verify(userRepository).save(user);
-        verify(sessionCutoffService).cutoffUser(user, "CREDENTIAL_ROTATED", 9L, "admin");
-        verify(credentialAuditService).record(eq("CREDENTIAL_ROTATED"), eq(1L), eq("SUCCESS"),
-                isNull(), eq(9L), eq("admin"));
+        verify(sessionCutoffService, times(1)).cutoffUser(user, "CREDENTIAL_ROTATED", 9L, "admin");
+        verifyNoMoreInteractions(sessionCutoffService);
+        // T100 (FR-016/FR-017): decided cardinality — the service writes zero
+        // rotation-outcome rows and exactly one AUTH_SESSION_CUTOFF revocation
+        // row; the caller owns the single auth.rotation.success outcome row
+        // (2 rows total end to end). Suppressing the cutoff is forbidden.
+        verifyNoInteractions(credentialAuditService);
     }
 
     @Test
@@ -139,11 +164,17 @@ class CredentialLifecycleServiceTest {
                     .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
                     .build();
 
-            assertThrows(ApiException.class, () -> service.rotate(user, "Str0ng!Passw0rd", 9L, "admin"));
+            ApiException error = assertThrows(ApiException.class,
+                    () -> service.rotate(user, "Temp0rary!Pass1", "Str0ng!Passw0rd", 9L, "admin"));
+            assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", error.getCode());
         }
 
-        verifyNoInteractions(passwordEncoder, sessionCutoffService, credentialAuditService);
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.denied row.
+        verifyNoInteractions(credentialAuditService);
+        verifyNoInteractions(passwordEncoder, sessionCutoffService);
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).findByIdForUpdate(any());
     }
 
     @Test
@@ -154,10 +185,15 @@ class CredentialLifecycleServiceTest {
                 .build();
 
         ApiException error = assertThrows(ApiException.class,
-                () -> service.rotate(user, "Str0ng!Passw0rd", 9L, "admin"));
+                () -> service.rotate(user, "Temp0rary!Pass1", "Str0ng!Passw0rd", 9L, "admin"));
 
         assertEquals("AUTH_TEMPORARY_CREDENTIAL_EXPIRED", error.getCode());
-        verifyNoInteractions(passwordEncoder, sessionCutoffService, credentialAuditService);
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.denied row.
+        verifyNoInteractions(credentialAuditService);
+        verifyNoInteractions(passwordEncoder, sessionCutoffService);
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).findByIdForUpdate(any());
     }
 
     @Test
@@ -188,16 +224,138 @@ class CredentialLifecycleServiceTest {
 
     @Test
     void rotationIsRejectedWhenTheAccountIsNotGated() {
+        doCallRealMethod().when(temporaryCredentialService).assertRotationAllowed(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).isConsumed(any());
         User user = User.builder().id(1L).username("u").accountStatus(AccountStatus.ACTIVE)
                 .mustChangePassword(false)
                 .build();
 
         ApiException error = assertThrows(ApiException.class,
-                () -> service.rotate(user, "Str0ng!Passw0rd", 9L, "admin"));
+                () -> service.rotate(user, "Temp0rary!Pass1", "Str0ng!Passw0rd", 9L, "admin"));
 
-        assertEquals("AUTH_SECURITY_STATE_REQUIRED", error.getCode());
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
+        assertEquals("ROTATION_NOT_REQUIRED", error.getCode());
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.not_required row.
+        verifyNoInteractions(credentialAuditService);
         verifyNoInteractions(passwordEncoder, sessionCutoffService);
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void alreadyConsumedRotationFailsClosedWith409AndAudit() {
+        doCallRealMethod().when(temporaryCredentialService).assertRotationAllowed(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).isConsumed(any());
+        User user = User.builder().id(1L).username("u").accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(false)
+                .temporaryCredentialConsumedAt(Instant.now().minusSeconds(60))
+                .credentialStateVersion(5L)
+                .build();
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(user, "Temp0rary!Pass1", "Str0ng!Passw0rd", 9L, "admin"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals("ROTATION_ALREADY_COMPLETED", error.getCode());
+        assertEquals(5L, user.getCredentialStateVersion());
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.conflict row.
+        verifyNoInteractions(credentialAuditService);
+        verifyNoInteractions(passwordEncoder, sessionCutoffService);
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void staleSnapshotLoserIsRejectedAfterWinnerConsumed() {
+        doCallRealMethod().when(temporaryCredentialService).assertRotationAllowed(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).isConsumed(any());
+        doCallRealMethod().when(temporaryCredentialService).isExpired(any(), any());
+        User snapshot = User.builder().id(1L).username("u").password("temp-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(true)
+                .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
+                .credentialStateVersion(4L)
+                .build();
+        User winner = User.builder().id(1L).username("u").password("winner-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(false)
+                .temporaryCredentialConsumedAt(Instant.now())
+                .credentialStateVersion(5L)
+                .build();
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(winner));
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(snapshot, "Temp0rary!Pass1", "Str0ng!Passw0rd", 9L, "admin"));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatus());
+        assertEquals("ROTATION_ALREADY_COMPLETED", error.getCode());
+        assertTrue(snapshot.isMustChangePassword(),
+                "loser must stay gated on rotation after the failed attempt");
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.conflict row.
+        verifyNoInteractions(credentialAuditService);
+        verifyNoInteractions(passwordEncoder, sessionCutoffService);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void weakReplacementKeepsGateActiveAndAudits() {
+        User user = User.builder().id(1L).username("u").password("temp-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(true)
+                .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
+                .credentialStateVersion(4L)
+                .build();
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+        // T173: the locked-row current-password check runs before policy
+        // validation, so the presented current password must match here.
+        when(passwordEncoder.matches(eq("Temp0rary!Pass1"), eq("temp-hash"))).thenReturn(true);
+        when(passwordPolicyService.validate(eq("short1!A"), eq("short1!A"), isNull(), any()))
+                .thenReturn(List.of("TOO_SHORT"));
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(user, "Temp0rary!Pass1", "short1!A", 9L, "admin"));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, error.getStatus());
+        assertEquals("VALIDATION_FAILED", error.getCode());
+        assertTrue(user.isMustChangePassword());
+        assertNull(user.getTemporaryCredentialConsumedAt());
+        assertEquals(4L, user.getCredentialStateVersion());
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.validation_failed row.
+        verifyNoInteractions(credentialAuditService);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(sessionCutoffService);
+    }
+
+    @Test
+    void reuseOfTemporaryPasswordIsRejected() {
+        User user = User.builder().id(1L).username("u").password("temp-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(true)
+                .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
+                .credentialStateVersion(4L)
+                .build();
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(user));
+        when(passwordPolicyService.validate(eq("Temp0rary!Pass1"), eq("Temp0rary!Pass1"),
+                isNull(), any())).thenReturn(List.of());
+        when(passwordEncoder.matches("Temp0rary!Pass1", "temp-hash")).thenReturn(true);
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(user, "Temp0rary!Pass1", "Temp0rary!Pass1", 9L, "admin"));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, error.getStatus());
+        assertEquals("VALIDATION_FAILED", error.getCode());
+        assertTrue(String.valueOf(error.getDetails().get("violations")).contains("SAME_AS_CURRENT"));
+        assertTrue(user.isMustChangePassword());
+        assertNull(user.getTemporaryCredentialConsumedAt());
+        // T084 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller owns the single auth.rotation.validation_failed row.
+        verifyNoInteractions(credentialAuditService);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(sessionCutoffService);
     }
 
     @Test
@@ -249,5 +407,49 @@ class CredentialLifecycleServiceTest {
 
         assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", error.getCode());
         verifyNoInteractions(credentialMetrics);
+    }
+
+    @Test
+    void staleCredentialAfterReprovisionIsRejectedOnLockedRow() {
+        // T173 (019; Odin H1) — the snapshot still shows the superseded
+        // temporary hash, but a concurrent reprovision replaced it (gate still
+        // armed) before the locked reload. The snapshot comparison alone would
+        // pass; the locked-row re-check must fail closed with 401 and mutate
+        // nothing.
+        doCallRealMethod().when(temporaryCredentialService).assertRotationAllowed(any(), any());
+        doCallRealMethod().when(temporaryCredentialService).isConsumed(any());
+        doCallRealMethod().when(temporaryCredentialService).isExpired(any(), any());
+        User snapshot = User.builder().id(1L).username("u").password("temp-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(true)
+                .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
+                .credentialStateVersion(4L)
+                .build();
+        User reprovisioned = User.builder().id(1L).username("u").password("fresh-hash")
+                .accountStatus(AccountStatus.ACTIVE)
+                .mustChangePassword(true)
+                .temporaryPasswordExpiresAt(Instant.now().plus(1, ChronoUnit.DAYS))
+                .credentialStateVersion(5L)
+                .build();
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(reprovisioned));
+        // The presented password matches the stale snapshot only; the service
+        // re-checks it against the locked row (fresh-hash) and must fail.
+        when(passwordEncoder.matches(eq("Temp0rary!Pass1"), eq("fresh-hash"))).thenReturn(false);
+
+        ApiException error = assertThrows(ApiException.class,
+                () -> service.rotate(snapshot, "Temp0rary!Pass1", "Str0ng!Passw0rd9", 9L, "admin"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, error.getStatus());
+        assertEquals("INVALID_CREDENTIALS", error.getCode());
+        assertEquals("Invalid credentials", error.getMessage());
+        assertTrue(snapshot.isMustChangePassword(),
+                "loser must stay gated on rotation after the failed attempt");
+        assertNull(snapshot.getTemporaryCredentialConsumedAt());
+        assertEquals(4L, snapshot.getCredentialStateVersion());
+        verify(userRepository, never()).save(any());
+        verify(passwordEncoder, never()).encode(any());
+        // T100 (FR-016/FR-017): no service-level rotation-outcome row; the
+        // caller records the single auth.rotation.denied row.
+        verifyNoInteractions(credentialAuditService, sessionCutoffService);
     }
 }

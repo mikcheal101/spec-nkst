@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mikkytrionze.churchmanagement.profile.api.request.ProfileRequest;
 import com.mikkytrionze.churchmanagement.profile.api.response.ProfileResponse;
 import com.mikkytrionze.churchmanagement.profile.domain.service.ProfileService;
-import com.mikkytrionze.churchmanagement.shared.exception.ProfileContactConflictException;
+import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.exception.RateLimitException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.exception.handler.GlobalExceptionHandler;
@@ -96,17 +96,20 @@ class ProfileControllerTest {
     }
 
     @Test
-    void shouldReturnGeneric409ForDuplicateContactConflict() throws Exception {
+    void shouldReturnExact409ForDuplicatePhoneConflict() throws Exception {
+        // T118 (FR-121): the service emits the exact PHONE_CONFLICT signal with an
+        // "already exists" message; the shared handler renders it unchanged.
         ProfileRequest request = ProfileRequest.builder()
                 .firstName("Jane").lastName("Smith").tel("1234567890").emailAddress("jane@test.com").build();
-        when(profileService.updateProfile(any(ProfileRequest.class))).thenThrow(new ProfileContactConflictException());
+        when(profileService.updateProfile(any(ProfileRequest.class)))
+                .thenThrow(new ConflictException("PHONE_CONFLICT", "phone already exists"));
 
         mockMvc.perform(post("/api/v1/profile").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("PROFILE_CONTACT_CONFLICT"))
-                .andExpect(jsonPath("$.message").value("Unable to update profile with the provided information."))
-                .andExpect(jsonPath("$.details").doesNotExist());
+                .andExpect(jsonPath("$.code").value("PHONE_CONFLICT"))
+                .andExpect(jsonPath("$.message").value("phone already exists"))
+                .andExpect(jsonPath("$.details.conflictingField").value("phone"));
     }
 
     @Test

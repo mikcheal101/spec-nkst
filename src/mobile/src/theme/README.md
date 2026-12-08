@@ -28,7 +28,8 @@ and T017 relocate magic values into it.
 | `#0066ff` submit background | `colors.primary` |
 | `#f0f0f0` switch thumb | `colors.switchThumb` |
 | `#e0e0e0` switch track | `colors.switchTrack` |
-| `red` error text | `colors.error` |
+| `red` error text | `colors.error` (`#B00020`: `#FF0000` fails WCAG 1.4.3 on white) |
+| `#1a1a1a` primary text on light fills | `colors.text` |
 | Padding `20`, `15`, `12`, `8`, `5` | `spacing.screen`, `spacing.group`, `spacing.button`, `spacing.control`, `spacing.labelGap` |
 | Font sizes `24`, `18`, `16` | `typography.title`, `typography.message`, `typography.body` |
 | Radius `4` | `radius.control` |

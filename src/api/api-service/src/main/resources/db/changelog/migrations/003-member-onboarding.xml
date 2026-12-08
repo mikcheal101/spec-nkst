@@ -1,0 +1,501 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- T009 (019-member-mobile-onboarding): additive onboarding persistence.
+         New tables only; no existing column is altered, retyped, or dropped.
+         Data note (T123 correction): the header originally claimed no data is
+         migrated — that is true for the table creations above, but the T097
+         canonical backfill below (003-backfill-member-canonical-contact) DOES
+         migrate data by populating the new canonical_tel/canonical_email
+         columns from existing tel/email_address values. No pre-existing column
+         value is modified. Enum value sets (VerificationStatus four values,
+         MediaAsset fileType/uploadState, AuditEvent eventType/outcome) are
+         enforced in JPA (@Enumerated) by T040/T041/T052; the columns stay
+         VARCHAR here, matching the existing Member.gender convention. -->
+
+    <!-- MediaAsset first: member_profiles.photo_asset_id references it. -->
+    <changeSet id="003-create-member-media-assets" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_media_assets" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_media_assets">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="owner_member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_type" type="VARCHAR(32)" defaultValue="passport_photo">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_type" type="VARCHAR(8)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_size_bytes" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="storage_reference" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="consent_flag" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="upload_state" type="VARCHAR(16)" defaultValue="staged">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP"/>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+            <column name="deleted" type="BOOLEAN" defaultValueBoolean="false"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_media_assets"
+                                 baseColumnNames="owner_member_id"
+                                 constraintName="fk_mmedia_owner"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_media_assets"
+                                 baseColumnNames="church_id"
+                                 constraintName="fk_mmedia_church"
+                                 referencedTableName="churches"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_media_assets"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-create-member-profiles" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_profiles" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_profiles">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <!-- Draft-nullable; submit-required enforced in service (T042). -->
+            <column name="display_name" type="VARCHAR(255)"/>
+            <column name="street" type="VARCHAR(255)"/>
+            <column name="city" type="VARCHAR(128)"/>
+            <column name="state_or_region" type="VARCHAR(128)"/>
+            <column name="country" type="VARCHAR(128)"/>
+            <column name="postal_code" type="VARCHAR(32)"/>
+            <column name="baptism_status" type="VARCHAR(16)"/>
+            <column name="baptism_date" type="DATE"/>
+            <column name="baptism_place" type="VARCHAR(255)"/>
+            <column name="communicant_status" type="VARCHAR(16)"/>
+            <column name="communicant_date" type="DATE"/>
+            <column name="communicant_place" type="VARCHAR(255)"/>
+            <column name="photo_asset_id" type="BIGINT"/>
+            <column name="completion_flag" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="correction_notes" type="TEXT"/>
+            <column name="idempotency_key" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP"/>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="updated_by" type="VARCHAR(255)"/>
+            <column name="deleted" type="BOOLEAN" defaultValueBoolean="false"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_profiles"
+                                 baseColumnNames="member_id"
+                                 constraintName="fk_mprof_member"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_profiles"
+                                 baseColumnNames="church_id"
+                                 constraintName="fk_mprof_church"
+                                 referencedTableName="churches"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_profiles"
+                                 baseColumnNames="photo_asset_id"
+                                 constraintName="fk_mprof_photo"
+                                 referencedTableName="member_media_assets"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_profiles"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-create-member-audit-events" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_audit_events" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_audit_events">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="event_type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="actor_id" type="BIGINT"/>
+            <column name="subject_member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT"/>
+            <column name="prior_status" type="VARCHAR(32)"/>
+            <column name="new_status" type="VARCHAR(32)"/>
+            <column name="outcome" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason_text" type="TEXT"/>
+            <column name="idempotency_key" type="VARCHAR(128)"/>
+            <column name="event_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_audit_events"
+                                 baseColumnNames="subject_member_id"
+                                 constraintName="fk_maudit_subject"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_audit_events"
+                                 baseColumnNames="church_id"
+                                 constraintName="fk_maudit_church"
+                                 referencedTableName="churches"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_audit_events"/>
+        </rollback>
+    </changeSet>
+
+    <!-- VerificationStatus last: audit_reference points at member_audit_events. -->
+    <changeSet id="003-create-member-verification-status" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_verification_status" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_verification_status">
+            <column name="member_id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(32)" defaultValue="onboarding_incomplete">
+                <constraints nullable="false"/>
+            </column>
+            <column name="effective_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="actor_id" type="BIGINT"/>
+            <column name="rejection_reasons" type="TEXT"/>
+            <column name="correction_steps" type="TEXT"/>
+            <!-- Nullable (deviation from data-model "No" null): the bootstrap
+                 onboarding_incomplete row exists before any audit event does. -->
+            <column name="audit_reference" type="BIGINT"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_verification_status"
+                                 baseColumnNames="member_id"
+                                 constraintName="fk_mver_member"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_verification_status"
+                                 baseColumnNames="audit_reference"
+                                 constraintName="fk_mver_audit"
+                                 referencedTableName="member_audit_events"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_verification_status"/>
+        </rollback>
+    </changeSet>
+
+    <!-- One profile per member. -->
+    <changeSet id="003-uq-member-profiles-member-id" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_profiles"/>
+                <columnExists tableName="member_profiles" columnName="member_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_profiles' AND index_name = 'uq_member_profiles_member_id'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="member_profiles" columnNames="member_id"
+                             constraintName="uq_member_profiles_member_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_profiles"
+                                  constraintName="uq_member_profiles_member_id"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Submit idempotency: retry with the same key returns one result. -->
+    <changeSet id="003-uq-member-profiles-idempotency-key" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_profiles"/>
+                <columnExists tableName="member_profiles" columnName="idempotency_key"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_profiles' AND index_name = 'uq_member_profiles_idempotency_key'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="member_profiles" columnNames="idempotency_key"
+                             constraintName="uq_member_profiles_idempotency_key"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_profiles"
+                                  constraintName="uq_member_profiles_idempotency_key"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Tenant-scoped profile reads. -->
+    <changeSet id="003-idx-member-profiles-church" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_profiles"/>
+                <columnExists tableName="member_profiles" columnName="church_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_profiles' AND index_name = 'idx_member_profiles_church'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_profiles" indexName="idx_member_profiles_church">
+            <column name="church_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_profiles" indexName="idx_member_profiles_church"/>
+        </rollback>
+    </changeSet>
+
+    <!-- MediaAsset tenant key (churchId, memberId, assetId): assetId is the PK,
+         so the composite tenant lookup index covers (church_id, owner_member_id). -->
+    <changeSet id="003-idx-member-media-church-owner" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_media_assets"/>
+                <columnExists tableName="member_media_assets" columnName="church_id"/>
+                <columnExists tableName="member_media_assets" columnName="owner_member_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_media_assets' AND index_name = 'idx_member_media_church_owner'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_media_assets" indexName="idx_member_media_church_owner">
+            <column name="church_id"/>
+            <column name="owner_member_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_media_assets" indexName="idx_member_media_church_owner"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Owner upload-state reads (staged vs attached) for idempotent photo replay. -->
+    <changeSet id="003-idx-member-media-owner-state" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_media_assets"/>
+                <columnExists tableName="member_media_assets" columnName="owner_member_id"/>
+                <columnExists tableName="member_media_assets" columnName="upload_state"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_media_assets' AND index_name = 'idx_member_media_owner_state'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_media_assets" indexName="idx_member_media_owner_state">
+            <column name="owner_member_id"/>
+            <column name="upload_state"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_media_assets" indexName="idx_member_media_owner_state"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Audit trail by subject member. -->
+    <changeSet id="003-idx-member-audit-subject" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_audit_events"/>
+                <columnExists tableName="member_audit_events" columnName="subject_member_id"/>
+                <columnExists tableName="member_audit_events" columnName="event_at"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_audit_events' AND index_name = 'idx_member_audit_subject'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_audit_events" indexName="idx_member_audit_subject">
+            <column name="subject_member_id"/>
+            <column name="event_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_audit_events" indexName="idx_member_audit_subject"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Church-scoped audit reads (scope predicate before pagination). -->
+    <changeSet id="003-idx-member-audit-church-event" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_audit_events"/>
+                <columnExists tableName="member_audit_events" columnName="church_id"/>
+                <columnExists tableName="member_audit_events" columnName="event_at"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_audit_events' AND index_name = 'idx_member_audit_church_event'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_audit_events" indexName="idx_member_audit_church_event">
+            <column name="church_id"/>
+            <column name="event_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_audit_events" indexName="idx_member_audit_church_event"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Admin verification queue reads by status. -->
+    <changeSet id="003-idx-member-verification-status" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_verification_status"/>
+                <columnExists tableName="member_verification_status" columnName="status"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_verification_status' AND index_name = 'idx_member_verification_status'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_verification_status" indexName="idx_member_verification_status">
+            <column name="status"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_verification_status" indexName="idx_member_verification_status"/>
+        </rollback>
+    </changeSet>
+    <!-- T097 (019-member-mobile-onboarding): canonical contact columns for
+         FR-117/FR-118. The literal tel/email_address uniques stay; these
+         canonical uniques arbitrate canonically equal but literally different
+         values (+234... vs 234-... with dashes) that the literal constraint
+         cannot see. New changeset (never modifies applied ones): runs on the
+         next update. Deploy note: if the backfill below finds two rows whose
+         canonical forms already collide, the unique changesets fail loudly
+         instead of silently keeping the bypass — dedupe those rows first. -->
+    <changeSet id="003-add-member-canonical-contact-columns" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <not>
+                    <columnExists tableName="members" columnName="canonical_tel"/>
+                </not>
+                <not>
+                    <columnExists tableName="members" columnName="canonical_email"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="members">
+            <column name="canonical_tel" type="VARCHAR(50)"/>
+            <column name="canonical_email" type="VARCHAR(500)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="members" columnName="canonical_tel"/>
+            <dropColumn tableName="members" columnName="canonical_email"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Best-effort portable backfill mirroring the JPA callback
+         (Member.populateCanonicalContact): strips spaces, dashes, dots,
+         parentheses, brackets and one leading plus for phones; trims plus
+         lower-cases for emails. Tabs and non-breaking spaces in legacy phones
+         are a documented residual gap (T116 acceptance, FR-117): the portable
+         REPLACE chain cannot spell them reliably on every database, while the
+         Java path strips them. A legacy row holding them keeps a stale
+         canonical until its next update — which self-heals, because every JPA
+         write repopulates the columns through the callback. A stale canonical
+         can only miss a duplicate (never false-conflict: the literal values
+         still differ), and concurrent races stay arbitrated by the unique
+         constraints below. Accepted over a dbms-specific function chain. -->
+    <changeSet id="003-backfill-member-canonical-contact" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_tel"/>
+                <columnExists tableName="members" columnName="canonical_email"/>
+            </and>
+        </preConditions>
+        <sql>
+            UPDATE members
+            SET canonical_tel = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(
+                REPLACE(REPLACE(tel, ' ', ''), '-', ''), '.', ''), '(', ''), ')', ''), '[', ''), ']', '')
+            WHERE canonical_tel IS NULL AND tel IS NOT NULL
+        </sql>
+        <sql>
+            UPDATE members
+            SET canonical_tel = SUBSTRING(canonical_tel, 2)
+            WHERE canonical_tel IS NOT NULL AND canonical_tel LIKE '+%'
+        </sql>
+        <sql>
+            UPDATE members
+            SET canonical_email = LOWER(TRIM(email_address))
+            WHERE canonical_email IS NULL AND email_address IS NOT NULL
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE members SET canonical_tel = NULL, canonical_email = NULL
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-uq-members-canonical-tel" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_tel"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'members' AND index_name = 'uq_members_canonical_tel'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="members" columnNames="canonical_tel"
+                             constraintName="uq_members_canonical_tel"/>
+        <rollback>
+            <dropUniqueConstraint tableName="members"
+                                  constraintName="uq_members_canonical_tel"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="003-uq-members-canonical-email" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_email"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'members' AND index_name = 'uq_members_canonical_email'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="members" columnNames="canonical_email"
+                             constraintName="uq_members_canonical_email"/>
+        <rollback>
+            <dropUniqueConstraint tableName="members"
+                                  constraintName="uq_members_canonical_email"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

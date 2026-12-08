@@ -9,6 +9,7 @@ import com.mikkytrionze.auth.TestInfraConfig;
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.user.application.service.UserDirectoryService;
 import com.mikkytrionze.auth.user.infrastructure.security.InternalServiceTokenFilter;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,6 +42,12 @@ class InternalUserDirectoryControllerTest {
 
     @MockitoBean
     UserDirectoryService userDirectoryService;
+
+    @BeforeEach
+    void resetStubCounters() {
+        // T140: clear singleton stub counters so budgets never leak across tests.
+        TestInfraConfig.reset();
+    }
 
     @Test
     void rejectsMissingTokenWithoutIdentityData() throws Exception {

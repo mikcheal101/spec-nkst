@@ -34,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -61,9 +62,7 @@ class AuthServiceImplTest {
     private TokenBlacklistService tokenBlacklistService;
 
     @Mock
-    private com.mikkytrionze.auth.common.application.service.RateLimitService rateLimitService;
-    @Mock
-    private com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig rateLimitConfig;
+    private com.mikkytrionze.auth.user.application.service.RateLimitService rateLimitService;
     @Mock
     private com.mikkytrionze.auth.common.application.service.AuditLogService auditLogService;
     @Mock
@@ -83,13 +82,10 @@ class AuthServiceImplTest {
                 tokenBlacklistService,
                 refreshTokenService,
                 rateLimitService,
-                rateLimitConfig,
                 auditLogService,
                 credentialLifecycleService,
                 phoneNumberNormalizer);
         org.springframework.test.util.ReflectionTestUtils.setField(authService, "accessTtlMinutes", 15L);
-        lenient().when(rateLimitConfig.getSigninMaxAttempts()).thenReturn(5);
-        lenient().when(rateLimitConfig.getSigninWindowMinutes()).thenReturn(15);
         lenient().when(phoneNumberNormalizer.normalize(anyString())).thenReturn("");
         lenient().when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
                 .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
@@ -172,7 +168,11 @@ class AuthServiceImplTest {
 
         when(refreshTokenRepository.findByToken(token)).thenReturn(Optional.empty());
 
-        assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.logOutUser(request));
+        // T159 (019; FR-015): sign-out unknown-token stays the pre-019 surface
+        // 400 AUTH_INVALID_REFRESH_TOKEN (not refresh 401 INVALID_CREDENTIALS).
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.logOutUser(request));
+        assertEquals(400, ex.getStatus().value());
+        assertEquals("AUTH_INVALID_REFRESH_TOKEN", ex.getCode());
         verify(refreshTokenRepository).findByToken(token);
         verify(refreshTokenRepository, never()).save(any());
         verify(tokenBlacklistService, never()).blacklist(any(), anyLong());
@@ -231,10 +231,14 @@ class AuthServiceImplTest {
         SignInRequest request = SignInRequest.builder().username("disabled-user").password("pw").build();
         when(userRepository.findByUsername("disabled-user")).thenReturn(Optional.of(User.builder().id(9L).username("disabled-user").accountStatus(AccountStatus.DISABLED).permissionEpoch(0L).build()));
 
+        // T083 (FR-015): disabled accounts share the exact non-disclosing
+        // 401 INVALID_CREDENTIALS shape as unknown accounts; the audit row
+        // carries no username-existence signal.
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.authenticateUser(request));
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
-        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("9"), eq("DENIED"), eq("ACCOUNT_NOT_ELIGIBLE"), eq(9L), eq("disabled-user"), any(), any(), any(), any());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
     }
 
@@ -245,9 +249,27 @@ class AuthServiceImplTest {
 
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.authenticateUser(request));
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
         assertEquals("Invalid credentials", ex.getMessage());
-        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"), eq("AUTH_INVALID_CREDENTIALS"), isNull(), eq("bad-user"), any(), any(), any(), any());
+        // T125 (019; FR-015): the denial audit row carries no username-existence
+        // signal — the presented username is nulled (IP/source kept).
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
+    }
+
+    @Test
+    void authenticateUser_withBlankFields_auditsValidationWithNoUsernameSignal() {
+        // T125 (019; FR-015; auth-contract §5.6): validation-failure rows keep
+        // IP/source but null the presented username (no existence signal).
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(SignInRequest.builder()
+                        .username("ghost-presented").password("   ").build()));
+
+        assertEquals(422, ex.getStatus().value());
+        assertEquals("VALIDATION_FAILED", ex.getCode());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"),
+                eq("VALIDATION_FAILED"), isNull(), isNull(), any(), any(), any(), any());
+        verify(authenticationManager, never()).authenticate(any());
     }
 
     @Test
@@ -291,7 +313,11 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void logOutUser_withBlacklistException_continuesLogout() {
+    void logOutUser_withBlacklistException_throws503AndLeavesRefreshUntouched() {
+        // T180 (019; Odin M3) — logout is all-or-nothing: a blacklist-write
+        // failure throws 503 (with Retry-After so the client retries the whole
+        // logout) BEFORE the refresh token is touched, instead of revoking the
+        // refresh while the access token stays usable.
         String refreshTokenValue = "valid-refresh-jwt";
         String accessToken = "access-jwt-token";
         SignOutRequest request = SignOutRequest.builder()
@@ -300,13 +326,15 @@ class AuthServiceImplTest {
                 .build();
         RefreshToken storedToken = RefreshToken.builder().token("valid-refresh-jwt").user(User.builder().id(1L).username("u").build()).build();
 
-        when(jwtUtil.getTokenIdFromToken(accessToken)).thenThrow(new RuntimeException("JWT error"));
-        when(refreshTokenRepository.findByToken(refreshTokenValue)).thenReturn(Optional.of(storedToken));
+        when(jwtUtil.getTokenIdFromToken(accessToken)).thenThrow(new RuntimeException("Redis down"));
 
-        Boolean result = authService.logOutUser(request);
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.logOutUser(request));
 
-        assertTrue(result);
-        verify(refreshTokenRepository).save(storedToken);
+        assertEquals(503, ex.getStatus().value());
+        assertEquals("SERVICE_UNAVAILABLE", ex.getCode());
+        assertEquals(30, ex.getDetails().get("retryAfterSeconds"));
+        verify(refreshTokenRepository, never()).findByToken(anyString());
+        verify(refreshTokenRepository, never()).save(any());
     }
 
     // ---------------------------------------------------------------
@@ -390,6 +418,29 @@ class AuthServiceImplTest {
     }
 
     @Test
+    void authenticateUser_whenRotationPending_returnsGatedSuccessNever403() {
+        // T107 (019; auth-contract §5.4): A3 never denies rotation-pending
+        // accounts with 403 ROTATION_REQUIRED. It returns a gated 200 session
+        // (rotationRequired: true); enforcement stays with the filters, which
+        // deny every protected route with the authoritative 403.
+        User user = User.builder().id(13L).username("pending-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).mustChangePassword(true).credentialStateVersion(4L).build();
+        when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
+                .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
+                        com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState.TEMPORARY,
+                        true, false, false, true, java.util.List.of("PASSWORD")));
+
+        SignInResult result = signIn("pending-user", "pending-user", user);
+
+        // Reaching this line pins the decision: authenticateUser returned
+        // instead of throwing, so no 403 ROTATION_REQUIRED escapes A3.
+        assertEquals(Boolean.TRUE, result.response().getRotationRequired());
+        assertTrue(result.response().getSecurityState().mustChangePassword());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("13"), eq("SUCCESS"),
+                isNull(), eq(13L), eq("pending-user"), isNull(), isNull(), any(), any());
+    }
+
+    @Test
     void authenticateUser_whenProfileIncomplete_reportsOnboardingWithoutDenial() {
         User user = User.builder().id(8L).username("profile-user").accountStatus(AccountStatus.ACTIVE)
                 .permissionEpoch(0L).profileRequired(true).credentialStateVersion(2L).build();
@@ -434,16 +485,20 @@ class AuthServiceImplTest {
                 "The temporary credential has expired"))
                 .when(credentialLifecycleService).assertCanAuthenticate(any(User.class), any(Instant.class));
 
+        // T108 (019; FR-015): lifecycle expiry never leaks to the wire — the
+        // response shares the exact non-disclosing 401 INVALID_CREDENTIALS
+        // shape, while the audit row keeps the internal
+        // CREDENTIAL_EXPIRED_DENIED reason with no username signal (T125).
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> authService.authenticateUser(SignInRequest.builder()
                         .username("expired-user").password("pw").build()));
 
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_TEMPORARY_CREDENTIAL_EXPIRED", ex.getCode());
-        assertEquals("The temporary credential has expired", ex.getMessage());
-        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("10"), eq("DENIED"),
-                eq("CREDENTIAL_EXPIRED_DENIED"), eq(10L), eq("expired-user"), any(), any(), any(), any());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"),
+                eq("CREDENTIAL_EXPIRED_DENIED"), isNull(), isNull(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
         verify(refreshTokenService, never()).createRefreshToken(anyString());
     }
@@ -455,20 +510,22 @@ class AuthServiceImplTest {
                 .id(11L).username("suspended-user").accountStatus(AccountStatus.SUSPENDED)
                 .permissionEpoch(0L).build()));
 
+        // T083 (FR-015): same non-disclosing shape as disabled and unknown accounts.
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> authService.authenticateUser(request));
 
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
-        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), eq("11"), eq("DENIED"),
-                eq("ACCOUNT_NOT_ELIGIBLE"), eq(11L), eq("suspended-user"), any(), any(), any(), any());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(),
+                eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(authenticationManager, never()).authenticate(any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
     }
 
     @Test
-    void authenticateUser_aNonExpiryLifecycleDenialIsRethrownWithoutAnExpiryAudit() {
+    void authenticateUser_aNonExpiryLifecycleDenialIsMappedToNonDisclosing401() {
         User user = User.builder().id(12L).username("denied-user").accountStatus(AccountStatus.ACTIVE)
                 .permissionEpoch(0L).build();
         when(userRepository.findByUsername("denied-user")).thenReturn(Optional.of(user));
@@ -483,12 +540,19 @@ class AuthServiceImplTest {
                 "Account is not eligible"))
                 .when(credentialLifecycleService).assertCanAuthenticate(any(User.class), any(Instant.class));
 
+        // T108 (019; FR-015): lifecycle ineligibility never leaks to the wire
+        // either — same 401 INVALID_CREDENTIALS shape; the audit row keeps the
+        // internal ACCOUNT_NOT_ELIGIBLE reason with no username signal (T125).
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> authService.authenticateUser(SignInRequest.builder()
                         .username("denied-user").password("pw").build()));
 
-        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(),
+                eq("DENIED"), eq("ACCOUNT_NOT_ELIGIBLE"), isNull(), isNull(), any(), any(), any(), any());
         verify(auditLogService, never()).record(eq("AUTH_SIGN_IN"), eq("USER"), any(),
                 eq("DENIED"), eq("CREDENTIAL_EXPIRED_DENIED"), any(), any(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
@@ -496,18 +560,40 @@ class AuthServiceImplTest {
 
     @Test
     void authenticateUser_aNullUsernameResolvesToAnEmptyCanonicalValue() {
-        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
-                .thenThrow(new BadCredentialsException("bad credentials"));
-
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> authService.authenticateUser(SignInRequest.builder()
                         .username(null).password("pw").build()));
 
-        assertEquals("AUTH_INVALID_CREDENTIALS", ex.getCode());
-        org.mockito.ArgumentCaptor<UsernamePasswordAuthenticationToken> authCaptor =
-                org.mockito.ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
-        verify(authenticationManager).authenticate(authCaptor.capture());
-        assertEquals("", authCaptor.getValue().getPrincipal());
+        assertEquals(422, ex.getStatus().value());
+        assertEquals("VALIDATION_FAILED", ex.getCode());
+        verify(authenticationManager, never()).authenticate(any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void authenticateUser_whenRateLimited_recordsRateLimitedAuditAndThrows429() {
+        // T095 (019; FR-012/FR-014): A3 mirrors A1/A2 — the fail-closed 429
+        // keeps Retry-After details, changes no state, and records exactly one
+        // rate_limited audit row at this layer (the limiter itself writes no
+        // row). The row carries no username-existence signal.
+        doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
+                org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                "Too many requests", java.util.Map.of("retryAfterSeconds", 900)))
+                .when(rateLimitService).checkSignIn(anyString(), anyString());
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> authService.authenticateUser(SignInRequest.builder()
+                        .username("limited-user").password("pw").build()));
+
+        assertEquals(429, ex.getStatus().value());
+        assertEquals("RATE_LIMITED", ex.getCode());
+        assertEquals(900, ex.getDetails().get("retryAfterSeconds"));
+        verify(auditLogService).record(eq("AUTH_SIGN_IN"), eq("USER"), isNull(), eq("DENIED"),
+                eq("RATE_LIMITED"), isNull(), isNull(), any(), any(), any(), any());
+        verify(authenticationManager, never()).authenticate(any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+        verify(refreshTokenService, never()).createRefreshToken(anyString());
     }
 }

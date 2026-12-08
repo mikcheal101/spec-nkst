@@ -88,4 +88,23 @@ class GlobalExceptionHandlerTest {
         List<Map<String, String>> errors = (List<Map<String, String>>) body.details().get("fieldErrors");
         assertEquals(2, errors.size());
     }
+
+    @Test
+    void handleValidation_refreshBlankBody_staysFramework400() {
+        // T160 (019; FR-112): blank refresh/sign-out bodies stay the framework
+        // @Valid surface — 400 VALIDATION_ERROR — not the manual sign-in 422.
+        BindingResult bindingResult = mock(BindingResult.class);
+        when(bindingResult.getFieldErrors()).thenReturn(List.of(
+                new FieldError("object", "refreshToken", "Refresh Token is required!")));
+
+        MethodArgumentNotValidException ex = mock(MethodArgumentNotValidException.class);
+        when(ex.getBindingResult()).thenReturn(bindingResult);
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/api/v1/auth/refresh");
+
+        var response = globalExceptionHandler.handleValidation(ex, request);
+
+        assertEquals(400, response.getStatusCode().value());
+        assertEquals("VALIDATION_ERROR", response.getBody().code());
+    }
 }

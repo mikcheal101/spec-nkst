@@ -63,7 +63,7 @@ class SeederIntegrationTest {
         this.lastCredentialOutput = output;
         Seeder seeder = new Seeder(passwordEncoder, permissionService, permissionRepository, roleRepository,
                 userRepository, loader, new ObjectMapper(), transactionTemplate,
-                new TemporaryCredentialService(passwordPolicyService, passwordEncoder, 30));
+                new TemporaryCredentialService(passwordPolicyService, passwordEncoder, 30, 30));
         seeder.setCredentialOutputPath(output.toString());
         seeder.setReconciliationReportPath(output.getParent().resolve("seed-reconciliation-report.json").toString());
         return seeder;

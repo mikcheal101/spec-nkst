@@ -44,6 +44,9 @@ class AuthContractIntegrationTest {
 
     @BeforeEach
     void ensureUser() {
+        // T140: TestInfraConfig counters are singleton-scoped; clear per test
+        // so the fixed-key rateLimit_signIn budget never leaks across tests.
+        com.mikkytrionze.auth.TestInfraConfig.reset();
         if (userRepository.findByUsername("itest-admin").isEmpty()) {
             User u = User.builder()
                     .username("itest-admin")
@@ -81,7 +84,7 @@ class AuthContractIntegrationTest {
                 .andExpect(header().string("X-Correlation-ID", not(emptyOrNullString())))
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.error").exists())
-                .andExpect(jsonPath("$.code").value("AUTH_INVALID_CREDENTIALS"))
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"))
                 .andExpect(jsonPath("$.path").value("/api/v1/auth/sign-in"))
                 .andExpect(jsonPath("$.correlationId", not(emptyOrNullString())))
                 .andExpect(jsonPath("$.timestamp").exists());
@@ -92,11 +95,11 @@ class AuthContractIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/sign-in")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"\",\"password\":\"\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
                 .andExpect(jsonPath("$.correlationId", not(emptyOrNullString())))
-                .andExpect(jsonPath("$.details").exists());
+                .andExpect(jsonPath("$.details.violations").exists());
     }
 
     @Test @Order(4)

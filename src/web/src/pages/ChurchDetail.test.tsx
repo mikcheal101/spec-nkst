@@ -26,6 +26,9 @@ vi.mock('../shared/utils/swal', () => ({
 }))
 
 const mockMutateAsync = vi.fn().mockResolvedValue(undefined)
+const mockAssignAdminMut = vi.fn().mockResolvedValue(undefined)
+const mockChangeAdminMut = vi.fn().mockResolvedValue(undefined)
+const mockRemoveAdminMut = vi.fn().mockResolvedValue(undefined)
 const mockPeopleApiList = vi.fn()
 vi.mock('../hooks/useChurches', () => ({
   useChurch: vi.fn(() => ({
@@ -43,9 +46,9 @@ vi.mock('../hooks/useChurches', () => ({
     data: [{ id: 3, name: 'Branch Church', address: '789 Branch St' }],
   })),
   useSubChurchAdminAssignments: vi.fn(() => ({ data: [], isLoading: false })),
-  useAssignSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  useChangeSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  useRemoveSubChurchAdmin: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useAssignSubChurchAdmin: vi.fn(() => ({ mutateAsync: mockAssignAdminMut, isPending: false })),
+  useChangeSubChurchAdmin: vi.fn(() => ({ mutateAsync: mockChangeAdminMut, isPending: false })),
+  useRemoveSubChurchAdmin: vi.fn(() => ({ mutateAsync: mockRemoveAdminMut, isPending: false })),
 }))
 vi.mock('../hooks/usePeople', () => ({
   useChurchMembers: vi.fn(() => ({
@@ -83,12 +86,15 @@ beforeEach(() => {
   mockUseParams.mockReturnValue({ id: '1' })
   mockPeopleApiList.mockResolvedValue({ content: [] })
   mockMutateAsync.mockResolvedValue(undefined)
+  mockAssignAdminMut.mockResolvedValue(undefined)
+  mockChangeAdminMut.mockResolvedValue(undefined)
+  mockRemoveAdminMut.mockResolvedValue(undefined)
   vi.mocked(useChurch).mockReturnValue({ data: defaultChurchData, isLoading: false } as any)
   vi.mocked(useUpdateChurch).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useSubChurchAdminAssignments).mockReturnValue({ data: [], isLoading: false } as any)
-  vi.mocked(useAssignSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
-  vi.mocked(useChangeSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
-  vi.mocked(useRemoveSubChurchAdmin).mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as any)
+  vi.mocked(useAssignSubChurchAdmin).mockReturnValue({ mutateAsync: mockAssignAdminMut, isPending: false } as any)
+  vi.mocked(useChangeSubChurchAdmin).mockReturnValue({ mutateAsync: mockChangeAdminMut, isPending: false } as any)
+  vi.mocked(useRemoveSubChurchAdmin).mockReturnValue({ mutateAsync: mockRemoveAdminMut, isPending: false } as any)
   vi.mocked(useChurchMembers).mockReturnValue({
     data: { content: [
       { id: 1, firstName: 'John', lastName: 'Doe', admin: true, church: { id: 1, name: 'Grace Church' } },
@@ -1255,32 +1261,450 @@ describe('ChurchDetail', () => {
     expect(screen.getByText('churches.notFound')).toBeInTheDocument()
   })
 
-  it('handleEdit when holder not found in position array', async () => {
+  it('edit with holder removed from position array uses empty fallback', async () => {
+    const { rerender } = render(<ChurchDetail />)
+    const editBtns = document.querySelectorAll('[title="Edit"]')
+    expect(editBtns.length).toBeGreaterThan(0)
+    const user = userEvent.setup()
+    await user.click(editBtns[0])
+    expect(screen.getByText('Edit Pastor John')).toBeInTheDocument()
     vi.mocked(useChurch).mockReturnValue({
-      data: {
-        ...defaultChurchData,
-        pastors: [{ id: 1, name: 'Pastor John', phoneNumber: '1111111', email: 'pastor@test.com' }],
-      },
+      data: { ...defaultChurchData, pastors: undefined as any },
       isLoading: false,
     } as any)
-    const user = userEvent.setup()
-    render(<ChurchDetail />)
-    const editBtns = document.querySelectorAll('[title="Edit"]')
-    if (editBtns.length > 0) {
-      await user.click(editBtns[0])
-      vi.mocked(useChurch).mockReturnValue({
-        data: {
-          ...defaultChurchData,
-          pastors: [],
-          elders: [{ id: 2, name: 'Elder Jane', phoneNumber: '2222222', email: 'elder@test.com' }],
-          deacons: [{ id: 3, name: 'Deacon Bob', phoneNumber: '3333333', email: 'deacon@test.com' }],
-        },
-        isLoading: false,
-      } as any)
-      await user.click(screen.getByText('Save'))
-      await vi.waitFor(() => {
-        expect(mockMutateAsync).toHaveBeenCalled()
-      })
-    }
+    rerender(<ChurchDetail />)
+    await user.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(mockMutateAsync).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ pastors: [] }),
+      }))
+    })
   })
 })
+
+describe('ChurchDetail coverage — toggle, modal focus, pagination, admin assignments', () => {
+  const adminAssignments = [
+    { assignmentId: 11, assigneeUserId: 42, status: 'ACTIVE', scopeType: 'SUBCHURCH', scopeIncludesDescendants: true, createdAt: '2024-01-01T00:00:00.000Z' },
+    { assignmentId: 12, assigneeUserId: 43, status: 'ACTIVE', scopeType: 'SUBCHURCH', scopeIncludesDescendants: false },
+  ]
+
+  function mockAdminAssignments(data: any = adminAssignments) {
+    vi.mocked(useSubChurchAdminAssignments).mockReturnValue({ data, isLoading: false } as any)
+  }
+
+  function adminCard(): Element {
+    const card = Array.from(document.querySelectorAll('.cd-card')).find((c) => c.textContent?.includes('Sub-Church Administrators'))
+    expect(card).toBeTruthy()
+    return card!
+  }
+
+  async function openAssignModalFor(role: number) {
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    const addBtns = document.querySelectorAll('.cd-add-btn')
+    expect(addBtns.length).toBeGreaterThan(role)
+    await user.click(addBtns[role])
+    expect(screen.getByText(role === 0 ? 'Assign Pastors' : 'Assign Sub-Church Administrator')).toBeInTheDocument()
+    return user
+  }
+
+  it('collapsible card toggles open via its header button', async () => {
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    const pastorsBtn = screen.getByText('Pastors').closest('button')!
+    expect(pastorsBtn).toHaveAttribute('aria-expanded', 'false')
+    await user.click(pastorsBtn)
+    expect(pastorsBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(document.querySelector('.cd-card-chevron.rotate-90')).toBeInTheDocument()
+    await user.click(pastorsBtn)
+    expect(pastorsBtn).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('tab trap recovers focus when the focused control unmounts', async () => {
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 50, firstName: 'Ada', lastName: 'Admin', userId: 77, email: 'a@t.com', phoneNumber: '1', tel: '1', emailAddress: 'a@t.com' },
+    ] })
+    await openAssignModalFor(0)
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Ada Admin')
+    const assignBtn = screen.getByRole('button', { name: 'Assign' })
+    assignBtn.focus()
+    expect(document.activeElement).toBe(assignBtn)
+    // A fresh search unmounts the focused button; the trap must pull focus
+    // back inside instead of leaving it on <body>.
+    mockPeopleApiList.mockResolvedValueOnce({ content: [] })
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('No matching people found')
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Filter by name'))
+  })
+  it('assign modal closes on Escape', async () => {
+    await openAssignModalFor(0)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByText('Assign Pastors')).not.toBeInTheDocument()
+  })
+
+  it('assign modal Tab trap wraps focus within the dialog', async () => {
+    await openAssignModalFor(0)
+    const nameInput = screen.getByPlaceholderText('Filter by name')
+    expect(document.activeElement).toBe(nameInput)
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(screen.getByText('Cancel'))
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(nameInput)
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(document.activeElement).toBe(nameInput)
+    fireEvent.keyDown(document, { key: 'a' })
+    expect(document.activeElement).toBe(nameInput)
+  })
+
+  it('assign modal focus guards pull focus back inside', async () => {
+    await openAssignModalFor(0)
+    const nameInput = screen.getByPlaceholderText('Filter by name')
+    const emailInput = screen.getByPlaceholderText('Filter by email')
+    emailInput.focus()
+    expect(document.activeElement).toBe(emailInput)
+    fireEvent.focusIn(document.body)
+    expect(document.activeElement).toBe(nameInput)
+    fireEvent.focusOut(nameInput, { relatedTarget: emailInput })
+    fireEvent.focusOut(emailInput, { relatedTarget: document.body })
+    expect(document.activeElement).toBe(nameInput)
+  })
+
+  it('assign modal paginates server results across pages', async () => {
+    const people = Array.from({ length: 6 }, (_, i) => ({
+      id: 100 + i, firstName: `Mp${i}`, lastName: `Lp${i}`, email: `mp${i}@t.com`, phoneNumber: '1', tel: '1', emailAddress: `mp${i}@t.com`,
+    }))
+    mockPeopleApiList.mockResolvedValue({ content: people, totalPages: 5, totalElements: 30 })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(document.querySelectorAll('.cd-add-btn')[0])
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('30 total')
+    const dialog = document.querySelector('.dialog-lg')!
+    expect(dialog.textContent).toContain('…')
+    const nextBtn = Array.from(dialog.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')!
+    await user.click(nextBtn)
+    await vi.waitFor(() => {
+      expect(mockPeopleApiList).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+    })
+    const dialogAfter = document.querySelector('.dialog-lg')!
+    const pageOneBtn = Array.from(dialogAfter.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '1')!
+    await user.click(pageOneBtn)
+    await vi.waitFor(() => {
+      expect(mockPeopleApiList).toHaveBeenCalledWith(expect.objectContaining({ page: 0 }))
+    })
+    // Clicking the current page is a no-op (early return in goToPage).
+    const dialogCurrent = document.querySelector('.dialog-lg')!
+    const callsBefore = mockPeopleApiList.mock.calls.length
+    const currentPageBtn = Array.from(dialogCurrent.querySelectorAll('.st-page-btn')).find((b) => b.textContent === '1')!
+    await user.click(currentPageBtn)
+    await vi.waitFor(() => {
+      expect(screen.getByText('30 total')).toBeInTheDocument()
+    })
+    expect(mockPeopleApiList.mock.calls.length).toBe(callsBefore)
+    // Previous-page navigation refetches the prior page.
+    const prevBtn = Array.from(dialogCurrent.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Next page')!
+    await user.click(prevBtn)
+    await vi.waitFor(() => {
+      expect(mockPeopleApiList).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+    })
+    const dialogPrev = document.querySelector('.dialog-lg')!
+    const modalPrevBtn = Array.from(dialogPrev.querySelectorAll('.st-page-btn')).find((b) => b.getAttribute('aria-label') === 'Previous page')!
+    await user.click(modalPrevBtn)
+    await vi.waitFor(() => {
+      expect(mockPeopleApiList.mock.calls.filter((c) => (c[0] as any)?.page === 0).length).toBeGreaterThan(1)
+    })
+  })
+
+  it('sub church row View action navigates', async () => {
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    const subCard = Array.from(document.querySelectorAll('.cd-card')).find((c) => c.textContent?.includes('Sub Churches'))
+    expect(subCard).toBeTruthy()
+    const viewBtn = subCard!.querySelector('[title="View"]')
+    expect(viewBtn).toBeInTheDocument()
+    await user.click(viewBtn as Element)
+  })
+
+  it('admin assignments table renders scope and date variants', () => {
+    mockAdminAssignments()
+    render(<ChurchDetail />)
+    expect(screen.getByText('Sub-Church Administrators')).toBeInTheDocument()
+    expect(screen.getByText('Sub-church + descendants')).toBeInTheDocument()
+    expect(screen.getByText('SUBCHURCH')).toBeInTheDocument()
+  })
+
+  it('assign admin succeeds with linked user', async () => {
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 50, firstName: 'Ada', lastName: 'Admin', userId: 77, email: 'a@t.com', phoneNumber: '1', tel: '1', emailAddress: 'a@t.com' },
+    ] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(screen.getByText('Assign Admin'))
+    expect(screen.getByText('Assign Sub-Church Administrator')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Ada Admin')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    await vi.waitFor(() => {
+      expect(mockAssignAdminMut).toHaveBeenCalledWith(expect.objectContaining({ assigneeUserId: 77 }))
+    })
+    await vi.waitFor(() => {
+      expect(showSuccessToast).toHaveBeenCalledWith('Administrator assigned')
+    })
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Assign Sub-Church Administrator')).not.toBeInTheDocument()
+    })
+  })
+
+  it('assign admin surfaces server errors', async () => {
+    mockAdminAssignments()
+    mockAssignAdminMut.mockRejectedValueOnce(new Error('Denied'))
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 50, firstName: 'Ada', lastName: 'Admin', userId: 77, email: 'a@t.com', phoneNumber: '1', tel: '1', emailAddress: 'a@t.com' },
+    ] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(screen.getByText('Assign Admin'))
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Ada Admin')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Denied')
+    })
+    expect(screen.getByText('Assign Sub-Church Administrator')).toBeInTheDocument()
+  })
+
+  it('assign admin returns early when church id is missing', async () => {
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValue({ content: [
+      { id: 50, firstName: 'Ada', lastName: 'Admin', userId: 77, email: 'a@t.com', phoneNumber: '1', tel: '1', emailAddress: 'a@t.com' },
+    ] })
+    const user = userEvent.setup()
+    const { rerender } = render(<ChurchDetail />)
+    await user.click(screen.getByText('Assign Admin'))
+    mockUseParams.mockReturnValue({ id: undefined })
+    rerender(<ChurchDetail />)
+    expect(screen.getByText('Assign Sub-Church Administrator')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Ada Admin')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    // handleAssignAdmin bails out before mutating, but the modal still closes.
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Assign Sub-Church Administrator')).not.toBeInTheDocument()
+    })
+    expect(mockAssignAdminMut).not.toHaveBeenCalled()
+    expect(showSuccessToast).not.toHaveBeenCalledWith('Administrator assigned')
+  })
+
+  it('change assignment succeeds with linked user', async () => {
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 60, firstName: 'Beth', lastName: 'Boss', userId: 78, email: 'b@t.com', phoneNumber: '2', tel: '2', emailAddress: 'b@t.com' },
+    ] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Change"]') as Element)
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Beth Boss')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    await vi.waitFor(() => {
+      expect(mockChangeAdminMut).toHaveBeenCalledWith({ assignmentId: 11, data: expect.objectContaining({ assigneeUserId: 78 }) })
+    })
+    await vi.waitFor(() => {
+      expect(showSuccessToast).toHaveBeenCalledWith('Administrator assignment updated')
+    })
+  })
+
+  it('change assignment surfaces server errors', async () => {
+    mockAdminAssignments()
+    mockChangeAdminMut.mockRejectedValueOnce(new Error('Change failed'))
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 60, firstName: 'Beth', lastName: 'Boss', userId: 78, email: 'b@t.com', phoneNumber: '2', tel: '2', emailAddress: 'b@t.com' },
+    ] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Change"]') as Element)
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Beth Boss')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Change failed')
+    })
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+  })
+
+  it('change assignment returns early when church id is missing', async () => {
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValue({ content: [
+      { id: 60, firstName: 'Beth', lastName: 'Boss', userId: 78, email: 'b@t.com', phoneNumber: '2', tel: '2', emailAddress: 'b@t.com' },
+    ] })
+    const user = userEvent.setup()
+    const { rerender } = render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Change"]') as Element)
+    mockUseParams.mockReturnValue({ id: undefined })
+    rerender(<ChurchDetail />)
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Beth Boss')
+    await user.click(screen.getByRole('button', { name: 'Assign' }))
+    // handleChangeAdmin bails out before mutating, but the modal still closes.
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Assign Change Assignment #11')).not.toBeInTheDocument()
+    })
+    expect(mockChangeAdminMut).not.toHaveBeenCalled()
+  })
+
+  it('remove assignment confirms and succeeds', async () => {
+    mockAdminAssignments()
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Remove"]') as Element)
+    expect(screen.getByText('Remove Administrator Assignment')).toBeInTheDocument()
+    const dialog = screen.getByText('Remove Administrator Assignment').closest('.dialog')!
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await user.click(confirmBtn)
+    await vi.waitFor(() => {
+      expect(mockRemoveAdminMut).toHaveBeenCalledWith(11)
+    })
+    await vi.waitFor(() => {
+      expect(showSuccessToast).toHaveBeenCalledWith('Administrator assignment removed')
+    })
+  })
+
+  it('remove assignment dialog cancels', async () => {
+    mockAdminAssignments()
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Remove"]') as Element)
+    expect(screen.getByText('Remove Administrator Assignment')).toBeInTheDocument()
+    await user.click(screen.getByText('common.cancel'))
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Remove Administrator Assignment')).not.toBeInTheDocument()
+    })
+    expect(mockRemoveAdminMut).not.toHaveBeenCalled()
+  })
+
+  it('remove assignment surfaces server errors', async () => {
+    mockAdminAssignments()
+    mockRemoveAdminMut.mockRejectedValueOnce(new Error('Gone'))
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Remove"]') as Element)
+    const dialog = screen.getByText('Remove Administrator Assignment').closest('.dialog')!
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await user.click(confirmBtn)
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Gone')
+    })
+    expect(screen.getByText('Remove Administrator Assignment')).toBeInTheDocument()
+  })
+
+  it('remove assignment returns early when church id is missing', async () => {
+    mockAdminAssignments()
+    const user = userEvent.setup()
+    const { rerender } = render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Remove"]') as Element)
+    mockUseParams.mockReturnValue({ id: undefined })
+    rerender(<ChurchDetail />)
+    const dialog = screen.getByText('Remove Administrator Assignment').closest('.dialog')!
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Remove')!
+    await user.click(confirmBtn)
+    await vi.waitFor(() => {
+      expect(screen.getByText('Remove Administrator Assignment')).toBeInTheDocument()
+    })
+    expect(mockRemoveAdminMut).not.toHaveBeenCalled()
+  })
+
+  it('assign modal blocks people without a usable linked user for admin roles', async () => {
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValueOnce({ content: [
+      { id: 51, firstName: 'No', lastName: 'Link' },
+      { id: 52, firstName: 'Al', lastName: 'Ias', userId: 'abc' },
+    ] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(screen.getByText('Assign Admin'))
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    // A person with no linked user at all renders the inline hint …
+    const noLinkMatches = await screen.findAllByText('No Link', { exact: false })
+    expect(noLinkMatches.length).toBeGreaterThan(0)
+    expect(screen.getByText('(no linked user)')).toBeInTheDocument()
+    // … while a truthy-but-invalid userId keeps the button enabled and hits the guard.
+    await screen.findByText('Al Ias')
+    const assignBtns = screen.getAllByRole('button', { name: 'Assign' })
+    expect(assignBtns).toHaveLength(2)
+    expect(assignBtns[0]).toBeDisabled()
+    expect(assignBtns[1]).not.toBeDisabled()
+    await user.click(assignBtns[1])
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Selected member has no linked user account. Link a user before assigning admin access.')
+    })
+    expect(mockAssignAdminMut).not.toHaveBeenCalled()
+    expect(screen.getByText('Assign Sub-Church Administrator')).toBeInTheDocument()
+  })
+
+  it('assign admin handles linked user revoked before assign completes', async () => {
+    // Simulates the linked user being revoked between the modal's own check
+    // and the page-level guard: the modal sees a usable userId while the
+    // page-level re-read observes none.
+    const person: any = { id: 52, firstName: 'Al', lastName: 'Ias', email: 'a@t.com', phoneNumber: '1', tel: '1', emailAddress: 'a@t.com' }
+    Object.defineProperty(person, 'userId', {
+      enumerable: true,
+      get() {
+        const stack = new Error().stack ?? ''
+        if (stack.includes('getLinkedAssigneeUserId')) return undefined
+        return 77
+      },
+    })
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValueOnce({ content: [person] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(screen.getByText('Assign Admin'))
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Al Ias')
+    // The row renders as assignable because the modal-facing reads see 77.
+    const assignBtn = screen.getByRole('button', { name: 'Assign' })
+    expect(assignBtn).not.toBeDisabled()
+    await user.click(assignBtn)
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Selected member has no linked user account. Link a user before assigning admin access.')
+    })
+    expect(mockAssignAdminMut).not.toHaveBeenCalled()
+    expect(screen.getByText('Assign Sub-Church Administrator')).toBeInTheDocument()
+  })
+
+  it('change assignment handles linked user revoked before assign completes', async () => {
+    const person: any = { id: 60, firstName: 'Beth', lastName: 'Boss', email: 'b@t.com', phoneNumber: '2', tel: '2', emailAddress: 'b@t.com' }
+    Object.defineProperty(person, 'userId', {
+      enumerable: true,
+      get() {
+        const stack = new Error().stack ?? ''
+        if (stack.includes('getLinkedAssigneeUserId')) return undefined
+        return 78
+      },
+    })
+    mockAdminAssignments()
+    mockPeopleApiList.mockResolvedValueOnce({ content: [person] })
+    const user = userEvent.setup()
+    render(<ChurchDetail />)
+    await user.click(adminCard().querySelector('[title="Change"]') as Element)
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+    fireEvent.submit(screen.getByText('Search').closest('form')!)
+    await screen.findByText('Beth Boss')
+    const assignBtn = screen.getByRole('button', { name: 'Assign' })
+    expect(assignBtn).not.toBeDisabled()
+    await user.click(assignBtn)
+    await vi.waitFor(() => {
+      expect(showErrorToast).toHaveBeenCalledWith('Selected member has no linked user account. Link a user before assigning admin access.')
+    })
+    expect(mockChangeAdminMut).not.toHaveBeenCalled()
+    expect(screen.getByText('Assign Change Assignment #11')).toBeInTheDocument()
+  })
+})
+

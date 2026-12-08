@@ -22,6 +22,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/profile")
 @RequiredArgsConstructor
 public class ProfileSecurityController {
+    // T099 (019 residual) — pre-019 admin surface (not part of the 019 A1/A2/A3 contract).
+    // Denial codes are swept to the bare 019 contract codes: missing/unknown sessions use
+    // 401 UNAUTHENTICATED (auth-contract §4.4) and a wrong current password uses 401
+    // INVALID_CREDENTIALS (non-disclosing, same message as unknown accounts).
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final CredentialLifecycleService credentialLifecycleService;
@@ -32,13 +36,13 @@ public class ProfileSecurityController {
 
     @PostMapping("/change-password")
     public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest req, Authentication auth, HttpServletRequest http) {
-        if (auth == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required");
-        User user = userRepository.findByUsername(auth.getName()).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required"));
+        if (auth == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required");
+        User user = userRepository.findByUsername(auth.getName()).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required"));
         String ip = http.getRemoteAddr();
         rateLimitService.check("pwd-change:" + user.getId() + ":" + ip, rateLimitConfig.getStepupGovernanceMaxRequests(), rateLimitConfig.getStepupGovernanceWindowMinutes());
         if (!passwordEncoder.matches(req.getCurrentPassword(), user.getPassword())) {
             auditLogService.record("PROFILE_PASSWORD_CHANGE", "USER", String.valueOf(user.getId()), "DENIED", "INVALID_CURRENT_PASSWORD", user.getId(), user.getUsername(), null, null, ip, http.getHeader("User-Agent"));
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_INVALID_CREDENTIALS", "Invalid credentials");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials");
         }
         // step-up required for sensitive credential change
         stepUpGuardService.requireValidStepUp(req.getStepUpToken(), user.getId());

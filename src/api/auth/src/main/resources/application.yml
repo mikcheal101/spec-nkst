@@ -19,7 +19,12 @@ auth:
       # for a BCrypt comparison; it is never used to authenticate and is never logged.
       legacy-root-default: ${AUTH_BACKFILL_LEGACY_ROOT_PASSWORD:}
   credentials:
-    temporary-ttl-days: 30
+    # T179 (019; Odin M2) — split TTLs: member credentials expire in 7 days
+    # (R-02; 019 onboarding), admin/governance credentials in 30 days.
+    # temporary-ttl-days stays as the legacy fallback for member-ttl-days.
+    temporary-ttl-days: 7
+    member-ttl-days: 7
+    governance-ttl-days: 30
   ratelimit:
     first-login:
       max-attempts: ${AUTH_RATELIMIT_FIRST_LOGIN_MAX_ATTEMPTS:5}

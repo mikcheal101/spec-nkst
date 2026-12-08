@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.mikkytrionze.churchmanagement.shared.dto.response.ErrorResponse;
 import com.mikkytrionze.churchmanagement.shared.exception.BadRequestException;
+import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.exception.KafkaMessagingException;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
@@ -179,6 +180,73 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.message").value("An unexpected error occurred. Please try again later."))
                 .andExpect(jsonPath("$.status").value(HttpStatus.INTERNAL_SERVER_ERROR.value()));
+    }
+
+    // T152 (FR-121, TDD red): legacy PATCH/POST /api/v1/profile 409s must carry
+    // details.conflictingField (PHONE_* -> phone, EMAIL_* -> email), mirroring
+    // the auth conflictDetails safety net; MEMBER_* stays untouched.
+    @Test
+    void shouldCarryPhoneConflictingFieldForPhoneConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("PHONE_CONFLICT", "phone already exists"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals("PHONE_CONFLICT", response.getBody().getCode());
+        assertNotNull(response.getBody().getDetails());
+        assertEquals("phone", response.getBody().getDetails().get("conflictingField"));
+    }
+
+    @Test
+    void shouldCarryPhoneConflictingFieldForPhoneAlreadyExists() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("PHONE_ALREADY_EXISTS", "phone already exists"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals("phone", response.getBody().getDetails().get("conflictingField"));
+    }
+
+    @Test
+    void shouldCarryEmailConflictingFieldForEmailConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("EMAIL_CONFLICT", "email already exists"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals("email", response.getBody().getDetails().get("conflictingField"));
+    }
+
+    @Test
+    void shouldCarryEmailConflictingFieldForEmailAlreadyExists() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("EMAIL_ALREADY_EXISTS", "email already exists"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals("email", response.getBody().getDetails().get("conflictingField"));
+    }
+
+    @Test
+    void shouldLeaveMemberCodesWithoutConflictingField() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("MEMBER_PHONE_CONFLICT", "already exists"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertNull(response.getBody().getDetails());
+    }
+
+    @Test
+    void shouldLeaveGenericConflictWithoutDetails() {
+        ResponseEntity<ErrorResponse> response = handler.handleConflict(
+                new ConflictException("CONFLICT", "Request conflicts with existing data"),
+                new org.springframework.mock.web.MockHttpServletRequest());
+
+        assertNotNull(response.getBody());
+        assertNull(response.getBody().getDetails());
     }
 
     @RestController

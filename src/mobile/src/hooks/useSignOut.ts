@@ -1,0 +1,176 @@
+/**
+ * T035 useSignOut — sign-out and session-expiry hook (FR-010/FR-011, US1).
+ * T082: both callbacks also revoke server-side via
+ * `POST /api/v1/auth/sign-out` (SignOutRequest `{ accessToken, refreshToken }`)
+ * so the server refresh token does not survive a local-only clear. The
+ * server call is best-effort: the idempotent local clear via
+ * `CredentialStore.clearSession` (T015) always runs in a `finally`, even when
+ * the network fails or no session is stored. With no stored session there is
+ * nothing to revoke, so the server call is skipped and only the local clear
+ * runs. Neither callback throws for network or missing-session reasons.
+ *
+ * T143 transport: revocation routes through the injectable `ApiClient`
+ * fetcher plus `baseUrl` (`UseSignOutOptions`), defaulting to platform
+ * `fetch` with the shared API origin (`getApiBaseUrl()`). The call is deliberately unauthenticated
+ * best-effort — the tokens travel in the request body (per `SignOutRequest`,
+ * so no `Authorization` header is attached) and no 401 intercept runs (the
+ * local clear is authoritative for the device). This is a documented
+ * exception to gated transport, not a gate bypass: sign-out never resolves
+ * restricted data.
+ */
+
+import { useCallback, useRef, useState } from 'react';
+
+import type { ApiFetcher } from '../api/client';
+import { getApiBaseUrl } from '../api/config';
+import { clearSession, readSession } from '../security/CredentialStore';
+
+/** Server sign-out path (`AuthController` `/api/v1/auth` + `/sign-out`). */
+export const SIGN_OUT_PATH = '/api/v1/auth/sign-out';
+
+export interface UseSignOutOptions {
+  /**
+   * Base URL prefixing the sign-out path (T143). Defaults to the shared API
+   * origin (`getApiBaseUrl()`); tests inject a stub origin.
+   */
+  baseUrl?: string;
+  /**
+   * Injectable transport (T143): the same `(url, init) => response` shape the
+   * `ApiClient` uses, so revocation runs through the injected fetcher.
+   * Defaults to platform `fetch` adapted inline.
+   */
+  fetcher?: ApiFetcher;
+  /**
+   * In-memory session hook (T163, FR-006): invoked after the keystore clear
+   * on BOTH explicit sign-out and session expiry so the App shell can drop
+   * the shared (and fresh sign-in) `ApiClient` sessions. Keystore clearing
+   * stays here in the hook; client clearing stays with the shell-owned
+   * clients. Never throws for the shell wiring (`ApiClient.clearSession` is
+   * synchronous memory-only); a throwing hook would surface from the
+   * sign-out/expiry callbacks, so keep implementations total.
+   */
+  onCleared?: () => void;
+}
+
+export interface UseSignOutResult {
+  readonly signOut: () => Promise<void>;
+  readonly handleSessionExpiry: () => Promise<void>;
+  /**
+   * T163: clears the expired render state after a fresh successful
+   * authentication (A1/A2 via `handleAuthSuccess`) without touching the
+   * keystore or the in-memory clients — the new session already hydrated
+   * both. Without this, the expiry branch would keep precedence over the
+   * rotation/onboarding routes after the member signs in again.
+   */
+  readonly clearExpiry: () => void;
+  /**
+   * T092 session-expired render state (verification-contract 4.4
+   * `401 UNAUTHENTICATED`). `handleSessionExpiry` sets it `true` so the App
+   * shell can pass it to `StatusScreen sessionExpired`, which requires
+   * sign-in again and exposes no restricted data. Explicit `signOut` resets
+   * it to `false`. The `ApiClient onSessionExpired` callback is the prod
+   * trigger: wire it to `handleSessionExpiry` in the App shell.
+   */
+  readonly sessionExpired: boolean;
+}
+
+interface FetchResponseShape {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+}
+
+type FetchFn = (
+  input: string,
+  init?: { method?: string; headers?: Record<string, string>; body?: string },
+) => Promise<FetchResponseShape>;
+
+/**
+ * Best-effort server revocation. Never throws: a missing fetch transport, a
+ * network failure, or a non-2xx denial all resolve silently — the local
+ * clear in the caller `finally` is authoritative for the device.
+ */
+async function revokeServerSession(
+  accessToken: string,
+  refreshToken: string,
+  options: Required<Pick<UseSignOutOptions, 'baseUrl'>> & Pick<UseSignOutOptions, 'fetcher'>,
+): Promise<void> {
+  const url = `${options.baseUrl}${SIGN_OUT_PATH}`;
+  const init = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accessToken, refreshToken }),
+  };
+  try {
+    if (options.fetcher !== undefined) {
+      await options.fetcher(url, init);
+      return;
+    }
+    const slot = globalThis as unknown as { fetch?: FetchFn };
+    if (typeof slot.fetch !== 'function') {
+      return;
+    }
+    await slot.fetch(url, init);
+  } catch {
+    // Best-effort only: the device may be offline and the server token may
+    // already be expired or rotated. Local clear still runs in the caller.
+  }
+}
+
+/**
+ * Revoke-then-clear shared by explicit sign-out and session expiry (T177:
+ * always-cleanup). The keystore clear is wrapped in `try/catch` and
+ * `onCleared` runs in the `finally`, so a locked/failing store can never
+ * reject the callback or skip the shell hook: both callbacks resolve with
+ * the local state cleared as far as the device allows. A throwing `read`
+ * likewise falls through to the clear instead of rejecting for store
+ * reasons (revocation itself is already best-effort and never throws).
+ */
+async function signOutAndClear(
+  resolved: { baseUrl: string; fetcher?: UseSignOutOptions['fetcher']; onCleared?: () => void },
+): Promise<void> {
+  try {
+    let session: Awaited<ReturnType<typeof readSession>> = null;
+    try {
+      session = await readSession();
+    } catch {
+      session = null;
+    }
+    if (session !== null) {
+      await revokeServerSession(session.accessToken, session.refreshToken, resolved);
+    }
+  } finally {
+    try {
+      await clearSession();
+    } catch {
+      // Locked/failing keystore: the session is already unusable in memory
+      // and revocation was attempted; never reject for store reasons.
+    }
+    resolved.onCleared?.();
+  }
+}
+
+export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
+  const baseUrl = options.baseUrl ?? getApiBaseUrl();
+  const fetcherRef = useRef(options.fetcher);
+  fetcherRef.current = options.fetcher;
+  const onClearedRef = useRef(options.onCleared);
+  onClearedRef.current = options.onCleared;
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const signOut = useCallback(async (): Promise<void> => {
+    await signOutAndClear({ baseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
+    setSessionExpired(false);
+  }, [baseUrl]);
+
+  const handleSessionExpiry = useCallback(async (): Promise<void> => {
+    await signOutAndClear({ baseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
+    setSessionExpired(true);
+  }, [baseUrl]);
+
+  const clearExpiry = useCallback((): void => {
+    setSessionExpired(false);
+  }, []);
+
+  return { signOut, handleSessionExpiry, clearExpiry, sessionExpired };
+}

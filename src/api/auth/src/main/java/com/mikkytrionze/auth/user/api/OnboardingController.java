@@ -41,12 +41,24 @@ public class OnboardingController {
         return ResponseEntity.ok(onboardingService.updateProfile(currentUser(authentication), request));
     }
 
+    /**
+     * T098 (FR-015/T090 residual): both denials collapse to the single contract shape
+     * {@code 401 UNAUTHENTICATED}. Rationale: per {@code contracts/auth-contract.md}
+     * &sect;4.4 (A2) and {@code contracts/profile-contract.md} &sect;2.2, a missing
+     * Authentication and a principal that resolves to no account are the same
+     * surface — "session is missing, invalid, or expired". {@code INVALID_CREDENTIALS}
+     * is reserved for "session valid but the presented credential is wrong"
+     * (A2 wrong {@code currentPassword}; A1/A3 wrong password), so using it here
+     * would keep two shapes for one unauthenticated surface and reintroduce an
+     * account-existence signal. Fail-closed is preserved: both branches throw
+     * before any service call, and the null-session branch returns before lookup.
+     */
     private User currentUser(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required");
         }
         return userRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED,
-                        "AUTH_ACCOUNT_NOT_ELIGIBLE", "Account is not eligible for authentication"));
+                        "UNAUTHENTICATED", "Authentication required"));
     }
 }

@@ -14,6 +14,7 @@ export default tseslint.config(
       'dist/**',
       'build/**',
       'coverage/**',
+      '**/*.min.js',
     ],
   },
   js.configs.recommended,
@@ -70,6 +71,26 @@ export default tseslint.config(
       sourceType: 'commonjs',
       globals: {
         ...globals.node,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+      '@typescript-eslint/no-var-requires': 'off',
+    },
+  },
+  {
+    files: ['e2e/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node,
+        ...globals.jest,
+        // Detox E2E globals (no `detox` set in the `globals` package).
+        device: 'readonly',
+        element: 'readonly',
+        by: 'readonly',
+        waitFor: 'readonly',
       },
     },
     rules: {

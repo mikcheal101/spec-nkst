@@ -126,6 +126,25 @@ class SecurityUtilsTest {
     }
 
     @Test
+    void identifierLookupsResolveOnlyTheCallerOwnRow() {
+        // T120 (SC-004): the unscoped findByIdentifier read answers "who am I" from the
+        // verified principal; the scoped findByUserId uid-fallback is not consulted when
+        // the identifier already resolves, and no other church's row is reachable here.
+        Member self = Member.builder()
+                .id(5L)
+                .tel("self@x.com")
+                .firstName("Self")
+                .lastName("User")
+                .build();
+        authenticate("self@x.com");
+        when(memberRepository.findByIdentifier("self@x.com")).thenReturn(Optional.of(self));
+
+        assertSame(self, securityUtils.getCurrentMemberOrNull());
+        assertSame(self, securityUtils.getLoggedInUser());
+        verify(memberRepository, never()).findByUserId(any());
+    }
+
+    @Test
     void shouldThrowResourceNotFoundException_whenMemberNotFoundForUser() {
         authenticate("user@x.com");
         when(memberRepository.findByIdentifier("user@x.com")).thenReturn(Optional.empty());

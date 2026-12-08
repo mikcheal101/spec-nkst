@@ -202,7 +202,7 @@ class JwtAuthFilterTest {
 
         assertEquals(403, response.getStatus());
         assertNull(chain.getRequest());
-        assertTrue(response.getContentAsString().contains("AUTH_SECURITY_STATE_REQUIRED"));
+        assertTrue(response.getContentAsString().contains("ROTATION_REQUIRED"));
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 

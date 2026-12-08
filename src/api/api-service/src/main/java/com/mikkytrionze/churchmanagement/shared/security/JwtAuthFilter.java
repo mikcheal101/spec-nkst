@@ -24,8 +24,15 @@ import java.util.*;
 
 /**
  * Applies the shared B1 matrix to signed auth tokens. Unknown or malformed security claims
- * are never permissive: they deny with {@code 401 AUTH_TOKEN_STALE}; a known gate denies with
- * {@code 403 AUTH_SECURITY_STATE_REQUIRED}. No denial mutates state.
+ * are never permissive: they deny with {@code 401 AUTH_TOKEN_STALE}; rotation-incomplete
+ * principals deny with authoritative {@code 403 ROTATION_REQUIRED} (contracts win); other
+ * known gates deny with {@code 403 AUTH_SECURITY_STATE_REQUIRED}. No denial mutates state.
+ *
+ * <p>api-service hosts no pre-rotation endpoints (sign-in, refresh, forced rotation and
+ * the login-flow rotation-status read all live in auth), so the exact-path allow-list is
+ * intentionally empty here: every gated call fails closed. The authoritative inputs are
+ * the signed security-state claims plus the permission-epoch staleness check in
+ * {@link TokenRevocationService}; there is no local user table to consult.</p>
  */
 @Slf4j
 @Component
@@ -83,7 +90,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE");
                     return;
                 }
-                if (state.mustChangePassword() || state.onboardingRequired()
+                if (state.mustChangePassword() || "TEMPORARY".equals(state.credentialState())) {
+                    writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "ROTATION_REQUIRED");
+                    return;
+                }
+                if (state.onboardingRequired()
                         || !state.onboardingMissing().isEmpty()
                         || !"ACTIVE".equals(state.credentialState())) {
                     writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED");
@@ -107,6 +118,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private void writeError(HttpServletRequest request, HttpServletResponse response, String correlationId,
                             HttpStatus status, String code) throws IOException {
+        // T044 scoped branch: the profile-contract envelope (status/error/message/requestId)
+        // for /members/me/profile/** denials only. Every other path keeps the global shape.
+        if (com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.isProfilePath(request.getRequestURI())
+                && (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN)) {
+            response.getWriter().write(objectMapper.writeValueAsString(
+                    com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.body(
+                            status.value(), code, "Authentication required", correlationId, null,
+                            null)));
+            return;
+        }
         response.setStatus(status.value());
         response.setContentType("application/json");
         response.setHeader("X-Correlation-ID", correlationId);

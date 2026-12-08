@@ -37,9 +37,7 @@ class RefreshTokenServiceImplTest {
     @Mock
     private JwtUtil jwtUtil;
     @Mock
-    private com.mikkytrionze.auth.common.application.service.RateLimitService rateLimitService;
-    @Mock
-    private com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig rateLimitConfig;
+    private com.mikkytrionze.auth.user.application.service.RateLimitService rateLimitService;
     @Mock
     private com.mikkytrionze.auth.common.application.service.AuditLogService auditLogService;
     @Mock
@@ -49,11 +47,9 @@ class RefreshTokenServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        refreshTokenService = new RefreshTokenServiceImpl(userRepository, refreshTokenRepository, jwtUtil, rateLimitService, rateLimitConfig, auditLogService, credentialLifecycleService);
+        refreshTokenService = new RefreshTokenServiceImpl(userRepository, refreshTokenRepository, jwtUtil, rateLimitService, auditLogService, credentialLifecycleService);
         ReflectionTestUtils.setField(refreshTokenService, "refreshExpirationMs", 86400000L);
         ReflectionTestUtils.setField(refreshTokenService, "accessTtlMinutes", 15L);
-        lenient().when(rateLimitConfig.getRefreshMaxRequests()).thenReturn(30);
-        lenient().when(rateLimitConfig.getRefreshWindowMinutes()).thenReturn(15);
         lenient().when(credentialLifecycleService.evaluate(any(User.class), any(Instant.class)))
                 .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
                         com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialState.ACTIVE,
@@ -67,7 +63,7 @@ class RefreshTokenServiceImplTest {
         storedToken.setFamilyId("fam1"); storedToken.setTokenJti("jti1");
         RefreshTokenRequest request = new RefreshTokenRequest("valid-refresh-jwt");
 
-        when(refreshTokenRepository.findByToken("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(refreshTokenRepository.findByTokenForUpdate("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
         when(userRepository.findByUsername("test-user")).thenReturn(Optional.of(user));
         when(jwtUtil.generateToken(eq("test-user"), anyLong(), eq("access"), any())).thenReturn("new-access-token");
         when(jwtUtil.generateToken(eq("test-user"), anyLong(), eq("refresh"), any())).thenReturn("new-refresh-token");
@@ -75,7 +71,7 @@ class RefreshTokenServiceImplTest {
         RefreshTokenResponse result = refreshTokenService.getRefreshToken(request);
 
         assertEquals("new-access-token", result.getAccessToken());
-        verify(refreshTokenRepository).findByToken("valid-refresh-jwt");
+        verify(refreshTokenRepository).findByTokenForUpdate("valid-refresh-jwt");
     }
 
     @Test
@@ -88,14 +84,20 @@ class RefreshTokenServiceImplTest {
                 .build();
         RefreshTokenRequest request = new RefreshTokenRequest("expired-refresh-jwt");
 
-        when(refreshTokenRepository.findByToken("expired-refresh-jwt")).thenReturn(Optional.of(expiredToken));
+        when(refreshTokenRepository.findByTokenForUpdate("expired-refresh-jwt")).thenReturn(Optional.of(expiredToken));
 
         com.mikkytrionze.auth.common.application.exception.ApiException exception = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.getRefreshToken(request)
         );
-        assertNotNull(exception.getCode());
+        // T094 (019; FR-015): expired tokens share the exact non-disclosing
+        // 401 INVALID_CREDENTIALS shape as unknown tokens; the audit row
+        // carries no token/user-existence signal.
+        assertEquals(401, exception.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        assertEquals("Invalid credentials", exception.getMessage());
         verify(refreshTokenRepository).save(expiredToken);
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any());
     }
 
@@ -103,15 +105,20 @@ class RefreshTokenServiceImplTest {
     void getRefreshToken_withNonExistentToken_throws() {
         RefreshTokenRequest request = new RefreshTokenRequest("nonexistent-refresh-jwt");
 
-        when(refreshTokenRepository.findByToken("nonexistent-refresh-jwt")).thenReturn(Optional.empty());
+        when(refreshTokenRepository.findByTokenForUpdate("nonexistent-refresh-jwt")).thenReturn(Optional.empty());
 
         com.mikkytrionze.auth.common.application.exception.ApiException exception = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.getRefreshToken(request)
         );
-        assertNotNull(exception.getCode());
-        verify(refreshTokenRepository).findByToken("nonexistent-refresh-jwt");
+        // T094 (019; FR-015): unknown tokens share the exact non-disclosing
+        // 401 INVALID_CREDENTIALS shape as every other refresh denial.
+        assertEquals(401, exception.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        assertEquals("Invalid credentials", exception.getMessage());
+        verify(refreshTokenRepository).findByTokenForUpdate("nonexistent-refresh-jwt");
         verify(refreshTokenRepository, never()).delete(any());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any());
     }
 
@@ -150,9 +157,14 @@ class RefreshTokenServiceImplTest {
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.createRefreshToken(username)
         );
-        assertEquals("AUTH_INVALID_CREDENTIALS", exception.getCode());
+        // T094 (019; FR-015): unknown users share the exact non-disclosing
+        // 401 INVALID_CREDENTIALS shape as every other refresh denial, with a
+        // no-existence audit row.
+        assertEquals("INVALID_CREDENTIALS", exception.getCode());
+        assertEquals("Invalid credentials", exception.getMessage());
         assertEquals(401, exception.getStatus().value());
         verify(userRepository).findByUsername(username);
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(refreshTokenRepository, never()).save(any());
     }
 
@@ -181,16 +193,21 @@ class RefreshTokenServiceImplTest {
         revoked.setFamilyId("fam1"); revoked.setTokenJti("jti1"); revoked.setRotatedAt(Instant.now()); revoked.setRevokedAt(Instant.now());
         RefreshToken sibling = RefreshToken.builder().user(user).token("sib").expiryDate(Instant.now().plusMillis(100000)).build();
         sibling.setFamilyId("fam1"); sibling.setTokenJti("jti2");
-        when(refreshTokenRepository.findByToken("old")).thenReturn(Optional.of(revoked));
+        when(refreshTokenRepository.findByTokenForUpdate("old")).thenReturn(Optional.of(revoked));
         when(refreshTokenRepository.findByFamilyIdAndRevokedAtIsNull("fam1"))
                 .thenReturn(java.util.List.of(sibling));
 
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("old")));
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_REFRESH_REUSE_DETECTED", ex.getCode());
+        // T094 (019; FR-015): reuse shares the exact non-disclosing 401
+        // INVALID_CREDENTIALS shape as every other refresh denial; the audit
+        // row carries no token/user-existence signal while the family is still
+        // revoked fail-closed.
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
         verify(refreshTokenRepository, atLeastOnce()).save(sibling);
-        verify(auditLogService).record(eq("AUTH_REFRESH_REUSE"), eq("REFRESH_TOKEN_FAMILY"), eq("fam1"), eq("DENIED"), eq("REFRESH_REUSE_DETECTED"), any(), any(), any(), any(), any(), any());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
     }
 
     @Test
@@ -198,7 +215,7 @@ class RefreshTokenServiceImplTest {
         User user = User.builder().id(1L).username("test-user").accountStatus(AccountStatus.ACTIVE).permissionEpoch(2L).roles(Set.of()).build();
         RefreshToken storedToken = RefreshToken.builder().user(user).token("valid-refresh-jwt").expiryDate(Instant.now().plusMillis(100000)).build();
         storedToken.setFamilyId("fam1"); storedToken.setTokenJti("jti1");
-        when(refreshTokenRepository.findByToken("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(refreshTokenRepository.findByTokenForUpdate("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
         when(userRepository.findByUsername("test-user")).thenReturn(Optional.of(user));
         when(jwtUtil.generateToken(eq("test-user"), eq(900000L), eq("access"), any())).thenReturn("new-access-token");
         when(jwtUtil.generateToken(eq("test-user"), eq(86400000L), eq("refresh"), any())).thenReturn("new-refresh-token");
@@ -220,12 +237,17 @@ class RefreshTokenServiceImplTest {
         User user = User.builder().id(1L).username("test-user").accountStatus(AccountStatus.DISABLED).permissionEpoch(0L).roles(Set.of()).build();
         RefreshToken storedToken = RefreshToken.builder().user(user).token("valid-refresh-jwt").expiryDate(Instant.now().plusMillis(100000)).build();
         storedToken.setFamilyId("fam1"); storedToken.setTokenJti("jti1");
-        when(refreshTokenRepository.findByToken("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(refreshTokenRepository.findByTokenForUpdate("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
 
+        // T089 (019; FR-015): ineligible accounts share the exact
+        // non-disclosing 401 INVALID_CREDENTIALS shape as every other
+        // refresh denial; the audit row carries no username-existence signal.
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class,
                 () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("valid-refresh-jwt")));
         assertEquals(401, ex.getStatus().value());
-        assertEquals("AUTH_ACCOUNT_NOT_ELIGIBLE", ex.getCode());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
     }
 
     // ---------------------------------------------------------------
@@ -244,7 +266,7 @@ class RefreshTokenServiceImplTest {
         storedToken.setFamilyId("fam1");
         storedToken.setTokenJti("jti1");
 
-        when(refreshTokenRepository.findByToken("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(refreshTokenRepository.findByTokenForUpdate("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
         when(userRepository.findByUsername("test-user")).thenReturn(Optional.of(databaseState));
         when(credentialLifecycleService.evaluate(eq(databaseState), any(Instant.class)))
                 .thenReturn(new com.mikkytrionze.auth.user.application.service.CredentialLifecycleService.CredentialEvaluation(
@@ -284,7 +306,7 @@ class RefreshTokenServiceImplTest {
         storedToken.setFamilyId("fam1");
         storedToken.setTokenJti("jti1");
 
-        when(refreshTokenRepository.findByToken("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(refreshTokenRepository.findByTokenForUpdate("valid-refresh-jwt")).thenReturn(Optional.of(storedToken));
         when(userRepository.findByUsername("test-user")).thenReturn(Optional.of(user));
         when(jwtUtil.generateToken(eq("test-user"), anyLong(), eq("access"), any())).thenReturn("new-access-token");
         when(jwtUtil.generateToken(eq("test-user"), anyLong(), eq("refresh"), any())).thenReturn("new-refresh-token");
@@ -310,13 +332,71 @@ class RefreshTokenServiceImplTest {
     }
 
     @Test
+    void getRefreshToken_whenLifecycleExpired_mapsTo401InvalidCredentials() {
+        // T108 (019; FR-015): the unwrapped assertCanAuthenticate lifecycle
+        // denials (AUTH_TEMPORARY_CREDENTIAL_EXPIRED / AUTH_ACCOUNT_NOT_ELIGIBLE)
+        // never leak to the wire — refresh shares the exact non-disclosing 401
+        // INVALID_CREDENTIALS shape while the audit row keeps the internal reason.
+        User user = User.builder().id(2L).username("expired-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).roles(Set.of()).build();
+        RefreshToken storedToken = RefreshToken.builder().user(user).token("expiring-refresh-jwt")
+                .expiryDate(Instant.now().plusMillis(100000)).build();
+        storedToken.setFamilyId("fam-exp");
+        storedToken.setTokenJti("jti-exp");
+        when(refreshTokenRepository.findByTokenForUpdate("expiring-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(userRepository.findByUsername("expired-user")).thenReturn(Optional.of(user));
+        doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "AUTH_TEMPORARY_CREDENTIAL_EXPIRED",
+                "The temporary credential has expired"))
+                .when(credentialLifecycleService).assertCanAuthenticate(eq(user), any(Instant.class));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("expiring-refresh-jwt")));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"),
+                eq("CREDENTIAL_EXPIRED_DENIED"), isNull(), isNull(), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void getRefreshToken_whenLifecycleNotEligible_mapsTo401InvalidCredentials() {
+        // T108 (019; FR-015): same mapping for AUTH_ACCOUNT_NOT_ELIGIBLE on
+        // refresh — wire INVALID_CREDENTIALS, audit keeps ACCOUNT_NOT_ELIGIBLE.
+        User user = User.builder().id(3L).username("ineligible-user").accountStatus(AccountStatus.ACTIVE)
+                .permissionEpoch(0L).roles(Set.of()).build();
+        RefreshToken storedToken = RefreshToken.builder().user(user).token("ineligible-refresh-jwt")
+                .expiryDate(Instant.now().plusMillis(100000)).build();
+        storedToken.setFamilyId("fam-inelig");
+        storedToken.setTokenJti("jti-inelig");
+        when(refreshTokenRepository.findByTokenForUpdate("ineligible-refresh-jwt")).thenReturn(Optional.of(storedToken));
+        when(userRepository.findByUsername("ineligible-user")).thenReturn(Optional.of(user));
+        doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE",
+                "Account is not eligible"))
+                .when(credentialLifecycleService).assertCanAuthenticate(eq(user), any(Instant.class));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("ineligible-refresh-jwt")));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"),
+                eq("ACCOUNT_NOT_ELIGIBLE"), isNull(), isNull(), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
     void getRefreshToken_whenRateLimited_returns429WithoutNewTokenOrStateChange() {
-        when(rateLimitConfig.getRefreshMaxRequests()).thenReturn(30);
-        when(rateLimitConfig.getRefreshWindowMinutes()).thenReturn(15);
         doThrow(new com.mikkytrionze.auth.common.application.exception.ApiException(
                 org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
                 "Too many requests", java.util.Map.of("retryAfterSeconds", 900)))
-                .when(rateLimitService).check(anyString(), anyInt(), anyInt());
+                .when(rateLimitService).checkSignIn(anyString(), anyString());
 
         com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
                 com.mikkytrionze.auth.common.application.exception.ApiException.class,
@@ -325,8 +405,61 @@ class RefreshTokenServiceImplTest {
         assertEquals(429, ex.getStatus().value());
         assertEquals("RATE_LIMITED", ex.getCode());
         assertEquals(900, ex.getDetails().get("retryAfterSeconds"));
-        verify(refreshTokenRepository, never()).findByToken(anyString());
+        verify(refreshTokenRepository, never()).findByTokenForUpdate(anyString());
         verify(refreshTokenRepository, never()).save(any());
+        // T095 (019; FR-012/FR-014): the fail-closed 429 keeps Retry-After,
+        // changes no state, and records exactly one rate_limited audit row at
+        // this layer (the limiter itself writes no row).
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("RATE_LIMITED"), isNull(), isNull(), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void getRefreshToken_lockTimeoutOnLiveToken_revokesFamilyAndThrows401() {
+        // T174 (019; Odin H2) — the winner still holds the row lock: the
+        // timeout is treated exactly like reuse (revoke the family, generic
+        // 401), never by minting a second successor.
+        User user = User.builder().id(1L).username("test-user").accountStatus(AccountStatus.ACTIVE).permissionEpoch(0L).roles(Set.of()).build();
+        RefreshToken contended = RefreshToken.builder().user(user).token("contended-refresh-jwt").expiryDate(Instant.now().plusMillis(100000)).build();
+        contended.setFamilyId("fam9"); contended.setTokenJti("jti9");
+        RefreshToken sibling = RefreshToken.builder().user(user).token("sibling-refresh-jwt").expiryDate(Instant.now().plusMillis(100000)).build();
+        sibling.setFamilyId("fam9"); sibling.setTokenJti("jti9-sib");
+        when(refreshTokenRepository.findByTokenForUpdate("contended-refresh-jwt"))
+                .thenThrow(new jakarta.persistence.LockTimeoutException("H2 lock timeout"));
+        when(refreshTokenRepository.findByToken("contended-refresh-jwt")).thenReturn(Optional.of(contended));
+        when(refreshTokenRepository.findByFamilyIdAndRevokedAtIsNull("fam9"))
+                .thenReturn(java.util.List.of(sibling));
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("contended-refresh-jwt")));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        assertEquals("Invalid credentials", ex.getMessage());
+        assertNotNull(sibling.getRevokedAt(), "lock-timeout must revoke the contended family fail-closed");
+        assertEquals("REUSE_DETECTED", sibling.getRevocationReason());
+        verify(refreshTokenRepository).save(sibling);
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
+        verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void getRefreshToken_lockTimeoutOnUnknownToken_throws401WithoutRevoke() {
+        // T174 (019; Odin H2) — lock timeout with no committed row behind it:
+        // still a generic 401, with nothing to revoke.
+        when(refreshTokenRepository.findByTokenForUpdate("ghost-refresh-jwt"))
+                .thenThrow(new org.springframework.dao.PessimisticLockingFailureException("store contention"));
+        when(refreshTokenRepository.findByToken("ghost-refresh-jwt")).thenReturn(Optional.empty());
+
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(
+                com.mikkytrionze.auth.common.application.exception.ApiException.class,
+                () -> refreshTokenService.getRefreshToken(new RefreshTokenRequest("ghost-refresh-jwt")));
+
+        assertEquals(401, ex.getStatus().value());
+        assertEquals("INVALID_CREDENTIALS", ex.getCode());
+        verify(refreshTokenRepository, never()).save(any());
+        verify(auditLogService).record(eq("AUTH_REFRESH"), eq("USER"), isNull(), eq("DENIED"), eq("INVALID_CREDENTIALS"), isNull(), isNull(), any(), any(), any(), any());
         verify(jwtUtil, never()).generateToken(any(), anyLong(), any(), any());
     }
 }

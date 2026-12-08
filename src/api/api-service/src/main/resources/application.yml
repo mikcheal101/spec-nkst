@@ -73,3 +73,14 @@ search:
     poll-ms: 1000
   fallback:
     circuit-open-ms: 30000
+
+# T044 (019-member-mobile-onboarding): P3 photo uploads reach 5 MB plus one byte,
+# so the container cap must sit above the contract limit. App-level validation in
+# MemberMediaService stays authoritative (413 FILE_TOO_LARGE naming the 5 MB
+# limit, 422 below the 10 KB minimum); this only stops the container from
+# rejecting a contract probe before the app can answer it.
+spring:
+  servlet:
+    multipart:
+      max-file-size: 6MB
+      max-request-size: 10MB

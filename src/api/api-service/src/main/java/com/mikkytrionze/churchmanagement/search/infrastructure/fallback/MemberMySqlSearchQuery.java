@@ -21,6 +21,14 @@ public class MemberMySqlSearchQuery {
 
     private final MemberRepository memberRepository;
 
+    /**
+     * T120 (019-member-mobile-onboarding, SC-004): church-scope contract. The unscoped
+     * {@code searchAll} branch runs only when {@code unrestricted} is true, which
+     * {@code SearchPermissionResolver} yields solely for a super admin (global operators
+     * have no member row and no church scope). Every other caller passes its resolved
+     * {@code scopedIds} and stays inside the {@code searchByChurchIdIn} predicate, so no
+     * cross-church row can leak through this query.
+     */
     public Page<Member> search(SearchQuery query, Collection<Long> scopedIds, boolean unrestricted) {
         PageRequest pageable = PageRequest.of(query.page(), query.limit(),
                 Sort.by(Sort.Order.asc("firstName"), Sort.Order.asc("lastName"), Sort.Order.asc("id")));

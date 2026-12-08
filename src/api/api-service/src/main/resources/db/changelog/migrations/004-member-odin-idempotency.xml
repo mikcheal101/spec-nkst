@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 004 (019-member-mobile-onboarding, Phase 15 Odin H4/M8): idempotency guards.
+         Additive only; never modifies 003-member-onboarding.xml (may have run on staging).
+         H2/create-drop parity is provided by the matching JPA entities
+         (MemberAuditEvent uniqueConstraints, MemberPhotoIdempotencyKey); this
+         changeset carries the same shape to production MySQL. -->
+
+    <!-- H4 (T176): one stored replay per (subject, event, outcome, target, key).
+         Nullable idempotency_key keeps unkeyed transitions unconstrained on both
+         MySQL and H2 (multiple NULLs never collide). Deploy note: if the unique
+         below finds two rows already sharing all five columns, dedupe those rows
+         first instead of loosening the constraint. -->
+    <changeSet id="004-uq-member-audit-idem-replay" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_audit_events"/>
+                <columnExists tableName="member_audit_events" columnName="idempotency_key"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_audit_events' AND index_name = 'uq_member_audit_idem_replay'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="member_audit_events"
+                             columnNames="subject_member_id, event_type, outcome, new_status, idempotency_key"
+                             constraintName="uq_member_audit_idem_replay"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_audit_events"
+                                  constraintName="uq_member_audit_idem_replay"/>
+        </rollback>
+    </changeSet>
+
+    <!-- M8 (T185): durable photo idempotency ledger. The per-key storage token
+         (idem-...) stays the lookup path; this table is the database-level guard
+         so two concurrent first-persists for one tenant-scoped key collapse to a
+         single winner instead of two media rows. -->
+    <changeSet id="004-create-member-photo-idempotency-keys" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_photo_idempotency_keys" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_photo_idempotency_keys">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner_member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idempotency_key" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="asset_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_photo_idempotency_keys"
+                                 baseColumnNames="owner_member_id"
+                                 constraintName="fk_mphoto_key_owner"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_photo_idempotency_keys"
+                                 baseColumnNames="church_id"
+                                 constraintName="fk_mphoto_key_church"
+                                 referencedTableName="churches"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_photo_idempotency_keys"
+                                 baseColumnNames="asset_id"
+                                 constraintName="fk_mphoto_key_asset"
+                                 referencedTableName="member_media_assets"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_photo_idempotency_keys"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-uq-member-photo-idem-key" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_photo_idempotency_keys"/>
+                <columnExists tableName="member_photo_idempotency_keys" columnName="idempotency_key"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_photo_idempotency_keys' AND index_name = 'uq_member_photo_idem_key'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="member_photo_idempotency_keys"
+                             columnNames="church_id, owner_member_id, idempotency_key"
+                             constraintName="uq_member_photo_idem_key"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_photo_idempotency_keys"
+                                   constraintName="uq_member_photo_idem_key"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

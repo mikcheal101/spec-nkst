@@ -49,4 +49,6 @@ regexes = [
   # Deliberately expired token with an invalid signature used to prove the
   # client redirects to /login. It cannot authenticate against any service.
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxfQ\.invalidsig''',
+  # Random-UUID test idempotency keys for 019 Odin remediation tests, not credentials.
+  '''odin-t[0-9]+-''',
 ]

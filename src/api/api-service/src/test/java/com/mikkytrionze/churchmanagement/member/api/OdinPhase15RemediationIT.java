@@ -180,12 +180,12 @@ class OdinPhase15RemediationIT {
     // T175 H3: replay only when target still matches current status.
     @Test
     void t175_staleReplayAfterStatusMove_isNotReturned() throws Exception {
-        String key = "odin-t175-" + UUID.randomUUID();
+        String idempotencyKey = "odin-t175-" + UUID.randomUUID();
         mockMvc.perform(post(APPROVE_URL)
                         .header("Authorization", "Bearer " + globalAdminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\":" + pendingMember.getId() + ",\"churchId\":" + churchA.getId()
-                                + ",\"idempotencyKey\":\"" + key + "\"}"))
+                                + ",\"idempotencyKey\":\"" + idempotencyKey + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newStatus").value("verified"));
         // Status moved away from the replay target afterwards.
@@ -194,7 +194,7 @@ class OdinPhase15RemediationIT {
                         .header("Authorization", "Bearer " + globalAdminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\":" + pendingMember.getId() + ",\"churchId\":" + churchA.getId()
-                                + ",\"idempotencyKey\":\"" + key + "\"}"))
+                                + ",\"idempotencyKey\":\"" + idempotencyKey + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value("INVALID_TRANSITION"));
     }
@@ -216,8 +216,8 @@ class OdinPhase15RemediationIT {
                 .emailAddress("odin.fresh176@example.test").gender(Gender.MALE)
                 .church(churchA).userId(809L).build());
         long photoId = uploadPhotoAs(fresh, "odin-t176-photo-" + UUID.randomUUID());
-        String key = "odin-t176-" + UUID.randomUUID();
-        String body = submitBody("+234800000088", "odin.fresh176@example.test", photoId, key);
+        String idempotencyKey = "odin-t176-" + UUID.randomUUID();
+        String body = submitBody("+234800000088", "odin.fresh176@example.test", photoId, idempotencyKey);
         MvcResult first = mockMvc.perform(post(SUBMIT_URL)
                         .header("Authorization", "Bearer " + memberToken(fresh))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -295,9 +295,9 @@ class OdinPhase15RemediationIT {
     // T185 M8: two same-key uploads -> one media row, identical photoId.
     @Test
     void t185_sameKeyPhotoUploads_createOneMediaRow() throws Exception {
-        String key = "odin-t185-" + UUID.randomUUID();
-        long first = uploadPhotoAs(rejectedMember, key);
-        long second = uploadPhotoAs(rejectedMember, key);
+        String idempotencyKey = "odin-t185-" + UUID.randomUUID();
+        long first = uploadPhotoAs(rejectedMember, idempotencyKey);
+        long second = uploadPhotoAs(rejectedMember, idempotencyKey);
         assertThat(second).as("idempotent photo replay returns first photoId").isEqualTo(first);
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM member_media_assets WHERE owner_member_id=? AND deleted=false",
@@ -332,12 +332,12 @@ class OdinPhase15RemediationIT {
     // T175 H3 reject-side: same key after the status moved is not a replay.
     @Test
     void t175_rejectStaleReplayAfterStatusMove_isNotReturned() throws Exception {
-        String key = "odin-t175-reject-" + UUID.randomUUID();
+        String idempotencyKey = "odin-t175-reject-" + UUID.randomUUID();
         mockMvc.perform(post(REJECT_URL)
                         .header("Authorization", "Bearer " + globalAdminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\":" + pendingMember.getId() + ",\"churchId\":" + churchA.getId()
-                                + ",\"reasons\":[\"blurry\"],\"idempotencyKey\":\"" + key + "\"}"))
+                                + ",\"reasons\":[\"blurry\"],\"idempotencyKey\":\"" + idempotencyKey + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newStatus").value("rejected"));
         // Move away from the replay target: the same key must not replay a rejection
@@ -347,7 +347,7 @@ class OdinPhase15RemediationIT {
                         .header("Authorization", "Bearer " + globalAdminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\":" + pendingMember.getId() + ",\"churchId\":" + churchA.getId()
-                                + ",\"reasons\":[\"blurry\"],\"idempotencyKey\":\"" + key + "\"}"))
+                                + ",\"reasons\":[\"blurry\"],\"idempotencyKey\":\"" + idempotencyKey + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value("INVALID_TRANSITION"));
     }
@@ -356,8 +356,8 @@ class OdinPhase15RemediationIT {
     @Test
     void t175_resubmitStaleReplayAfterStatusMove_isGated() throws Exception {
         long photoId = uploadPhotoAs(rejectedMember, "odin-t175-rphoto-" + UUID.randomUUID());
-        String key = "odin-t175-resubmit-" + UUID.randomUUID();
-        String body = resubmitBody(photoId, key);
+        String idempotencyKey = "odin-t175-resubmit-" + UUID.randomUUID();
+        String body = resubmitBody(photoId, idempotencyKey);
         mockMvc.perform(post(RESUBMIT_URL)
                         .header("Authorization", "Bearer " + memberToken(rejectedMember))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -465,7 +465,7 @@ class OdinPhase15RemediationIT {
                 .andExpect(jsonPath("$.street").value("1 Keep Way"));
     }
 
-    private String resubmitBody(long photoId, String key) {
+    private String resubmitBody(long photoId, String idempotencyKey) {
         return """
                 {"profileData":{"displayName":"Odin Rejected","phone":"+234800000044",
                   "email":"odin.rejected@example.test","street":"1 Odin Way",
@@ -475,7 +475,7 @@ class OdinPhase15RemediationIT {
                   "communicantDate":"2021-06-06","communicantPlace":"Odin Church",
                   "photoId":__PHOTO__},
                  "photoId":__PHOTO__,"idempotencyKey":"__KEY__"}
-                """.replace("__PHOTO__", String.valueOf(photoId)).replace("__KEY__", key);
+                """.replace("__PHOTO__", String.valueOf(photoId)).replace("__KEY__", idempotencyKey);
     }
 
     private byte[] validJpg(String filename, int size) {
@@ -501,13 +501,13 @@ class OdinPhase15RemediationIT {
         return count == null ? 0 : count;
     }
 
-    private long uploadPhotoAs(Member owner, String key) throws Exception {
+    private long uploadPhotoAs(Member owner, String idempotencyKey) throws Exception {
         MockMultipartFile file = new MockMultipartFile(
                 "file", "passport.jpg", "image/jpeg", jpegBytes(20 * 1024));
         MvcResult result = mockMvc.perform(multipart(PHOTO_URL)
                         .file(file)
                         .param("consent", "true")
-                        .param("idempotencyKey", key)
+                        .param("idempotencyKey", idempotencyKey)
                         .header("Authorization", "Bearer " + memberToken(owner)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.photoId").exists())
@@ -523,7 +523,7 @@ class OdinPhase15RemediationIT {
         return bytes;
     }
 
-    private String submitBody(String phone, String email, long photoId, String key) {
+    private String submitBody(String phone, String email, long photoId, String idempotencyKey) {
         return """
                 {"displayName":"Odin T183","phone":"%s",
                  "email":"%s","street":"1 Odin Way",
@@ -531,7 +531,7 @@ class OdinPhase15RemediationIT {
                  "baptismStatus":"baptized","baptismDate":"2020-05-01","baptismPlace":"Odin Church",
                  "communicantStatus":"communicant","communicantDate":"2021-06-01",
                  "communicantPlace":"Odin Church","photoId":%d,"idempotencyKey":"%s"}
-                """.formatted(phone, email, photoId, key);
+                """.formatted(phone, email, photoId, idempotencyKey);
     }
 
     private String memberToken(Member target) {

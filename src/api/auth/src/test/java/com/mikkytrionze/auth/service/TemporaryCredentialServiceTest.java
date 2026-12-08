@@ -38,7 +38,7 @@ class TemporaryCredentialServiceTest {
     @BeforeEach
     void setUp() {
         policy = new PasswordPolicyService();
-        service = new TemporaryCredentialService(policy, passwordEncoder, 30);
+        service = new TemporaryCredentialService(policy, passwordEncoder, 30, 30);
         when(passwordEncoder.encode(anyString())).thenReturn(HASHED);
     }
 

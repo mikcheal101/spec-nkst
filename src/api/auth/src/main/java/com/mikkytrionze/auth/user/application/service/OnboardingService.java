@@ -119,9 +119,44 @@ public class OnboardingService {
                     clearedFields(request));
         }
 
-        userRepository.save(user);
+        // T190 (019; Odin L3) — concurrent duplicates fail closed as 409. The
+        // existsBy pre-checks above race with a concurrent commit: both
+        // writers pass, one loses at flush time. A raw
+        // DataIntegrityViolationException would surface as 500 and hide which
+        // field clashed; instead re-probe the losing write and return the
+        // same attributed 409 shape (code plus details.conflictingField) as
+        // the pre-check path, so clients highlight the field identically.
+        try {
+            userRepository.save(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException concurrent) {
+            throw toConcurrentConflict(email, phoneNumber, user.getId());
+        }
         CredentialEvaluation evaluation = credentialLifecycleService.evaluate(user, Instant.now());
         return toStatus(user, evaluation);
+    }
+
+    /**
+     * T190 (019; Odin L3) — attributes a concurrent unique violation to the
+     * conflicting field by re-reading current committed state. Email is
+     * probed before phone; when neither is taken (the winner rolled back, or
+     * a non-contact constraint fired) the failure stays a 409 with the
+     * generic {@code PROFILE_CONFLICT} code rather than leaking a 500.
+     */
+    private ApiException toConcurrentConflict(String email, String phoneNumber, Long userId) {
+        if (email != null && userId != null
+                && userRepository.existsByEmailIgnoreCaseAndIdNot(email, userId)) {
+            return new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS",
+                    "The email address is not available",
+                    Map.of("conflictingField", "email"));
+        }
+        if (phoneNumber != null && userId != null
+                && userRepository.existsByPhoneNumberAndIdNot(phoneNumber, userId)) {
+            return new ApiException(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS",
+                    "The phone number is not available",
+                    Map.of("conflictingField", "phone"));
+        }
+        return new ApiException(HttpStatus.CONFLICT, "PROFILE_CONFLICT",
+                "The profile conflicts with an existing record");
     }
 
     private String normalize(String raw, String field, Map<String, String> errors,

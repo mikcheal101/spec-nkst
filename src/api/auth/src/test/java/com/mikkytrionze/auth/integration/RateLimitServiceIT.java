@@ -13,14 +13,12 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpStatus;
 
 import java.util.UUID;
@@ -32,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 
 /**
@@ -229,12 +228,10 @@ class RateLimitServiceIT {
     @Test
     @Order(6)
     void checkSignIn_redisDown_failsClosedWith429() {
-        // Simulate a Redis outage behind the shared test mock, then restore it
-        // so no other test class in this JVM observes the outage.
-        ValueOperations<String, String> failingOps = Mockito.mock(ValueOperations.class);
-        lenient().when(redisTemplate.opsForValue()).thenAnswer(inv -> failingOps);
-        Mockito.doThrow(new RedisConnectionFailureException("Redis down (T011 simulation)"))
-                .when(failingOps).increment(anyString());
+        // Simulate a Redis outage on the atomic script path, then restore the
+        // shared stub so no other test class in this JVM observes the outage.
+        lenient().when(redisTemplate.execute(any(org.springframework.data.redis.core.script.RedisScript.class), anyList(), any()))
+                .thenThrow(new RedisConnectionFailureException("Redis down (T011 simulation)"));
         try {
             ApiException denied = assertThrows(ApiException.class,
                     () -> rateLimitService.checkSignIn(
@@ -245,14 +242,10 @@ class RateLimitServiceIT {
             assertNotNull(denied.getDetails());
             assertInstanceOf(Number.class, denied.getDetails().get("retryAfterSeconds"));
         } finally {
-            // Restore TestInfraConfig-style working stubbing on the shared
-            // static counter map so no other test in this JVM observes the outage.
+            // Restore the TestInfraConfig atomic-script stubbing on the shared
+            // mock so no other test in this JVM observes the outage.
             TestInfraConfig.reset();
-            ValueOperations<String, String> ops = Mockito.mock(ValueOperations.class);
-            lenient().when(redisTemplate.opsForValue()).thenReturn(ops);
-            lenient().when(ops.increment(anyString())).thenAnswer(
-                    inv -> TestInfraConfig.COUNTERS.computeIfAbsent(inv.getArgument(0),
-                            k -> new java.util.concurrent.atomic.AtomicLong()).incrementAndGet());
+            TestInfraConfig.stubAtomicIncrement(redisTemplate);
         }
     }
 

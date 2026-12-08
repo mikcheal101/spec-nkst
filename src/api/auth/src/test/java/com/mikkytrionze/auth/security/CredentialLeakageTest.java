@@ -51,7 +51,7 @@ class CredentialLeakageTest {
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final TemporaryCredentialService temporaryCredentialService =
-            new TemporaryCredentialService(new PasswordPolicyService(), passwordEncoder, 30);
+            new TemporaryCredentialService(new PasswordPolicyService(), passwordEncoder, 30, 30);
 
     @Mock AuditLogService auditLogService;
 

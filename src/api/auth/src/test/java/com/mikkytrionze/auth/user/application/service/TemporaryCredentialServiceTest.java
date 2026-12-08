@@ -19,7 +19,7 @@ class TemporaryCredentialServiceTest {
     private final PasswordPolicyService passwordPolicyService = new PasswordPolicyService();
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final TemporaryCredentialService service =
-            new TemporaryCredentialService(passwordPolicyService, passwordEncoder, 30);
+            new TemporaryCredentialService(passwordPolicyService, passwordEncoder, 30, 30);
 
     private static final PasswordIdentity ROOT_IDENTITY =
             new PasswordIdentity("super-admin", null, null, null);

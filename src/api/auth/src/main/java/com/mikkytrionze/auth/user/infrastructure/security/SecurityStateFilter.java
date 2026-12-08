@@ -99,7 +99,7 @@ public class SecurityStateFilter extends OncePerRequestFilter {
             return;
         }
 
-        String path = request.getRequestURI();
+        String path = gatePath(request);
         if (isAllowedWhileGated(request.getMethod(), path) || "OPTIONS".equalsIgnoreCase(request.getMethod())) {
             filterChain.doFilter(request, response);
             return;
@@ -170,9 +170,38 @@ public class SecurityStateFilter extends OncePerRequestFilter {
         };
     }
 
+    /**
+     * T191 (019; Odin L4) — normalizes the path the allow-list matches on.
+     * The servlet path is authoritative when present (it already excludes any
+     * deployment context path); otherwise the context path is stripped from
+     * the request URI. One trailing slash is trimmed so {@code .../refresh/}
+     * and {@code .../refresh} gate identically. Anything undeterminable
+     * resolves to the empty string, which matches nothing and therefore stays
+     * fail-closed (denied) rather than fail-open.
+     */
+    private String gatePath(HttpServletRequest request) {
+        String path = request.getServletPath();
+        if (path == null || path.isBlank()) {
+            String uri = request.getRequestURI();
+            String context = request.getContextPath();
+            if (uri != null && context != null && !context.isEmpty() && uri.startsWith(context)) {
+                path = uri.substring(context.length());
+            } else {
+                path = uri;
+            }
+        }
+        if (path == null) {
+            return "";
+        }
+        if (path.length() > 1 && path.endsWith("/")) {
+            return path.substring(0, path.length() - 1);
+        }
+        return path;
+    }
+
     private boolean isProfileCompletionWrite(HttpServletRequest request) {
         return "PUT".equalsIgnoreCase(request.getMethod())
-                && ONBOARDING_PROFILE_PATH.equals(request.getRequestURI());
+                && ONBOARDING_PROFILE_PATH.equals(gatePath(request));
     }
 
     private void deny(HttpServletRequest request, HttpServletResponse response, HttpStatus status,

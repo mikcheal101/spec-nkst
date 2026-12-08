@@ -238,13 +238,24 @@ public class AuthServiceImpl implements AuthService {
         String ip = req != null ? req.getRemoteAddr() : "unknown";
         String ua = req != null ? req.getHeader("User-Agent") : null;
         if (signOutRequest.getAccessToken() != null && !signOutRequest.getAccessToken().isBlank()) {
+            // T180 (019; Odin M3) — logout is all-or-nothing. The access-token
+            // blacklist write and the refresh-token revocation below must both
+            // happen: revoking the refresh token while the access token stays
+            // usable would leave a live session behind a "successful" logout.
+            // Any blacklist failure therefore throws 503 (with Retry-After so
+            // the client retries the whole logout) BEFORE the refresh token
+            // is touched — the caller retries, and either both legs complete
+            // or neither does.
             try {
                 String jti = jwtUtil.getTokenIdFromToken(signOutRequest.getAccessToken());
                 long expirationTimeMs = jwtUtil.getExpirationFromToken(signOutRequest.getAccessToken());
                 long ttlMs = expirationTimeMs - System.currentTimeMillis();
                 if (ttlMs > 0) tokenBlacklistService.blacklist(jti, ttlMs);
             } catch (Exception e) {
-                log.warn("Failed to blacklist access token on logout: {}", e.getMessage());
+                log.warn("Failed to blacklist access token on logout, failing closed: {}", e.getMessage());
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE",
+                        "Sign-out is temporarily unavailable. Please try again.",
+                        Map.of("retryAfterSeconds", 30));
             }
         }
         Optional<RefreshToken> refreshToken = refreshTokenRepository.findByToken(signOutRequest.getRefreshToken());

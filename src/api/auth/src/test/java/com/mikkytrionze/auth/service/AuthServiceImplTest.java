@@ -313,7 +313,11 @@ class AuthServiceImplTest {
     }
 
     @Test
-    void logOutUser_withBlacklistException_continuesLogout() {
+    void logOutUser_withBlacklistException_throws503AndLeavesRefreshUntouched() {
+        // T180 (019; Odin M3) — logout is all-or-nothing: a blacklist-write
+        // failure throws 503 (with Retry-After so the client retries the whole
+        // logout) BEFORE the refresh token is touched, instead of revoking the
+        // refresh while the access token stays usable.
         String refreshTokenValue = "valid-refresh-jwt";
         String accessToken = "access-jwt-token";
         SignOutRequest request = SignOutRequest.builder()
@@ -322,13 +326,15 @@ class AuthServiceImplTest {
                 .build();
         RefreshToken storedToken = RefreshToken.builder().token("valid-refresh-jwt").user(User.builder().id(1L).username("u").build()).build();
 
-        when(jwtUtil.getTokenIdFromToken(accessToken)).thenThrow(new RuntimeException("JWT error"));
-        when(refreshTokenRepository.findByToken(refreshTokenValue)).thenReturn(Optional.of(storedToken));
+        when(jwtUtil.getTokenIdFromToken(accessToken)).thenThrow(new RuntimeException("Redis down"));
 
-        Boolean result = authService.logOutUser(request);
+        com.mikkytrionze.auth.common.application.exception.ApiException ex = assertThrows(com.mikkytrionze.auth.common.application.exception.ApiException.class, () -> authService.logOutUser(request));
 
-        assertTrue(result);
-        verify(refreshTokenRepository).save(storedToken);
+        assertEquals(503, ex.getStatus().value());
+        assertEquals("SERVICE_UNAVAILABLE", ex.getCode());
+        assertEquals(30, ex.getDetails().get("retryAfterSeconds"));
+        verify(refreshTokenRepository, never()).findByToken(anyString());
+        verify(refreshTokenRepository, never()).save(any());
     }
 
     // ---------------------------------------------------------------

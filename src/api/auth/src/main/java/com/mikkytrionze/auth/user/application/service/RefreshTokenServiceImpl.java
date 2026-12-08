@@ -99,15 +99,39 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
             throw limited;
         }
         String requestToken = refreshTokenRequest.getRefreshToken();
-        RefreshToken token = refreshTokenRepository.findByToken(requestToken)
-                .orElseThrow(() -> {
-                    // T094 (019; FR-015): non-disclosing. An unknown token
-                    // shares the exact 401 INVALID_CREDENTIALS shape and
-                    // message as every other refresh denial, and the audit row
-                    // carries no token/user-existence signal.
-                    auditLogService.record("AUTH_REFRESH", "USER", null, "DENIED", "INVALID_CREDENTIALS", null, null, null, null, ip, ua);
-                    return new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials");
-                });
+        // T174 (019; Odin H2) — the refresh row is re-read under a
+        // pessimistic write lock so two threads racing the same token
+        // serialize: exactly one mints a successor, the other observes the
+        // winner's rotation stamp and takes the reuse path below. A lock
+        // timeout (the winner still holds the row) is indistinguishable
+        // from reuse — fail closed the same way (revoke the family, generic
+        // 401), never by minting a second successor.
+        RefreshToken token;
+        try {
+            token = refreshTokenRepository.findByTokenForUpdate(requestToken)
+                    .orElseThrow(() -> {
+                        // T094 (019; FR-015): non-disclosing. An unknown token
+                        // shares the exact 401 INVALID_CREDENTIALS shape and
+                        // message as every other refresh denial, and the audit row
+                        // carries no token/user-existence signal.
+                        auditLogService.record("AUTH_REFRESH", "USER", null, "DENIED", "INVALID_CREDENTIALS", null, null, null, null, ip, ua);
+                        return new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials");
+                    });
+        } catch (jakarta.persistence.PersistenceException | org.springframework.dao.PessimisticLockingFailureException lockTimeout) {
+            // T174 lock-timeout → reuse path: the row is contended because a
+            // concurrent refresh holds it. (Catches the JPA lock failures —
+            // PessimisticLockException plus, since JPA 3.2, its former
+            // sibling LockTimeoutException, via PersistenceException — and
+            // Spring's translated PessimisticLockingFailureException.)
+            // Revoke whatever the last committed state shows for the family
+            // (fail-closed), then deny non-disclosing. A plain non-locking
+            // read cannot block on the winner's write lock, so this stays fast.
+            log.warn("Refresh token row lock timeout, failing closed as reuse: {}", lockTimeout.getMessage());
+            refreshTokenRepository.findByToken(requestToken)
+                    .ifPresent(contended -> revokeFamily(contended.getFamilyId(), "REUSE_DETECTED"));
+            auditLogService.record("AUTH_REFRESH", "USER", null, "DENIED", "INVALID_CREDENTIALS", null, null, null, null, ip, ua);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials");
+        }
 
         if (token.getRevokedAt() != null || token.getRotatedAt() != null) {
             // reuse detection: revoke the family fail-closed, but the wire

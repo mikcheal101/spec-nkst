@@ -4,11 +4,13 @@ import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.common.infrastructure.config.RateLimitConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -29,6 +31,21 @@ import java.util.Map;
 public class RateLimitService {
 
     private static final String GENERIC_MESSAGE = "Too many requests. Please try again later.";
+
+    /**
+     * T178 (019; Odin M1) — count plus TTL in ONE server-side step. The
+     * previous increment-then-expire sequence was two round-trips: when the
+     * expire failed (or the process died between the calls) the key survived
+     * with no TTL and the bucket never refilled — an immortal key that
+     * denies legitimate traffic past the window. This Lua script runs
+     * atomically on the server (INCR, plus EXPIRE on first sight), so a
+     * counter without a TTL can never be left behind.
+     */
+    private static final RedisScript<Long> INCR_WITH_TTL = new DefaultRedisScript<>(
+            "local current = redis.call('INCR', KEYS[1]) "
+                    + "if current == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end "
+                    + "return current",
+            Long.class);
 
     private final RateLimitConfig config;
     private final StringRedisTemplate redisTemplate;
@@ -64,15 +81,12 @@ public class RateLimitService {
     }
 
     private long increment(String redisKey, int windowMinutes) {
-        Long count = redisTemplate.opsForValue().increment(redisKey);
-        if (count != null && count == 1L) {
-            try {
-                redisTemplate.expire(redisKey, Duration.ofMinutes(windowMinutes));
-            } catch (Exception e) {
-                log.warn("Rate limit TTL set failed, failing closed: {}", e.getMessage());
-                throw e;
-            }
-        }
+        // T178 (019; Odin M1) — single atomic round-trip (see INCR_WITH_TTL):
+        // no separate expire call exists to fail, so a failed check leaves no
+        // immortal key and the next window starts clean. Any store failure
+        // (including a null script result) fails closed via the caller.
+        Long count = redisTemplate.execute(INCR_WITH_TTL, List.of(redisKey),
+                String.valueOf((long) windowMinutes * 60L));
         if (count == null) {
             throw new IllegalStateException("Rate limit store returned null count");
         }

@@ -81,6 +81,15 @@ public class CredentialLifecycleService {
    * success: 1 outcome + 1 revocation; the revocation row is expected security
    * evidence and must never be suppressed).
    *
+   * <p>T173 (019; Odin H1) — the presented current password is re-checked
+   * against the locked row after the reload, never trusted from the caller
+   * snapshot alone. A concurrent reprovision/reset between the endpoint's
+   * snapshot read and this reload replaces the hash while the gate stays
+   * armed; trusting the snapshot comparison alone would let the holder of
+   * the superseded credential consume the fresh one. The locked-row
+   * comparison fails such attempts closed with
+   * {@code 401 INVALID_CREDENTIALS} and mutates nothing.
+   *
    * <p>Validate-before-mutate: the caller snapshot is checked with
      * {@link #assertCanAuthenticate} plus
      * {@link TemporaryCredentialService#assertRotationAllowed} before any state
@@ -94,7 +103,8 @@ public class CredentialLifecycleService {
      * sessions, and records success.
      */
     @Transactional
-    public void rotate(User user, String newPassword, Long actorId, String actorUsername) {
+    public void rotate(User user, String currentPassword, String newPassword,
+                       Long actorId, String actorUsername) {
         Instant now = Instant.now();
         try {
             assertCanAuthenticate(user, now);
@@ -109,6 +119,17 @@ public class CredentialLifecycleService {
             temporaryCredentialService.assertRotationAllowed(managed, now);
         } catch (ApiException denied) {
             throw denied;
+        }
+
+        // T173 (019; Odin H1) — authoritative current-password check on the
+        // locked row. The endpoint already compared against its snapshot, but
+        // a concurrent reprovision may have replaced the hash since that
+        // read; only the locked-row comparison may authorize consumption.
+        if (!passwordEncoder.matches(currentPassword, managed.getPassword())) {
+            // No audit row here: the caller records the single
+            // auth.rotation.denied outcome row (FR-016/FR-017).
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
+                    "Invalid credentials");
         }
 
         List<String> violations = new ArrayList<>(passwordPolicyService.validate(

@@ -38,18 +38,34 @@ public class TemporaryCredentialService {
 
     private final PasswordPolicyService passwordPolicyService;
     private final PasswordEncoder passwordEncoder;
-    private final int ttlDays;
+    private final int memberTtlDays;
+    private final int governanceTtlDays;
 
     public TemporaryCredentialService(PasswordPolicyService passwordPolicyService,
                                       PasswordEncoder passwordEncoder,
-                                      @Value("${auth.credentials.temporary-ttl-days:" + AuthPolicyConstants.DEFAULT_TEMPORARY_CREDENTIAL_TTL_DAYS + "}") int ttlDays) {
+                                      @Value("${auth.credentials.member-ttl-days:${auth.credentials.temporary-ttl-days:" + AuthPolicyConstants.DEFAULT_MEMBER_TEMPORARY_CREDENTIAL_TTL_DAYS + "}}") int memberTtlDays,
+                                      @Value("${auth.credentials.governance-ttl-days:" + AuthPolicyConstants.DEFAULT_GOVERNANCE_TEMPORARY_CREDENTIAL_TTL_DAYS + "}") int governanceTtlDays) {
         this.passwordPolicyService = passwordPolicyService;
         this.passwordEncoder = passwordEncoder;
-        this.ttlDays = ttlDays;
+        this.memberTtlDays = memberTtlDays;
+        this.governanceTtlDays = governanceTtlDays;
     }
 
     public TemporaryCredential issue(PasswordIdentity identity) {
-        return issue(passwordPolicyService.generateTemporaryPassword(identity));
+        return issue(passwordPolicyService.generateTemporaryPassword(identity), memberTtlDays);
+    }
+
+    /**
+     * T179 (019; Odin M2) — governance-credential issuance. Admin/governance
+     * accounts reprovision with the 30-day governance window
+     * ({@code auth.credentials.governance-ttl-days}), never the 7-day member
+     * window. Single-reveal semantics match {@link #issue(PasswordIdentity)}.
+     *
+     * @param identity identity the generated credential must avoid echoing
+     * @return fresh single-reveal credential opening a governance TTL window
+     */
+    public TemporaryCredential issueGovernance(PasswordIdentity identity) {
+        return issue(passwordPolicyService.generateTemporaryPassword(identity), governanceTtlDays);
     }
 
     /**
@@ -65,24 +81,39 @@ public class TemporaryCredentialService {
             throw new IllegalStateException(
                     "Operator-supplied bootstrap credential does not satisfy the password policy: " + violations);
         }
-        return issue(plaintext);
+        // T179: the root bootstrap credential keeps the member window (behavior
+        // unchanged); governance issuance is opt-in via issueGovernance.
+        return issue(plaintext, memberTtlDays);
     }
 
-    private TemporaryCredential issue(String plaintext) {
+    private TemporaryCredential issue(String plaintext, int ttlDays) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(ttlDays, ChronoUnit.DAYS);
         return new TemporaryCredential(plaintext, passwordEncoder.encode(plaintext), issuedAt, expiresAt);
     }
 
     /**
-     * Returns the configured temporary-credential lifetime in days (7 for 019 member
-     * onboarding per {@code auth.credentials.temporary-ttl-days}; distinct from the 011
-     * 30-day default). Both issuance and reprovisioning derive expiry from this value.
+     * Returns the configured member temporary-credential lifetime in days (7
+     * for 019 member onboarding per {@code auth.credentials.member-ttl-days},
+     * falling back to the legacy {@code auth.credentials.temporary-ttl-days}).
+     * Both issuance and reprovisioning of member credentials derive expiry
+     * from this value.
      *
-     * @return TTL days applied to every credential issued by this service
+     * @return TTL days applied to every member credential issued by this service
      */
     public int getTtlDays() {
-        return ttlDays;
+        return memberTtlDays;
+    }
+
+    /**
+     * T179 (019; Odin M2) — returns the configured admin/governance
+     * temporary-credential lifetime in days (30 per
+     * {@code auth.credentials.governance-ttl-days}).
+     *
+     * @return TTL days applied to every governance credential issued by this service
+     */
+    public int getGovernanceTtlDays() {
+        return governanceTtlDays;
     }
 
     /**

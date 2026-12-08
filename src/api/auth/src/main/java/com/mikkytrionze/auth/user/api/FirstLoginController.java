@@ -105,7 +105,10 @@ public class FirstLoginController {
         String presented = request == null || request.username() == null ? "" : request.username().trim();
         String temporaryPassword = request == null ? null : request.temporaryPassword();
         try {
-            rateLimitService.checkRotation(presented.isBlank() ? "unknown" : canonicalCandidate(presented), source);
+            // T188 (019; Odin L1) — the principal key is lower-cased so the
+            // same account shares one bucket regardless of presented case
+            // ("User" vs "user"), matching the lower-casing lookup below.
+            rateLimitService.checkRotation(presented.isBlank() ? "unknown" : canonicalCandidate(presented).toLowerCase(Locale.ROOT), source);
         } catch (ApiException limited) {
             credentialAuditService.record("auth.first_login.rate_limited", null, "DENIED",
                     "RATE_LIMITED", null, null);
@@ -139,6 +142,16 @@ public class FirstLoginController {
         try {
             temporaryCredentialService.assertFirstLoginAllowed(user, now);
         } catch (ApiException guard) {
+            // T189 (019; Odin L2) — documented expired-password oracle parity,
+            // pinned by ExpiredPasswordParityTest (auth-contract &sect;3.4 vs
+            // &sect;4.4). A1 deliberately surfaces expiry distinctly as
+            // 401 TEMPORARY_PASSWORD_EXPIRED so holders know to seek admin
+            // reprovisioning (R-02 recovery UX), while A2/A3/refresh collapse
+            // the same state into generic 401 INVALID_CREDENTIALS. The
+            // asymmetry is intentional and contract-pinned: NO wire change —
+            // narrowing A1 to the generic code would remove the recovery
+            // signal, and widening A2 would confirm credential state on an
+            // authenticated-session endpoint.
             if ("TEMPORARY_PASSWORD_EXPIRED".equals(guard.getCode())) {
                 credentialAuditService.record("auth.first_login.expired", user.getId(), "DENIED",
                         guard.getCode(), user.getId(), user.getUsername());
@@ -238,7 +251,11 @@ public class FirstLoginController {
         }
 
         try {
-            credentialLifecycleService.rotate(user, next, user.getId(), user.getUsername());
+            // T173 (019; Odin H1) — the presented current password travels to
+            // the service so it is re-checked against the locked row; the
+            // snapshot comparison above is a fast fail only, never the
+            // authority for consuming the credential.
+            credentialLifecycleService.rotate(user, current, next, user.getId(), user.getUsername());
         } catch (ApiException failed) {
             // Lifecycle-internal AUTH_-prefixed denials never reach the wire:
             // rotation endpoints disclose nothing beyond the contract codes.
@@ -251,7 +268,13 @@ public class FirstLoginController {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
                         GENERIC_CREDENTIALS_MESSAGE);
             }
-            if ("ROTATION_ALREADY_COMPLETED".equals(failed.getCode())) {
+            if ("INVALID_CREDENTIALS".equals(failed.getCode())) {
+                // T173 (019; Odin H1) — locked-row current-password mismatch
+                // (stale snapshot after a concurrent reprovision): one denial
+                // row, no state change, generic wire shape.
+                credentialAuditService.record("auth.rotation.denied", user.getId(), "DENIED",
+                        failed.getCode(), user.getId(), user.getUsername());
+            } else if ("ROTATION_ALREADY_COMPLETED".equals(failed.getCode())) {
                 credentialAuditService.record("auth.rotation.conflict", user.getId(), "DENIED",
                         failed.getCode(), user.getId(), user.getUsername());
             } else if ("ROTATION_NOT_REQUIRED".equals(failed.getCode())) {

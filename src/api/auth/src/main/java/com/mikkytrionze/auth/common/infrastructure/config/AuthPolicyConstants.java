@@ -25,6 +25,21 @@ public final class AuthPolicyConstants {
     /** Default temporary-credential lifetime in days (HYG-US3-MAG-021). */
     public static final int DEFAULT_TEMPORARY_CREDENTIAL_TTL_DAYS = 30;
 
+    /**
+     * T179 (019; Odin M2) — member temporary-credential lifetime in days.
+     * Provisioned members rotate within 7 days (R-02; 019 onboarding); the
+     * legacy 30-day value above stays for pre-existing governance/backfill
+     * paths that never opted into the 019 member window.
+     */
+    public static final int DEFAULT_MEMBER_TEMPORARY_CREDENTIAL_TTL_DAYS = 7;
+
+    /**
+     * T179 (019; Odin M2) — admin/governance temporary-credential lifetime in
+     * days. Administrative reprovisioning of non-member (governance) accounts
+     * keeps the 30-day window; only the member path uses the 7-day value.
+     */
+    public static final int DEFAULT_GOVERNANCE_TEMPORARY_CREDENTIAL_TTL_DAYS = 30;
+
     /** Default destination of the seed reconciliation report (HYG-US3-MAG-022). */
     public static final String DEFAULT_SEED_RECONCILIATION_REPORT_PATH =
             "specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-reconciliation-report.json";

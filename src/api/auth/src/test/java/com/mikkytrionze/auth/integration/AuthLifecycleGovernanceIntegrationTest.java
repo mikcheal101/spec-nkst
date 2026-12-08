@@ -33,6 +33,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -64,6 +66,14 @@ class AuthLifecycleGovernanceIntegrationTest {
             lenient().when(t.delete(anyString())).thenAnswer(inv -> store.remove((String)inv.getArgument(0)) != null);
             lenient().when(t.hasKey(anyString())).thenAnswer(inv -> store.containsKey(inv.getArgument(0)));
             lenient().when(ops.increment(anyString())).thenAnswer(inv -> counters.computeIfAbsent(inv.getArgument(0), k -> new AtomicLong()).incrementAndGet());
+            // T178 (019; Odin M1): the member limiter now counts plus arms
+            // the TTL with one atomic script per bucket (no separate
+            // increment/expire calls), so the stub mirrors that atomicity on
+            // the same counters.
+            lenient().when(t.execute(any(org.springframework.data.redis.core.script.RedisScript.class), anyList(), any())).thenAnswer(inv -> {
+                java.util.List<String> keys = inv.getArgument(1);
+                return counters.computeIfAbsent(keys.get(0), k -> new AtomicLong()).incrementAndGet();
+            });
             lenient().when(t.expire(anyString(), org.mockito.ArgumentMatchers.<Duration>any())).thenReturn(true);
             return t;
         }

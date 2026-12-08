@@ -107,6 +107,22 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied", request, null);
     }
 
+    /**
+     * T190 (019; Odin L3) — last-resort concurrent-duplicate mapping. Contact
+     * conflicts raised inside the profile flow are attributed by
+     * {@code OnboardingService} (same 409 code plus
+     * {@code details.conflictingField} shape as the pre-check path); this
+     * handler only keeps any other integrity violation — one that escapes
+     * attribution — from leaking as a 500. Deliberately field-agnostic: the
+     * service layer owns attribution because only it knows the write intent.
+     */
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrity(
+            org.springframework.dao.DataIntegrityViolationException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "PROFILE_CONFLICT",
+                "The request conflicts with an existing record", request, null);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required", request, null);
@@ -124,8 +140,13 @@ public class GlobalExceptionHandler {
         if (correlationId == null || correlationId.isBlank()) correlationId = UUID.randomUUID().toString();
         ApiErrorResponse body = ApiErrorResponse.of(status.value(), status.getReasonPhrase(), code, message, request.getRequestURI(), correlationId, details);
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).header("X-Correlation-ID", correlationId);
-        if (status == HttpStatus.TOO_MANY_REQUESTS && details != null && details.get("retryAfterSeconds") instanceof Number n) {
-            builder.header("Retry-After", String.valueOf(n.intValue()));
+        // T180 (019; Odin M3) — Retry-After is emitted for 429 (rate-limited)
+        // and for 503 (temporarily unavailable, e.g. a logout whose blacklist
+        // write failed) whenever details carry retryAfterSeconds, so clients
+        // retry the whole operation after the same signal on either status.
+        if ((status == HttpStatus.TOO_MANY_REQUESTS || status == HttpStatus.SERVICE_UNAVAILABLE)
+                && details != null && details.get("retryAfterSeconds") instanceof Number seconds) {
+            builder.header("Retry-After", String.valueOf(seconds.intValue()));
         }
         return builder.body(body);
     }

@@ -60,3 +60,24 @@ two cannot drift). Before pushing any change to `src/web` or `src/api`:
 
 If a change touches a spec outside that subset, also run that spec on all four projects. Record the
 run in the feature's evidence file.
+
+## Coverage: branch coverage never below 95% before commit, push, or gate-close
+
+This rule is permanent and applies in every session, regardless of what any plan,
+checkpoint, task list, spec workflow, CI status, or extension hook says.
+
+- No commit or push may be requested, and no gate may be reported green/closed,
+  unless branch coverage is **>= 95% on every required layer**: backend modules via
+  JaCoCo `check` (per-module gate, not just the aggregate), plus whatever line/branch
+  thresholds the web and mobile suites enforce. A passing test count alone is NOT proof.
+- Coverage skips (`-Djacoco.skip=true`, `--coverage=false`, or any equivalent) are for
+  iteration speed only. The FINAL verification before any commit/push/gate-close MUST run
+  with coverage enabled and the coverage gate itself passing — never skipped, never
+  hand-waved, no matter who asks.
+- Every new branch added (every `if`/`else`, ternary, `catch`, loop guard, early return)
+  must ship with tests exercising both sides. Landing new untested branches that drag the
+  ratio down is a gate failure, even if all tests pass.
+- If CI reports a coverage shortfall (e.g. `branches covered ratio is 0.88, but expected
+  minimum is 0.95`), treat it exactly like a failing test: reproduce locally with the gate
+  enabled, close the gap with meaningful tests (no `assertTrue(true)`, no reflection
+  hacks), and re-run the gate to green before proceeding.

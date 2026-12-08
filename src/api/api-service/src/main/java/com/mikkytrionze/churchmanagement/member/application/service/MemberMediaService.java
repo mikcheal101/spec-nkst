@@ -3,12 +3,16 @@ package com.mikkytrionze.churchmanagement.member.application.service;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.domain.model.MediaAsset;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
+import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -246,6 +250,73 @@ public class MemberMediaService {
         }
         UploadResult existing = completedUploads.get(scopedKey);
         return existing == null ? Optional.empty() : Optional.of(existing.photoId());
+    }
+
+    /**
+     * T185 (019-member-mobile-onboarding, Phase 15 Odin M8): claims the
+     * database-level photo idempotency ledger row for one tenant-scoped key
+     * and returns the single winning asset id.
+     *
+     * <p>The {@code uq_member_photo_idem_key} unique key arbitrates concurrent
+     * first-persists: the common path inserts and wins with its own asset id;
+     * a loser whose insert collides re-reads the winner. The winner is honored
+     * only when it still carries this key's token: a ledger entry pointing at
+     * a row without the token (pre-ledger simulation residue, never produced
+     * by this flow) is healed to this upload instead of returning another
+     * key's photo, preserving the T103 ambiguous-cohort acceptance. A duplicate
+     * with no visible winner (rolled-back claimant) falls back to the caller's
+     * own asset instead of failing the retry.
+     *
+     * @param jdbc template for the ledger reads/writes (passed in so this
+     *     stateless service keeps its default constructor)
+     * @param churchId tenant scope from server claims (keyed uploads only)
+     * @param ownerMemberId owner member from server claims
+     * @param idempotencyKey client key for this upload intent (non-blank)
+     * @param assetId just-persisted asset id owned by this upload
+     * @param expectedToken the {@code idem-} token this key maps to (non-blank)
+     * @return the single winning asset id for the key
+     */
+    public Long claimPhotoKey(JdbcTemplate jdbc, Long churchId, Long ownerMemberId,
+            String idempotencyKey, Long assetId, String expectedToken) {
+        try {
+            jdbc.update("INSERT INTO member_photo_idempotency_keys"
+                            + " (church_id, owner_member_id, idempotency_key, asset_id, created_at)"
+                            + " VALUES (?, ?, ?, ?, ?)",
+                    churchId, ownerMemberId, idempotencyKey, assetId, LocalDateTime.now());
+            return assetId;
+        } catch (DataIntegrityViolationException duplicate) {
+            List<Long> winners = jdbc.queryForList(
+                    "SELECT asset_id FROM member_photo_idempotency_keys"
+                            + " WHERE church_id = ? AND owner_member_id = ? AND idempotency_key = ?",
+                    Long.class, churchId, ownerMemberId, idempotencyKey);
+            Long winner = winners.isEmpty() ? null : winners.get(0);
+            if (winner == null) {
+                return assetId;
+            }
+            if (winner.equals(assetId) || isKeyTokenRow(jdbc, winner, expectedToken)) {
+                if (!winner.equals(assetId)) {
+                    jdbc.update("DELETE FROM member_media_assets WHERE id = ?", assetId);
+                }
+                return winner;
+            }
+            jdbc.update("UPDATE member_photo_idempotency_keys SET asset_id = ?"
+                            + " WHERE church_id = ? AND owner_member_id = ? AND idempotency_key = ?",
+                    assetId, churchId, ownerMemberId, idempotencyKey);
+            return assetId;
+        }
+    }
+
+    /**
+     * T185: true when the asset row still carries the key's {@code idem-}
+     * token in its storage reference, so the ledger winner is attributable to
+     * this key and safe to replay.
+     */
+    private boolean isKeyTokenRow(JdbcTemplate jdbc, Long assetId, String expectedToken) {
+        List<String> refs = jdbc.queryForList(
+                "SELECT storage_reference FROM member_media_assets WHERE id = ?",
+                String.class, assetId);
+        String ref = refs.isEmpty() ? null : refs.get(0);
+        return ref != null && ref.contains("/" + expectedToken + "/");
     }
 
     /**

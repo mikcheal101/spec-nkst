@@ -8,6 +8,7 @@
     <include file="migrations/001-init.xml" relativeToChangelogFile="true"/>
     <include file="migrations/002-update.xml" relativeToChangelogFile="true"/>
     <include file="migrations/003-member-onboarding.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/004-member-odin-idempotency.xml" relativeToChangelogFile="true"/>
 
     <include file="v2/009-create-user-church-scopes-table.xml" relativeToChangelogFile="true"/>
     <include file="v2/010-alter-churches-lifecycle-fields.xml" relativeToChangelogFile="true"/>

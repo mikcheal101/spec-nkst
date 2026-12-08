@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -135,22 +136,33 @@ public class MemberVerificationService {
         requireAdmin();
         Member member = requireMember(memberId);
         requireSameChurch(member, churchId);
+        requireCallerScope(churchId);
 
+        // T175 (019-member-mobile-onboarding, Phase 15 Odin H3): the status
+        // gate runs before the replay lookup. A stored replay is returned only
+        // when the current status still matches its target; a stale replay
+        // (same key, status since moved) falls through to the transition check
+        // below. The 201-plus-first-result shape is unchanged (T072 hold).
+        String current = currentStatusOf(memberId);
         Map<String, Object> replay =
                 findReplay(memberId, REPLAY_APPROVE_TARGET, idempotencyKey);
-        if (replay != null) {
+        if (replay != null && REPLAY_APPROVE_TARGET.equals(current)) {
             return replay;
         }
-
-        String current = currentStatusOf(memberId);
         if (!MemberVerificationStatus.PENDING_VERIFICATION.equals(current)) {
             throw new VerificationTransitionException(current, REPLAY_APPROVE_TARGET);
         }
 
         LocalDateTime now = effectiveNow();
         Long actorId = securityUtils.getCurrentUserIdOrNull();
-        long auditId = insertAudit(actorId, memberId, churchId, current,
-                REPLAY_APPROVE_TARGET, envelope(List.of(), List.of(), note, null), idempotencyKey, now);
+        final long auditId;
+        try {
+            auditId = insertAuditGuarded(actorId, memberId, churchId, current,
+                    REPLAY_APPROVE_TARGET, envelope(List.of(), List.of(), note, null),
+                    idempotencyKey, now);
+        } catch (AuditDuplicateReplayException raced) {
+            return raced.getReplay();
+        }
         upsertStatus(memberId, REPLAY_APPROVE_TARGET, actorId, List.of(), List.of(), auditId, now);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -201,14 +213,16 @@ public class MemberVerificationService {
         requireAdmin();
         Member member = requireMember(memberId);
         requireSameChurch(member, churchId);
+        requireCallerScope(churchId);
 
+        // T175 (Phase 15 Odin H3): status gate before replay; stale replays
+        // fall through to the transition check (201 shape unchanged, T072 hold).
+        String current = currentStatusOf(memberId);
         Map<String, Object> replay =
                 findReplay(memberId, REPLAY_REJECT_TARGET, idempotencyKey);
-        if (replay != null) {
+        if (replay != null && REPLAY_REJECT_TARGET.equals(current)) {
             return replay;
         }
-
-        String current = currentStatusOf(memberId);
         if (!MemberVerificationStatus.PENDING_VERIFICATION.equals(current)) {
             throw new VerificationTransitionException(current, REPLAY_REJECT_TARGET);
         }
@@ -221,9 +235,14 @@ public class MemberVerificationService {
 
         LocalDateTime now = effectiveNow();
         Long actorId = securityUtils.getCurrentUserIdOrNull();
-        long auditId = insertAudit(actorId, memberId, churchId, current,
-                REPLAY_REJECT_TARGET, envelope(cleanReasons, cleanSteps, null, null),
-                idempotencyKey, now);
+        final long auditId;
+        try {
+            auditId = insertAuditGuarded(actorId, memberId, churchId, current,
+                    REPLAY_REJECT_TARGET, envelope(cleanReasons, cleanSteps, null, null),
+                    idempotencyKey, now);
+        } catch (AuditDuplicateReplayException raced) {
+            return raced.getReplay();
+        }
         upsertStatus(memberId, REPLAY_REJECT_TARGET, actorId, cleanReasons, cleanSteps, auditId, now);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -272,11 +291,13 @@ public class MemberVerificationService {
 
         Map<String, Object> replay =
                 findReplay(subjectMemberId, REPLAY_RESUBMIT_TARGET, idempotencyKey);
-        if (replay != null) {
+        // T175 (Phase 15 Odin H3): status gate before replay (T122 single-write
+        // path included). A same-key V5 retry is a replay only while the
+        // member is still pending from that resubmit.
+        String current = currentStatusOf(subjectMemberId);
+        if (replay != null && REPLAY_RESUBMIT_TARGET.equals(current)) {
             return replay;
         }
-
-        String current = currentStatusOf(subjectMemberId);
         if (!MemberVerificationStatus.REJECTED.equals(current)) {
             throw new VerificationGatedException(current, REPLAY_RESUBMIT_TARGET);
         }
@@ -310,9 +331,17 @@ public class MemberVerificationService {
                 .orElseGet(MemberVerificationService::effectiveNow);
         Long actorId = securityUtils.getCurrentUserIdOrNull();
         Object profileId = submitResult.get("profileId");
-        long auditId = insertAudit(actorId, subjectMemberId, churchId, current,
-                REPLAY_RESUBMIT_TARGET, envelope(List.of(), List.of(), null, profileId),
-                idempotencyKey, effectiveAt);
+        // T176 (Phase 15 Odin H4): a concurrent resubmit may win the audit
+        // unique key between the replay check above and this insert; the loser
+        // returns the stored replay instead of leaking a 409/500.
+        final long auditId;
+        try {
+            auditId = insertAuditGuarded(actorId, subjectMemberId, churchId, current,
+                    REPLAY_RESUBMIT_TARGET, envelope(List.of(), List.of(), null, profileId),
+                    idempotencyKey, effectiveAt);
+        } catch (AuditDuplicateReplayException raced) {
+            return raced.getReplay();
+        }
         linkStatusAudit(subjectMemberId, auditId);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -411,6 +440,13 @@ public class MemberVerificationService {
         }
     }
 
+    /**
+     * T182 (019-member-mobile-onboarding, Phase 15 Odin M5): authentication is
+     * checked before the admin check. Anonymous callers (no authentication, or
+     * an anonymous token admitted by the permitAll verification surface) fail
+     * with {@code 401 UNAUTHENTICATED}; authenticated non-admins keep
+     * {@code 403 ADMIN_ONLY}. No state change in either case.
+     */
     private void requireAdmin() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean admin = authentication != null && authentication.getAuthorities().stream()
@@ -418,9 +454,18 @@ public class MemberVerificationService {
                 .filter(authority -> authority != null)
                 .map(authority -> authority.toUpperCase(java.util.Locale.ROOT))
                 .anyMatch(ADMIN_AUTHORITIES::contains);
-        if (!admin) {
-            throw new VerificationAdminOnlyException();
+        if (admin) {
+            return;
         }
+        if (authentication == null
+                || authentication.getAuthorities().stream()
+                        .map(granted -> granted.getAuthority())
+                        .filter(authority -> authority != null)
+                        .map(authority -> authority.toUpperCase(java.util.Locale.ROOT))
+                        .anyMatch(authority -> authority.contains("ANONYMOUS"))) {
+            throw new MemberProfileService.UnauthenticatedException();
+        }
+        throw new VerificationAdminOnlyException();
     }
 
     private Member requireMember(Long memberId) {
@@ -431,6 +476,21 @@ public class MemberVerificationService {
     private void requireSameChurch(Member member, Long churchId) {
         Long memberChurchId = member.getChurch() == null ? null : member.getChurch().getId();
         if (!churchId.equals(memberChurchId)) {
+            throw new VerificationCrossChurchException();
+        }
+    }
+
+    /**
+     * T172 (019-member-mobile-onboarding, Phase 15 Odin C1): the caller must be
+     * scoped to the target church in addition to the target belonging to it.
+     * A global service admin without a member row (the existing contract
+     * fixtures authenticate this way) stays allowed; a church-scoped admin
+     * acting on another church is denied with {@code CROSS_CHURCH_DENIED} and
+     * no status or audit change.
+     */
+    private void requireCallerScope(Long churchId) {
+        Member caller = securityUtils.getCurrentMemberOrNull();
+        if (caller != null && !securityUtils.hasChurchScope(churchId, true)) {
             throw new VerificationCrossChurchException();
         }
     }
@@ -473,6 +533,30 @@ public class MemberVerificationService {
                         "Verification status row missing for member " + memberId));
         row.setAuditReference(auditId);
         verificationStatusRepository.saveAndFlush(row);
+    }
+
+    /**
+     * T176 (019-member-mobile-onboarding, Phase 15 Odin H4): audit insert with
+     * violation-to-replay mapping. The {@code uq_member_audit_idem_replay}
+     * unique key arbitrates concurrent first-writes for one idempotency key;
+     * when this transaction loses, the stored replay is re-read and carried in
+     * {@link AuditDuplicateReplayException} so the caller returns the identical
+     * body instead of leaking a 409/500. A duplicate with no stored replay is
+     * rethrown unchanged.
+     */
+    private long insertAuditGuarded(Long actorId, Long subjectMemberId, Long churchId,
+            String priorStatus, String newStatus, String reasonText, String idempotencyKey,
+            LocalDateTime eventAt) {
+        try {
+            return insertAudit(actorId, subjectMemberId, churchId, priorStatus, newStatus,
+                    reasonText, idempotencyKey, eventAt);
+        } catch (DataIntegrityViolationException duplicate) {
+            Map<String, Object> raced = findReplay(subjectMemberId, newStatus, idempotencyKey);
+            if (raced != null) {
+                throw new AuditDuplicateReplayException(raced);
+            }
+            throw duplicate;
+        }
     }
 
     private long insertAudit(Long actorId, Long subjectMemberId, Long churchId, String priorStatus,
@@ -709,6 +793,25 @@ public class MemberVerificationService {
     public static final class VerificationAdminOnlyException extends RuntimeException {
         public VerificationAdminOnlyException() {
             super("Admin authority is required for this verification transition");
+        }
+    }
+
+    /**
+     * T176 (019-member-mobile-onboarding, Phase 15 Odin H4): a concurrent
+     * first-write won the audit idempotency unique key. Carries the re-read
+     * stored replay so the loser returns the identical body instead of
+     * leaking a 409/500. Never escapes the service (caught at each call site).
+     */
+    public static final class AuditDuplicateReplayException extends RuntimeException {
+        private final Map<String, Object> replay;
+
+        public AuditDuplicateReplayException(Map<String, Object> replay) {
+            super("Audit idempotency race resolved to stored replay");
+            this.replay = replay;
+        }
+
+        public Map<String, Object> getReplay() {
+            return replay;
         }
     }
 

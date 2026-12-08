@@ -372,9 +372,20 @@ public class MemberProfileService {
     }
 
     private String currentStatus(Long memberId) {
+        // T192 (019-member-mobile-onboarding, Phase 15 Odin L5): unknown stored
+        // values normalize to onboarding_incomplete, mirroring the
+        // verification reads, so drafts stay editable and submits valid.
         return verificationStatusRepository.findById(memberId)
                 .map(MemberVerificationStatus::getStatus)
+                .filter(MemberProfileService::isKnownStatus)
                 .orElse(MemberVerificationStatus.ONBOARDING_INCOMPLETE);
+    }
+
+    private static boolean isKnownStatus(String status) {
+        return MemberVerificationStatus.ONBOARDING_INCOMPLETE.equals(status)
+                || MemberVerificationStatus.PENDING_VERIFICATION.equals(status)
+                || MemberVerificationStatus.VERIFIED.equals(status)
+                || MemberVerificationStatus.REJECTED.equals(status);
     }
 
     private void assertEditable(String status) {
@@ -913,11 +924,12 @@ public class MemberProfileService {
     // ---------------------------------------------------------------------------------
 
     /**
-     * T113 (FR-109): resolves a member-supplied {@code photoId} through the
-     * media-service read guard ({@link MemberMediaService#requireOwnershipForRead}),
-     * so the ownership predicate lives in exactly one place. A missing asset
-     * stays a {@code 422} field error (the contract {@code photoId} shape for
-     * P1/P4); a foreign asset is denied with {@code 403 CROSS_CHURCH_DENIED}.
+     * T113 (FR-109) plus T183 (019-member-mobile-onboarding, Phase 15 Odin
+     * M6): resolves a member-supplied {@code photoId} through the
+     * media-service read guard, so the ownership predicate lives in exactly one
+     * place. A missing asset and a foreign asset share one uniform {@code 422}
+     * shape naming {@code photoId} (never a 403 for foreign references, so a
+     * missing versus foreign id is indistinguishable).
      */
     private Long resolveOwnedPhoto(Member member, Object raw) {
         if (raw == null) {
@@ -939,26 +951,29 @@ public class MemberProfileService {
         }
         MediaAsset asset = mediaAssetRepository.findById(assetId).orElse(null);
         if (asset == null) {
-            throw new ProfileValidationException(Map.of("photoId", "photoId does not exist"));
+            throw new ProfileValidationException(
+                    Map.of("photoId", "photoId must reference an uploaded passport photo"));
         }
         try {
             memberMediaService.requireOwnershipForRead(
                     asset, member.getChurch().getId(), member.getId());
         } catch (MemberMediaService.PhotoUploadException denied) {
-            throw new CrossChurchException();
+            throw new ProfileValidationException(
+                    Map.of("photoId", "photoId must reference an uploaded passport photo"));
         }
         return assetId;
     }
 
     /**
-     * T113/T114 (FR-110): ownership-checked staged-to-attached transition for
-     * profile submit. The media-service write guard
-     * ({@link MemberMediaService#attachOwnedPhoto}) runs first, then the
-     * durable UPDATE repeats the ownership as {@code owner_member_id}/
-     * {@code church_id} predicates, so a row re-owned or soft-deleted between
-     * the check and the write updates zero rows and the submit fails closed
-     * (the surrounding transaction rolls back) instead of attaching a foreign
-     * photo.
+     * T113/T114 (FR-110) plus T183 (Phase 15 Odin M6): ownership-checked
+     * staged-to-attached transition for profile submit. The media-service
+     * write guard ({@link MemberMediaService#attachOwnedPhoto}) runs first,
+     * then the durable UPDATE repeats the ownership as {@code owner_member_id}/
+     * {@code church_id} predicates. A missing or foreign photo is a uniform
+     * {@code 422} field error (same shape as the draft/submit ownership
+     * check, never 403); only a lost update between the check and the write
+     * (row re-owned or soft-deleted mid-submit) still fails closed with
+     * {@code CROSS_CHURCH_DENIED} and rolls the submit back.
      */
     private void attachPhoto(Long assetId, Member member) {
         if (assetId == null) {
@@ -969,11 +984,8 @@ public class MemberProfileService {
         try {
             memberMediaService.attachOwnedPhoto(asset, churchId, member.getId());
         } catch (MemberMediaService.PhotoUploadException denied) {
-            if (denied.getHttpStatus() == 404) {
-                throw new ProfileValidationException(
-                        Map.of("photoId", "photoId does not exist"));
-            }
-            throw new CrossChurchException();
+            throw new ProfileValidationException(
+                    Map.of("photoId", "photoId must reference an uploaded passport photo"));
         }
         int attached = jdbcTemplate.update(
                 "UPDATE member_media_assets SET upload_state = 'ATTACHED', updated_at = ?"
@@ -990,12 +1002,18 @@ public class MemberProfileService {
     // ---------------------------------------------------------------------------------
 
     /**
-     * T146 (019-member-mobile-onboarding, profile-contract section 3): copies
-     * the parsed draft/submit fields onto the profile and the member contact
-     * row. Phone/email are persisted in canonical form (see
-     * {@link #optionalPhone} and {@link #optionalEmail}); reads therefore echo
-     * canonical values, which is the documented contract reading — no
-     * raw-plus-canonical pair is stored.
+     * T146 (019-member-mobile-onboarding, profile-contract section 3) plus
+     * T184 (Phase 15 Odin M7): copies the parsed draft/submit fields onto the
+     * profile and the member contact row. Phone/email are persisted in
+     * canonical form (see {@link #optionalPhone} and {@link #optionalEmail});
+     * reads therefore echo canonical values, which is the documented contract
+     * reading — no raw-plus-canonical pair is stored.
+     *
+     * <p>Explicit nulls never silently clear: an explicit {@code null} for an
+     * optional field (postal code, baptism/communicant date/place/status) is
+     * ignored like phone/email, keeping the last saved value. Required fields
+     * with explicit nulls fail earlier with a {@code 422} field error, so they
+     * never reach this copy.
      */
     private void applyParsed(MemberProfile profile, Member member, ParsedFields parsed,
             Long photoAssetId, boolean photoTouched) {
@@ -1014,25 +1032,25 @@ public class MemberProfileService {
         if (parsed.countryPresent) {
             profile.setCountry(parsed.country);
         }
-        if (parsed.postalCodePresent) {
+        if (parsed.postalCodePresent && parsed.postalCode != null) {
             profile.setPostalCode(parsed.postalCode);
         }
-        if (parsed.baptismStatusPresent) {
+        if (parsed.baptismStatusPresent && parsed.baptismStatus != null) {
             profile.setBaptismStatus(parsed.baptismStatus);
         }
-        if (parsed.baptismDatePresent) {
+        if (parsed.baptismDatePresent && parsed.baptismDate != null) {
             profile.setBaptismDate(parsed.baptismDate);
         }
-        if (parsed.baptismPlacePresent) {
+        if (parsed.baptismPlacePresent && parsed.baptismPlace != null) {
             profile.setBaptismPlace(parsed.baptismPlace);
         }
-        if (parsed.communicantStatusPresent) {
+        if (parsed.communicantStatusPresent && parsed.communicantStatus != null) {
             profile.setCommunicantStatus(parsed.communicantStatus);
         }
-        if (parsed.communicantDatePresent) {
+        if (parsed.communicantDatePresent && parsed.communicantDate != null) {
             profile.setCommunicantDate(parsed.communicantDate);
         }
-        if (parsed.communicantPlacePresent) {
+        if (parsed.communicantPlacePresent && parsed.communicantPlace != null) {
             profile.setCommunicantPlace(parsed.communicantPlace);
         }
         if (photoTouched) {

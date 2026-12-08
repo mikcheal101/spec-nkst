@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -62,6 +63,16 @@ import java.time.LocalDateTime;
                     columnList = "subject_member_id, event_at"),
             @Index(name = "idx_member_audit_church_event",
                     columnList = "church_id, event_at")
+        },
+        uniqueConstraints = {
+            // T176 (019-member-mobile-onboarding, Phase 15 Odin H4): one stored
+            // replay per (subject, event, outcome, target, key). Mirrors
+            // migration 004-member-odin-idempotency for production; enforced
+            // here under create-drop (tests run with liquibase disabled).
+            // Nullable idempotency_key keeps unkeyed transitions unconstrained.
+            @UniqueConstraint(name = "uq_member_audit_idem_replay",
+                    columnNames = {"subject_member_id", "event_type", "outcome",
+                        "new_status", "idempotency_key"})
         }
 )
 @SuperBuilder(toBuilder = true)

@@ -154,17 +154,17 @@ public class MemberProfileController {
         Member member = requireMember();
         Long churchId = member.getChurch().getId();
         Long memberId = member.getId();
-        boolean locked = isLocked(memberId);
 
         byte[] content = readBytes(file);
         String contentType = file == null ? null : file.getContentType();
         String filename = file == null ? null : file.getOriginalFilename();
-        MemberMediaService.UploadResult validated = mediaService.upload(
-                new MemberMediaService.UploadRequest(churchId, memberId, contentType,
-                        filename, content, consent, idempotencyKey, locked));
 
         String scopedKey = scopedPhotoKey(churchId, memberId, idempotencyKey);
         if (scopedKey == null) {
+            boolean locked = isLocked(memberId);
+            MemberMediaService.UploadResult validated = mediaService.upload(
+                    new MemberMediaService.UploadRequest(churchId, memberId, contentType,
+                            filename, content, consent, idempotencyKey, locked));
             MediaAsset.FileType fileType = MediaAsset.FileType.valueOf(validated.mediaType());
             MediaAsset staged = mediaService.buildStagedAsset(member, member.getChurch(),
                     fileType, (int) validated.sizeBytes(), validated.storageReference());
@@ -172,14 +172,28 @@ public class MemberProfileController {
             log.info("Photo uploaded for member {} asset {}", memberId, saved.getId());
             return ResponseEntity.status(HttpStatus.CREATED).body(photoBody(saved));
         }
-        // T080 (FR-116): keyed uploads replay from the persisted rows, never
-        // from memory alone, so a retry after a process restart returns the
-        // first photoId with the identical body and persists no second media
-        // object. The 201 plus first-photoId response shape is unchanged.
+        // Keyed uploads serialize on the stripe lock; validation runs inside
+        // after the lock re-check so a profile that locked between the first
+        // read and the lock acquisition is still denied (T194, Odin L7).
+        // The 201 plus first-photoId response shape is unchanged (T072 hold).
         synchronized (photoStripeLock(scopedKey)) {
+            if (isLocked(memberId)) {
+                throw new MemberMediaService.PhotoUploadException(403, "STATUS_LOCKED",
+                        "Profile is pending_verification and rejects photo upload.",
+                        Map.of(), "profile.photo.locked_denied");
+            }
+            MemberMediaService.UploadResult validated = mediaService.upload(
+                    new MemberMediaService.UploadRequest(churchId, memberId, contentType,
+                            filename, content, consent, idempotencyKey, false));
+            // T080 (FR-116): keyed uploads replay from the persisted rows, never
+            // from memory alone, so a retry after a process restart returns the
+            // first photoId with the identical body and persists no second media
+            // object.
             Optional<MediaAsset> replayed = findKeyedAsset(churchId, memberId, scopedKey);
             if (replayed.isPresent()) {
                 photoIdempotency.putIfAbsent(scopedKey, replayed.get().getId());
+                mediaService.claimPhotoKey(jdbcTemplate, churchId, memberId, idempotencyKey,
+                        replayed.get().getId(), photoTokenForKey(scopedKey));
                 log.info("Photo upload replay for member {}", memberId);
                 return ResponseEntity.status(HttpStatus.CREATED)
                         .body(photoBody(replayed.get()));
@@ -192,6 +206,8 @@ public class MemberProfileController {
             Optional<MediaAsset> migrated = migrateLegacyKeyedAsset(churchId, memberId, scopedKey);
             if (migrated.isPresent()) {
                 photoIdempotency.putIfAbsent(scopedKey, migrated.get().getId());
+                mediaService.claimPhotoKey(jdbcTemplate, churchId, memberId, idempotencyKey,
+                        migrated.get().getId(), photoTokenForKey(scopedKey));
                 log.info("Photo upload legacy key migrated for member {}", memberId);
                 return ResponseEntity.status(HttpStatus.CREATED)
                         .body(photoBody(migrated.get()));
@@ -202,9 +218,20 @@ public class MemberProfileController {
             MediaAsset staged = mediaService.buildStagedAsset(member, member.getChurch(),
                     fileType, (int) validated.sizeBytes(), durableReference);
             MediaAsset saved = mediaAssetRepository.saveAndFlush(staged);
-            photoIdempotency.putIfAbsent(scopedKey, saved.getId());
-            log.info("Photo uploaded for member {} asset {}", memberId, saved.getId());
-            return ResponseEntity.status(HttpStatus.CREATED).body(photoBody(saved));
+            // T185 (Phase 15 Odin M8): database-level guard for the photo
+            // idempotency token. The unique ledger key arbitrates concurrent
+            // first-persists; a loser deletes its duplicate row and replays
+            // the winner, so two same-key uploads leave one media row with an
+            // identical photoId.
+            Long effectiveId = mediaService.claimPhotoKey(
+                    jdbcTemplate, churchId, memberId, idempotencyKey, saved.getId(),
+                    photoTokenForKey(scopedKey));
+            MediaAsset effective = mediaAssetRepository.findById(effectiveId)
+                    .filter(asset -> isOwned(asset, churchId, memberId))
+                    .orElse(saved);
+            photoIdempotency.putIfAbsent(scopedKey, effective.getId());
+            log.info("Photo uploaded for member {} asset {}", memberId, effective.getId());
+            return ResponseEntity.status(HttpStatus.CREATED).body(photoBody(effective));
         }
     }
 
@@ -415,27 +442,28 @@ public class MemberProfileController {
     }
 
     /**
-     * Deterministic per-key storage token ({@code idem-} plus the sanitized
-     * idempotency key). Same tenant-scoped key always maps to the same token,
-     * so retries — however many restarts apart — address the same persisted
-     * row; distinct keys never share a token. Unkeyed uploads keep the random
+     * T193 (019-member-mobile-onboarding, Phase 15 Odin L6): deterministic
+     * per-key storage token ({@code idem-} plus the SHA-256 hex of the full
+     * tenant-scoped key). Hashing the full key instead of trimming to the last
+     * 64 characters keeps long keys that share a suffix distinct, so retries —
+     * however many restarts apart — address the same persisted row while
+     * distinct keys never share a token. Unkeyed uploads keep the random
      * validator reference, which can never collide with this prefix.
      */
     private String photoTokenForKey(String scopedKey) {
-        String key = scopedKey;
-        int first = key.indexOf(':');
-        int second = first < 0 ? -1 : key.indexOf(':', first + 1);
-        if (second >= 0) {
-            key = key.substring(second + 1);
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(
+                    scopedKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+                hex.append(Character.forDigit(b & 0xF, 16));
+            }
+            return "idem-" + hex;
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
         }
-        String sanitized = key.strip().replaceAll("[^A-Za-z0-9._-]", "_");
-        if (sanitized.length() > 64) {
-            sanitized = sanitized.substring(sanitized.length() - 64);
-        }
-        if (sanitized.isEmpty()) {
-            sanitized = "key";
-        }
-        return "idem-" + sanitized;
     }
 
     /** Escapes {@code LIKE} wildcards with a portable {@code '!'} escape. */

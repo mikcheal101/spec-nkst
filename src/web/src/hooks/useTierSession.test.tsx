@@ -247,24 +247,61 @@ describe('useTierSession', () => {
   })
 
   it('skips null storage keys while sweeping tier-scoped entries', () => {
-    // Synchronous unit test by design: the null-hole injection must
-    // intercept `key()` inside the sweep itself, so the sweep runs in the
-    // same tick with no refresh, no act, and no waits — no stray async
-    // purge can slip between seeding and sweeping (CI timing flake).
-    // `key` lives on Storage.prototype in this environment (an instance
-    // spy is silently a no-op), so the hole must be punched on the prototype.
-    localStorage.setItem('tier-content-cache', 'restricted')
-    localStorage.setItem('tier-last-seen', '2026-01-01')
-    const keySpy = vi.spyOn(Storage.prototype, 'key').mockReturnValueOnce(null)
+    // Environment-independent by design: CI runs Node 26, where the setup
+    // stub is a plain object (prototype spies never fire), while older Node
+    // uses jsdom Storage (prototype spies fire). A test-owned fake replaces
+    // the global for the test duration, so the null hole is injected
+    // identically everywhere: synchronously, with no refresh, no act, and
+    // no waits, so no stray async purge can slip between seeding and sweep.
+    const data = new Map<string, string>([
+      ['tier-content-cache', 'restricted'],
+      ['tier-last-seen', '2026-01-01'],
+    ])
+    const keyCalls: number[] = []
+    let hole = true
+    const fake = {
+      get length() {
+        return data.size
+      },
+      key(index: number) {
+        keyCalls.push(index)
+        if (hole && index === 0) {
+          hole = false
+          return null
+        }
+        return [...data.keys()][index] ?? null
+      },
+      getItem(k: string) {
+        const v = data.get(String(k))
+        return v === undefined ? null : v
+      },
+      setItem(k: string, v: string) {
+        data.set(String(k), String(v))
+      },
+      removeItem(k: string) {
+        data.delete(String(k))
+      },
+      clear() {
+        data.clear()
+      },
+    }
+    const prevGlobal = (globalThis as Record<string, unknown>).localStorage
+    const prevWindow = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>).localStorage : undefined
+    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true, writable: true })
+    if (typeof window !== 'undefined') {
+      Object.defineProperty(window, 'localStorage', { value: fake, configurable: true, writable: true })
+    }
     try {
       purgeTierContentCache()
-      expect(keySpy).toHaveBeenCalled()
+      expect(keyCalls.length).toBeGreaterThan(0)
       // Fail-closed: the null hole must not shelter real tier-scoped content.
-      expect(localStorage.getItem('tier-content-cache')).toBeNull()
-      expect(localStorage.getItem('tier-last-seen')).toBeNull()
+      expect(data.has('tier-content-cache')).toBe(false)
+      expect(data.has('tier-last-seen')).toBe(false)
     } finally {
-      keySpy.mockRestore()
-      localStorage.clear()
+      Object.defineProperty(globalThis, 'localStorage', { value: prevGlobal, configurable: true, writable: true })
+      if (typeof window !== 'undefined') {
+        Object.defineProperty(window, 'localStorage', { value: prevWindow, configurable: true, writable: true })
+      }
     }
   })
 })

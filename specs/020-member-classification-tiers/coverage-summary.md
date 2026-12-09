@@ -290,3 +290,18 @@ the SDK was installed (5.9 GB) and the full matrix ran green on this Mac.
 - T103–T110 marked [X]. Three mobile jest failures and the flaky
   `TierSession.test.ts` timing case are recorded above; no waivers, no
   time-bound exceptions; coverage stays ≥95% on every required layer.
+
+## Odin-fix addendum (T111–T113, uncommitted)
+
+- Backend targeted: `TierScopeResolverBranchTest` 24/24,
+  `CovPushSecurityBranchTest` 63/63 (2 claim tests rewritten to
+  assert the claim is ignored), `MemberTierGuardBranchTest` 15/15,
+  plus tier contract/controller/applier/guard suites 62/62;
+  Checkstyle 0, SpotBugs 0. `claimedChurchId` fully removed (repo-wide
+  grep: no matches); `SecurityUtils` reads only `uid` from details, so
+  DB-scope ITs that mint `churchId` claims are unaffected (claim now ignored).
+- Web: `useTierSession.test.tsx` 16/16 on Node 20.19.5 and Node 26.14.0;
+  full suite 142 files / 1825 tests green with v8 gate (branches 96.51%);
+  `tsc -b` clean, eslint clean on touched files.
+- Mobile: untouched by these fixes (web-only purge + backend-only
+  scope/rank changes); prior matrix evidence stands.

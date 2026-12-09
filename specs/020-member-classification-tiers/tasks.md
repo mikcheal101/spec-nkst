@@ -238,3 +238,9 @@ Workers take disjoint files only. Two workers never edit the same file at one ti
 - [x] T108 Invoke restricted-cache purge on privilege loss and filter offline reads per FR-022 (partial)
 - [x] T109 Tier the single-item contribution and announcement reads per the privilege matrix per FR-008 (contradicts)
 - [x] T110 Re-run tier Semgrep and backend SCA to green and retain the logs per FR-029 (partial)
+
+## Phase 10: Odin review findings (PR 18, CLEARED with 2 MEDIUM + 1 LOW)
+
+- [x] T111 Remove dead JWT `churchId` claim trust: `TierScopeResolver` returns DB scopes only, `isTierActor` drops the claim shortcut, `JwtAuthFilter` stops parsing the claim; claim-only tests deny (MEDIUM 1)
+- [x] T112 Purge restricted query caches + content cache on any `TierDenied` in `refreshTierState`; 403 tests seed and assert empty caches (MEDIUM 2)
+- [x] T113 Give `MemberTier` an explicit `rank()` and compare ranks in `requireMinimum` (+ downgrade guard); rank-order test added (LOW)

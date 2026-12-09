@@ -31,7 +31,7 @@ public class MemberTierGuard {
     /** Requires at least the given tier for one member in one church. */
     public MemberTier requireMinimum(Long memberId, Long churchId, MemberTier minimum) {
         MemberTier effective = effectiveTier(memberId, churchId);
-        if (effective.ordinal() < minimum.ordinal()) {
+        if (effective.rank() < minimum.rank()) {
             throw new TierDenialProblem();
         }
         return effective;

@@ -22,14 +22,10 @@ public class TierScopeResolver {
 
     private final SecurityUtils securityUtils;
 
-    /** Server-derived visible church IDs. Never trusts client input. */
+    /** Server-derived visible church IDs. Scope derives only from server-side
+     * database scopes; token claims never grant scope. */
     public Set<Long> resolveVisibleChurchIds() {
-        Set<Long> scoped = new java.util.HashSet<>(securityUtils.getScopedChurchIds());
-        Long claimed = claimedChurchId();
-        if (claimed != null) {
-            scoped.add(claimed);
-        }
-        return scoped;
+        return new java.util.HashSet<>(securityUtils.getScopedChurchIds());
     }
 
     /** Validates one client-supplied church ID against the server scope. */
@@ -41,8 +37,8 @@ public class TierScopeResolver {
 
     /**
      * Tier actor rule: a super admin, or a church admin or clerk authority
-     * with scope for the church, or an admin member row of the same church.
-     * Scope unions the verified token church claim with database scopes.
+     * with database scope for the church, or an admin member row of the same church.
+     * Database scopes alone decide; token claims never grant actor status.
      * Fail-closed otherwise.
      */
     public void requireTierActor(Long churchId) {
@@ -62,9 +58,6 @@ public class TierScopeResolver {
         if (!hasAdminOrClerkAuthority()) {
             return isSameChurchAdminMember(churchId);
         }
-        if (churchId.equals(claimedChurchId())) {
-            return true;
-        }
         return securityUtils.hasChurchScope(churchId, true);
     }
 
@@ -81,30 +74,6 @@ public class TierScopeResolver {
         String username = authentication == null ? "unknown" : authentication.getName();
         Long userId = securityUtils.getCurrentUserIdOrNull();
         return new Actor(userId, username, actorRole(), churchId == null ? null : String.valueOf(churchId));
-    }
-
-    /**
-     * Verified church claim from the signed token. The filter stores it in the
-     * authentication details; unioned with database scopes it forms the actor
-     * scope without ever trusting client-supplied values.
-     */
-    public Long claimedChurchId() {
-        try {
-            var authentication = SecurityContextHolder.getContext().getAuthentication();
-            if (authentication == null) {
-                return null;
-            }
-            Object details = authentication.getDetails();
-            if (details instanceof java.util.Map<?, ?> map) {
-                Object churchId = map.get("churchId");
-                if (churchId instanceof Number number) {
-                    return number.longValue();
-                }
-            }
-            return null;
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 
     private boolean hasAdminOrClerkAuthority() {

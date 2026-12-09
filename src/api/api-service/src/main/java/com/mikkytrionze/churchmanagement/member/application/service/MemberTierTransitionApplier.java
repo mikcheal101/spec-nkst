@@ -97,7 +97,7 @@ public class MemberTierTransitionApplier {
             throw new TierDenialProblem();
         }
         MemberTier target = support.parseTargetTier(targetTier, support.tierOf(member));
-        if (support.tierOf(member).ordinal() <= target.ordinal()) {
+        if (support.tierOf(member).rank() <= target.rank()) {
             throw new TierDenialProblem();
         }
         MemberTier before = support.tierOf(member);

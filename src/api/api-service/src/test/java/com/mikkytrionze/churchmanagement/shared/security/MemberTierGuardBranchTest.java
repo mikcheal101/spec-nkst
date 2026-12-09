@@ -107,6 +107,26 @@ class MemberTierGuardBranchTest {
     }
 
     @Test
+    void tierRanksDefinePrivilegeOrder() {
+        assertThat(MemberTier.GUEST.rank())
+                .isLessThan(MemberTier.STANDARD_MEMBER.rank());
+        assertThat(MemberTier.STANDARD_MEMBER.rank())
+                .isLessThan(MemberTier.VERIFIED_COMMUNICANT.rank());
+    }
+
+    @Test
+    void requireMinimumGrantsAndDeniesByRank() {
+        stubScope(member(MemberTier.STANDARD_MEMBER));
+
+        assertThat(guard().requireMinimum(5L, 7L, MemberTier.GUEST))
+                .isEqualTo(MemberTier.STANDARD_MEMBER);
+        assertThat(guard().requireMinimum(5L, 7L, MemberTier.STANDARD_MEMBER))
+                .isEqualTo(MemberTier.STANDARD_MEMBER);
+        assertThatThrownBy(() -> guard().requireMinimum(5L, 7L, MemberTier.VERIFIED_COMMUNICANT))
+                .isInstanceOf(TierDenialProblem.class);
+    }
+
+    @Test
     void nullIdsDeny() {
         assertThatThrownBy(() -> guard().effectiveTier(null, 7L))
                 .isInstanceOf(TierDenialProblem.class);

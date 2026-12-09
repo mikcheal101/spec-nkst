@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +23,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Branch coverage for {@link TierScopeResolver}: server-derived scopes, the
- * tier-actor rule, audit actor facts, and bearer church-claim extraction.
+ * tier-actor rule, and audit actor facts. Database scopes alone decide;
+ * token-claim church IDs never grant scope or actor status.
  */
 @ExtendWith(MockitoExtension.class)
 class TierScopeResolverBranchTest {
@@ -60,11 +60,20 @@ class TierScopeResolverBranchTest {
     }
 
     @Test
-    void visibleScopeUnionsClaimedChurch() {
+    void visibleScopeIgnoresTokenClaimChurch() {
         when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(7L));
         authenticate("alice", List.of("ROLE_USER"), Map.of("churchId", 9L));
 
-        assertThat(resolver().resolveVisibleChurchIds()).containsExactlyInAnyOrder(7L, 9L);
+        assertThat(resolver().resolveVisibleChurchIds()).containsExactly(7L);
+    }
+
+    @Test
+    void claimOnlyChurchIsDeniedInScope() {
+        when(securityUtils.getScopedChurchIds()).thenReturn(Set.of(7L));
+        authenticate("alice", List.of("ROLE_USER"), Map.of("churchId", 9L));
+
+        assertThatThrownBy(() -> resolver().requireChurchInScope(9L))
+                .isInstanceOf(TierDenialProblem.class);
     }
 
     @Test
@@ -158,19 +167,34 @@ class TierScopeResolverBranchTest {
     }
 
     @Test
-    void clerkWithClaimedChurchIsAnActor() {
+    void clerkWithClaimOnlyChurchIsNotAnActor() {
         when(securityUtils.isSuperAdmin()).thenReturn(false);
         authenticate("clerk", List.of("CLERK"), Map.of("churchId", 7L));
+        when(securityUtils.hasChurchScope(7L, true)).thenReturn(false);
 
-        assertThat(resolver().isTierActor(7L)).isTrue();
+        assertThat(resolver().isTierActor(7L)).isFalse();
+        assertThatThrownBy(() -> resolver().requireTierActor(7L))
+                .isInstanceOf(TierDenialProblem.class);
     }
 
     @Test
-    void churchAdminWithClaimedChurchIsAnActor() {
+    void churchAdminWithClaimOnlyChurchIsNotAnActor() {
         when(securityUtils.isSuperAdmin()).thenReturn(false);
         authenticate("admin", List.of("ROLE_CHURCH_ADMIN"), Map.of("churchId", 7L));
+        when(securityUtils.hasChurchScope(7L, true)).thenReturn(false);
 
-        assertThat(resolver().isTierActor(7L)).isTrue();
+        assertThat(resolver().isTierActor(7L)).isFalse();
+        assertThatThrownBy(() -> resolver().requireTierActor(7L))
+                .isInstanceOf(TierDenialProblem.class);
+    }
+
+    @Test
+    void detailsChurchIdEntryWithoutDatabaseScopeIsNotAnActor() {
+        when(securityUtils.isSuperAdmin()).thenReturn(false);
+        authenticate("clerk", List.of("CLERK"), Map.of("churchId", 7L, "uid", 1L));
+        when(securityUtils.hasChurchScope(7L, true)).thenReturn(false);
+
+        assertThat(resolver().isTierActor(7L)).isFalse();
     }
 
     @Test
@@ -202,16 +226,6 @@ class TierScopeResolverBranchTest {
         when(securityUtils.getCurrentMemberOrNull()).thenReturn(null);
 
         assertThat(resolver().isTierActor(7L)).isFalse();
-    }
-
-    @Test
-    void claimedChurchFallsClosedWhenDetailsThrow() {
-        org.springframework.security.core.Authentication broken =
-                mock(org.springframework.security.core.Authentication.class);
-        when(broken.getDetails()).thenThrow(new RuntimeException("store down"));
-        SecurityContextHolder.getContext().setAuthentication(broken);
-
-        assertThat(resolver().claimedChurchId()).isNull();
     }
 
     @Test
@@ -268,33 +282,5 @@ class TierScopeResolverBranchTest {
         TierScopeResolver.Actor actor = resolver().currentActor(7L);
 
         assertThat(actor.role()).isEqualTo("UNKNOWN");
-    }
-
-    @Test
-    void claimedChurchReadsNumericDetails() {
-        authenticate("alice", List.of("ROLE_USER"), Map.of("churchId", 9L));
-
-        assertThat(resolver().claimedChurchId()).isEqualTo(9L);
-    }
-
-    @Test
-    void claimedChurchIgnoresNonMapDetails() {
-        TestingAuthenticationToken token =
-                new TestingAuthenticationToken("alice", "pass", "ROLE_USER");
-        token.setDetails("not-a-map");
-        SecurityContextHolder.getContext().setAuthentication(token);
-
-        assertThat(resolver().claimedChurchId()).isNull();
-    }
-
-    @Test
-    void claimedChurchIgnoresMissingAndNonNumericClaims() {
-        authenticate("alice", List.of("ROLE_USER"), new HashMap<>());
-        assertThat(resolver().claimedChurchId()).isNull();
-
-        authenticate("alice", List.of("ROLE_USER"), Map.of("churchId", "seven"));
-        assertThat(resolver().claimedChurchId()).isNull();
-
-        assertThat(new TierScopeResolver(securityUtils).claimedChurchId()).isNull();
     }
 }

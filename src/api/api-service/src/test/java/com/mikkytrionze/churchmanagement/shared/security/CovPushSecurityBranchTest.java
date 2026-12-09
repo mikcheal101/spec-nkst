@@ -279,7 +279,9 @@ class CovPushSecurityBranchTest {
     }
 
     @Test
-    void numericChurchClaimLandsInDetails() throws Exception {
+    void numericChurchClaimIsIgnoredInDetails() throws Exception {
+        // Token church claims are never trusted: the filter drops them so
+        // scope can only come from server-side database scopes.
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of(), 7));
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class))).thenReturn(List.of("ROLE_USER"));
@@ -295,11 +297,11 @@ class CovPushSecurityBranchTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> details = (Map<String, Object>) auth.getDetails();
         assertEquals(1L, details.get("uid"));
-        assertEquals(7L, details.get("churchId"));
+        assertFalse(details.containsKey("churchId"));
     }
 
     @Test
-    void numericStringChurchClaimIsTrimmedIntoDetails() throws Exception {
+    void numericStringChurchClaimIsIgnoredInDetails() throws Exception {
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of(), " 7 "));
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class))).thenReturn(null);
@@ -315,7 +317,7 @@ class CovPushSecurityBranchTest {
         assertTrue(auth.getAuthorities().isEmpty());
         @SuppressWarnings("unchecked")
         Map<String, Object> details = (Map<String, Object>) auth.getDetails();
-        assertEquals(7L, details.get("churchId"));
+        assertFalse(details.containsKey("churchId"));
     }
 
     @Test

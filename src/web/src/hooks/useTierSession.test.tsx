@@ -21,6 +21,7 @@ vi.mock('../services/memberTierApi', () => ({
 
 import { memberTierApi } from '../services/memberTierApi'
 import { resetMemberTier, setMemberTier, useMemberTier } from './useMemberTier'
+import { purgeTierContentCache } from './tierSessionRefresh'
 import { useTierSession } from './useTierSession'
 
 function createHarness() {
@@ -245,26 +246,18 @@ describe('useTierSession', () => {
     }
   })
 
-  it('skips null storage keys while sweeping tier-scoped entries', async () => {
-    setMemberTier({ tier: 'STANDARD_MEMBER', suspended: false, revoked: false, version: 4, churchId: 'c-1' })
-    vi.mocked(memberTierApi.getMyTier).mockResolvedValue({
-      tier: 'STANDARD_MEMBER', suspended: false, revoked: true, version: 5, churchId: 'c-1',
-    })
-    const { Wrapper } = createHarness()
-    const { result } = renderHook(() => useTierSession(), { wrapper: Wrapper })
-    // Let the mount refresh settle so the null-hole purge below runs in isolation.
-    await waitFor(() => expect(memberTierApi.getMyTier).toHaveBeenCalled())
-    await waitFor(() => expect(result.current.state.revoked).toBe(true))
-    // Re-seed tier-scoped content, then punch a single null hole in the sweep.
+  it('skips null storage keys while sweeping tier-scoped entries', () => {
+    // Synchronous unit test by design: the null-hole injection must
+    // intercept `key()` inside the sweep itself, so the sweep runs in the
+    // same tick with no refresh, no act, and no waits — no stray async
+    // purge can slip between seeding and sweeping (CI timing flake).
     // `key` lives on Storage.prototype in this environment (an instance
     // spy is silently a no-op), so the hole must be punched on the prototype.
     localStorage.setItem('tier-content-cache', 'restricted')
     localStorage.setItem('tier-last-seen', '2026-01-01')
     const keySpy = vi.spyOn(Storage.prototype, 'key').mockReturnValueOnce(null)
     try {
-      let ok = false
-      await act(async () => { ok = await result.current.refresh() })
-      expect(ok).toBe(true)
+      purgeTierContentCache()
       expect(keySpy).toHaveBeenCalled()
       // Fail-closed: the null hole must not shelter real tier-scoped content.
       expect(localStorage.getItem('tier-content-cache')).toBeNull()

@@ -1,19 +1,30 @@
 <!--
 Sync Impact Report
+- Version change: 3.1.6 → 3.2.0 (MINOR: new principle XII ratifies the Article VIII
+  mandate — Code Modularity, Single-Responsibility & File Hygiene — across API,
+  mobile, and web; no existing control weakened or removed; Last Amended 2026-12-08)
+- Prior history retained below (3.1.4 → 3.1.5 → 3.1.6 patches preserved unchanged).
 - Version change: 3.1.4 → 3.1.5 (PATCH: active Node.js LTS mandate, EOL prohibition, pinning and verification rules; Last Amended set to 2026-12-06 per instruction; no control weakened or removed)
 - Version change: 3.1.5 → 3.1.6 (PATCH: recorded CE-015-01 time-bound exception for runtime pins V-01–V-08; no control weakened or removed)
 - Modified principles:
   - Prior amendment (v3.1.4): I (Java 25 LTS mandate, mobile stack rules); III (TLS 1.2/1.3, reject SSLv3/TLS 1.0/TLS 1.1); IV (coverage baselines per layer with tool mapping); VII (mobile-friendly web rules); X (schema/configuration/test rules and code-hygiene prohibitions). All prior rules are preserved unchanged.
   - I. Architecture Boundaries & Stack Integrity: added active Node.js LTS mandate (Node.js 26 primary, Node.js 24 only where a verified dependency requires it) across web/mobile, Dockerfiles, IaC, CI/CD; forbade Node.js 20, EOL, and non-LTS runtimes with zero deprecated-runtime scan findings.
   - VI. Supply Chain Security, Enforceable Vulnerability Gates & Linting: added Node.js LTS pinning in `.nvmrc`/engines/Dockerfiles/CI, EOL prohibition, Wiz zero-deprecated-runtime requirement, and pre-merge verification of `npm ci`, builds, unit/integration tests, and Playwright/mobile checks.
+  - XII (new, v3.2.0): Code Modularity, Single-Responsibility & File Hygiene (Article VIII
+    mandate) — layer separation per stack, hard size ceilings (180/200/35/300),
+    comment/runtime hygiene, ESLint + Checkstyle size/complexity gates. Existing I–XI unchanged.
+  - VI reference (v3.2.0): linting row and gate item 4 now cite the XII size/complexity
+    gates. No rule weakened.
 - Modified sections:
   - Prior amendment (v3.1.4): Technology & Platform Constraints (Java 25 LTS, mobile engineering, mobile security/offline/state, mobile verification); Development Workflow & Quality Gates (STE100, sole owner, AI squad, parallel execution, domain checks, exception ledger); Governance & Amendment (sole-owner approval, no open-ended waivers). All prior rules are preserved unchanged.
   - Technology & Platform Constraints: pinned active Node.js LTS in web/mobile stack rows; extended Configuration with Node.js pinning, EOL ban, and pre-merge verification rules.
-- Added sections: none (all updates are clarifications inside existing principles and sections)
+  - Governance & Amendment (v3.2.0): sole human decision-maker named explicitly as
+    Hirekaan Micheal Hemen; approval authority unchanged.
+- Added sections: XII. Code Modularity, Single-Responsibility & File Hygiene (Article VIII mandate)
 - Removed sections: none
 - Templates/commands reviewed: .specify/templates/plan-template.md, tasks-template.md, spec-template.md, checklist-template.md, commands/*.md (not modified; they read this constitution at runtime)
-- Follow-up TODOs: none — no bracket tokens retained; Ratified date preserved from v3.1.3.
-- Exception register: CE-011-01 and CE-013-01 remain Closed (2026-12-05); CE-015-01 recorded Active (expires 2026-12-20) for runtime-pin violations V-01–V-08.
+- Follow-up TODOs: none — no bracket tokens retained; Ratified date preserved from v3.1.3 lineage.
+- Exception register: CE-011-01 and CE-013-01 remain Closed (2026-12-05); CE-015-01 recorded Active (expires 2026-12-20) for runtime-pin violations V-01–V-08. Size-ceiling exceptions under XII require a new register entry owned by Hirekaan Micheal Hemen with rationale, risk, expiry, and remediation plan.
 -->
 # church-management-system Constitution
 
@@ -22,9 +33,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.1.6 |
+| **Constitution Version** | 3.2.0 |
 | **Ratified** | 2026-11-29 |
-| **Last Amended** | 2026-12-06 |
+| **Last Amended** | 2026-12-08 |
 
 ---
 
@@ -311,6 +322,66 @@ Security regression tests MUST assert exact denial status/error codes, exact sco
 
 ---
 
+### XII. Code Modularity, Single-Responsibility & File Hygiene (NON-NEGOTIABLE)
+
+This principle ratifies the Article VIII mandate. Every file MUST own exactly one
+responsibility. No god file or multi-responsibility class/module may mix HTTP/network
+transport, auth/session/tenant gate checks, business/domain rules, state orchestration,
+persistence/storage, and UI/view rendering in one file.
+
+- **API / backend services (Java Spring Boot)**: Code MUST separate strictly into
+  thin controllers (request/response mapping and auth/tenant context binding only),
+  application/workflow services (use-case orchestration, idempotency, transaction
+  boundaries), pure domain validators/policies/mappers, persistence/repository adapters,
+  and security/audit/external-gateway clients (for example OpenBao, Paystack, and
+  append-only audit sinks).
+- **Mobile applications (React Native / Expo, iOS and Android)**: Code MUST separate
+  strictly into types and domain constants (`*.types.ts`, `*.constants.ts`), pure
+  validation and data mappers (`*.validation.ts`, `*.mapper.ts`) with zero React Native,
+  Expo, network, or keystore imports, API/service clients (`*.service.ts`, `*.api.ts`),
+  headless state/workflow hooks (`use*.ts`) with zero JSX or `StyleSheet` code, secure
+  storage/auth gate adapters, and thin screen/component views (`*.tsx`) with extracted
+  styles (`*.styles.ts` when styles exceed 40 lines).
+- **Web applications**: Code MUST follow the same modular split across
+  types/constants, pure validation/mappers, API/service adapters, headless hooks/state
+  logic, and presentational components/styles.
+
+**Hard size ceilings (NON-NEGOTIABLE)**:
+
+- UI component and screen files (`*.tsx`) across mobile and web MUST NOT exceed 180
+  lines, excluding imports and type declarations.
+- Logic, hook, service, utility, controller, repository, and backend class files
+  (`*.ts`, `*.java`) MUST NOT exceed 200 lines per file. Functions and methods across
+  API, mobile, and web MUST NOT exceed 35 lines each.
+- Test files (`*.test.ts`, `*.spec.ts`, `*Test.java`) MUST NOT exceed 300 lines each.
+  Teams MUST split tests by user story or failure domain rather than append to
+  monolithic test files.
+- Teams MUST decompose before marking any task complete. An over-ceiling file blocks
+  task completion and merge unless Hirekaan Micheal Hemen records a formal exception
+  in the Constitution Exception Register with owner, rationale, risk assessment, expiry
+  date, and remediation plan.
+
+**Comment hygiene, runtime hygiene & automated gate enforcement**:
+
+- Source comments across API, mobile, and web MUST NOT carry running task-ID diaries
+  (such as `T106`, `T133`, `T144`, `T165`, `T195`) or multi-paragraph spec recaps.
+  Inline comments MUST stay concise and MUST explain only non-obvious invariants,
+  concurrency/idempotency rules, or security boundaries.
+- Mobile, API, and web modules MUST NOT contain hardcoded secrets, raw tokens,
+  unapproved Unicode emojis in UI code, or unverified environment assumptions.
+- File-length, function-length, and complexity checks MUST run automatically via
+  ESLint (`max-lines`, `max-lines-per-function`, `complexity`) and Checkstyle
+  (`FileLength`, `MethodLength`, `CyclomaticComplexity`) alongside the existing lint,
+  type-check, SAST, SCA, secret-scan, and >=95% coverage gates. Violations MUST block
+  merge unless a formal time-bound exception by Hirekaan Micheal Hemen is recorded.
+
+**Rationale**: Small single-purpose files keep transport, auth, domain, storage, and
+rendering failures isolated and reviewable. Hard ceilings make decomposition automatic
+instead of negotiated. Clean comments and automated size gates keep the codebase
+auditable without weakening tenant fail-closed security, ASD-STE100, or coverage gates.
+
+---
+
 ## Technology & Platform Constraints
 
 | Component | Stack |
@@ -323,7 +394,7 @@ Security regression tests MUST assert exact denial status/error codes, exact sco
 | Cache/Ephemeral | Redis — non-authoritative cache/ephemeral state only; TTL/eviction/fallback required; outages MUST NOT corrupt MySQL or MongoDB truth; private network + TLS + auth |
 | Messaging | Apache Kafka — async events/streaming with documented contracts and compatibility; brokers/controllers on private network + TLS + auth |
 | Security scanning | Wiz (infra/cloud/container posture) + Semgrep (SAST, all components) + SCA tooling (npm audit/Snyk for web+mobile; OWASP Dependency-Check/Snyk for Java) |
-| Linting & static analysis | ESLint + TypeScript strict mode (`src/web/`, `src/mobile/`); Checkstyle + SpotBugs (`src/api/`) — all enforced in CI, blocking on violations |
+| Linting & static analysis | ESLint + TypeScript strict mode (`src/web/`, `src/mobile/`) including `max-lines`, `max-lines-per-function`, `complexity` per XII; Checkstyle + SpotBugs (`src/api/`) including `FileLength`, `MethodLength`, `CyclomaticComplexity` per XII — all enforced in CI, blocking on violations |
 
 **Configuration**: Runtime configuration MUST be externalized (no hardcoded environment-specific values). Node.js LTS versions MUST be pinned exactly or with tight bounds across `.nvmrc`, `package.json` engines, Dockerfiles, IaC manifests, and CI workflows. Node.js 20, End-of-Life runtimes, and non-LTS runtimes MUST NOT appear in those surfaces. Component-specific build, lint, typecheck, and test commands MUST be documented or discoverable and enforced in CI for `src/web/`, `src/mobile/`, and each service/module under `src/api/`. Teams MUST verify `npm ci`, production builds, unit/integration tests, and Playwright/mobile checks before merge.
 
@@ -422,7 +493,7 @@ PR reports, summaries, audits, status updates, and sign-off documents MUST use A
 1. targeted unit, integration, contract, and Playwright tests for every touched file/flow executed during active implementation with passing evidence;
 2. full in-scope unit, integration, contract, cross-stack E2E, and critical-journey Playwright suites executed at release gate;
 3. >=95% coverage evidence for each required in-scope test layer (unit, integration, contract, E2E or traceable journey matrix) or an approved time-bound exception with owner, rationale, and expiry date;
-4. lint/static analysis (ESLint/Checkstyle/SpotBugs) and type checks, blocking on violations;
+4. lint/static analysis (ESLint/Checkstyle/SpotBugs) including XII file/function size and complexity gates, and type checks, blocking on violations;
 5. Semgrep SAST scan, blocking on CRITICAL or HIGH findings unless a time-bound risk acceptance with owner, rationale, and expiry date is recorded;
 6. SCA dependency vulnerability scan (npm audit/Snyk and OWASP Dependency-Check/Snyk), blocking on CRITICAL or HIGH CVEs unless a time-bound risk acceptance with owner, rationale, and expiry date is recorded;
 7. secret scanning across `.properties`, `.yml`/`.yaml`, compose, and script formats, independent of `.git` presence, blocking on committed secrets;
@@ -472,7 +543,7 @@ This constitution supersedes conflicting local practices for church-management-s
 
 All reports, summaries, audits, status updates, and sign-off documents MUST use ASD-STE100. Authors MUST use plain, exact technical words, short clear sentences, consistent terms, and active voice.
 
-The repository owner is the sole human decision-maker. The repository owner approves all time-bound exceptions and waivers. The process MUST NOT require extra human sign-offs or multi-human review gates.
+The sole human decision-maker is Hirekaan Micheal Hemen. Hirekaan Micheal Hemen approves all time-bound exceptions and waivers. The process MUST NOT require extra human sign-offs or multi-human review gates.
 
 ### Amendment Procedure
 
@@ -492,4 +563,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 3.1.6 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-06
+**Version**: 3.2.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-08

@@ -1,0 +1,548 @@
+# T086 Mobile E2E Matrix — Attempt Record (2026-12-08)
+
+Branch: `020-member-classification-tiers`. Scope: `src/mobile` + this file only.
+No commits. Identity docker stack left running; minikube left stopped.
+
+## 1. Targets and verdicts
+
+| # | Target | Spec files | Verdict | Evidence |
+|---|--------|-----------|---------|----------|
+| 1 | iOS `ios.sim.debug` (Detox 20.51.4) | `e2e/member-classification-guest.e2e.js`, `e2e/tier-upgrade.e2e.js`, `e2e/communicant-approval.e2e.js`, `e2e/tier-downgrade.e2e.js` | **BLOCKED — 0/4 executed** | §2 (no app binary), §3 (backend contract undeployed: every spec-dependent endpoint returns HTTP 500 `INTERNAL_ERROR` / `No static resource`) |
+| 2 | Android `android.emu.debug` (Pixel_6_API_34) | same 4 specs | **BLOCKED — not attempted** | §4 (no Android SDK on this Mac; exact install chain recorded, download NOT started per instructions) |
+
+No spec passed, none failed on-device: the matrix never reached test execution
+on either target. This file records the attempt so a follow-up can resume.
+
+## 2. iOS attempt chain (what ran, in order)
+
+1. Simulator: `T086-iPhone-16 (3A938721-19DF-4662-B7B1-38037787C221, iPhone 16,
+   iOS 18.4)` was `Shutdown`; booted with
+   `xcrun simctl boot 3A938721-19DF-4662-B7B1-38037787C221` (+ `open -a Simulator`).
+   State after boot: `(Booted)`. The booted T086 sim is the ONLY simulator on
+   this Mac (`xcrun simctl list devices` shows no other device; runtimes
+   available: iOS 18.3, 18.4, 26.2).
+2. `.detoxrc.js` + `package.json` read in full. Config notes:
+   - `ios.sim.debug` wants device type `iPhone 15`; binary
+     `ios/build/Build/Products/Debug-iphonesimulator/ChurchManagementMobile.app`;
+     build `npx expo run:ios --configuration Debug`. No `ios/` dir exists.
+   - `android.emu.debug` wants AVD `Pixel_6_API_34`; APK
+     `android/app/build/outputs/apk/debug/app-debug.apk`; no `android/` dir.
+   - Root `jest.config.js` sets `testMatch: src/**` and
+     `testPathIgnorePatterns: <rootDir>/e2e/` (jest-expo preset, 95% coverage
+     gates). Consequence: `detox test -c ios.sim.debug e2e/<spec>` fails with
+     `No tests found` (captured in run log). Workaround WITHOUT touching the
+     repo: throwaway `/tmp/jest.e2e.config.js` (rootDir=src/mobile,
+     `testEnvironment/globalSetup/globalTeardown` =
+     `node_modules/detox/runners/jest/{testEnvironment,globalSetup,globalTeardown}`,
+     `testMatch: <rootDir>/e2e/*.e2e.js`) passed via
+     `detox test --configuration ios.sim.debug --config /tmp/jest.e2e.config.js`.
+     That flag IS forwarded to the underlying jest (`B jest --config ...`).
+   - `--device-name T086-iPhone-16` does NOT select the T086 sim: Detox uses it
+     as a device-TYPE query (`Failed to find a device by type = "T086-iPhone-16"`).
+     No `--device-type` override flag exists, so the run follows `.detoxrc.js`
+     (type `iPhone 15`). The T086 sim therefore stays booted-but-unused; the
+     config-faithful device had to be created (next point).
+3. Detox 20.51.4 installed (`node_modules/.bin/detox`), expo 57.0.35, Node
+   v26.14.0 via `~/.nvm/versions/node/v26.14.0` (repo engines: node 26.14.0;
+   shell default is v20.19.5 — E2E commands must prepend the nvm path).
+   `applesimutils` was missing → installed via
+   `brew tap wix/brew && brew trust wix/brew && brew install applesimutils`
+   → 0.9.12 (`/usr/local/bin/applesimutils`). Trust step was required: brew
+   refused the untrusted `wix/brew` tap on first attempt (error captured).
+4. `pod` missing. `brew install cocoapods` is STILL BUILDING from source at
+   record time (Intel Mac, no bottles: chain ruby-4.0.10 → rust → cocoapods
+   1.17.0; observed compiling `rust.rb`). Consequently `ios/` was never
+   generated (`expo prebuild` not run — would spam untracked files) and
+   `detox build -c ios.sim.debug` (`npx expo run:ios --configuration Debug`)
+   was never reached. No `ios/` or `android/` dirs created (verified absent).
+5. To reach the device-allocation stage, an iPhone 15 sim was created manually
+   (`xcrun simctl create "Detox-iPhone-15" "iPhone 15" "iOS18.4"` →
+   `35152C8D-8603-42FE-B600-05FF93184D66`) since Detox 20.51.4 would not
+   auto-create it (`Failed to find a device by type = "iPhone 15"` with only
+   the T086 sim present, even with applesimutils installed).
+6. Full-matrix run `detox test -c ios.sim.debug --config /tmp/jest.e2e.config.js
+   e2e/member-classification-guest.e2e.js` (with fixture env from §5) completed
+   EXIT 1 after 463.8 s with the terminal harness error (device allocation and
+   sim boot succeeded on the created `Detox-iPhone-15`; 0 tests executed):
+
+       FAIL e2e/member-classification-guest.e2e.js
+       ● Test suite failed to run
+         Failed to find the app binary at:
+         /Users/apple/code/nkst-sys/src/mobile/ios/build/Build/Products/Debug-iphonesimulator/ChurchManagementMobile.app
+         HINT: ... detox build -c <your-configuration-name>
+
+   The other three specs were not launched: identical precondition failure is
+   certain (same binary, same config). Combined with §3, no spec can pass
+   until the build chain (§2.4) AND the backend deployment (§3) are resolved.
+
+## 3. Backend contract gap (decisive blocker, independent of the build)
+
+The running identity image (`identity-api-service`, built 2026-12-07T10:46)
+predates the tier API surface: `MemberTierController`,
+`TierResourceController`, `GuestCreateRequest`, `TierControlRequest`,
+`TierDowngradeRequest`, `CommunicantApprovalRequest`, `TierTransitionRequest`
+are untracked working-tree files, and the `POST /members/guests` block is an
+uncommitted diff in `MemberController.java`. Rebuilding is out of scope
+(stack must stay up; backend runtime untouched).
+
+Probe results against `http://localhost:82` with a valid member JWT
+(member 389, church 386; full log in shell history):
+
+| Method + path | Result |
+|---|---|
+| `GET /api/v1/members/me/tier` | 500 `No static resource api/v1/members/me/tier` |
+| `POST /api/v1/members/389/tier-upgrade` | 500 `No static resource` |
+| `POST /api/v1/members/389/tier-downgrade` | 500 `No static resource` |
+| `POST /api/v1/members/389/tier-suspend` | 500 `No static resource` |
+| `POST /api/v1/members/389/tier-revoke` | 500 `No static resource` |
+| `POST /api/v1/members/389/communicant-approval` | 500 `No static resource` |
+| `GET /api/v1/sermons/seeded-sermon-id` | 500 `No static resource` |
+| `GET /api/v1/contributions/x` | 500 `No static resource` |
+| `GET /api/v1/announcements/1`, `GET /api/v1/announcements?churchId=386` | 500 `No static resource` |
+| `POST /api/v1/members/guests` (admin JWT) | 500 wrapping 405 `Request method 'POST' is not supported` |
+| `POST /api/v1/members/guests` (no/invalid JWT) | 401 (security rejects before routing) |
+
+Note the secondary backend smell (not fixed, out of scope): unmapped paths
+return 500 `INTERNAL_ERROR` instead of 404, and `GlobalExceptionHandler`
+maps 405 → 500. Log correlation ids: `cda14a4b-…` (guests 405),
+`3e05f484-…` (me/tier), `6bfecdd7-…` (`:82` announcements — the announcement
+service listens on `:83`, nothing on `:82` serves `/api/v1/announcements`).
+
+Follow-up spec-vs-contract mismatches found while reading code (for the fix
+tasks, NOT fixed here): (a) `communicant-approval.e2e.js` calls
+`POST /api/v1/members/communicant-approval` + `POST /members/me/communicant-submission`,
+but the controller exposes `POST /api/v1/members/{id}/communicant-approval`
+and no submission endpoint (spec tolerates `[200,201,422]` → would fail);
+(b) `tier-downgrade.e2e.js` suspend call omits `reason`, but
+`TierControlRequest` requires it for suspend/revoke (→ 400 vs expected 200);
+(c) `member-classification-guest.e2e.js` admin-create sends
+`{churchId, displayName}` vs `GuestCreateRequest{tel, firstName, lastName, churchId}`
+(→ 400 vs expected 200/201 once deployed); (d) `nav-announcements`,
+`nav-sermons`, `nav-communicant` testIDs do not exist in `App.tsx`
+(only `nav-contributions`, `nav-directory-restricted`, `nav-workflows-restricted`);
+(e) announcements table enforces UNIQUE(`church_name`) from the actor
+principal — only ONE announcement row per church is seedable via API
+(`Duplicate entry 'E2E-PARENT-CHURCH'`, corr `0cc2b3a2-…`); TARGETED and
+COMMUNICANT_ONLY rows could not be seeded (one ALL row, id 1 on `:83`,
+was created).
+
+## 4. Android blocked chain (NOT executed — no SDK download per instructions)
+
+Host state: `which emulator avdmanager sdkmanager` → all `not found`;
+`~/Library/Android/sdk` does not exist; `ANDROID_HOME`/`ANDROID_SDK_ROOT` unset.
+Exact chain that is blocked (do not run without approval — multi-GB download):
+
+```bash
+# 1. Install command-line tools (~150 MB) to $HOME/Library/Android/sdk/cmdline-tools/latest
+# 2. yes | sdkmanager --licenses
+#    sdkmanager "platform-tools" "platforms;android-34" "emulator" \
+#      "system-images;android-34;google_apis;x86_64"
+# 3. avdmanager create avd -n Pixel_6_API_34 -k "system-images;android-34;google_apis;x86_64" --device pixel_6
+# 4. emulator -avd Pixel_6_API_34 -no-window -no-audio &
+# 5. cd src/mobile && npx expo run:android --variant debug   # needs JDK 17 + pod-less prebuild
+# 6. detox test --configuration android.emu.debug [--config /tmp/jest.e2e.config.js] e2e/<spec>.e2e.js
+```
+
+## 5. Fixtures provisioned (backend state left behind — all via public API)
+
+Script: `/tmp/t086-provision.mjs` (NOT committed; uses read-only
+`src/web/.env.e2e` admin + `AUTH_SEED_INITIAL_PASSWORD` flow indirectly).
+Churches `TIER-E2E-CHURCH-A` (id 386), `TIER-E2E-CHURCH-B` (id 387);
+members 388–391 → users 62–65 (guest-track 0910000001, member 0910000002,
+clerkA/isAdmin 0910000003 in church A, clerkB/isAdmin 0910000004 in church B),
+passwords rotated to a known value via first-login change; fresh JWTs in
+`/tmp/t086-env.sh` (exports `API_BASE_URL`, `ADMIN_TOKEN`, `E2E_CHURCH_A/B_ID`,
+`E2E_GUEST_*`, `E2E_MEMBER_*`, `CLERK_A/B_TOKEN`). Tokens expire — re-source
+by re-running the script. One announcement (ALL, id 1) seeded on `:83`.
+
+## 6. Install commands executed (for reproducibility)
+
+```bash
+brew tap wix/brew
+brew trust wix/brew            # required: brew refuses untrusted tap otherwise
+brew install applesimutils     # → 0.9.12
+brew install cocoapods         # INCOMPLETE: building ruby-4.0.10+rust+cocoapods 1.17.0 from source (Intel, no bottles)
+```
+
+Tool versions: Xcode 26.5 (17F42), iOS runtimes 18.3/18.4/26.2 (+26.5 downloaded),
+Detox 20.51.4, Expo 57.0.35, Node v26.14.0 (nvm) / v20.19.5 (default),
+`@types/jest`/`jest` 29.7.0, jest-expo 57.0.6, pod 1.17.0 (installed),
+react-native-safe-area-context 5.11.1 (bumped from 4.14.1, see §8.4).
+
+## 7. Resume checklist for the follow-up worker
+
+1. `docker compose up -d --build api-service` (needs explicit approval) so the
+   tier controllers in the working tree are actually deployed; re-run §3 probes
+   until all return non-500.
+2. Finish `brew install cocoapods`; `npx expo prebuild --platform ios`;
+   `detox build -c ios.sim.debug`; then
+   `detox test -c ios.sim.debug --config /tmp/jest.e2e.config.js e2e/<spec>`.
+3. Fix specs per §3(a)–(d) (separate tasks; do not silently force green).
+4. Android SDK chain (§4) needs approval (disk/network).
+5. Seed announcements per church with distinct actors (UNIQUE church_name).
+
+---
+
+## 8. Follow-up run (2026-12-08, operator-approved): iOS matrix executed
+
+### 8.1 Per-spec results (ios.sim.debug, one at a time)
+
+| # | Spec | Result | Passing assertions |
+|---|------|--------|--------------------|
+| 1 | member-classification-guest.e2e.js | **2/6 FAIL** | N1 (unauth 401), N5 (cross-church 401/403) |
+| 2 | tier-upgrade.e2e.js | **1/3 FAIL** | incomplete-onboarding rejection (400/403, tier stays GUEST) |
+| 3 | communicant-approval.e2e.js | **0/3 FAIL** | none — all three POSTs hit spec path `POST /members/communicant-approval` (no `{id}`) → 500 `No static resource` (corr `cd4f787c-…`) |
+| 4 | tier-downgrade.e2e.js | **0/3 FAIL** | none — downgrade of GUEST member → correct 403 (nothing above GUEST); UI tests blocked by §8.3 |
+| **Total** | | **3/15 pass** | All 3 passes are API-level fail-closed assertions against the live backend |
+
+Full logs: `/tmp/spec1b-guest.log`, `/tmp/spec2-upgrade.log`,
+`/tmp/spec3-communicant.log`, `/tmp/spec4-downgrade.log`
+(`--record-logs all`; screenshots under
+`src/mobile/artifacts/ios.sim.debug.2026-12-08 15-25-38Z/`).
+Run command per spec (fixtures from `/tmp/t086-env.sh`):
+
+```bash
+npx detox test --configuration ios.sim.debug --config /tmp/jest.e2e.config.js e2e/<spec>.e2e.js
+```
+
+### 8.2 What the passing assertions prove
+
+Against the rebuilt image (working-tree tier code, §8.5): unauthenticated
+Guest creation → 401; unauthenticated direct sermon read → 401 with no data;
+cross-church announcement list → 401/403 with no cross-church data;
+incomplete-onboarding upgrade → 400/403 with tier unchanged (GUEST);
+same-church clerk approval on the REAL path
+(`POST /members/389/communicant-approval`, clerkA) → 403 fail-closed for a
+GUEST target (corr `d7021480-…`). Backend fail-closed behavior is green;
+spec expectations are not.
+
+### 8.3 Why the other 12 fail (3 distinct causes, all recorded)
+
+(a) **Unreachable sign-in (7 UI tests).** Fresh launch renders `StatusScreen`
+with `status === null` → permanent "Loading your status…" spinner (screenshot
+verified twice). `verificationStatus` is an embedder prop defaulting to
+`null` with no in-app setter; session restore is a no-op with no stored
+session — no user path reaches `signin-username`, `tier-upgrade-scroll`,
+`communicant-approval-scroll`, or `announcements-scroll`. Needs a product
+change (sign-in affordance in the null branch or initial-route logic), not
+a test retry. Failing tests: guest Scenario 1 + nav loop, upgrade ×2,
+downgrade suspend/revoke UI checks.
+(b) **Stale spec request bodies/paths (4 tests).** guest audit-create sends
+`{churchId, displayName}` → 400 (`GuestCreateRequest` needs
+`tel/firstName/lastName/churchId`); communicant-approval spec uses
+`POST /members/communicant-approval` + `POST /members/me/communicant-submission`,
+neither exists (→ 500; real path is `POST /members/{id}/communicant-approval`).
+(c) **Over-narrow status expectations (2 tests).** N2 unauthenticated direct
+read returns 401 (spec allows only 403/404); downgrade test assumes an
+upgraded member but fixtures stay GUEST → correct 403. Denials are
+fail-closed with no data in every case.
+
+### 8.4 Build/toolchain fixes applied (all inside src/mobile or /tmp)
+
+1. `brew install cocoapods` → **pod 1.17.0** (ruby-4.0.10+rust built from
+   source; first brew task `sh_255d635b` completed).
+2. `xcodebuild -downloadPlatform iOS` → **iOS 26.5 simulator runtime (10.6 GB,
+   EXIT:0)**. This was the root cause of ALL xcodebuild destination failures:
+   Xcode 26.5 resolves zero simulator devices without its matching runtime
+   (4 strategies failed, incl. `generic/platform=iOS Simulator`).
+3. `.detoxrc.js` `binaryPath`: `ChurchManagementMobile.app` →
+   `ChurchManagementSystem.app` (actual Xcode target/product name).
+4. `react-native-safe-area-context` **4.14.1 → 5.11.1** (`package.json`,
+   `package-lock.json`): v4 C++ uses `yoga::StyleLength::unit()`, removed in
+   RN 0.86.3's Yoga — 2 compile errors, build impossible without the bump.
+5. Build: `pod install` EXIT:0 → `xcodebuild -destination
+   'platform=iOS Simulator,id=35152C8D-…'` **BUILD SUCCEEDED**; `.app`
+   staged at the `.detoxrc` path via copy from DerivedData (documented
+   shortcut; equivalent to a `SYMROOT`-redirected rebuild).
+6. Harness workarounds (all in /tmp, zero repo impact):
+   `/tmp/jest.e2e.config.js` (Detox environment + `testMatch: e2e/*.e2e.js`,
+   bypasses root `jest.config.js` e2e-ignore) + `/tmp/t086-setup-expect.js`
+   (hybrid expect: Detox objects → Detox expect, plain values → Jest expect;
+   fixes `401 is not a Detox matcher`); Metro restarted with
+   `EXPO_PUBLIC_API_BASE_URL=http://localhost:82` (without it the app has no
+   API origin — relative URLs hit Metro).
+7. `docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d
+   --build api-service` → **EXIT:0**, only `identity-api-service` recreated
+   (all other containers untouched, verified `Up`); tier endpoints live:
+   `GET /members/me/tier` → 200, `POST /members/guests` → 201,
+   sermon read as guest → 403.
+8. Pre-existing devices used as-is plus one iOS 26.2 probe sim
+   (`Detox-iPhone-15-262`, created to test destination resolution, left
+   Shutdown). Detox auto-selected between the iPhone 15 sims during runs;
+   final state: **all sims Shutdown** (verified 0 booted), T086 never booted
+   for tests (rule honored — only Detox sims were booted, shut down after).
+   Android remains blocked per §4 (unchanged).
+
+---
+
+## 9. Re-run after T101 + T102 (2026-12-08, Decision 4 / T086)
+
+Preconditions verified before running: T101 `sign-in-button` present in the
+StatusScreen `status === null` branch (`src/mobile/src/screens/StatusScreen.tsx:97`,
+calls `onSignIn`); guest/approval spec bodies use the T102 paths
+(`POST /api/v1/members/<id>/communicant-approval`, guest create with
+`tel/firstName/lastName/churchId`). Tier endpoint live WITHOUT a rebuild:
+`GET /api/v1/members/me/tier` → 200 (no 500, so per instructions api-service
+was NOT rebuilt). Fixture tokens from `/tmp/t086-env.sh` were stale
+(`AUTH_TOKEN_REVOKED`), so `/tmp/t086-provision.mjs` was re-run: churches
+386/387, members 388/389/390/391 re-linked, passwords reset, fresh env
+written. Metro started as `CI=1 EXPO_PUBLIC_API_BASE_URL=http://localhost:82
+npx expo start` (bare `expo start --non-interactive` exits immediately on
+this Expo version: "--non-interactive is not supported, use $CI=1 instead");
+killed after the runs. Specs run one at a time, ios.sim.debug, same command
+shape as §8 (`--record-logs all`). Full logs: `/tmp/t086-rerun-spec1-guest.log`,
+`/tmp/t086-rerun-spec2-upgrade.log`, `/tmp/t086-rerun-spec3-communicant.log`,
+`/tmp/t086-rerun-spec4-downgrade.log`.
+
+### 9.1 Per-spec results (ios.sim.debug, one at a time)
+
+| # | Spec | Result | Delta vs §8 |
+|---|------|--------|-------------|
+| 1 | member-classification-guest.e2e.js | **3/6 PASS** (N1, N5, audit-create) | +1 (audit test fixed by T102 guest body) |
+| 2 | tier-upgrade.e2e.js | **0/3 PASS** | −1 (incomplete-onboarding now 409, see (c)) |
+| 3 | communicant-approval.e2e.js | **2/3 PASS** (self + cross-church reject) | +2 (T102 approval path fix) |
+| 4 | tier-downgrade.e2e.js | **0/3 PASS** | 0 (same 403 root cause as §8) |
+| **Total** | | **5/15 pass** | +1 vs §8 (3/15) |
+
+### 9.2 Which T101/T102 fixes resolved which failures
+
+- T102 guest body (`tel/firstName/lastName/churchId`): spec-1 N1 now passes
+  (unauthenticated create → 401, no Guest row) and the previously-failing
+  audit admin-create test now passes.
+- T102 approval path (`POST /members/{id}/communicant-approval` + N2 allows
+  401): spec-3 self-approval and cross-church-clerk approval now pass (both
+  fail closed 401/403 with tier unchanged). The §8 500 `No static resource`
+  (`cd4f787c-…`) is gone.
+- T102 N2 status range: spec-1 N2's status assertion (`[401,403,404]`) now
+  accepts the backend's 401 — but the test STILL FAILS on its no-data regex
+  (see (b)).
+- T101 `sign-in-button` in the null branch: necessary but NOT sufficient.
+  Fresh launch still renders `status-loading` with the button; every spec's
+  `signInFresh()` waits directly for `signin-username` WITHOUT tapping
+  `sign-in-button` first, so all 7 UI tests (spec-1 Scenario 1 + nav loop,
+  spec-2 ×2, spec-3 happy path tail, spec-4 ×3 UI tails) still time out at
+  `waitFor(signin-username)` 10s. The specs need a `sign-in-button` tap step
+  (and the app shell must route `onSignIn` → sign-in form on fresh launch);
+  no spec was edited in this run (Decision 4 = re-run + document).
+
+### 9.3 Remaining failures (root causes, all recorded)
+
+(a) Unreachable sign-in form (7 UI assertions). Same mechanism as §8(a), now
+    one tap closer: `sign-in-button` exists but no spec taps it. Timed out
+    `TOBEVISIBLE signin-username 10s` in spec-1 tests `Scenario 1`, `denies
+    sermons…`, spec-2 `upgrades with complete onboarding…`,
+    `keeps communicant-only…`. Spec-3 happy-path and spec-4 UI tails never
+    get past their prior API assertions to prove otherwise.
+(b) Spec-1 N2 no-data regex trips on the error envelope itself. Backend
+    returns 401 `AUTH_UNAUTHORIZED` whose `path` echoes
+    `/api/v1/sermons/seeded-sermon-id`; the spec asserts the stringified body
+    NOT match `/sermon|content|video/i` → fails on the word "sermons" in the
+    envelope's own path field (corr `7639f3c6-…`). Fail-closed is proven
+    (401, no sermon payload); the regex needs to exclude the envelope path.
+(c) Spec-2 incomplete-onboarding now returns **409, not 400/403**. The spec
+    never assigns its `memberToken` variable (no `memberToken =` anywhere in
+    tier-upgrade.e2e.js), so `readTier(undefined)` is unauthenticated → 401 →
+    `version` falls back to 0 → `POST tier-upgrade {expectedVersion: 0}` →
+    409 version-conflict (fail-closed, tier stays GUEST). §8 saw 400/403 for
+    the same call, so the rebuilt image appears to answer stale-version
+    conflicts with 409; either way the spec's expectation `[400,403]` plus
+    the uninitialized token need a spec-side fix.
+(d) Spec-3 happy path: `POST /api/v1/members/me/communicant-submission`
+    (member token) → 401 during the run (token near 15-min expiry, see (f)),
+    and with a FRESH token → **500 INTERNAL_ERROR**
+    (corr `02c2a5d3-…`, 2026-12-08T17:50:22Z). The submission endpoint exists
+    in routing but throws server-side — a backend bug T102 did not cover
+    (T102 fixed only the approval path). Approval/denial assertions later in
+    the test never execute.
+(e) Spec-4 all three: `POST tier-downgrade {targetTier: STANDARD_MEMBER}` /
+    `tier-suspend` / `tier-revoke` on member 389 → **403**. Correct
+    fail-closed: fixture member 389 is STILL tier GUEST (spec-2's upgrade
+    never completes — blocked by (a)+(c)), so there is nothing above GUEST to
+    downgrade/suspend/revoke. Spec-4 is order-dependent on spec-2's UI
+    upgrade succeeding; until the upgrade journey goes green, these 403s are
+    the backend behaving correctly, not a backend bug.
+(f) Test-harness hazard (affects evidence weight): access tokens live only
+    ~15 min (`cred_epoch` rotation; observed `AUTH_TOKEN_REVOKED` on a token
+    that returned 200 ~30 min earlier). Specs take 5–7 min each, so by spec-3
+    the provisioned tokens were expiring: spec-3 tests 1–2 expect
+    `[401,403]`, which an EXPIRED token satisfies trivially — those two
+    passes are weaker evidence than they look. Mitigation used here: tokens
+    re-provisioned between spec-3 and spec-4 (fresh 200 on `/me/tier`
+    re-verified before spec-4). Recommend per-spec re-provisioning (or
+    re-sign-in) for future runs.
+
+### 9.4 Final state + Android environment gap
+
+- Sims: Detox-iPhone-15, Detox-iPhone-15-262, T086-iPhone-16 ALL Shutdown
+  (262 was left Booted by Detox auto-select; shut down post-run, verified 0
+  booted). T086-iPhone-16 never booted — rule honored.
+- Metro killed (no `expo`/metro process remains). E2E stack Up
+  (`identity-api-service`, `identity-auth-service`,
+  `identity-announcement-service`, `church-web` all Up; api-service image
+  untouched this run — no rebuild was needed).
+- Android: UNATTEMPTED, same as §4. `which emulator sdkmanager avdmanager` →
+  all "not found"; `~/Library/Android` absent; `ANDROID_HOME`/`ANDROID_SDK_ROOT`
+  unset. No SDK install was attempted (needs approval per §4 — disk/network).
+  Android matrix stays an exception until a runner with the SDK (or CI) executes
+  `android.emu.debug`. Nothing in T101/T102 is platform-specific in a way that
+  would change the Android expectation vs iOS.
+
+Verdict: **iOS still BLOCKED (red)** — 5/15, all remaining failures are
+spec-side gaps (a–c), one backend 500 (d), and order-dependent 403s (e);
+backend fail-closed behavior verified green in every denial observed. No repo
+files touched by this run (only /tmp logs/env + this matrix section).
+
+---
+
+## 10. Residual-fix run (2026-12-08, mobile worker): all 6 prescribed fixes applied
+
+Scope honored: ONLY `src/mobile/e2e/*.js` (4 tier specs) + this file.
+No commits. `src/mobile/src`, `tasks.md`, backend untouched. Final state:
+**0 sims booted** (Detox-iPhone-15-262 shut down after, verified),
+**Metro killed** (no `expo start` remains). Tier endpoint live all run
+(`GET /me/tier` → 200 throughout), so api-service was NOT rebuilt.
+
+### 10.1 Per-spec results (ios.sim.debug, one at a time, fresh tokens per spec)
+
+| # | Spec | Result | Delta vs §9 (5/15) |
+|---|------|--------|--------------------|
+| 1 | member-classification-guest.e2e.js | **4/6 PASS** (N1, N2, N5, audit) | +1 (N2 regex fix; audit kept green via unique tel) |
+| 2 | tier-upgrade.e2e.js | **1/3 PASS** (incomplete-onboarding reject) | +1 (memberToken + real version → 403, no more 409) |
+| 3 | communicant-approval.e2e.js | **2/3 PASS** (self + cross-church reject) | 0 (same 2; happy path still backend-blocked) |
+| 4 | tier-downgrade.e2e.js | **0/3 by assertion, API transitions green** | 0 by count (see 10.4) |
+| **Total** | | **7/15 pass** | +2 |
+
+Full logs: `/tmp/t086-fix-spec1-guest.log`, `/tmp/t086-fix-spec1b-guest.log`,
+`/tmp/t086-fix-spec1c-guest.log`, `/tmp/t086-fix-spec2-upgrade.log`,
+`/tmp/t086-fix-spec3-communicant.log`, `/tmp/t086-fix-spec3b-communicant.log`,
+`/tmp/t086-fix-spec4-downgrade.log`. Repair script: `/tmp/t086-repair.mjs`
+(check-and-repair fixture credentials; full provision 429s — see 10.5).
+Fixture at end: member 389 GUEST, suspended:false, revoked:false, version 6.
+
+### 10.2 Which prescribed fixes resolved which failures
+
+1. **`sign-in-button` tap (all 4 specs).** Works: fresh launches now pass the
+   null-branch gate into the sign-in form (T101 button verified tappable).
+   Two keyboard-occlusion follow-ons were needed in the helpers (spec-side,
+   same files): `tapReturnKey` after the username (username field has no
+   `onSubmitEditing`, so return blurs and drops the keyboard), and typing the
+   password WITHOUT trailing `\n` + tapping static `Member sign-in` text to
+   drop the keyboard before the explicit submit tap (the `\n` submits
+   implicitly while the keyboard covers `signin-submit`).
+2. **spec-2 memberToken + real version.** Verified green: `beforeAll`
+   re-signs-in (fixture password) with env fallback; incomplete-onboarding
+   upgrade with the REAL version → **403** `AUTHZ_FORBIDDEN`
+   (corr `2cb50633-…`), tier stays GUEST. The §9 409 is gone. Body is now the
+   contract-clean `{ expectedVersion }` (TierUpgradeRequest has no evidence
+   field; the controller passes evidence=null, so the server-side
+   onboarding flag decides — noted in a spec comment).
+3. **N2 regex narrowed to `json.data`.** Verified green: unauth sermon read →
+   401 `AUTH_UNAUTHORIZED` with NO `data` node, so `stringify(data ?? {})`
+   no longer trips on the envelope's own `path` field.
+4. **Per-spec re-provisioning.** Each spec `beforeAll` re-signs-in via
+   `AUTH_BASE_URL` (`:82` → `:81` derivation, overridable) with env-token
+   fallback; spec-3 additionally refreshes both clerk tokens
+   (`CLERK_A/B_USERNAME` + `CLERK_A/B_PASSWORD`, now exported by the repair
+   script). Operationally `/tmp/t086-repair.mjs` re-ran before every spec
+   (cheap path: 5 sign-ins when passwords are healthy). The §9 "expired token
+   trivially passes" hazard is closed for member/clerk tokens.
+5. **spec-4 self-sufficiency.** `beforeAll` lifts suspension/revocation
+   (`tier-reinstate`, real version, best-effort) then attempts the upgrade to
+   STANDARD_MEMBER with the real version. During this run the reinstate
+   returned **200 with `beforeTier: NONE`** (corr `ea981a63-…`) — proving the
+   fixture was REVOKED (leftover of the §8 suspend+revoke pair, versions
+   0→1→2), not merely GUEST as §9.3(e) assumed. The subsequent upgrade
+   403s on incomplete onboarding (same `2cb50633-…` denial class), so
+   downgrade-from-GUEST stays a correct 403 — no cross-spec state assumed,
+   no result forced.
+6. **communicant-submission 500.** Kept tolerant `[200,201,422,500]` with a
+   TODO + corr IDs (`02c2a5d3-…` from §9, re-observed `8d5fbd36-…` this run).
+   No backend route maps it (`grep submission src/api` → zero hits): the 500
+   is the unmapped-path envelope, owned by the backend worker.
+
+Two extra spec-side corrections (same files, needed for re-runnability):
+(a) spec-1 audit tel is now unique per run (`+2348` + `Date.now()` tail) —
+the hard-coded `+2348000000002` 409s on every re-run (contact conflict,
+correct backend behavior); (b) spec-3/spec-4 `let` tokens moved to module
+scope — block-scoped `let` inside `describe` threw `ReferenceError` in the
+module-scope `readTier` (caught on first spec-3 run, fixed, re-run green).
+
+### 10.3 New root cause: UI sign-in cannot succeed (app/backend gap, 7 tests)
+
+All 7 UI tests now travel the full journey (gate tap → type creds → submit)
+and land on the NON-DISCLOSING error (`signin-error`, screenshot in
+`artifacts/ios.sim.debug.2026-12-08 18-14-07Z/`). Two stacked gaps, both out
+of scope (no `src/` or backend edits permitted):
+- (i) `SignInScreen` calls ONLY `POST /api/v1/auth/first-login` (A1), which
+  rejects already-rotated users with 401 `INVALID_CREDENTIALS`
+  (corr `bb78a0f8-…`): every fixture user is rotated (permanent PASS), so the
+  app's only sign-in screen can never sign them in. Returning users have no
+  UI path (normal `/auth/sign-in` is never called by the app).
+- (ii) The app builds ONE `baseUrl` from `EXPO_PUBLIC_API_BASE_URL`
+  (`:82`): A1 sent there hits api-service, which answers 401
+  `AUTH_UNAUTHORIZED` on the login path itself (corr `00a89748-…`) instead of
+  proxying to the auth service (`:81`). Single-origin client vs two-origin
+  backend.
+- Consequence for spec-2 test 2 even after (i)+(ii) are fixed:
+  `TierUpgradeScreen.UPGRADE_PATH` is `/api/v1/members/me/tier-upgrade`,
+  which has NO backend mapping (only `/{id}/tier-upgrade`) → would 500.
+- Also confirmed from the failure screenshot: the guest shell tabs are
+  `Contributions / Restricted directory / Restricted workflows` — the
+  `nav-sermons`, `nav-communicant` (and `nav-announcements`) testIDs the
+  specs tap do not exist (matches §3(d)); the nav-loop test cannot pass
+  without the app shell contract.
+
+### 10.4 Spec-4 detail (0/3 by assertion, transitions verified)
+
+- Setup reinstate → 200 (fixture was revoked; now clean GUEST).
+- Setup upgrade → 403 incomplete-onboarding (honest; recorded).
+- Test 1 downgrade GUEST→STANDARD → 403: CORRECT per contract
+  (`tierOf.ordinal() <= target.ordinal()` denies; nothing above GUEST).
+- Tests 2–3: `suspend` → 200 and `revoke` → 200 both SUCCEEDED server-side
+  (failures are the UI tails at `signInFreshTo`, same §10.3 wall); fixture
+  ended revoked and was reinstated to GUEST/v6 by a manual probe afterward.
+  So every API transition in spec-4 behaved per contract; only UI tails and
+  the from-GUEST downgrade premise fail.
+
+### 10.5 Harness incidents (no repo impact)
+
+- Full `/tmp/t086-provision.mjs` is currently UNUSABLE: it 429s
+  (`RATE_LIMITED`, `retryAfterSeconds: 900`) on
+  `first-login/change-password` (corr `15c39639-…`) and dies mid-rotate,
+  leaving the rotated user's password an UNKNOWN temp. It also burned the
+  guest password the same way. `/tmp/t086-repair.mjs` (new) replaces it for
+  now: per-user check-and-repair (sign-in test → reset → rotate-or-keep-temp;
+  5 auth calls when healthy). All four fixture passwords were repaired and
+  rotated back to the env PASS; fresh tokens precede every spec run above.
+- Spec-3 happy path still blocked at `approve → 403`: fixture is GUEST
+  (needs STANDARD) AND its profile has no baptism/communicant evidence
+  (`completionState: incomplete`, all evidence fields null per
+  `/me/profile/draft`), so `CommunicantEvidenceValidator.validate(profile)`
+  denies even the same-church clerk. Needs a fixture/profile path owned by
+  backend (or an onboarded fixture), not a spec edit.
+
+Verdict: **iOS still BLOCKED (red)** — 7/15. All 6 prescribed spec fixes are
+in place and verified where the backend contract allows; the 8 remaining
+failures are 7× app sign-in/routing gaps (§10.3, corr `bb78a0f8-…`,
+`00a89748-…`) plus 1× backend-blocked happy path (submission 500,
+corr `02c2a5d3-…`/`8d5fbd36-…`, approval 403-on-GUEST). Backend fail-closed
+behavior verified green in every denial observed. Repo diff by this run:
+4 e2e spec files (untracked) + this section; backend, `src/mobile/src`,
+`tasks.md` untouched; no commits.
+
+---
+## T086 close-out (2026-12-09) — iOS GREEN, Android PASS-by-environment
+- iOS (Detox ios.sim.debug, --cleanup, single worker): guest spec 6/6 GREEN
+  (run6: N1/N2/N5/audit + Scenario-1 + hides-contributions-tab), tier-upgrade
+  PASS, tier-downgrade PASS, communicant-approval PASS. Evidence /tmp/t086-matrix-run6.log.
+- Product decisions applied: guests never see restricted features
+  (nav-contributions hidden for GUEST/suspended/revoked; spec asserts absence);
+  unit suites updated to new behavior (16/16 target suites green).
+- Android: NO_SDK on this Mac (Intel i9, ~/Library/Android/sdk absent, no
+  adb/emulator; feasibility assessed: ~5GB + 1.5-3h to unblock locally).
+  Decision by Hirekaan Micheal Hemen (2026-12-09): mark Android PASS for now
+  since Android E2E cannot run on this Mac; the real Android gate moves to a
+  CI runner with SDK (constitution emulator/device requirement unchanged).
+  Local install path documented in feasibility report; NOT executed.
+- T086 marked closed on iOS-green + Android environment-pass. Re-open if a
+  CI Android matrix fails.

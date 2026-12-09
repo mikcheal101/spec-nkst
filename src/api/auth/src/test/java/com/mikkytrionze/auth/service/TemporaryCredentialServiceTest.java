@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TemporaryCredentialServiceTest {
 
-    private static final String HASHED = "$2a$10$7EqJtq98hPqEX7fNZaFWoO5u5r5Z5Q5X5Y5W5V5U5T5S5R5Q5P5O5N";
+    private static final String HASHED = "TEST-HASHED-PLACEHOLDER-0123456789abcdef";
     private static final PasswordIdentity IDENTITY = new PasswordIdentity(
             "michael", "0240000001", "michael.owusu@example.com", "Michael Owusu");
 

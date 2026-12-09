@@ -16,11 +16,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -83,6 +81,30 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied", request, null);
     }
 
+    /**
+     * Identical tier denial: denied and nonexistent protected resources share
+     * status, code, message, and absence of data. No existence signal leaks.
+     */
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem.class)
+    public ResponseEntity<ErrorResponse> handleTierDenial(
+            com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem ex,
+            HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN,
+                com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem.CODE,
+                com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem.MESSAGE,
+                request, null);
+    }
+
+    /** Tier request validation failure: 400 with VALIDATION_ERROR. */
+    @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.TierValidationException.class)
+    public ResponseEntity<ErrorResponse> handleTierValidation(
+            com.mikkytrionze.churchmanagement.shared.exception.TierValidationException ex,
+            HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST,
+                com.mikkytrionze.churchmanagement.shared.exception.TierValidationException.CODE,
+                ex.getMessage(), request, null);
+    }
+
     @ExceptionHandler(com.mikkytrionze.churchmanagement.shared.exception.SelfTargetNotAllowedException.class)
     public ResponseEntity<ErrorResponse> handleSelfTarget(
             com.mikkytrionze.churchmanagement.shared.exception.SelfTargetNotAllowedException ex,
@@ -114,25 +136,9 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getCode(), ex.getMessage(), request, conflictDetails(ex));
     }
 
-    /**
-     * T152 (019-member-mobile-onboarding, FR-121): legacy {@code /api/v1/profile}
-     * 409 exact signals must carry {@code details.conflictingField} so clients can
-     * highlight the field without parsing message text. Safety net mirroring the
-     * auth {@code conflictDetails} mapping: {@code PHONE_CONFLICT}/
-     * {@code PHONE_ALREADY_EXISTS} to {@code phone}, {@code EMAIL_CONFLICT}/
-     * {@code EMAIL_ALREADY_EXISTS} to {@code email}. {@code MEMBER_*} codes are
-     * left intact (sibling-owned member vocabulary).
-     */
+    /** Delegates to {@link GlobalExceptionHandlerSupport}; kept for compatibility. */
     static Map<String, Object> conflictDetails(com.mikkytrionze.churchmanagement.shared.exception.ConflictException ex) {
-        String field = switch (ex.getCode() == null ? "" : ex.getCode()) {
-            case "PHONE_CONFLICT", "PHONE_ALREADY_EXISTS" -> "phone";
-            case "EMAIL_CONFLICT", "EMAIL_ALREADY_EXISTS" -> "email";
-            default -> null;
-        };
-        if (field == null) {
-            return null;
-        }
-        return Map.of("conflictingField", field);
+        return GlobalExceptionHandlerSupport.conflictDetails(ex);
     }
 
     @ExceptionHandler(com.mikkytrionze.churchmanagement.search.domain.exception.SearchException.class)
@@ -168,27 +174,10 @@ public class GlobalExceptionHandler {
     }
 
     private boolean containsAny(String rawMessage, Set<String> knownConstraintNames) {
-        return knownConstraintNames.stream().anyMatch(rawMessage::contains);
+        return GlobalExceptionHandlerSupport.containsAny(rawMessage, knownConstraintNames);
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message, HttpServletRequest request, Map<String, Object> details) {
-        String correlationId = request.getHeader("X-Correlation-ID");
-        if (correlationId == null || correlationId.isBlank()) correlationId = MDC.get("correlationId");
-        if (correlationId == null || correlationId.isBlank()) correlationId = UUID.randomUUID().toString();
-        ErrorResponse body = ErrorResponse.builder()
-                .timestamp(Instant.now())
-                .status(status.value())
-                .error(status.getReasonPhrase())
-                .code(code)
-                .message(message)
-                .path(request.getRequestURI())
-                .correlationId(correlationId)
-                .details(details == null || details.isEmpty() ? null : details)
-                .build();
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status).header("X-Correlation-ID", correlationId);
-        if (status == HttpStatus.TOO_MANY_REQUESTS && details != null && details.get("retryAfterSeconds") instanceof Number n) {
-            builder.header("Retry-After", String.valueOf(n.intValue()));
-        }
-        return builder.body(body);
+        return GlobalExceptionHandlerSupport.build(status, code, message, request, details);
     }
 }

@@ -285,7 +285,6 @@ public class MemberProfileService {
     public Map<String, Object> submitProfile(Map<String, Object> body) {
         Member member = requireMember();
         String status = currentStatus(member.getId());
-        assertEditable(status);
 
         Map<String, Object> request = body == null ? Map.of() : body;
         String requestKey = textOrNull(request.get("idempotencyKey"));
@@ -301,6 +300,7 @@ public class MemberProfileService {
                 && existing.get().isCompletionFlag()) {
             return submitResult(member, existing.get());
         }
+        assertEditable(status);
         assertKeyNotTakenByAnotherMember(member.getId(), requestKey);
 
         ParsedFields parsed = parseSubmitFields(request);

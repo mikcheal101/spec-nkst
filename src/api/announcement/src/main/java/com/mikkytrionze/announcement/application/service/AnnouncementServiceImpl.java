@@ -5,12 +5,18 @@ import com.mikkytrionze.announcement.api.request.UpdateAnnouncementRequest;
 import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
+import com.mikkytrionze.announcement.domain.model.Audience;
+import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
 import com.mikkytrionze.announcement.domain.service.AnnouncementService;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 
+import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
+import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
 import com.mikkytrionze.announcement.security.AuthHeaders;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
+import com.mikkytrionze.announcement.security.TierContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -32,16 +38,22 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private final AnnouncementRepository announcementRepository;
     private final ScopeService scopeService;
     private final ChurchGrpcClient churchGrpcClient;
+    private final MemberTierResolver tierResolver;
+    private final TierAudienceFilter audienceFilter;
+    private final CommunicantAudienceGuard audienceGuard;
 
     @Override
     @Transactional(readOnly = true)
     public Page<AnnouncementResponse> fetchAnnouncements(Pageable pageable, Authentication authentication) {
         log.info("Fetching paginated list of active announcements");
-        var page = announcementRepository.findAll(pageable);
-        if (scopeService.isSuperAdmin(authentication)) return page.map(this::mapToResponse);
+        if (scopeService.isSuperAdmin(authentication)) return pageAll(pageable);
         var allowed = scopeService.scopedChurchIds(authentication);
-        var filtered = page.getContent().stream().filter(a -> a.getChurchId() != null && allowed.contains(a.getChurchId())).map(this::mapToResponse).toList();
-        return new org.springframework.data.domain.PageImpl<>(filtered, pageable, filtered.size());
+        if (allowed.isEmpty()) return Page.empty(pageable);
+        TierContext context = tierResolver.resolve(authentication);
+        if (context.revoked()) return Page.empty(pageable);
+        return announcementRepository.findVisible(allowed,
+                audienceFilter.includeTargeted(context),
+                audienceFilter.includeCommunicant(context), pageable).map(this::mapToResponse);
     }
 
     @Override
@@ -50,7 +62,8 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         log.info("Fetching announcement with ID: {}", id);
         var announcement = announcementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Announcement not found with id: " + id));
-        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Church scope denied");
+        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Access denied");
+        audienceGuard.requireVisible(announcement, authentication);
         return mapToResponse(announcement);
     }
 
@@ -63,7 +76,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         Long churchId = churchResponse.getChurchId();
         String churchName = churchResponse.getChurchName();
 
-        if (!scopeService.canAccessChurch(authentication, churchId)) throw new AccessDeniedException("Church scope denied");
+        if (!scopeService.canAccessChurch(authentication, churchId)) throw new AccessDeniedException("Access denied");
         Announcement announcement = Announcement.builder()
                 .churchId(churchId)
                 .churchName(churchName)
@@ -72,6 +85,8 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .priority(request.getPriority())
                 .rolesAllowed(request.getRolesAllowed())
                 .expiresAt(request.getExpiresAt())
+                .audience(request.getAudience() == null ? Audience.ALL : request.getAudience())
+                .eligibleStandard(Boolean.TRUE.equals(request.getEligibleStandard()))
                 .deleted(false)
                 .build();
 
@@ -88,12 +103,14 @@ public class AnnouncementServiceImpl implements AnnouncementService {
 
         Announcement announcement = announcementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Announcement not found with id: " + id));
-        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Church scope denied");
+        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Access denied");
         announcement.setTitle(request.getTitle());
         announcement.setContent(request.getContent());
         announcement.setPriority(request.getPriority());
         announcement.setRolesAllowed(request.getRolesAllowed());
         announcement.setExpiresAt(request.getExpiresAt());
+        if (request.getAudience() != null) announcement.setAudience(request.getAudience());
+        if (request.getEligibleStandard() != null) announcement.setEligibleStandard(request.getEligibleStandard());
 
         Announcement updatedAnnouncement = announcementRepository.save(announcement);
         log.info("Successfully updated announcement with ID: {}", updatedAnnouncement.getId());
@@ -108,7 +125,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
 
         Announcement announcement = announcementRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Announcement not found with id: " + id));
-        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Church scope denied");
+        if (!scopeService.canAccessChurch(authentication, announcement.getChurchId())) throw new AccessDeniedException("Access denied");
         announcement.setDeleted(true);
         announcementRepository.save(announcement);
 
@@ -120,9 +137,15 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .id(announcement.getId())
                 .title(announcement.getTitle())
                 .content(announcement.getContent())
-                .priority(announcement.getPriority().name())
+                .priority(announcement.getPriority() == null ? Priority.LOW.name() : announcement.getPriority().name())
                 .expiresAt(announcement.getExpiresAt())
+                .audience(announcement.getAudience() == null ? Audience.ALL.name() : announcement.getAudience().name())
+                .eligibleStandard(announcement.isEligibleStandard())
                 .build();
+    }
+
+    private Page<AnnouncementResponse> pageAll(Pageable pageable) {
+        return announcementRepository.findAll(pageable).map(this::mapToResponse);
     }
 
     private String extractBearerToken() {
@@ -146,6 +169,12 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         if (allowed.isEmpty()) {
             return 0L;
         }
-        return announcementRepository.countByChurchIdIn(allowed);
+        TierContext context = tierResolver.resolve(authentication);
+        if (context.revoked()) {
+            return 0L;
+        }
+        return announcementRepository.countVisible(allowed,
+                audienceFilter.includeTargeted(context),
+                audienceFilter.includeCommunicant(context));
     }
 }

@@ -5,7 +5,10 @@ import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
+import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -30,6 +34,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,7 +49,11 @@ class AnnouncementServiceScopeTest {
 
     @BeforeEach
     void setUp() {
-        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient);
+        MemberTierResolver resolver = new MemberTierResolver();
+        TierAudienceFilter filter = new TierAudienceFilter();
+        CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
+        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
+                resolver, filter, guard);
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("Authorization", "Bearer tok");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(req));
@@ -70,12 +79,13 @@ class AnnouncementServiceScopeTest {
 
     @Test
     void fetchAnnouncements_filtersToScopedChurchesForNonSuperAdmin() {
-        var auth = new UsernamePasswordAuthenticationToken("u","n");
+        var auth = new UsernamePasswordAuthenticationToken("u", "n",
+                List.of(new SimpleGrantedAuthority("TIER_GUEST")));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(scopeService.isSuperAdmin(auth)).thenReturn(false);
         when(scopeService.scopedChurchIds(auth)).thenReturn(List.of(1L));
-        Page<Announcement> page = new PageImpl<>(List.of(ann(1,1), ann(2,2)), PageRequest.of(0,10), 2);
-        when(repository.findAll(any(PageRequest.class))).thenReturn(page);
+        Page<Announcement> page = new PageImpl<>(List.of(ann(1,1)), PageRequest.of(0,10), 1);
+        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(PageRequest.class))).thenReturn(page);
 
         Page<AnnouncementResponse> result = service.fetchAnnouncements(PageRequest.of(0,10), auth);
         assertEquals(1, result.getContent().size());

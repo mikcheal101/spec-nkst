@@ -14,7 +14,10 @@ import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
+import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,7 +54,11 @@ class AnnouncementServiceLoggingTest {
 
     @BeforeEach
     void setUp() {
-        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient);
+        MemberTierResolver resolver = new MemberTierResolver();
+        TierAudienceFilter filter = new TierAudienceFilter();
+        CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
+        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
+                resolver, filter, guard);
         logger = (Logger) LoggerFactory.getLogger(AnnouncementServiceImpl.class);
         appender = new ListAppender<>();
         appender.start();

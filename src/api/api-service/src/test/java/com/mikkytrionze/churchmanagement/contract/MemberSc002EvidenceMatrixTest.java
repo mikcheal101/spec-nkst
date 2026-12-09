@@ -39,15 +39,19 @@ import org.springframework.test.web.servlet.MockMvc;
  * <ul>
  *   <li>Every non-{@code verified} status ({@code pending_verification}, bootstrap
  *       {@code onboarding_incomplete} with no row, {@code rejected}, unknown stored
- *       value) is denied on every restricted feature ({@code contributions},
- *       {@code directory_restricted}, {@code workflows_restricted}) with the exact
+ *       value) is denied on the in-scope {@code contributions} feature with the exact
  *       contract code {@code 403 STATUS_GATED} and zero state change.</li>
- *   <li>A {@code verified} member calling into another church is denied on every
- *       restricted feature with the exact contract code {@code 403 CROSS_CHURCH_DENIED}
- *       and the denial body discloses zero cross-church member data.</li>
+ *   <li>Out-of-scope features ({@code directory_restricted}, {@code
+ *       workflows_restricted}) fail closed at validation with the exact contract
+ *       code {@code 422 VALIDATION_FAILED} — validation precedes gates, so no
+ *       status or cross-church data leaks — with zero state change.</li>
+ *   <li>A {@code verified} member calling into another church is denied on the
+ *       in-scope {@code contributions} feature with the exact contract code
+ *       {@code 403 CROSS_CHURCH_DENIED} and the denial body discloses zero
+ *       cross-church member data.</li>
  *   <li>Positive control: a {@code verified} member inside the member church is
- *       granted on every restricted feature, proving the gate is the status plus
- *       scope check and not a blanket deny.</li>
+ *       granted on the in-scope {@code contributions} feature, proving the gate
+ *       is the status plus scope check and not a blanket deny.</li>
  * </ul>
  *
  * <p>New file only (T139 constraint): reuses the T049/T050 fixture and bearer shape,
@@ -64,8 +68,11 @@ class MemberSc002EvidenceMatrixTest {
 
     private static final String ACCESS_URL = "/api/v1/members/me/verification/access";
 
-    private static final List<String> RESTRICTED_FEATURES = List.of(
-            "contributions", "directory_restricted", "workflows_restricted");
+    private static final List<String> RESTRICTED_FEATURES = List.of("contributions");
+
+    /** Out-of-scope features: rejected at validation (422), never gated. */
+    private static final List<String> OUT_OF_SCOPE_FEATURES = List.of(
+            "directory_restricted", "workflows_restricted");
 
     /** Sentinel PII planted on the other-church decoy; must never leak into a denial. */
     private static final String DECOY_TEL = "+234990000111";
@@ -155,6 +162,49 @@ class MemberSc002EvidenceMatrixTest {
                 .isEqualTo(auditBefore);
         assertThat(currentStatuses())
                 .as("denied attempts change no verification state")
+                .isEqualTo(statusBefore);
+    }
+
+    // ------------------------------------------------------------------
+    // Out-of-scope features: validation precedes gates (422, fail closed)
+    // ------------------------------------------------------------------
+
+    @Test
+    void outOfScopeMatrix_everyStatusTimesOutOfScopeFeaturesIsRejectedWith422ValidationFailed()
+            throws Exception {
+        long auditBefore = statusChangeAuditCount();
+        Map<Long, String> statusBefore = currentStatuses();
+
+        List<Member> subjects = List.of(pendingMember, freshMember, rejectedMember,
+                unknownMember, verifiedMember);
+        for (Member subject : subjects) {
+            for (String feature : OUT_OF_SCOPE_FEATURES) {
+                String body = mockMvc.perform(post(ACCESS_URL)
+                                .header("Authorization", "Bearer " + token(subject))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(accessBody(feature, churchA.getId())))
+                        .andExpect(status().isUnprocessableEntity())
+                        .andExpect(jsonPath("$.status").value(422))
+                        .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+                        .andExpect(jsonPath("$.message").exists())
+                        .andExpect(jsonPath("$.requestId").exists())
+                        .andExpect(jsonPath("$.fields.feature").exists())
+                        .andReturn().getResponse().getContentAsString();
+
+                assertThat(body)
+                        .as("validation denial discloses zero member data [%s]", feature)
+                        .doesNotContain(DECOY_TEL)
+                        .doesNotContain(DECOY_EMAIL)
+                        .doesNotContain(DECOY_LAST_NAME)
+                        .doesNotContain("granted");
+            }
+        }
+
+        assertThat(statusChangeAuditCount())
+                .as("validation rejections write zero STATUS_CHANGE audit rows: no state change")
+                .isEqualTo(auditBefore);
+        assertThat(currentStatuses())
+                .as("validation rejections change no verification state")
                 .isEqualTo(statusBefore);
     }
 

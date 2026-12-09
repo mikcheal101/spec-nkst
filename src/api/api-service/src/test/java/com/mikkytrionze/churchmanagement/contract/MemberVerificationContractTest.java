@@ -332,7 +332,7 @@ class MemberVerificationContractTest {
         assertContractError(mockMvc.perform(post(ACCESS_URL)
                         .header("Authorization", rejectedMemberBearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(accessBody("directory_restricted", 1L))),
+                        .content(accessBody("contributions", 1L))),
                 403, "STATUS_GATED", ACCESS_URL);
     }
 
@@ -341,8 +341,24 @@ class MemberVerificationContractTest {
         assertContractError(mockMvc.perform(post(ACCESS_URL)
                         .header("Authorization", freshMemberBearer())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(accessBody("workflows_restricted", 1L))),
+                        .content(accessBody("contributions", 1L))),
                 403, "STATUS_GATED", ACCESS_URL);
+    }
+
+    @Test
+    void access_outOfScopeFeaturesAreRejectedWith422ValidationFailed() throws Exception {
+        // Directory and workflow surfaces live outside user scope (020 tiers):
+        // validation precedes gates, so unknown features fail closed with 422
+        // VALIDATION_FAILED even for otherwise gated principals — never granted,
+        // never gated, no status disclosure beyond the validation envelope.
+        for (String feature : List.of("directory_restricted", "workflows_restricted")) {
+            assertContractError(mockMvc.perform(post(ACCESS_URL)
+                            .header("Authorization", memberBearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(accessBody(feature, 1L))),
+                    422, "VALIDATION_FAILED", ACCESS_URL)
+                    .andExpect(jsonPath("$.fields.feature").exists());
+        }
     }
 
     @Test

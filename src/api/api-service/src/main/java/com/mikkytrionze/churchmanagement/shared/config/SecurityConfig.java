@@ -35,21 +35,14 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity httpSecurity, JwtAuthFilter jwtAuthFilter,
                                                    com.mikkytrionze.churchmanagement.shared.security.RateLimitFilter rateLimitFilter,
-                                                   com.mikkytrionze.churchmanagement.shared.security.MetricsScrapeAuthFilter metricsScrapeAuthFilter) throws Exception {
+                                                   com.mikkytrionze.churchmanagement.shared.security.MetricsScrapeAuthFilter metricsScrapeAuthFilter,
+                                                   com.mikkytrionze.churchmanagement.shared.security.TierSecurityEntryPoint tierSecurityEntryPoint) throws Exception {
         return httpSecurity
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((req, res, e) -> {
-                            // T044 scoped branch: profile-contract 401 UNAUTHENTICATED
-                            // envelope for /members/me/profile/** only.
-                            if (com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.isProfilePath(req.getRequestURI())) {
-                                writeProfileError(req, res, HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required");
-                            } else {
-                                writeError(req, res, HttpStatus.UNAUTHORIZED, "AUTH_UNAUTHORIZED", "Authentication required");
-                            }
-                        })
+                        .authenticationEntryPoint(tierSecurityEntryPoint)
                         .accessDeniedHandler((req, res, e) -> writeError(req, res, HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied")))
                 .authorizeHttpRequests(auth -> auth
                         // 019 verification surface (V1/V2 now, V3/V4/V5 with T054): permitAll
@@ -64,17 +57,6 @@ public class SecurityConfig {
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(metricsScrapeAuthFilter, JwtAuthFilter.class)
                 .build();
-    }
-
-    private void writeProfileError(jakarta.servlet.http.HttpServletRequest req, jakarta.servlet.http.HttpServletResponse res, HttpStatus status, String code, String message) throws java.io.IOException {
-        String corr = req.getHeader("X-Correlation-ID");
-        if (corr == null || corr.isBlank()) corr = UUID.randomUUID().toString();
-        res.setStatus(status.value());
-        res.setContentType("application/json");
-        res.setHeader("X-Correlation-ID", corr);
-        res.getWriter().write(objectMapper.writeValueAsString(
-                com.mikkytrionze.churchmanagement.member.api.MemberProfileErrorEnvelope.body(
-                        status.value(), code, message, corr, null, null)));
     }
 
     private void writeError(jakarta.servlet.http.HttpServletRequest req, jakarta.servlet.http.HttpServletResponse res, HttpStatus status, String code, String message) throws java.io.IOException {

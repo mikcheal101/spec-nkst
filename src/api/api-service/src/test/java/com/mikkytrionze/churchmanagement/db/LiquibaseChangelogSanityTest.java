@@ -172,6 +172,12 @@ class LiquibaseChangelogSanityTest {
 
     private Document parse(String resource) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        // ASD-STE100: fail closed against XXE — changelogs contain no DOCTYPE,
+        // so disallowing it keeps parsing green while blocking external entities.
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setExpandEntityReferences(false);
         factory.setNamespaceAware(true);
         try (InputStream stream = getClass().getResourceAsStream(resource)) {
             assertTrue(stream != null, "Missing changelog resource: " + resource);

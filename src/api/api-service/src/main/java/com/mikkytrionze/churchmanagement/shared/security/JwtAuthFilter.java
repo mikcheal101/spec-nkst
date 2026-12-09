@@ -107,6 +107,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(subject, null, authorities);
                 Map<String, Object> details = new HashMap<>();
                 if (uid != null) details.put("uid", uid);
+                Object churchIdObj = claims.get("churchId");
+                if (churchIdObj instanceof Number number) details.put("churchId", number.longValue());
+                else if (churchIdObj instanceof String text && !text.isBlank()) {
+                    try {
+                        details.put("churchId", Long.valueOf(text.trim()));
+                    } catch (NumberFormatException notNumeric) {
+                        // Non-numeric church claims stay out of the scope details.
+                    }
+                }
                 authenticationToken.setDetails(details);
                 SecurityContextHolder.getContext().setAuthentication(authenticationToken);
             }

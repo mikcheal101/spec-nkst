@@ -32,7 +32,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleStatus(ResponseStatusException ex, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
-        String code = status == HttpStatus.UNAUTHORIZED ? "AUTH_UNAUTHORIZED" : status == HttpStatus.FORBIDDEN ? "AUTHZ_FORBIDDEN" : status.name();
+        if (status == HttpStatus.FORBIDDEN) return build(status, "AUTHZ_FORBIDDEN", "Access denied", request, null);
+        if (status == HttpStatus.NOT_FOUND) return build(HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied", request, null);
+        String code = status == HttpStatus.UNAUTHORIZED ? "AUTH_UNAUTHORIZED" : status.name();
         String msg = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
         return build(status, code, msg, request, null);
     }
@@ -40,6 +42,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleBadRequest(IllegalArgumentException ex, HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Bad request", request, null);
+    }
+
+    @ExceptionHandler(org.apache.kafka.common.errors.ResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, "AUTHZ_FORBIDDEN", "Access denied", request, null);
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)

@@ -5,11 +5,14 @@ import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
+import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
@@ -23,7 +26,16 @@ class AnnouncementCountServiceTest {
     @Mock private ChurchGrpcClient churchGrpcClient;
     @Mock private Authentication authentication;
 
-    @InjectMocks private AnnouncementServiceImpl service;
+    private AnnouncementServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        MemberTierResolver resolver = new MemberTierResolver();
+        TierAudienceFilter filter = new TierAudienceFilter();
+        CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
+        service = new AnnouncementServiceImpl(announcementRepository, scopeService,
+                churchGrpcClient, resolver, filter, guard);
+    }
 
     @Test
     void superAdminCountsAllActiveAnnouncements() {
@@ -37,7 +49,9 @@ class AnnouncementCountServiceTest {
     void scopedUserCountsOnlyTheirChurches() {
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L, 2L));
-        when(announcementRepository.countByChurchIdIn(List.of(1L, 2L))).thenReturn(3L);
+        when(authentication.isAuthenticated()).thenReturn(true);
+        when(authentication.getAuthorities()).thenAnswer(invocation -> List.of());
+        when(announcementRepository.countVisible(List.of(1L, 2L), false, false)).thenReturn(3L);
 
         assertThat(service.countVisible(authentication)).isEqualTo(3L);
     }

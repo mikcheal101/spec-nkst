@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <changeSet id="020-add-announcement-audience" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="announcements" columnName="audience"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="announcements">
+            <column name="audience" type="VARCHAR(20)" defaultValue="ALL">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="announcements" columnName="audience"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-add-announcement-eligible-standard" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="announcements" columnName="eligible_standard"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="announcements">
+            <column name="eligible_standard" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="announcements" columnName="eligible_standard"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-add-announcement-church-audience-index" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists indexName="idx_ann_church_audience" tableName="announcements"/>
+            </not>
+        </preConditions>
+        <createIndex indexName="idx_ann_church_audience" tableName="announcements">
+            <column name="church_id"/>
+            <column name="audience"/>
+        </createIndex>
+        <rollback>
+            <dropIndex indexName="idx_ann_church_audience" tableName="announcements"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

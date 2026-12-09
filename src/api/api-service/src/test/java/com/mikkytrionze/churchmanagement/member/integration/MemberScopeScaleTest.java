@@ -94,8 +94,9 @@ class MemberScopeScaleTest {
             rows.add(new Object[]{"Peer Only " + i, "Member", "09" + i, peerChurchId});
         }
         jdbcTemplate.batchUpdate("""
-                INSERT INTO members (first_name, last_name, tel, gender, is_baptised, is_admin, deleted, church_id)
-                VALUES (?, ?, ?, 'FEMALE', true, false, false, ?)
+                INSERT INTO members (first_name, last_name, tel, gender, is_baptised, is_admin, deleted, church_id,
+                        tier, tier_version, suspended, revoked)
+                VALUES (?, ?, ?, 'FEMALE', true, false, false, ?, 'GUEST', 0, false, false)
                 """, rows);
     }
 

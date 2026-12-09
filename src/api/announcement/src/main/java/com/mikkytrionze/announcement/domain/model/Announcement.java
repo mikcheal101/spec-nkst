@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
@@ -35,7 +36,10 @@ import java.util.List;
         uniqueConstraints = {
                 @UniqueConstraint(
                         name = "uk_announcement_church_title",
-                        columnNames = {"church_id", "title"})})
+                        columnNames = {"church_id", "title"})},
+        indexes = {
+                @Index(name = "idx_ann_church_audience",
+                        columnList = "church_id, audience")})
 @SQLRestriction("deleted = false")
 @EntityListeners(AuditingEntityListener.class)
 public class Announcement {
@@ -62,6 +66,15 @@ public class Announcement {
 
     @Column(name = "roles_allowed")
     private List<String> rolesAllowed;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "audience", nullable = false)
+    @Builder.Default
+    private Audience audience = Audience.ALL;
+
+    @Column(name = "eligible_standard", nullable = false)
+    @Builder.Default
+    private boolean eligibleStandard = false;
 
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;

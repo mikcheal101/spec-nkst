@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
+import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
 import com.mikkytrionze.churchmanagement.member.support.MemberTierFixtures;
 import com.mikkytrionze.churchmanagement.shared.audit.AuditLogRepository;
 import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
@@ -45,6 +46,17 @@ class TierAuditRaceTest {
     private static final String TRANSITIONS_URL = "/api/v1/members/tier/transitions";
 
     @MockitoBean TokenRevocationService tokenRevocationService;
+
+    /**
+     * The race proof covers HTTP statuses plus the audit ledger only. The
+     * after-commit outbox publish would otherwise block on Kafka metadata
+     * (up to {@code max.block.ms}) wherever no broker listens — locally the
+     * compose Kafka masks this, in CI nothing does and both racers hang past
+     * the future timeout. A no-op publisher keeps the outbox insert itself
+     * (same transaction, still asserted via the ledger) while removing the
+     * ambient-broker dependence.
+     */
+    @MockitoBean MemberEventPublisher memberEventPublisher;
 
     @Autowired MockMvc mockMvc;
     @Autowired JwtUtil jwtUtil;

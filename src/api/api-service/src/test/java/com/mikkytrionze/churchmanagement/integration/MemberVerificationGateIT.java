@@ -142,16 +142,29 @@ class MemberVerificationGateIT {
     }
 
     @Test
-    void crossChurchRestrictedDirectoryAccess_isDeniedWith403CrossChurchDenied() throws Exception {
-        mockMvc.perform(post(ACCESS_URL)
-                        .header("Authorization", "Bearer " + token(memberA, churchA))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(accessBody("directory_restricted", churchB.getId())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.error").value("CROSS_CHURCH_DENIED"))
-                .andExpect(jsonPath("$.message").exists())
-                .andExpect(jsonPath("$.requestId").exists());
+    void outOfScopeRestrictedDirectoryAccess_isRejectedWith422ValidationFailed() throws Exception {
+        // Directory/workflow surfaces live outside user scope (020 tiers):
+        // validation precedes gates, so the request fails closed with 422
+        // VALIDATION_FAILED even cross-church — never granted, no disclosure.
+        for (String feature : List.of("directory_restricted", "workflows_restricted")) {
+            String body = mockMvc.perform(post(ACCESS_URL)
+                            .header("Authorization", "Bearer " + token(memberA, churchA))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(accessBody(feature, churchB.getId())))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.status").value(422))
+                    .andExpect(jsonPath("$.error").value("VALIDATION_FAILED"))
+                    .andExpect(jsonPath("$.message").exists())
+                    .andExpect(jsonPath("$.requestId").exists())
+                    .andExpect(jsonPath("$.fields.feature").exists())
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(body)
+                    .as("validation denial discloses zero cross-church member data [%s]", feature)
+                    .doesNotContain("Beta")
+                    .doesNotContain("+2348032222000")
+                    .doesNotContain("gate.beta@example.test");
+        }
     }
 
     // ------------------------------------------------------------------

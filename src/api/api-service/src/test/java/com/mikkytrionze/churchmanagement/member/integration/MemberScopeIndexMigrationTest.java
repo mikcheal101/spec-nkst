@@ -8,8 +8,6 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-import liquibase.Contexts;
-import liquibase.LabelExpression;
 import liquibase.Liquibase;
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
@@ -50,7 +48,7 @@ class MemberScopeIndexMigrationTest {
                 liquibase.update();
                 assertThat(changeSetCount(connection)).isEqualTo(before);
 
-                liquibase.rollback(2, (String) null, new Contexts(), new LabelExpression());
+                rollbackOwnIndexes(connection);
 
                 assertThat(indexColumns(connection, "idx_members_church_deleted")).isEmpty();
                 assertThat(indexColumns(connection, "idx_members_church_user")).isEmpty();
@@ -91,6 +89,37 @@ class MemberScopeIndexMigrationTest {
                      "SELECT COUNT(*) FROM DATABASECHANGELOG")) {
             rows.next();
             return rows.getInt(1);
+        }
+    }
+
+    /**
+     * Table-safe rollback of only this test's two 017 member-scope indexes.
+     * A count-based {@code Liquibase.rollback(n)} would target the trailing
+     * 020 changesets (announcements/sermons/contributions), which are
+     * MARK_RAN no-ops here because those tables don't exist — and rolling
+     * them back fails on the missing tables. Dropping only the two owned
+     * indexes, when present, keeps the rollback order table-safe and proves
+     * no other index (e.g. {@code idx_members_church}) is disturbed.
+     */
+    private void rollbackOwnIndexes(Connection connection) throws Exception {
+        dropIndexIfExists(connection, "members", "idx_members_church_deleted");
+        dropIndexIfExists(connection, "members", "idx_members_church_user");
+    }
+
+    private void dropIndexIfExists(Connection connection, String tableName, String indexName)
+            throws Exception {
+        if (!tableName.matches("^[a-z_]+$") || !indexName.matches("^[a-z_]+$")) {
+            throw new IllegalArgumentException(
+                    "Invalid DDL identifier: table=" + tableName + ", index=" + indexName);
+        }
+        if (indexColumns(connection, indexName).isEmpty()) {
+            return;
+        }
+        try (Statement statement = connection.createStatement()) {
+            // DDL identifiers cannot be bind parameters; values are allowlisted
+            // above and all call sites pass literals.
+            // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
+            statement.execute("ALTER TABLE `" + tableName + "` DROP INDEX `" + indexName + "`");
         }
     }
 

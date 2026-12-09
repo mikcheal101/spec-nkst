@@ -39,7 +39,7 @@ module.exports = {
     'ios.debug': {
       type: 'ios.app',
       binaryPath:
-        'ios/build/Build/Products/Debug-iphonesimulator/ChurchManagementMobile.app',
+        'ios/build/Build/Products/Debug-iphonesimulator/ChurchManagementSystem.app',
       build: 'npx expo run:ios --configuration Debug',
       launchArgs: {
         // Ignore Metro bundler traffic so Detox synchronization stays fast

@@ -1,6 +1,7 @@
 package com.mikkytrionze.announcement.api.request;
 
 import com.mikkytrionze.announcement.domain.model.Priority;
+import com.mikkytrionze.announcement.domain.model.Audience;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -34,4 +35,8 @@ public class CreateAnnouncementRequest {
     @NotNull(message = "Expiration date is required")
     @FutureOrPresent(message = "Expiration date must be in the future")
     private LocalDateTime expiresAt;
+
+    private Audience audience;
+
+    private Boolean eligibleStandard;
 }

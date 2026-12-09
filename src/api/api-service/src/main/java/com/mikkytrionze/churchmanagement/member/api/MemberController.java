@@ -97,6 +97,17 @@ public class MemberController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/guests")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<MemberCreateResponse> createGuest(
+            @Valid @RequestBody com.mikkytrionze.churchmanagement.member.api.request.GuestCreateRequest request) {
+        log.info("Creating guest in church scope: {}", request.getChurchId());
+        MemberCreateResponse response = memberService.createGuest(
+                request.getChurchId(), request.getTel(), request.getFirstName(), request.getLastName());
+        log.info("Created guest with id: {}", response.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
     @PostMapping("/{id}/credentials/retry")
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'CREATE')")
     public ResponseEntity<CredentialStatusResponse> retryCredential(@PathVariable("id") Long id) {

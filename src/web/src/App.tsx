@@ -13,6 +13,7 @@ import Elders from './pages/Elders'
 import Deacons from './pages/Deacons'
 import PersonDetail from './pages/PersonDetail'
 import Announcements from './pages/Announcements'
+import CommunicantApprovals from './pages/CommunicantApprovals'
 import Contributions from './pages/Contributions'
 import Projects from './pages/Projects'
 import Churches from './pages/Churches'
@@ -25,6 +26,8 @@ import Onboarding, { OnboardingRoute } from './pages/Onboarding'
 import Admins from './pages/Admins'
 import SearchResults from './pages/SearchResults'
 import Layout from './components/Layout'
+import TierGate from './components/TierGate'
+import TierSessionBootstrapper from './components/TierSessionBootstrapper'
 import LanguageSwitcher from './shared/components/LanguageSwitcher'
 import SecurityGate from './components/SecurityGate'
 import PermissionRoute from './shared/components/PermissionRoute'
@@ -62,6 +65,7 @@ export default function App() {
   const { user } = useAuth()
   return (
     <>
+      {user && <TierSessionBootstrapper key={user.userId ?? user.username} />}
       {!user && <header><LanguageSwitcher /></header>}
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
@@ -75,7 +79,8 @@ export default function App() {
         <Route path="/members" element={<Protected anyPermission={['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ']}><Members /></Protected>} />
         <Route path="/admins" element={<Protected anyPermission={['MEMBERS:UPDATE', 'CHURCH:UPDATE', 'CHURCHES:UPDATE', 'can_update_members', 'can_update_church']}><Admins /></Protected>} />
         <Route path="/announcements" element={<Protected permission="can_read_announcements"><Announcements /></Protected>} />
-        <Route path="/contributions" element={<Protected permission="can_read_contribution"><Contributions /></Protected>} />
+        <Route path="/contributions" element={<Protected permission="can_read_contribution"><TierGate blockedTiers={['GUEST', 'NONE']}><Contributions /></TierGate></Protected>} />
+        <Route path="/communicant-approvals" element={<Protected anyPermission={['can_update_members', 'MEMBERS:UPDATE', 'MEMBERS:VIEW']}><CommunicantApprovals /></Protected>} />
         <Route path="/churches" element={<Protected permission="can_read_church"><Churches /></Protected>} />
         <Route path="/churches/:id" element={<Protected permission="can_view_church"><ChurchDetail /></Protected>} />
         <Route path="/pastors" element={<Protected permission="can_read_pastor"><Pastors /></Protected>} />

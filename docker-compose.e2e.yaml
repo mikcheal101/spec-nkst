@@ -7,6 +7,11 @@
 # 600/min search). Only this file raises them; a plain `docker compose up -d` keeps
 # the production defaults. Never merge this file for a real deployment.
 services:
+  auth:
+    environment:
+      AUTH_RATELIMIT_FIRST_LOGIN_MAX_ATTEMPTS: 1000
+      AUTH_RATELIMIT_FIRST_LOGIN_WINDOW_MINUTES: 1
+
   api-service:
     environment:
       APP_RATE_LIMIT_BUDGET_PER_MINUTE: 1200

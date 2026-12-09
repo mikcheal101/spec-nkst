@@ -450,5 +450,5 @@ With multiple developers (up to 10 parallel workers on disjoint files):
 ## Phase 16: CI backend-verify remediation (run 47933881425, job 147029220613)
 
 - [X] T198 Raise auth branch coverage from 0.88 to >=0.95 per backend-verify JaCoCo gate (contradicts)
-- [ ] T199 Keep api-service plus announcement branch coverage >=0.95 and backend verify green per T102/T103 (partial)
-- [ ] T200 Re-run backend verify (checkstyle plus spotbugs plus jacoco) green before merge per CI gate (partial)
+- [X] T199 Keep api-service plus announcement branch coverage >=0.95 and backend verify green per T102/T103 (partial)
+- [X] T200 Re-run backend verify (checkstyle plus spotbugs plus jacoco) green before merge per CI gate (partial)

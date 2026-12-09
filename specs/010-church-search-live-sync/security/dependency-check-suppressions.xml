@@ -3,8 +3,93 @@
   OWASP Dependency-Check suppressions for the T110 SCA gate.
 
   Every entry must cite the advisory, the affected dependency path, a
-  time-bound risk acceptance in security/evidence/security-gates.md, and an
-  expiry date. Do not add entries to silence a CRITICAL finding.
+  justification, and an expiry date. Do not add entries to silence a
+  genuine CRITICAL finding: the three blocks below are all
+  false-positive corrections (the scanner matched a CVE for product A
+  against the Maven artifact for product B), not risk acceptances, so
+  there is no residual risk to accept and no security-gates.md entry.
+  Recorded under branch 020-member-classification-tiers, T083 residuals
+  (exception request DENIED, closed properly via pins + FP evidence).
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <!--
+    T083(1): elasticsearch-java 9.2.9 — four HIGH findings that all belong
+    to the Elasticsearch SERVER, matched to the Java CLIENT jar by CPE.
+    - CVE-2026-72649 (8.8): deserialization/RCE in the server ML component
+      via crafted trained-model artifacts. Client jar ships no ML code.
+    - CVE-2026-78607 (7.1): missing authorization in the server custom
+      inference service. Client jar ships no inference service.
+    - CVE-2026-103009 (7.1): authz bypass in server cross-cluster search
+      (RCS 2.0 shard handling). Client-side request building is not the
+      vulnerable check.
+    - CVE-2026-103007 (7.2): incorrect authorization in server delegated
+      role management. No cluster authz code exists in the client.
+    NVD evidence: every affected configuration for all four CVEs cites
+    only cpe:2.3:a:elastic:elasticsearch (the server product) with
+    server-release fix ranges (e.g. up to excluding 9.4.5/9.4.7/9.4.8/
+    9.3.8); none names any co.elastic.clients Maven artifact. 9.2.9 is
+    the newest release of the 9.2 line, so there is no newer
+    client version to pin to — the client is simply not the affected
+    product. The same four CVEs match every client jar in the group
+    (elasticsearch-java, elasticsearch-rest5-client, ...), all of which
+    are client-side transport/serialization code with no server logic,
+    hence the group-wide packageUrl scope below (still CVE-scoped, not
+    blanket). Server-side CVEs are remediated at the cluster, not via
+    these dependencies. Re-audit if a future advisory names a
+    co.elastic.clients Maven artifact itself.
+    Affected path: api-service -> co.elastic.clients:elasticsearch-java,
+    elasticsearch-rest5-client (both 9.2.9).
+  -->
+  <suppress until="2027-01-31">
+    <notes><![CDATA[T083: server-only Elasticsearch CVEs matched by CPE to the Java client jars; client artifacts contain no server code. Re-audit 2027-01-31 or when an advisory names co.elastic.clients artifacts.]]></notes>
+    <packageUrl regex="true">^pkg:maven/co\.elastic\.clients/.*@.*$</packageUrl>
+    <cve>CVE-2026-72649</cve>
+    <cve>CVE-2026-78607</cve>
+    <cve>CVE-2026-103009</cve>
+    <cve>CVE-2026-103007</cve>
+  </suppress>
+  <!--
+    T083(3): protobuf-java — CVE-2026-0994 is a PYTHON-only denial of
+    service (google.protobuf.json_format.ParseDict Any-recursion bypass,
+    CWE-674; fixed by protocolbuffers/protobuf#25239). CNA record
+    (Google) names product "Python / Protobuf <= v33.4" and the NVD CPE
+    cpe:2.3:a:google:protobuf (up to including 33.4) is version-scheme
+    ambiguous, so Dependency-Check matches it against the unrelated
+    Java artifacts com.google.protobuf:protobuf-java 3.25.5 and 4.36.2.
+    The Java library contains no json_format.ParseDict module, so the
+    vulnerable code path does not exist in this dependency. Note
+    3.25.5 never reaches the classpath (Maven omits it for conflict
+    with the directly pinned 4.36.2; verified via dependency:tree
+    -Dverbose), so only the 4.36.2 finding fires. Suppression is scoped
+    to the CVE + this packageUrl, never blanket.
+    Affected paths: api-service + announcement -> protobuf-java.
+  -->
+  <suppress until="2027-01-31">
+    <notes><![CDATA[T083: CVE-2026-0994 is Python-only (json_format.ParseDict); Java protobuf-java has no such module. Re-audit 2027-01-31 or when a Java protobuf advisory appears.]]></notes>
+    <packageUrl regex="true">^pkg:maven/com\.google\.protobuf/protobuf-java@.*$</packageUrl>
+    <cve>CVE-2026-0994</cve>
+  </suppress>
+  <!--
+    T083(4): spring-boot-devtools — CVE-2022-31691 (RCE via SnakeYAML in
+    YAML editors) affects Spring TOOLS IDE products only: NVD affected
+    configurations list solely cpe:2.3:a:vmware:spring_tools (Eclipse,
+    < 4.16.1), spring_boot_tools / concourse_ci_pipeline_editor /
+    bosh_editor / cloudfoundry_manifest_yml_support (VSCode, < 1.40.0).
+    No Maven coordinates are affected. Dependency-Check matches the
+    unrelated Maven artifact
+    org.springframework.boot:spring-boot-devtools on the name fragment
+    "spring_boot_tools" — a different product (dev-only restart /
+    LiveReload tooling). Additionally the artifact is dev-time-only in
+    all three modules: declared <scope>runtime</scope> with
+    <optional>true</optional>, which spring-boot-maven-plugin excludes
+    from the repackaged executable jar by default (excludeDevtools),
+    so it is never shipped to production. Suppression is scoped to the
+    CVE + this packageUrl, never blanket.
+    Affected paths: api-service + auth + announcement -> devtools.
+  -->
+  <suppress until="2027-01-31">
+    <notes><![CDATA[T083: CVE-2022-31691 affects Spring IDE extensions (vmware CPEs), not the Maven devtools artifact; devtools is optional and excluded from shipped jars. Re-audit 2027-01-31.]]></notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework\.boot/spring-boot-devtools@.*$</packageUrl>
+    <cve>CVE-2022-31691</cve>
+  </suppress>
 </suppressions>

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 020 member classification tiers: additive only, fully reversible. The tier
+         column stores the MemberTier enum as a string. Defaults keep legacy rows
+         at Guest-level access: tier GUEST, version 0, suspended false, revoked
+         false. The NOT NULL + DEFAULT form backfills existing rows in one
+         deterministic pass and writes no audit row per row. -->
+
+    <changeSet id="020-01-members-tier-columns" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <not>
+                    <columnExists tableName="members" columnName="tier"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="members">
+            <column name="tier" type="VARCHAR(32)" defaultValue="GUEST">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tier_version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="suspended" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="suspended_at" type="TIMESTAMP"/>
+            <column name="suspended_by" type="BIGINT"/>
+            <column name="revoked" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked_at" type="TIMESTAMP"/>
+            <column name="revoked_by" type="BIGINT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="members" columnName="revoked_by"/>
+            <dropColumn tableName="members" columnName="revoked_at"/>
+            <dropColumn tableName="members" columnName="revoked"/>
+            <dropColumn tableName="members" columnName="suspended_by"/>
+            <dropColumn tableName="members" columnName="suspended_at"/>
+            <dropColumn tableName="members" columnName="suspended"/>
+            <dropColumn tableName="members" columnName="tier_version"/>
+            <dropColumn tableName="members" columnName="tier"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-02-idx-members-church-tier" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="tier"/>
+                <not>
+                    <indexExists tableName="members" indexName="idx_members_church_tier"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="members" indexName="idx_members_church_tier">
+            <column name="church_id"/>
+            <column name="tier"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="members" indexName="idx_members_church_tier"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Audience index: applies only where an announcements table exists. The
+         announcement service owns that table; this changeset is a no-op
+         elsewhere and stays reversible. -->
+    <changeSet id="020-03-idx-announcements-church-audience" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="announcements"/>
+                <columnExists tableName="announcements" columnName="church_id"/>
+                <columnExists tableName="announcements" columnName="audience"/>
+                <not>
+                    <indexExists tableName="announcements" indexName="idx_announcements_church_audience"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="announcements" indexName="idx_announcements_church_audience">
+            <column name="church_id"/>
+            <column name="audience"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="announcements" indexName="idx_announcements_church_audience"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Eligibility indexes: apply only where sermon or contribution tables
+         exist. Both services own their tables; these changesets are no-ops
+         elsewhere and stay reversible. -->
+    <changeSet id="020-04-idx-sermons-church-eligible" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="sermons"/>
+                <columnExists tableName="sermons" columnName="church_id"/>
+                <columnExists tableName="sermons" columnName="eligible_standard"/>
+                <not>
+                    <indexExists tableName="sermons" indexName="idx_sermons_church_eligible"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="sermons" indexName="idx_sermons_church_eligible">
+            <column name="church_id"/>
+            <column name="eligible_standard"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="sermons" indexName="idx_sermons_church_eligible"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="020-05-idx-contributions-church-eligible" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="contributions"/>
+                <columnExists tableName="contributions" columnName="church_id"/>
+                <columnExists tableName="contributions" columnName="eligible_standard"/>
+                <not>
+                    <indexExists tableName="contributions" indexName="idx_contributions_church_eligible"/>
+                </not>
+            </and>
+        </preConditions>
+        <createIndex tableName="contributions" indexName="idx_contributions_church_eligible">
+            <column name="church_id"/>
+            <column name="eligible_standard"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="contributions" indexName="idx_contributions_church_eligible"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

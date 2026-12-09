@@ -6,6 +6,11 @@
 // (spec Edge/session-expiry, verification-contract 4.4 `UNAUTHENTICATED`).
 // SC-011 / FR-122: WCAG 2.1 AA text contrast, logical focus order, 44 px touch
 // targets; 375 px narrow-viewport layout with no horizontal scrolling.
+//
+// Group D: `rejected` renders a red-tint banner plus reasons/steps/resubmit;
+// `pending_verification` renders an amber banner; `verified` renders a green
+// badge with entry links to Contributions and Announcements only (no other
+// feature cards).
 // One shared src/mobile/ codebase serves iOS and Android. Strict TS: no `any`.
 
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -48,6 +53,10 @@ export interface StatusScreenProps {
   sessionExpired?: boolean;
   /** Navigate back to sign-in from the session-expired branch. */
   onSignIn?: () => void;
+  /** Open contributions from the `verified` badge (Group D entry link). */
+  onOpenContributions?: () => void;
+  /** Open announcements from the `verified` badge (Group D entry link). */
+  onOpenAnnouncements?: () => void;
 }
 
 export const StatusScreen = ({
@@ -58,6 +67,8 @@ export const StatusScreen = ({
   resubmitError,
   sessionExpired = false,
   onSignIn,
+  onOpenContributions,
+  onOpenAnnouncements,
 }: StatusScreenProps) => {
   const handleSignIn = (): void => {
     onSignIn?.();
@@ -92,6 +103,16 @@ export const StatusScreen = ({
       <View testID="status-loading" style={styles.loading} accessibilityRole="progressbar">
         <ActivityIndicator size="large" />
         <Text style={styles.loadingText}>Loading your status…</Text>
+        <Text style={styles.body}>If this takes long, sign in again to continue.</Text>
+        <Pressable
+          testID="sign-in-button"
+          style={styles.primaryButton}
+          onPress={handleSignIn}
+          accessibilityRole="button"
+          accessibilityLabel="Sign in"
+        >
+          <Text style={styles.primaryButtonText}>Sign in</Text>
+        </Pressable>
       </View>
     );
   }
@@ -103,6 +124,14 @@ export const StatusScreen = ({
 
   const handleStartOnboarding = (): void => {
     onStartOnboarding?.();
+  };
+
+  const handleOpenContributions = (): void => {
+    onOpenContributions?.();
+  };
+
+  const handleOpenAnnouncements = (): void => {
+    onOpenAnnouncements?.();
   };
 
   return (
@@ -134,15 +163,15 @@ export const StatusScreen = ({
             <Text style={styles.title} accessibilityRole="header">
               Verification pending
             </Text>
-            <View testID="status-pending-guidance">
+            <View testID="status-pending-guidance" style={styles.pendingBanner}>
               {status.correctionSteps.length > 0 ? (
                 status.correctionSteps.map((step, index) => (
-                  <Text key={`pending-step-${index}`} style={styles.body}>
+                  <Text key={`pending-step-${index}`} style={styles.pendingBannerText}>
                     {step}
                   </Text>
                 ))
               ) : (
-                <Text style={styles.body}>{PENDING_WAIT_GUIDANCE}</Text>
+                <Text style={styles.pendingBannerText}>{PENDING_WAIT_GUIDANCE}</Text>
               )}
             </View>
           </View>
@@ -153,10 +182,12 @@ export const StatusScreen = ({
             <Text style={styles.title} accessibilityRole="header">
               Verification needs attention
             </Text>
-            <Text style={styles.body}>
-              Your profile was not approved. Review the reasons below, make the corrections, then
-              resubmit.
-            </Text>
+            <View testID="rejected-banner" style={styles.rejectedBanner}>
+              <Text style={styles.rejectedBannerText}>
+                Your profile was not approved. Review the reasons below, make the corrections, then
+                resubmit.
+              </Text>
+            </View>
             <Text style={styles.sectionHeading} accessibilityRole="header">
               Reasons
             </Text>
@@ -211,10 +242,28 @@ export const StatusScreen = ({
             <Text style={styles.title} accessibilityRole="header">
               Verified
             </Text>
-            <View testID="verified-access">
-              <Text style={styles.body}>
-                You now have access to contributions and other restricted member features.
+            <View testID="verified-access" style={styles.verifiedBadge}>
+              <Text style={styles.verifiedText}>
+                Your member access is ready. Choose where to go next.
               </Text>
+              <Pressable
+                testID="verified-contributions-link"
+                style={styles.entryLink}
+                onPress={handleOpenContributions}
+                accessibilityRole="button"
+                accessibilityLabel="Open contributions"
+              >
+                <Text style={styles.entryLinkText}>Open contributions</Text>
+              </Pressable>
+              <Pressable
+                testID="verified-announcements-link"
+                style={styles.entryLink}
+                onPress={handleOpenAnnouncements}
+                accessibilityRole="button"
+                accessibilityLabel="Open announcements"
+              >
+                <Text style={styles.entryLinkText}>Open announcements</Text>
+              </Pressable>
             </View>
           </View>
         )}
@@ -292,5 +341,50 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     color: colors.onPrimary,
     fontSize: typography.body,
+  },
+  pendingBanner: {
+    backgroundColor: colors.warningBg,
+    borderRadius: radius.card,
+    padding: spacing.control,
+  },
+  pendingBannerText: {
+    fontSize: typography.body,
+    color: colors.warning,
+    marginBottom: spacing.labelGap,
+  },
+  rejectedBanner: {
+    backgroundColor: colors.destructiveBg,
+    borderRadius: radius.card,
+    padding: spacing.control,
+    marginBottom: spacing.group,
+  },
+  rejectedBannerText: {
+    fontSize: typography.body,
+    color: colors.destructive,
+  },
+  verifiedBadge: {
+    backgroundColor: colors.successBg,
+    borderRadius: radius.card,
+    padding: spacing.control,
+  },
+  verifiedText: {
+    fontSize: typography.body,
+    color: colors.success,
+    marginBottom: spacing.group,
+  },
+  entryLink: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: MIN_TOUCH_TARGET,
+    marginTop: spacing.labelGap,
+    padding: spacing.button,
+  },
+  entryLinkText: {
+    fontSize: typography.body,
+    color: colors.success,
   },
 });

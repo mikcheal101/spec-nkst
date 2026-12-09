@@ -48,6 +48,17 @@ public interface MemberService {
      */
     com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse saveMember(MemberRequest memberRequest);
 
+    /**
+     * Creates a Guest invite. Only a church admin or clerk of the church may call.
+     * There is no public registration. The new Guest starts at tier GUEST, version 0.
+     *
+     * @param churchId the church receiving the Guest (required, server-scoped)
+     * @param displayName the invited display name (required)
+     * @return the created Guest including the generated ID
+     */
+    com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse createGuest(
+            Long churchId, String tel, String firstName, String lastName);
+
     com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse retryCredential(Long memberId);
 
     /**

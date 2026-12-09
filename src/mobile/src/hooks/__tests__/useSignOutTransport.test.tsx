@@ -130,4 +130,22 @@ describe('useSignOut injectable revocation transport (T143, US1)', () => {
     expect(calls).toEqual(['cleared', 'cleared']);
     expect(result.current.sessionExpired).toBe(true);
   });
+
+  it('routes revocation through authBaseUrl when provided, else baseUrl (§10.3)', async () => {
+    await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
+    const calls: Array<{ url: string }> = [];
+    const fetcher = jest.fn(async (url: string): Promise<ApiFetcherResponse> => {
+      calls.push({ url });
+      return { status: 200, body: { ok: true } };
+    });
+
+    const { result } = renderHook(() =>
+      useSignOut({ baseUrl: 'http://localhost:82', authBaseUrl: 'http://localhost:81', fetcher }),
+    );
+    await act(async () => {
+      await result.current.signOut();
+    });
+
+    expect(calls[0].url).toBe(`http://localhost:81${SIGN_OUT_PATH}`);
+  });
 });

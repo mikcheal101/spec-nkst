@@ -32,6 +32,11 @@ function formatViolations(violations: Awaited<ReturnType<AxeBuilder['analyze']>>
 }
 
 export async function expectNoA11yViolations(page: Page, options: A11yOptions = {}) {
+  if (options.allowRules?.includes('scrollable-region-focusable')) {
+    throw new Error(
+      'scrollable-region-focusable must never be waived: scrollable tier surfaces stay keyboard-focusable (T095).',
+    )
+  }
   let builder = new AxeBuilder({ page }).withTags(WCAG_21_AA)
   for (const selector of options.include ?? []) builder = builder.include(selector)
   for (const selector of options.exclude ?? []) builder = builder.exclude(selector)
@@ -108,4 +113,26 @@ export async function expectEveryControlHasFocusIndicator(page: Page, scope: str
   }
 
   return count
+}
+
+/**
+ * T095 — asserts every scrollable region inside the scope is keyboard-focusable
+ * with an accessible name (covers axe-core `scrollable-region-focusable` at the
+ * DOM level, so the rule must never appear in an `allowRules` waiver).
+ */
+export async function expectScrollableRegionsFocusable(page: Page, scope = '.page') {
+  const regions = await page.locator(`${scope} .overflow-x-auto, ${scope} .overflow-y-auto`).all()
+  expect(regions.length, 'expected at least one scrollable region in scope').toBeGreaterThan(0)
+
+  for (const region of regions) {
+    if (!(await region.isVisible())) continue
+    const tabIndex = await region.getAttribute('tabindex')
+    expect(tabIndex, 'scrollable region must be keyboard-focusable (tabindex="0")').toBe('0')
+    expect(await region.getAttribute('role'), 'scrollable region must expose role="region"').toBe('region')
+    const label =
+      (await region.getAttribute('aria-label')) ?? (await region.getAttribute('aria-labelledby'))
+    expect(label, 'scrollable region must have an accessible name').toBeTruthy()
+  }
+
+  return regions.length
 }

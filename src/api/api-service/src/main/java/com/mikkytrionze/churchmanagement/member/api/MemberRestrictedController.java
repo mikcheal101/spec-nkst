@@ -25,14 +25,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * T053 (019-member-mobile-onboarding): V2 restricted-feature gate from
- * {@code contracts/verification-contract.md} section 4.
+ * {@code contracts/verification-contract.md} section 4, narrowed to strict
+ * user scope (020-member-classification-tiers).
  *
- * <p>Guards the restricted surface — church-scoped contributions, the restricted member
- * directory, and restricted workflows — behind one decision endpoint:
- * {@code POST /api/v1/members/me/verification/access} with
- * {@code {"feature","churchId"}}. The server decision is authoritative for direct API
- * calls; the app enables restricted navigation only for {@code verified} (FR-306,
- * FR-307).
+ * <p>Guards the church-scoped contributions surface behind one decision
+ * endpoint: {@code POST /api/v1/members/me/verification/access} with
+ * {@code {"feature","churchId"}}. The directory and workflow surfaces are
+ * outside user scope and are intentionally NOT gated here: requesting
+ * {@code directory_restricted} or {@code workflows_restricted} fails closed
+ * with {@code 422 VALIDATION_FAILED}. The server decision is authoritative
+ * for direct API calls; the app enables restricted navigation only for
+ * {@code verified} (FR-306, FR-307).
  *
  * <p>Fail-closed evaluation order; every denial happens BEFORE any business logic and
  * performs zero writes (read-only member/status lookups only):
@@ -70,8 +73,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MemberRestrictedController {
 
-    private static final Set<String> RESTRICTED_FEATURES = Set.of(
-            "contributions", "directory_restricted", "workflows_restricted");
+    /**
+     * The only restricted feature in user scope. Directory and workflow
+     * surfaces live outside user scope: they are rejected as unknown
+     * features ({@code 422 VALIDATION_FAILED}), never granted.
+     */
+    private static final Set<String> RESTRICTED_FEATURES = Set.of("contributions");
 
     private final MemberVerificationService verificationService;
     private final SecurityUtils securityUtils;
@@ -97,7 +104,7 @@ public class MemberRestrictedController {
         if (feature == null) {
             fields.put("feature", "feature is required");
         } else if (!RESTRICTED_FEATURES.contains(feature)) {
-            fields.put("feature", "feature must be one of contributions, directory_restricted, workflows_restricted");
+            fields.put("feature", "feature must be contributions");
         }
 
         Long churchId = longOrNull(request.get("churchId"));

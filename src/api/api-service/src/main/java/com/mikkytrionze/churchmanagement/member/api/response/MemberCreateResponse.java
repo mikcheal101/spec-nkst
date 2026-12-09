@@ -33,6 +33,12 @@ public class MemberCreateResponse {
     private OneTimeCredential credential;
     private CredentialError credentialError;
 
+    /** Classification tier for Guest invites. Null on legacy create paths. */
+    private String tier;
+
+    /** Optimistic-locking version for Guest invites. Null on legacy create paths. */
+    private Long tierVersion;
+
     public static MemberCreateResponse from(MemberResponse member) {
         return MemberCreateResponse.builder()
                 .id(member.getId())

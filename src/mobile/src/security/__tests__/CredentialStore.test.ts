@@ -66,17 +66,35 @@ function allStoredValues(): string[] {
   return setItemMock.mock.calls.map((call: Array<unknown>) => String(call[1] ?? ''));
 }
 
+/**
+ * T081 slice A: reinstalls a fresh in-memory keystore and drops every stale
+ * mock implementation. `mockReset` clears implementations as well as call
+ * history, so a leaked implementation from an earlier registry load can
+ * never silently swallow writes (the 0-writes round-trip failure mode).
+ */
+function resetBackingStore(): void {
+  const backingStore = new Map<string, string>();
+  setItemMock.mockReset();
+  getItemMock.mockReset();
+  deleteItemMock.mockReset();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
+  });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
 describe('CredentialStore (FR-010/FR-011, R-03)', () => {
   beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+    // T081 hardening: `mockReset` (not just `mockClear`) guarantees no
+    // implementation leaks in from a previously loaded module registry
+    // (worker reuse / `--watch`), which previously surfaced as round-trip
+    // failures with the SecureStore mock recording 0 writes. Fresh
+    // implementations close over a fresh backing store immediately below,
+    // so every test starts from a known-good in-memory keystore.
+    resetBackingStore();
   });
 
   it('never persists a plaintext or temporary password to the keystore', async () => {
@@ -134,6 +152,191 @@ describe('CredentialStore (FR-010/FR-011, R-03)', () => {
 
     await clearSession();
 
+    expect(await readSession()).toBeNull();
+  });
+});
+
+/** Pre-T134 key: readable fail-closed, never written (see `CredentialStore` docs). */
+const LEGACY_SESSION_KEY_V1 = 'nkst.member.session.v1';
+
+describe('CredentialStore branch coverage (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
+  });
+
+  it('rejects an empty access token and writes nothing', async () => {
+    await expect(
+      saveSession({ accessToken: '', refreshToken: REFRESH_TOKEN }),
+    ).rejects.toThrow(/non-empty accessToken/);
+    expect(setItemMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty refresh token and writes nothing', async () => {
+    await expect(
+      saveSession({ accessToken: ACCESS_TOKEN, refreshToken: '' }),
+    ).rejects.toThrow(/non-empty accessToken/);
+    expect(setItemMock).not.toHaveBeenCalled();
+  });
+
+  it('restores a full ACTIVE session exactly', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: false,
+      credentialState: 'ACTIVE',
+    });
+
+    expect(await readSession()).toEqual({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: false,
+      credentialState: 'ACTIVE',
+    });
+  });
+
+  it('keeps an explicit rotationRequired:true on an ACTIVE save', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'ACTIVE',
+    });
+
+    expect(await readSession()).toEqual({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'ACTIVE',
+    });
+  });
+
+  it('defaults an ACTIVE save without rotationRequired to LIMITED (never escalate)', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      credentialState: 'ACTIVE',
+    });
+
+    expect(await readSession()).toEqual({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'ACTIVE',
+    });
+  });
+
+  it('coerces an unknown credentialState to TEMPORARY fail-closed', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: false,
+      credentialState: 'STALE',
+    } as unknown as SaveSessionInput);
+
+    expect(await readSession()).toEqual({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'TEMPORARY',
+    });
+  });
+
+  it('round-trips an EXPIRED session gate exactly', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'EXPIRED',
+    });
+
+    expect(await readSession()).toEqual({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: true,
+      credentialState: 'EXPIRED',
+    });
+  });
+
+  it('forces rotationRequired=true when EXPIRED is saved as full access (T186)', async () => {
+    await saveSession({
+      accessToken: ACCESS_TOKEN,
+      refreshToken: REFRESH_TOKEN,
+      rotationRequired: false,
+      credentialState: 'EXPIRED',
+    });
+
+    expect(await readSession()).toMatchObject({
+      rotationRequired: true,
+      credentialState: 'EXPIRED',
+    });
+  });
+
+  it('returns null on a fresh install where neither slot holds a blob', async () => {
+    expect(await readSession()).toBeNull();
+    expect(getItemMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns null when the versioned blob is not JSON', async () => {
+    await saveSession(sessionInputWithSecrets());
+    const key = String(setItemMock.mock.calls[0]?.[0]);
+
+    await setItemMock(key, 'not-json{{{');
+    expect(await readSession()).toBeNull();
+  });
+
+  it('returns null for a non-object versioned blob without consulting legacy', async () => {
+    await saveSession(sessionInputWithSecrets());
+    const key = String(setItemMock.mock.calls[0]?.[0]);
+
+    await setItemMock(key, '42');
+    expect(await readSession()).toBeNull();
+    expect(getItemMock.mock.calls.map((call: Array<unknown>) => String(call[0]))).toEqual([key]);
+
+    await setItemMock(key, 'null');
+    expect(await readSession()).toBeNull();
+    expect(getItemMock.mock.calls.map((call: Array<unknown>) => String(call[0]))).toEqual([
+      key,
+      key,
+    ]);
+  });
+
+  it('returns null for a well-formed but versionless blob without consulting legacy', async () => {
+    await saveSession(sessionInputWithSecrets());
+    const key = String(setItemMock.mock.calls[0]?.[0]);
+
+    await setItemMock(
+      key,
+      JSON.stringify({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN }),
+    );
+    expect(await readSession()).toBeNull();
+    expect(getItemMock.mock.calls.map((call: Array<unknown>) => String(call[0]))).toEqual([key]);
+  });
+
+  it('returns null when the legacy blob is not JSON', async () => {
+    await setItemMock(LEGACY_SESSION_KEY_V1, 'not-json{{{');
+
+    expect(await readSession()).toBeNull();
+  });
+
+  it('returns null when the legacy blob carries empty or missing tokens', async () => {
+    await setItemMock(
+      LEGACY_SESSION_KEY_V1,
+      JSON.stringify({ accessToken: '', refreshToken: REFRESH_TOKEN }),
+    );
+    expect(await readSession()).toBeNull();
+
+    await setItemMock(
+      LEGACY_SESSION_KEY_V1,
+      JSON.stringify({ accessToken: ACCESS_TOKEN }),
+    );
+    expect(await readSession()).toBeNull();
+  });
+
+  it('returns null when the legacy blob is not an object', async () => {
+    await setItemMock(LEGACY_SESSION_KEY_V1, '"just-a-string"');
+    expect(await readSession()).toBeNull();
+
+    await setItemMock(LEGACY_SESSION_KEY_V1, 'null');
     expect(await readSession()).toBeNull();
   });
 });

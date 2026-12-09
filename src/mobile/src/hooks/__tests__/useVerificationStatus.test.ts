@@ -123,8 +123,6 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     expect(STATUS_ROUTE).toBe('/status');
     expect(RESTRICTED_ROUTES).toEqual([
       '/restricted/contributions',
-      '/restricted/directory',
-      '/restricted/workflows',
     ]);
     expect(canAccessRestricted('verified')).toBe(true);
     expect(canAccessRestricted('pending_verification')).toBe(false);

@@ -2,11 +2,14 @@ package com.mikkytrionze.churchmanagement.member.domain.model;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
+import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
 import com.mikkytrionze.churchmanagement.shared.domain.Auditable;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.SQLRestriction;
+
+import java.time.Instant;
 
 @Getter
 @Setter
@@ -83,55 +86,18 @@ public class Member extends Auditable {
     @PrePersist
     @PreUpdate
     private void populateCanonicalContact() {
-        this.canonicalTel = canonicalizePhone(this.tel);
-        this.canonicalEmail = canonicalizeEmail(this.emailAddress);
+        this.canonicalTel = MemberContactCanonicalizer.canonicalizePhone(this.tel);
+        this.canonicalEmail = MemberContactCanonicalizer.canonicalizeEmail(this.emailAddress);
     }
 
-    /**
-     * T097: digit canonical form of a raw phone value. Returns null for blank
-     * input or for values holding non-digit content beyond the formatting
-     * characters (service validation owns malformed rejection with 422; a null
-     * canonical simply never collides). Kept intentionally identical to {@code
-     * PhoneNumberNormalizer#normalize}: if that component changes, this method
-     * must change with it — the service compares its normalized input against
-     * the stored canonical form.
-     *
-     * <p>T116 (FR-117) acceptance: tabs ({@code U+0009}) and non-breaking
-     * spaces ({@code U+00A0}) are stripped here and must stay stripped — the
-     * migration backfill cannot spell them portably, so any legacy row holding
-     * them keeps a stale canonical until its next JPA update self-heals it.
-     *
-     * <p>Package-visible for tests.
-     */
+    /** Delegates to {@link MemberContactCanonicalizer}; kept for compatibility. */
     static String canonicalizePhone(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String stripped = raw.trim()
-                .replaceAll("[ \\t\\u00A0\\-\\.\\(\\)\\[\\]]", "")
-                .replaceFirst("^\\+", "");
-        if (stripped.isEmpty()) {
-            return null;
-        }
-        for (int i = 0; i < stripped.length(); i++) {
-            if (!Character.isDigit(stripped.charAt(i))) {
-                return null;
-            }
-        }
-        return stripped;
+        return MemberContactCanonicalizer.canonicalizePhone(raw);
     }
 
-    /**
-     * T097: canonical form of a raw email value (trim plus lower-case),
-     * mirroring the service normalizer. Null for blank input.
-     *
-     * <p>Package-visible for tests.
-     */
+    /** Delegates to {@link MemberContactCanonicalizer}; kept for compatibility. */
     static String canonicalizeEmail(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        return raw.trim().toLowerCase(java.util.Locale.ROOT);
+        return MemberContactCanonicalizer.canonicalizeEmail(raw);
     }
 
     @Builder.Default
@@ -140,6 +106,52 @@ public class Member extends Auditable {
     @Builder.Default
     @Column(name = "is_admin")
     private boolean isAdmin = false;
+
+    /**
+     * Classification tier. Stored as a string. Defaults to GUEST so legacy
+     * rows and fresh invites never widen access.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tier", nullable = false, length = 32)
+    @Builder.Default
+    private MemberTier tier = MemberTier.GUEST;
+
+    /**
+     * Optimistic-locking version. Starts at 0. Every transition requires the
+     * caller-supplied expected version to match and then increments by one.
+     * A mismatch rejects with 409 TIER_VERSION_CONFLICT and writes no audit.
+     */
+    @Column(name = "tier_version", nullable = false)
+    @Builder.Default
+    private Long tierVersion = 0L;
+
+    /**
+     * Suspension overlay. The stored tier is kept. A suspended member reads
+     * as Guest-level access until lift.
+     */
+    @Column(name = "suspended", nullable = false)
+    @Builder.Default
+    private boolean suspended = false;
+
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspended_by")
+    private Long suspendedBy;
+
+    /**
+     * Revocation overlay. The stored tier is kept. A revoked member loses
+     * all access including audience ALL until reinstatement or re-invite.
+     */
+    @Column(name = "revoked", nullable = false)
+    @Builder.Default
+    private boolean revoked = false;
+
+    @Column(name = "revoked_at")
+    private Instant revokedAt;
+
+    @Column(name = "revoked_by")
+    private Long revokedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "church_id", nullable = false)

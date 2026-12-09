@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.search.application;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -15,7 +16,8 @@ public record ChurchAncestry(Long parentId, String parentName, List<Long> pathId
     private static final int MAX_DEPTH = 64;
 
     public ChurchAncestry {
-        pathIds = pathIds == null ? List.of() : List.copyOf(pathIds);
+        pathIds = pathIds == null ? List.of()
+                : Collections.unmodifiableList(new ArrayList<>(pathIds));
     }
 
     public static ChurchAncestry empty() {

@@ -23,4 +23,5 @@
          final two changesets and must drop only the member-scope indexes added by 017. -->
     <include file="v2/018-member-role-uniqueness.xml" relativeToChangelogFile="true"/>
     <include file="v2/017-member-scope-indexes.xml" relativeToChangelogFile="true"/>
+    <include file="v2/020-member-classification-tiers.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

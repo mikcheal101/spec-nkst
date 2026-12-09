@@ -540,3 +540,49 @@ describe('mobile API client session clearing (T163)', () => {
     expect(redirects).toEqual([]);
   });
 });
+
+// --- Dual-origin auth routing (mobile-matrix §10.3): `/api/v1/auth/*` targets
+// the auth service origin, every other path the API origin. ---
+describe('mobile API client dual-origin auth routing (§10.3)', () => {
+  function makeDualOriginClient(responses: StubResponse[]): {
+    client: InstanceType<typeof ApiClient>;
+    calls: Array<{ url: string; init?: StubInit }>;
+  } {
+    const { fetch, calls } = makeStubFetch(responses);
+    const client = new ApiClient({
+      baseUrl: 'http://localhost:82',
+      authBaseUrl: 'http://localhost:81',
+      fetcher: fetch,
+      onRotationRequired: () => undefined,
+    });
+    return { client, calls };
+  }
+
+  it('routes auth paths to the auth origin', async () => {
+    const { client, calls } = makeDualOriginClient([
+      { status: 200, body: { ok: true } },
+      { status: 200, body: { ok: true } },
+    ]);
+    await client.request('/api/v1/auth/sign-in', { method: 'POST', body: '{}' });
+    await client.request('/api/v1/auth/first-login', { method: 'POST', body: '{}' });
+    expect(calls[0].url).toBe('http://localhost:81/api/v1/auth/sign-in');
+    expect(calls[1].url).toBe('http://localhost:81/api/v1/auth/first-login');
+  });
+
+  it('keeps member paths on the API origin', async () => {
+    const { client, calls } = makeDualOriginClient([{ status: 200, body: { ok: true } }]);
+    await client.request('/api/v1/members/me/tier', { method: 'GET' });
+    expect(calls[0].url).toBe('http://localhost:82/api/v1/members/me/tier');
+  });
+
+  it('defaults the auth origin to the base URL when none is given (single-gateway)', async () => {
+    const { fetch, calls } = makeStubFetch([{ status: 200, body: { ok: true } }]);
+    const client = new ApiClient({
+      baseUrl: 'https://api.test',
+      fetcher: fetch,
+      onRotationRequired: () => undefined,
+    });
+    await client.request('/api/v1/auth/sign-in', { method: 'POST', body: '{}' });
+    expect(calls[0].url).toBe('https://api.test/api/v1/auth/sign-in');
+  });
+});

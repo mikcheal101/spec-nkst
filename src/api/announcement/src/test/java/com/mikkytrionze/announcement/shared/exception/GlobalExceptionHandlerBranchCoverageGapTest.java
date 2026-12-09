@@ -55,7 +55,7 @@ class GlobalExceptionHandlerBranchCoverageGapTest {
     }
 
     @Test
-    void missingReasonFallsBackToThePhraseAndForbiddenMapsTheCode() {
+    void forbiddenForcesAccessDeniedAndNotFoundSharesIdenticalDenial() {
         stubRequest(null);
 
         ResponseEntity<ErrorResponse> denied =
@@ -64,9 +64,11 @@ class GlobalExceptionHandlerBranchCoverageGapTest {
                 handler.handleStatus(new ResponseStatusException(HttpStatus.NOT_FOUND), request);
 
         assertThat(denied.getBody().code()).isEqualTo("AUTHZ_FORBIDDEN");
-        assertThat(denied.getBody().message()).isEqualTo("Forbidden");
-        assertThat(missing.getBody().code()).isEqualTo("NOT_FOUND");
-        assertThat(missing.getBody().message()).isEqualTo("Not Found");
+        assertThat(denied.getBody().message()).isEqualTo("Access denied");
+        assertThat(denied.getBody().details()).isNull();
+        assertThat(missing.getStatusCode().value()).isEqualTo(403);
+        assertThat(missing.getBody().code()).isEqualTo("AUTHZ_FORBIDDEN");
+        assertThat(missing.getBody().message()).isEqualTo("Access denied");
     }
 
     @Test

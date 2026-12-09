@@ -15,7 +15,10 @@ import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
+import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -48,7 +51,11 @@ class AnnouncementServiceImplTest {
         repository = mock(AnnouncementRepository.class);
         scopeService = mock(ScopeService.class);
         churchGrpcClient = mock(ChurchGrpcClient.class);
-        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient);
+        MemberTierResolver resolver = new MemberTierResolver();
+        TierAudienceFilter filter = new TierAudienceFilter();
+        CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
+        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
+                resolver, filter, guard);
         authentication = new UsernamePasswordAuthenticationToken("user", "n/a", List.of());
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }
@@ -95,9 +102,8 @@ class AnnouncementServiceImplTest {
     void scopedUserOnlySeesAllowedChurchesAndDropsNullChurchIds() {
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
-        when(repository.findAll(any(PageRequest.class)))
-                .thenReturn(new PageImpl<>(List.of(
-                        announcement(1L, 1L), announcement(2L, 2L), announcement(3L, null))));
+        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
 
         var page = service.fetchAnnouncements(PageRequest.of(0, 20), authentication);
 
@@ -237,7 +243,7 @@ class AnnouncementServiceImplTest {
         assertThat(service.countVisible(authentication)).isZero();
 
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L, 2L));
-        when(repository.countByChurchIdIn(List.of(1L, 2L))).thenReturn(2L);
+        when(repository.countVisible(any(), any(Boolean.class), any(Boolean.class))).thenReturn(2L);
         assertThat(service.countVisible(authentication)).isEqualTo(2L);
     }
 }

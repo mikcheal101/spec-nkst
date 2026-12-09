@@ -69,6 +69,15 @@ export interface ApiRequestOptions {
 /** Constructor dependencies for `ApiClient`. */
 export interface ApiClientOptions {
   baseUrl: string;
+  /**
+   * Origin for the `/api/v1/auth/*` paths (first-login, sign-in, rotation,
+   * sign-out revocation), which live on the auth service (`:81`), not the
+   * api-service (`:82`). Defaults to `baseUrl` (single-gateway behavior);
+   * the App shell injects the derived auth origin (`getAuthBaseUrl()`) so
+   * the sign-in path reaches the auth service in dev/E2E instead of 401ing
+   * on api-service itself (mobile-matrix §10.3, corr `00a89748-…`).
+   */
+  authBaseUrl?: string;
   fetcher: ApiFetcher;
   onRotationRequired: (route: string) => void;
   /**
@@ -270,6 +279,17 @@ function isAllowedWhileLimited(path: string): boolean {
 }
 
 /**
+ * True iff the request targets the auth service (`/api/v1/auth/*`:
+ * first-login, sign-in, rotation, sign-out revocation). The shell routes
+ * these to the auth origin (`:81`) instead of the api-service origin
+ * (`:82`); every other path stays on the API origin.
+ */
+function isAuthPath(path: string): boolean {
+  const pathname = path.split('?')[0]?.split('#')[0] ?? path;
+  return pathname === '/api/v1/auth' || pathname.startsWith('/api/v1/auth/');
+}
+
+/**
  * Rotation-gated API client. Two layers (contract 2.3):
  * client-side — a limited session redirects non-rotation requests to the
  * rotation route with zero network calls, while A2 and the rotation-status read
@@ -282,6 +302,7 @@ function isAllowedWhileLimited(path: string): boolean {
  */
 export class ApiClient {
   private readonly baseUrl: string;
+  private readonly authBaseUrl: string;
   private readonly fetcher: ApiFetcher;
   private readonly onRotationRequired: (route: string) => void;
   private readonly onSessionExpired: (() => void) | undefined;
@@ -289,6 +310,7 @@ export class ApiClient {
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl;
+    this.authBaseUrl = options.authBaseUrl ?? options.baseUrl;
     this.fetcher = options.fetcher;
     this.onRotationRequired = options.onRotationRequired;
     this.onSessionExpired = options.onSessionExpired;
@@ -337,7 +359,8 @@ export class ApiClient {
     if (this.session !== null && headers['Authorization'] === undefined) {
       headers['Authorization'] = `Bearer ${this.session.accessToken}`;
     }
-    const response = await this.fetcher(`${this.baseUrl}${path}`, {
+    const origin = isAuthPath(path) ? this.authBaseUrl : this.baseUrl;
+    const response = await this.fetcher(`${origin}${path}`, {
       method: options.method ?? 'GET',
       headers,
       body: options.body,

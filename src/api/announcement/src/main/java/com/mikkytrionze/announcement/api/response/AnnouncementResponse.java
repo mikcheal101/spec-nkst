@@ -17,4 +17,6 @@ public class AnnouncementResponse {
     private String content;
     private String priority;
     private LocalDateTime expiresAt;
+    private String audience;
+    private boolean eligibleStandard;
 }

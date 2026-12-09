@@ -155,6 +155,12 @@ public final class MemberTierFixtures {
             seedMember(jdbc, (Long) row[0], (String) row[1], (Long) row[2],
                     (Boolean) row[3], (Long) row[4], (String) row[5]);
         }
+        // Actor scopes live in the database, never in token claims: the clerk
+        // principals that must reach domain logic hold a real scope row for
+        // church 1. Cross-church clerk-b is deliberately left unscoped so the
+        // cross-church denial keeps proving fail-closed.
+        seedScope(jdbc, 91001L, uidFor("clerk-a"), 1L);
+        seedScope(jdbc, 91002L, uidFor("clerk-self"), 1L);
     }
 
     // id, tier, version, suspended, churchId, userSubject (nullable).
@@ -168,6 +174,10 @@ public final class MemberTierFixtures {
             {2003L, STANDARD_MEMBER, 1L, false, 1L, null},
             {2004L, STANDARD_MEMBER, 1L, false, 1L, null},
             {3001L, STANDARD_MEMBER, 1L, false, 1L, "clerk-self"},
+            // Clerk actor identity: hasChurchScope requires a member row with
+            // the principal's uid, so clerk-a holds a real member row plus a
+            // real scope row (seeded below) instead of the removed token claim.
+            {3501L, STANDARD_MEMBER, 1L, false, 1L, "clerk-a"},
             {3002L, STANDARD_MEMBER, 1L, false, 1L, null},
             {3003L, STANDARD_MEMBER, 1L, false, 1L, null},
             {4001L, VERIFIED_COMMUNICANT, 2L, false, 1L, null},
@@ -195,6 +205,19 @@ public final class MemberTierFixtures {
         }
         jdbc.update("INSERT INTO churches (id, name, address, status, church_type, deleted)"
                 + " VALUES (?, ?, ?, 'ACTIVE', 'PARENT', FALSE)", id, name, address);
+    }
+
+    private static void seedScope(JdbcTemplate jdbc, long id, long userId, long churchId) {
+        Long count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM user_church_scopes WHERE user_id = ? AND church_id = ?",
+                Long.class, userId, churchId);
+        if (count != null && count > 0) {
+            return;
+        }
+        // Explicit id: raw SQL bypasses the identity_seq generator, and the
+        // local H2 schema requires a non-null id on insert.
+        jdbc.update("INSERT INTO user_church_scopes (id, user_id, church_id)"
+                + " VALUES (?, ?, ?)", id, userId, churchId);
     }
 
     private static void seedMember(JdbcTemplate jdbc, long id, String tier, long version,

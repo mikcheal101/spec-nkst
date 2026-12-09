@@ -10,8 +10,8 @@
  * runs. Neither callback throws for network or missing-session reasons.
  *
  * T143 transport: revocation routes through the injectable `ApiClient`
- * fetcher plus `baseUrl` (`UseSignOutOptions`), defaulting to platform
- * `fetch` with the shared API origin (`getApiBaseUrl()`). The call is deliberately unauthenticated
+ * fetcher plus the auth origin (`authBaseUrl`, else `baseUrl`, else the
+ * derived `getAuthBaseUrl()`). Defaults to platform `fetch`. The call is deliberately unauthenticated
  * best-effort — the tokens travel in the request body (per `SignOutRequest`,
  * so no `Authorization` header is attached) and no 401 intercept runs (the
  * local clear is authoritative for the device). This is a documented
@@ -34,6 +34,14 @@ export interface UseSignOutOptions {
    * origin (`getApiBaseUrl()`); tests inject a stub origin.
    */
   baseUrl?: string;
+  /**
+   * Auth-service origin prefixing the sign-out path (`/api/v1/auth/*` lives
+   * on `:81`, not the api-service `:82`). Defaults to `baseUrl` (or the
+   * derived auth origin when the shell passes it); keeping this separate
+   * stops revocation from 401ing on api-service itself in dev/E2E
+   * (mobile-matrix §10.3, corr `00a89748-…`).
+   */
+  authBaseUrl?: string;
   /**
    * Injectable transport (T143): the same `(url, init) => response` shape the
    * `ApiClient` uses, so revocation runs through the injected fetcher.
@@ -152,6 +160,7 @@ async function signOutAndClear(
 
 export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
   const baseUrl = options.baseUrl ?? getApiBaseUrl();
+  const authBaseUrl = options.authBaseUrl ?? baseUrl;
   const fetcherRef = useRef(options.fetcher);
   fetcherRef.current = options.fetcher;
   const onClearedRef = useRef(options.onCleared);
@@ -159,14 +168,14 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
   const [sessionExpired, setSessionExpired] = useState(false);
 
   const signOut = useCallback(async (): Promise<void> => {
-    await signOutAndClear({ baseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
+    await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
     setSessionExpired(false);
-  }, [baseUrl]);
+  }, [authBaseUrl]);
 
   const handleSessionExpiry = useCallback(async (): Promise<void> => {
-    await signOutAndClear({ baseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
+    await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
     setSessionExpired(true);
-  }, [baseUrl]);
+  }, [authBaseUrl]);
 
   const clearExpiry = useCallback((): void => {
     setSessionExpired(false);

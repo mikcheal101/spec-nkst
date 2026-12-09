@@ -13,6 +13,8 @@
 //   - Section 4 (V2): contributions, the restricted member directory, and
 //     restricted workflows grant access only to `verified` members within
 //     their own church. Missing or unknown status denies with `STATUS_GATED`.
+//     Strict user scope (020): the mobile shell keeps contributions only —
+//     directory_restricted/workflows_restricted tabs and routes are removed.
 //   - Section 4.3: the app enables restricted navigation only for `verified`;
 //     the server decision is authoritative for direct calls too.
 //
@@ -27,18 +29,15 @@ import { errorCodeOf, type VerificationStatusValue } from '../api/types';
 export const STATUS_ROUTE = '/status';
 
 /**
- * Canonical restricted routes, one per V2 restricted feature
- * (verification-contract section 4.2: `contributions`,
- * `directory_restricted`, `workflows_restricted`). Only `verified` members
- * may open them (FR-306); every other status redirects to {@link STATUS_ROUTE}
- * (FR-307). Matching is exact-path (query string stripped), so an adjacent
- * route never opens by accident.
+ * Canonical restricted route: contributions only (strict user scope:
+ * auth + contributions + announcements + notifications).
+ * directory_restricted/workflows_restricted tabs and routes are removed
+ * entirely. Only `verified` members may open it (FR-306); every other
+ * status redirects to {@link STATUS_ROUTE} (FR-307). Matching is
+ * exact-path (query string stripped), so an adjacent route never opens
+ * by accident.
  */
-export const RESTRICTED_ROUTES: readonly string[] = [
-  '/restricted/contributions',
-  '/restricted/directory',
-  '/restricted/workflows',
-];
+export const RESTRICTED_ROUTES: readonly string[] = ['/restricted/contributions'];
 
 /**
  * Status input accepted by the gate. `VerificationStatusValue` covers the four

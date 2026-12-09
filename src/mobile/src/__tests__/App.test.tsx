@@ -15,6 +15,7 @@ import { act, render, screen, waitFor } from '@testing-library/react-native';
 
 import App from '../../App';
 import type { ApiClient, ApiFetcher, ApiFetcherResponse, ApiRequestInit } from '../../src/api/client';
+import type { TierPrincipal } from '../../src/security/tierGuard';
 
 // `App.tsx` pulls in the NativeWind stylesheet for the real app; under Jest
 // the CSS file is not parseable, so it is stubbed out (virtual: the real
@@ -107,9 +108,14 @@ describe('App shell session-expiry wiring (T105, FR-303)', () => {
   it('does not show the expiry branch for a non-expiry denial', async () => {
     const { fetcher } = stubFetcherFor({ status: 403, body: rotationRequiredEnvelope() });
     let shared: ApiClient | null = null;
+    // T086 run6: the Contributions tab renders only for STANDARD_MEMBER /
+    // VERIFIED_COMMUNICANT tiers, so this non-expiry shell assertion carries
+    // a real member tier (what a verified member actually holds).
+    const memberPrincipal: TierPrincipal = { tier: 'STANDARD_MEMBER', churchId: 'church-a' };
     render(
       <App
         verificationStatus="verified"
+        tierPrincipal={memberPrincipal}
         fetcher={fetcher}
         onClientReady={(client) => {
           shared = client;

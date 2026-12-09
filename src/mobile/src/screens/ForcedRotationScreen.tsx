@@ -4,8 +4,12 @@
 // temporary password and the confirmation must match exactly.
 // One shared src/mobile/ codebase serves iOS and Android.
 // Strict TS: no `any`. Layout targets 375 px; touch targets meet WCAG AA (44 px).
+// Group C visual convergence (002-left): navy header with accent band
+// (two-tone View, no new native deps), logo chip, white bottom-sheet card
+// (radius 24), centered titles, left-glyph inputs (Group E icons), password
+// eye toggles, accent CTA, focused/error borders per the 006 kit.
 
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,6 +19,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  View,
 } from 'react-native';
 import { ROTATION_OPERATION_PATH, ROTATION_ROUTE, sessionPersistOf, type ApiClient } from '../api/client';
 import {
@@ -25,6 +30,10 @@ import {
   type AuthSession,
 } from '../api/types';
 import { saveSession } from '../security/CredentialStore';
+import { ChurchIcon } from '../components/icons/ChurchIcon';
+import { EyeIcon } from '../components/icons/EyeIcon';
+import { EyeOffIcon } from '../components/icons/EyeOffIcon';
+import { LockIcon } from '../components/icons/LockIcon';
 import { colors, radius, spacing, typography } from '../theme/tokens';
 
 /** A2 forced-rotation operation path; matches the client limited-session allow-list. */
@@ -149,6 +158,8 @@ export function describeRotationError(error: unknown): string {
   return 'Rotation failed. Check your temporary password and try again.';
 }
 
+type RotationField = 'current' | 'new' | 'confirm';
+
 export const ForcedRotationScreen = ({ client, onSuccess }: ForcedRotationScreenProps) => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -156,6 +167,10 @@ export const ForcedRotationScreen = ({ client, onSuccess }: ForcedRotationScreen
   const [violations, setViolations] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [focusedField, setFocusedField] = useState<RotationField | null>(null);
 
   const handleSubmit = async (): Promise<void> => {
     if (submitting) return;
@@ -183,13 +198,40 @@ export const ForcedRotationScreen = ({ client, onSuccess }: ForcedRotationScreen
     }
   };
 
+  const hasError = errorMessage !== null || violations.length > 0;
+
+  const renderEyeToggle = (field: RotationField, visible: boolean, setVisible: (value: boolean) => void): ReactElement => {
+    const testID =
+      field === 'current' ? 'rotation-toggle-current' : field === 'new' ? 'rotation-toggle-new' : 'rotation-toggle-confirm';
+    const label = visible ? 'Hide password' : 'Show password';
+    const iconTestID = `${testID}-icon`;
+    return (
+      <Pressable
+        testID={testID}
+        style={styles.eyeToggle}
+        onPress={() => setVisible(!visible)}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        {visible ? (
+          <EyeOffIcon decorative size={20} color={colors.textSecondary} testID={iconTestID} />
+        ) : (
+          <EyeIcon decorative size={20} color={colors.textSecondary} testID={iconTestID} />
+        )}
+      </Pressable>
+    );
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <View testID="rotation-header" style={styles.header}>
+        <View style={styles.logoChip}>
+          <ChurchIcon decorative size={28} color={colors.navy} testID="rotation-logo-icon" />
+        </View>
         <Text style={styles.title} accessibilityRole="header">
           Choose a new password
         </Text>
@@ -197,91 +239,138 @@ export const ForcedRotationScreen = ({ client, onSuccess }: ForcedRotationScreen
           Your temporary password must be replaced before you can continue (route {ROTATION_ROUTE}).
           Use at least 12 characters with upper-case, lower-case, a digit, and a special character.
         </Text>
-        <Text style={styles.label} nativeID="rotation-current-label">
-          Temporary password
-        </Text>
-        <TextInput
-          testID="rotation-current-password"
-          accessibilityLabel="Temporary password"
-          aria-labelledby="rotation-current-label"
-          value={currentPassword}
-          onChangeText={setCurrentPassword}
-          secureTextEntry
-          style={styles.input}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="next"
-        />
-        <Text style={styles.label} nativeID="rotation-new-label">
-          New password
-        </Text>
-        <TextInput
-          testID="rotation-new-password"
-          accessibilityLabel="New password"
-          aria-labelledby="rotation-new-label"
-          value={newPassword}
-          onChangeText={setNewPassword}
-          secureTextEntry
-          style={styles.input}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="next"
-        />
-        <Text style={styles.label} nativeID="rotation-confirm-label">
-          Confirm new password
-        </Text>
-        <TextInput
-          testID="rotation-confirm-password"
-          accessibilityLabel="Confirm new password"
-          aria-labelledby="rotation-confirm-label"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          secureTextEntry
-          style={styles.input}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => {
-            void handleSubmit();
-          }}
-        />
-        {violations.length > 0 && (
-          <Text
-            testID="rotation-validation-errors"
-            style={styles.error}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-          >
-            {violations.join(' ')}
+      </View>
+      <View style={styles.headerBand} />
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <View testID="rotation-sheet" style={styles.sheet}>
+          <Text style={styles.label} nativeID="rotation-current-label">
+            Temporary password
           </Text>
-        )}
-        {errorMessage !== null && (
-          <Text
-            testID="rotation-error"
-            style={styles.error}
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
+          <View
+            style={[
+              styles.fieldRow,
+              focusedField === 'current' ? styles.fieldRowFocused : undefined,
+              hasError ? styles.fieldRowError : undefined,
+            ]}
           >
-            {errorMessage}
+            <View style={styles.glyph}>
+              <LockIcon size={20} color={colors.textSecondary} testID="rotation-current-icon" />
+            </View>
+            <TextInput
+              testID="rotation-current-password"
+              accessibilityLabel="Temporary password"
+              aria-labelledby="rotation-current-label"
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              onFocus={() => setFocusedField('current')}
+              onBlur={() => setFocusedField(null)}
+              secureTextEntry={!showCurrent}
+              style={styles.inputFlex}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+            />
+            {renderEyeToggle('current', showCurrent, setShowCurrent)}
+          </View>
+          <Text style={styles.label} nativeID="rotation-new-label">
+            New password
           </Text>
-        )}
-        <Pressable
-          testID="rotation-submit"
-          style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
-          onPress={() => {
-            void handleSubmit();
-          }}
-          disabled={submitting}
-          accessibilityRole="button"
-          accessibilityLabel="Set new password"
-          accessibilityState={{ disabled: submitting }}
-        >
-          {submitting ? (
-            <ActivityIndicator size="small" />
-          ) : (
-            <Text style={styles.submitText}>Set new password</Text>
+          <View
+            style={[
+              styles.fieldRow,
+              focusedField === 'new' ? styles.fieldRowFocused : undefined,
+              hasError ? styles.fieldRowError : undefined,
+            ]}
+          >
+            <View style={styles.glyph}>
+              <LockIcon size={20} color={colors.textSecondary} testID="rotation-new-icon" />
+            </View>
+            <TextInput
+              testID="rotation-new-password"
+              accessibilityLabel="New password"
+              aria-labelledby="rotation-new-label"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              onFocus={() => setFocusedField('new')}
+              onBlur={() => setFocusedField(null)}
+              secureTextEntry={!showNew}
+              style={styles.inputFlex}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="next"
+            />
+            {renderEyeToggle('new', showNew, setShowNew)}
+          </View>
+          <Text style={styles.label} nativeID="rotation-confirm-label">
+            Confirm new password
+          </Text>
+          <View
+            style={[
+              styles.fieldRow,
+              focusedField === 'confirm' ? styles.fieldRowFocused : undefined,
+              hasError ? styles.fieldRowError : undefined,
+            ]}
+          >
+            <View style={styles.glyph}>
+              <LockIcon size={20} color={colors.textSecondary} testID="rotation-confirm-icon" />
+            </View>
+            <TextInput
+              testID="rotation-confirm-password"
+              accessibilityLabel="Confirm new password"
+              aria-labelledby="rotation-confirm-label"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              onFocus={() => setFocusedField('confirm')}
+              onBlur={() => setFocusedField(null)}
+              secureTextEntry={!showConfirm}
+              style={styles.inputFlex}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={() => {
+                void handleSubmit();
+              }}
+            />
+            {renderEyeToggle('confirm', showConfirm, setShowConfirm)}
+          </View>
+          {violations.length > 0 && (
+            <Text
+              testID="rotation-validation-errors"
+              style={styles.error}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              {violations.join(' ')}
+            </Text>
           )}
-        </Pressable>
+          {errorMessage !== null && (
+            <Text
+              testID="rotation-error"
+              style={styles.error}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+            >
+              {errorMessage}
+            </Text>
+          )}
+          <Pressable
+            testID="rotation-submit"
+            style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
+            onPress={() => {
+              void handleSubmit();
+            }}
+            disabled={submitting}
+            accessibilityRole="button"
+            accessibilityLabel="Set new password"
+            accessibilityState={{ disabled: submitting }}
+          >
+            {submitting ? (
+              <ActivityIndicator size="small" />
+            ) : (
+              <Text style={styles.submitText}>Set new password</Text>
+            )}
+          </Pressable>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -289,9 +378,41 @@ export const ForcedRotationScreen = ({ client, onSuccess }: ForcedRotationScreen
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+    backgroundColor: colors.navy,
+  },
+  header: {
+    backgroundColor: colors.navy,
+    alignItems: 'center',
+    paddingTop: spacing.screen,
+    paddingHorizontal: spacing.screen,
+    paddingBottom: spacing.group,
+  },
+  logoChip: {
+    backgroundColor: colors.surface,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.titleGap,
+  },
+  headerBand: {
+    backgroundColor: colors.accent,
+    height: 4,
+    width: '100%',
   },
   scroll: {
     flexGrow: 1,
+    backgroundColor: colors.navy,
+    paddingHorizontal: spacing.screen,
+    paddingBottom: spacing.screen,
+    paddingTop: spacing.group,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.sheet,
     padding: spacing.screen,
     width: '100%',
     maxWidth: 375,
@@ -300,25 +421,55 @@ const styles = StyleSheet.create({
   title: {
     fontSize: typography.title,
     fontWeight: 'bold',
+    color: colors.surface,
+    textAlign: 'center',
     marginBottom: spacing.labelGap,
   },
   subtitle: {
     fontSize: typography.body,
-    color: colors.textSecondary,
-    marginBottom: spacing.group,
+    color: colors.surface,
+    textAlign: 'center',
+    marginBottom: spacing.labelGap,
   },
   label: {
     fontSize: typography.body,
+    color: colors.text,
     marginBottom: spacing.labelGap,
   },
-  input: {
+  fieldRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderColor: colors.line,
     borderWidth: 1,
     borderRadius: radius.control,
-    padding: spacing.control,
-    fontSize: typography.body,
+    paddingHorizontal: spacing.control,
     marginBottom: spacing.control,
     minHeight: MIN_TOUCH_TARGET,
+    backgroundColor: colors.surface,
+  },
+  fieldRowFocused: {
+    borderColor: colors.accent,
+    borderWidth: 2,
+  },
+  fieldRowError: {
+    borderColor: colors.error,
+  },
+  glyph: {
+    marginRight: spacing.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inputFlex: {
+    flex: 1,
+    fontSize: typography.body,
+    color: colors.text,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  eyeToggle: {
+    minHeight: MIN_TOUCH_TARGET,
+    minWidth: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   error: {
     color: colors.error,
@@ -326,7 +477,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.titleGap,
   },
   submitButton: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.accent,
     padding: spacing.button,
     borderRadius: radius.control,
     alignItems: 'center',
@@ -340,5 +491,6 @@ const styles = StyleSheet.create({
   submitText: {
     color: colors.onPrimary,
     fontSize: typography.body,
+    fontWeight: 'bold',
   },
 });

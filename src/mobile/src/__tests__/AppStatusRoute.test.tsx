@@ -16,6 +16,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import App from '../../App';
 import type { ApiClient, ApiFetcher, ApiFetcherResponse } from '../../src/api/client';
+import type { TierPrincipal } from '../../src/security/tierGuard';
 
 jest.mock('../../global.css', () => ({}), { virtual: true });
 
@@ -32,6 +33,11 @@ function stubFetcher(response: ApiFetcherResponse): ApiFetcher {
   return async () => response;
 }
 
+// A real verified member carries a member tier — `App` hides the
+// Contributions tab for tier-absent/Guest sessions (T086 run6), so verified
+// tap tests must carry this fixture rather than relying on status alone.
+const STANDARD_MEMBER: TierPrincipal = { tier: 'STANDARD_MEMBER', churchId: 'church-a' };
+
 describe('App shell status-route content (T132, FR-303/FR-306)', () => {
   it('renders the pending status screen on the status route', () => {
     render(<App verificationStatus="pending_verification" />);
@@ -41,10 +47,11 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
     expect(screen.queryByTestId('restricted-content')).toBeNull();
   });
 
-  it('keeps a non-verified tap fail-closed on the status route', () => {
+  it('keeps non-verified sessions fail-closed with no contributions tab (T086 run6)', () => {
     render(<App verificationStatus="pending_verification" />);
 
-    fireEvent.press(screen.getByTestId('nav-contributions'));
+    // Guests must not even know contributions exist: no tab to tap.
+    expect(screen.queryByTestId('nav-contributions')).toBeNull();
 
     expect(screen.getByTestId('status-content')).toBeTruthy();
     expect(screen.getByTestId('status-pending-guidance')).toBeTruthy();
@@ -52,7 +59,7 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
   });
 
   it('lets a verified tap reach restricted content (US3/AC3)', () => {
-    render(<App verificationStatus="verified" />);
+    render(<App verificationStatus="verified" tierPrincipal={STANDARD_MEMBER} />);
 
     fireEvent.press(screen.getByTestId('nav-contributions'));
 
@@ -60,20 +67,25 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
     expect(screen.queryByTestId('status-pending-guidance')).toBeNull();
   });
 
-  it('opens each restricted feature for verified members', () => {
-    render(<App verificationStatus="verified" />);
+  it('exposes no directory/workflow tabs under strict scope — verified members keep contributions only', () => {
+    render(<App verificationStatus="verified" tierPrincipal={STANDARD_MEMBER} />);
 
-    fireEvent.press(screen.getByTestId('nav-directory-restricted'));
-    expect(screen.getByTestId('restricted-content')).toBeTruthy();
+    // Strict user scope (020): directory_restricted/workflows_restricted tabs
+    // and routes are removed entirely, so the tab buttons must be absent.
+    expect(screen.queryByTestId('nav-directory-restricted')).toBeNull();
+    expect(screen.queryByTestId('nav-workflows-restricted')).toBeNull();
 
-    fireEvent.press(screen.getByTestId('nav-workflows-restricted'));
+    // Verification-gate behavior is unchanged: a verified tap still reaches
+    // the contributions restricted content (US3/AC3).
+    fireEvent.press(screen.getByTestId('nav-contributions'));
     expect(screen.getByTestId('restricted-content')).toBeTruthy();
   });
 
-  it('fails closed for a missing status: restricted taps stay on the status route', () => {
+  it('fails closed for a missing status: no contributions tab, stays on the status route', () => {
     render(<App verificationStatus={null} />);
 
-    fireEvent.press(screen.getByTestId('nav-contributions'));
+    // Tier-absent sessions see no contributions tab at all (T086 run6).
+    expect(screen.queryByTestId('nav-contributions')).toBeNull();
 
     expect(screen.queryByTestId('restricted-content')).toBeNull();
     expect(screen.getByTestId('status-loading')).toBeTruthy();

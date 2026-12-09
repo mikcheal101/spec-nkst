@@ -21,7 +21,7 @@ vi.mock('../services/memberTierApi', () => ({
 
 import { memberTierApi } from '../services/memberTierApi'
 import { resetMemberTier, setMemberTier, useMemberTier } from './useMemberTier'
-import { purgeTierContentCache } from './tierSessionRefresh'
+import { purgeTierContentCache, refreshTierState } from './tierSessionRefresh'
 import { useTierSession } from './useTierSession'
 
 function createHarness() {
@@ -99,18 +99,85 @@ describe('useTierSession', () => {
     expect(result.current.view.canSeeCommunicantOnly).toBe(false)
   })
 
-  it('keeps the stored tier on a non-401 denial and reports failure', async () => {
+  it('purges restricted caches and resets tier on a non-401 denial', async () => {
+    // Any TierDenied (401, 403, ...) revokes effective access: reset
+    // state and purge restricted caches fail-closed, then report failure.
     const { TierDenied } = await import('../services/memberTierApi')
     setMemberTier({ tier: 'STANDARD_MEMBER', suspended: false, revoked: false, version: 2, churchId: 'c-1' })
     vi.mocked(memberTierApi.getMyTier).mockRejectedValue(new TierDenied('Access denied', 403))
-    const { Wrapper } = createHarness()
+    const { qc, Wrapper } = createHarness()
+    qc.setQueryData(['announcements'], [{ id: 'a-1' }])
+    qc.setQueryData(['contributions'], [{ id: 'c-9' }])
     const { result } = renderHook(() => ({ session: useTierSession(), view: useMemberTier() }), { wrapper: Wrapper })
     await waitFor(() => expect(memberTierApi.getMyTier).toHaveBeenCalled())
     let ok = true
     await act(async () => { ok = await result.current.session.refresh() })
     expect(ok).toBe(false)
-    expect(result.current.view.tier).toBe('STANDARD_MEMBER')
-    expect(result.current.view.effectiveTier).toBe('STANDARD_MEMBER')
+    expect(result.current.view.tier).toBeNull()
+    expect(result.current.view.effectiveTier).toBeNull()
+    expect(qc.getQueryData(['announcements'])).toBeUndefined()
+    expect(qc.getQueryData(['contributions'])).toBeUndefined()
+  })
+
+  it('purges query caches and tier content on any TierDenied via refreshTierState', async () => {
+    // Direct unit test of refreshTierState: a 403 TierDenied returns
+    // false, empties both restricted query caches, and purges
+    // tier-scoped localStorage keys. Owned fake storage (same pattern
+    // as the null-hole test below): never touches real localStorage,
+    // so the test behaves identically on all Node versions.
+    const { TierDenied } = await import('../services/memberTierApi')
+    const data = new Map<string, string>([
+      ['tier-content-cache', 'restricted'],
+      ['tier-last-seen', '2026-01-01'],
+    ])
+    const fake = {
+      get length() {
+        return data.size
+      },
+      key(index: number) {
+        return [...data.keys()][index] ?? null
+      },
+      getItem(k: string) {
+        const v = data.get(String(k))
+        return v === undefined ? null : v
+      },
+      setItem(k: string, v: string) {
+        data.set(String(k), String(v))
+      },
+      removeItem(k: string) {
+        data.delete(String(k))
+      },
+      clear() {
+        data.clear()
+      },
+    }
+    const prevGlobal = (globalThis as Record<string, unknown>).localStorage
+    const prevWindow = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>).localStorage : undefined
+    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true, writable: true })
+    if (typeof window !== 'undefined') {
+      Object.defineProperty(window, 'localStorage', { value: fake, configurable: true, writable: true })
+    }
+    try {
+      setMemberTier({ tier: 'VERIFIED_COMMUNICANT', suspended: false, revoked: false, version: 5, churchId: 'c-1' })
+      vi.mocked(memberTierApi.getMyTier).mockRejectedValue(new TierDenied('Access denied', 403))
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      qc.setQueryData(['contributions'], [{ id: 'c-9' }])
+      qc.setQueryData(['announcements'], [{ id: 'a-1' }])
+      const ok = await refreshTierState(qc, { tier: 'VERIFIED_COMMUNICANT', suspended: false, revoked: false })
+      expect(ok).toBe(false)
+      expect(qc.getQueryData(['contributions'])).toBeUndefined()
+      expect(qc.getQueryData(['announcements'])).toBeUndefined()
+      expect(data.has('tier-content-cache')).toBe(false)
+      expect(data.has('tier-last-seen')).toBe(false)
+      const { result: view } = renderHook(() => useMemberTier())
+      expect(view.current.tier).toBeNull()
+      expect(view.current.effectiveTier).toBeNull()
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: prevGlobal, configurable: true, writable: true })
+      if (typeof window !== 'undefined') {
+        Object.defineProperty(window, 'localStorage', { value: prevWindow, configurable: true, writable: true })
+      }
+    }
   })
 
   it('reports success when the refresh commits fresh state', async () => {

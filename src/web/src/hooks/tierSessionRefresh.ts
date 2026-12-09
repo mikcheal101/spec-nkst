@@ -83,8 +83,14 @@ export async function refreshTierState(qc: QueryClient, before: TierSnapshot): P
     }
     return true
   } catch (err) {
-    if (err instanceof TierDenied && err.status === 401) {
+    if (err instanceof TierDenied) {
       resetMemberTier()
+      // Any denial revokes effective access: drop cached restricted
+      // data and the local content cache fail-closed, whatever the
+      // status (401, 403, ...). Network/offline errors are not
+      // TierDenied and keep current behavior below: return false
+      // without purging or resetting.
+      for (const key of RESTRICTED_QUERY_KEYS) qc.removeQueries({ queryKey: [...key] })
       purgeTierContentCache()
     }
     return false

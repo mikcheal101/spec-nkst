@@ -101,6 +101,7 @@ class MemberSc002EvidenceMatrixTest {
         jdbcTemplate.execute("DELETE FROM member_profiles");
         jdbcTemplate.execute("DELETE FROM member_media_assets");
         memberRepository.deleteAll();
+        jdbcTemplate.execute("DELETE FROM user_church_scopes");
         churchRepository.deleteAll();
 
         churchA = churchRepository.save(Church.builder()

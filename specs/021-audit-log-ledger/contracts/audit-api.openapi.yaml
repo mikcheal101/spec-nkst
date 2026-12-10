@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Audit Ledger Ingest and Read API
+  version: 1.0.0
+  description: Append-only audit ledger. Create and read only. No update path. No delete path in version 1. Uses ASD-STE100 terms.
+servers:
+  - url: https://ledger.internal
+paths:
+  /internal/audit-events:
+    post:
+      summary: Append one Audit Event
+      security:
+        - mutualTLS: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Correlation-ID
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditEventIngest'
+      responses:
+        '201':
+          description: Stored one new Audit Event
+        '200':
+          description: Duplicate key returns original identifier with no change
+        '400':
+          description: Request fails validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No identity exists in the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Caller lacks permission. Scope denies access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Key conflicts with a different payload. Event identifier conflicts with a different payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit is exceeded. Send the request again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method is not allowed. Reply holds a coded framework error body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal fault occurred. Reply holds INTERNAL_FAULT with no internal details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Fault is retryable. Send the request again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /audit-events:
+    get:
+      summary: List scoped Audit Events in ledger order
+      description: List Audit Events in caller scope. Search Audit Events with filters. Do not export Audit Events. No export path exists in version 1.
+      security:
+        - mutualTLS: []
+      parameters:
+        - name: church_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: actor_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: target_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: target_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: outcome
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: correlation_id
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Scoped items with exact total, max 100 per page
+        '400':
+          description: Request fails validation. Range is invalid or filter is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No identity exists in the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Caller lacks permission. Scope denies access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit is exceeded. Send the request again later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /audit-events/{id}:
+    get:
+      summary: Read one Audit Event in caller scope
+      security:
+        - mutualTLS: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Redacted Audit Event, secrets show [REDACTED]
+        '401':
+          description: No identity exists in the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Caller lacks permission. Scope denies access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Unknown identifier exists in scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  securitySchemes:
+    mutualTLS:
+      type: mutualTLS
+  schemas:
+    AuditEventIngest:
+      type: object
+      description: Ingest body for one Audit Event. It omits event identifier. The server assigns event identifier on append. The producer supplies idempotency key in Idempotency-Key header. The producer MAY send event_id as UUID.
+      required:
+        - producer
+        - event_type
+        - actor_id
+        - church_id
+        - occurred_at
+        - event_schema_version
+        - payload
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Optional producer-supplied event identifier. The server assigns a UUID when omitted. Duplicates keep the first record.
+        producer:
+          type: string
+        event_type:
+          type: string
+        actor_id:
+          type: string
+        church_id:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
+        event_schema_version:
+          type: integer
+        payload:
+          type: object
+    ErrorResponse:
+      type: object
+      description: Deterministic error reply. It holds only a fixed code, a fixed message, and a correlation identifier. Framework errors keep their status with a coded body. Unexpected faults use INTERNAL_FAULT with no internal details.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Fixed error code. METHOD_NOT_ALLOWED is a coded framework error. INTERNAL_FAULT is an unexpected fault.
+          enum:
+            - VALIDATION_FAILED
+            - NO_IDENTITY
+            - FORBIDDEN
+            - SCOPE_DENIED
+            - KEY_CONFLICT
+            - EVENT_ID_CONFLICT
+            - RATE_EXCEEDED
+            - METHOD_NOT_ALLOWED
+            - INTERNAL_FAULT
+            - RETRYABLE_FAULT
+        message:
+          type: string
+          description: Fixed message for the code.
+        correlation_id:
+          type: string
+          format: uuid
+          description: Correlation identifier for the failed call.

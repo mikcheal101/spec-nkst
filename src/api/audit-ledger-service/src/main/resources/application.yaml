@@ -1,0 +1,130 @@
+# Audit ledger service runtime config (T004).
+# No secrets live in this file. Every value resolves from the environment
+# with a non-secret default. Secrets arrive only via env placeholders and
+# fail closed (blank) when unset. Mirrors the api-service/announcement
+# conventions: SERVER_PORT, SPRING_DATASOURCE_*, SPRING_KAFKA_BOOTSTRAP_SERVERS.
+
+spring:
+  application:
+    name: audit-ledger-service
+
+  # MySQL is the system of record for Audit Events and the fallback_buffer table.
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3310/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
+    username: ${SPRING_DATASOURCE_USERNAME:sa}
+    # Mandatory placeholder (no default): fail fast when unset, per repo
+    # secrets rule (NoCommittedSecretsTest). Tests override via test resources.
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE:10}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MIN_IDLE:2}
+      connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT_MS:10000}
+
+  jpa:
+    database-platform: org.hibernate.dialect.MySQLDialect
+    show-sql: false
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema. Hibernate never mutates it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # Store and read all timestamps in UTC. Server timestamps are UTC
+        # data by spec; this keeps JPA binds identical on any host zone.
+        jdbc:
+          time_zone: UTC
+        generate_statistics: ${SPRING_JPA_GENERATE_STATISTICS:false}
+        session:
+          events:
+            log:
+              LOG_QUERIES_SLOWER_THAN_MS: ${SPRING_JPA_SLOW_QUERY_MS:200}
+
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    validate-on-migrate: true
+
+  # Tolerant reader lives in JacksonConfig (FAIL_ON_UNKNOWN_PROPERTIES false,
+  # ISO-8601 instants, UTC). No spring.jackson block: Jackson 3 moved date
+  # features and Boot 4 rejects unknown keys at startup.
+
+  # Kafka carries the replay signal only. Ledger truth stays in MySQL.
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:audit-ledger-service-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: ${SPRING_KAFKA_TRUSTED_PACKAGES:ledger}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
+server:
+  port: ${SERVER_PORT:84}
+  forward-headers-strategy: framework
+  # Mutual TLS terminates with verified service identity on ingestion paths.
+  # Key/trust material arrives via mounted files only; passwords via env only.
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:false}
+    client-auth: ${SERVER_SSL_CLIENT_AUTH:need}
+    key-store: ${SERVER_SSL_KEY_STORE:}
+    key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
+    # Mandatory placeholders: fail fast when mTLS is enabled without material.
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD}
+    trust-store: ${SERVER_SSL_TRUST_STORE:}
+    trust-store-type: ${SERVER_SSL_TRUST_STORE_TYPE:PKCS12}
+    trust-store-password: ${SERVER_SSL_TRUST_STORE_PASSWORD}
+
+# Actuator stays internal: health/info/prometheus/metrics only, never env/config.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.request.latency: true
+      percentiles:
+        http.server.request.latency: 0.95,0.99
+  info:
+    env:
+      enabled: false
+
+# Ledger policy knobs. Defaults encode the plan: 100 rows max per page,
+# 3 bounded retry attempts, verifier every 5 minutes with 5 minutes max lag.
+ledger:
+  page-max-size: ${LEDGER_PAGE_MAX_SIZE:100}
+  ingest:
+    max-attempts: ${LEDGER_INGEST_MAX_ATTEMPTS:3}
+    backoff-ms: ${LEDGER_INGEST_BACKOFF_MS:200}
+  verifier:
+    fixed-rate-ms: ${LEDGER_VERIFIER_FIXED_RATE_MS:300000}
+    max-lag-ms: ${LEDGER_VERIFIER_MAX_LAG_MS:300000}
+
+# Privacy-aware logging: correlation ID only, field names and codes only.
+# Payloads, secrets, and exception details never enter the log pattern.
+logging:
+  level:
+    root: ${LOGGING_LEVEL_ROOT:INFO}
+    ledger: ${LOGGING_LEVEL_LEDGER:INFO}
+    org.hibernate.SQL: ${LOGGING_LEVEL_HIBERNATE_SQL:WARN}
+    org.apache.kafka: ${LOGGING_LEVEL_KAFKA:WARN}
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z',UTC} %5p [corr:%X{correlationId:-}] [%t] %c{1} - %m%n"
+    level: "%5p [corr:%X{correlationId:-}]"
+    file: "%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z',UTC} %5p [corr:%X{correlationId:-}] [%t] %c{1} - %m%n"

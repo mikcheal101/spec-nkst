@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger.internal/schemas/audit-event-1.0.0.json",
+  "title": "AuditEvent",
+  "description": "Append-only audit event. Readers ignore unknown fields. No update path. No delete path in version 1.",
+  "type": "object",
+  "required": [
+    "event_id",
+    "producer",
+    "event_type",
+    "event_schema_version",
+    "actor_id",
+    "actor_role",
+    "actor_scope",
+    "church_id",
+    "target_type",
+    "target_id",
+    "category",
+    "action",
+    "source_service",
+    "correlation_id",
+    "outcome",
+    "occurred_at",
+    "idempotency_key",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "producer": { "type": "string", "minLength": 1 },
+    "event_type": { "type": "string", "minLength": 1 },
+    "event_schema_version": { "type": "integer", "minimum": 1 },
+    "actor_id": { "type": "string", "minLength": 1 },
+    "actor_role": { "type": "string", "minLength": 1 },
+    "actor_scope": { "type": "string", "minLength": 1 },
+    "church_id": { "type": "integer", "minimum": 1 },
+    "target_type": { "type": "string", "enum": ["CHURCH", "MEMBER", "CREDENTIAL", "ROLE", "PROFILE"] },
+    "target_id": { "type": "string", "minLength": 1 },
+    "category": { "type": "string", "enum": ["SECURITY", "AUTH", "CREDENTIAL", "PROFILE", "ROLE", "DOMAIN"] },
+    "action": { "type": "string", "minLength": 1 },
+    "source_service": { "type": "string", "minLength": 1 },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "FAILED"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "idempotency_key": { "type": "string", "minLength": 1 },
+    "payload": {
+      "type": "object",
+      "description": "Sanitized before-context and after-context. Secrets show [REDACTED]."
+    }
+  },
+  "additionalProperties": true
+}

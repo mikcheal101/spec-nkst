@@ -106,6 +106,21 @@ class ExceptionScrubberTest {
   }
 
   @Test
+  void scrubColonAndJsonAndBareFormsRemoveSecrets() {
+    String colon = ExceptionScrubber.scrub("password: " + SECRET);
+    assertTrue(colon.contains(ExceptionScrubber.REDACTED));
+    assertFalse(colon.contains(SECRET));
+
+    String json = ExceptionScrubber.scrub("{\"password\": \"" + SECRET + "\"}");
+    assertTrue(json.contains(ExceptionScrubber.REDACTED));
+    assertFalse(json.contains(SECRET));
+
+    String bare = ExceptionScrubber.scrub("user secret " + SECRET);
+    assertTrue(bare.contains(ExceptionScrubber.REDACTED));
+    assertFalse(bare.contains(SECRET));
+  }
+
+  @Test
   void scrubStringKeepsCodeWords() {
     String raw = "code=VALIDATION_FAILED field=actor";
 

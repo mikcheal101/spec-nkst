@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.support.Acknowledgment;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -143,6 +144,45 @@ class AuditEventConsumerTest {
     consumer.consume(record("record-key", body), acknowledgment);
 
     verify(acknowledgment).acknowledge();
+  }
+
+  @Test
+  void consumeAcksOnKeyConflict() {
+    ObjectNode body = mapper.createObjectNode();
+    when(events.findByIdempotencyKey("record-key")).thenReturn(Optional.empty());
+    when(appends.append(eq(body), eq("record-key"), any()))
+        .thenThrow(new ErrorHandler.KeyConflictException());
+
+    consumer.consume(record("record-key", body), acknowledgment);
+
+    verify(acknowledgment).acknowledge();
+  }
+
+  @Test
+  void consumeAcksOnUniqueViolationWhenKeyNowStored() {
+    ObjectNode body = mapper.createObjectNode();
+    when(events.findByIdempotencyKey("record-key"))
+        .thenReturn(Optional.empty())
+        .thenReturn(Optional.of(mock(AuditEvent.class)));
+    when(appends.append(eq(body), eq("record-key"), any()))
+        .thenThrow(new DataIntegrityViolationException("conflict"));
+
+    consumer.consume(record("record-key", body), acknowledgment);
+
+    verify(acknowledgment).acknowledge();
+  }
+
+  @Test
+  void consumeRethrowsUniqueViolationWhenKeyStillAbsent() {
+    ObjectNode body = mapper.createObjectNode();
+    when(events.findByIdempotencyKey("record-key")).thenReturn(Optional.empty());
+    when(appends.append(eq(body), eq("record-key"), any()))
+        .thenThrow(new DataIntegrityViolationException("conflict"));
+
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> consumer.consume(record("record-key", body), acknowledgment));
+    verify(acknowledgment, never()).acknowledge();
   }
 
   @Test

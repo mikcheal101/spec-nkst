@@ -1,5 +1,7 @@
 package ledger.controller;
 
+import ledger.config.ErrorHandler;
+
 /**
  * Page policy for audit reads. It bounds each page and fixes one stable sort.
  * FR-029 allows 100 records per page maximum in stable ledger order.
@@ -102,12 +104,23 @@ public final class AuditPagePolicy {
   }
 
   /**
-   * Resolves one full page window in a single call.
+   * Resolves one full page window in a single call. This is the single
+   * enforced paging policy for audit reads: explicit page/size below one
+   * fail with the validation envelope (HTTP 400), sizes above the maximum
+   * clamp to 100, and omitted values take the defaults. The lenient clamp,
+   * normalizePage, and offset helpers below stay pure offset math for
+   * non-entry-point use and never silently fix request input here.
    * @param page the one-based page, null means first page
    * @param size the requested size, null means default size
    * @return the normalized page, clamped size, and offset
    */
   public static PageWindow resolve(Integer page, Integer size) {
+    if (page != null && page < DEFAULT_PAGE) {
+      throw new ErrorHandler.ValidationFailedException("page");
+    }
+    if (size != null && size < 1) {
+      throw new ErrorHandler.ValidationFailedException("size");
+    }
     int safePage = normalizePage(page);
     int safeSize = clamp(size);
     return new PageWindow(safePage, safeSize, offset(safePage, safeSize));

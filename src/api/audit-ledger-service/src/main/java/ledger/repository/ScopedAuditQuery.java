@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import ledger.domain.AuditEvent;
+import ledger.config.ErrorHandler;
 import ledger.security.ScopeResolver;
 import org.springframework.stereotype.Component;
 
@@ -152,10 +153,13 @@ public class ScopedAuditQuery {
     return predicates;
   }
 
+  // Inverted ranges are client errors, so they fail with the validation
+  // envelope (HTTP 400) instead of a plain IllegalArgumentException that
+  // the handler would map to a retryable fault.
   private void rejectInvertedRange(Filters filters) {
     if (filters != null && filters.from() != null && filters.to() != null
         && filters.from().isAfter(filters.to())) {
-      throw new IllegalArgumentException("invalid time range");
+      throw new ErrorHandler.ValidationFailedException("to");
     }
   }
 

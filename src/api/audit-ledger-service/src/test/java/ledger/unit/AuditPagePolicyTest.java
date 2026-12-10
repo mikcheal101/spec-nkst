@@ -1,7 +1,9 @@
 package ledger.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import ledger.config.ErrorHandler;
 import ledger.controller.AuditPagePolicy;
 import ledger.controller.AuditPagePolicy.PageWindow;
 import org.junit.jupiter.api.Test;
@@ -102,6 +104,37 @@ class AuditPagePolicyTest {
     PageWindow window = AuditPagePolicy.resolve(null, 500);
     assertEquals(1, window.page());
     assertEquals(100, window.size());
+    assertEquals(0, window.offset());
+  }
+
+  @Test
+  void resolveRejectsPageBelowOne() {
+    ErrorHandler.ValidationFailedException failed = assertThrows(
+        ErrorHandler.ValidationFailedException.class,
+        () -> AuditPagePolicy.resolve(0, 20));
+
+    assertEquals("page", failed.fieldName());
+    assertThrows(ErrorHandler.ValidationFailedException.class,
+        () -> AuditPagePolicy.resolve(-3, 20));
+  }
+
+  @Test
+  void resolveRejectsSizeBelowOne() {
+    ErrorHandler.ValidationFailedException failed = assertThrows(
+        ErrorHandler.ValidationFailedException.class,
+        () -> AuditPagePolicy.resolve(1, 0));
+
+    assertEquals("size", failed.fieldName());
+    assertThrows(ErrorHandler.ValidationFailedException.class,
+        () -> AuditPagePolicy.resolve(1, -5));
+  }
+
+  @Test
+  void resolveDefaultsNullPageAndSize() {
+    PageWindow window = AuditPagePolicy.resolve(null, null);
+
+    assertEquals(1, window.page());
+    assertEquals(AuditPagePolicy.DEFAULT_PAGE_SIZE, window.size());
     assertEquals(0, window.offset());
   }
 }

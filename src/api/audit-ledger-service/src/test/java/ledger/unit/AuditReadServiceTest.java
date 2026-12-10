@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -137,6 +137,18 @@ class AuditReadServiceTest {
   }
 
   @Test
+  void cursorParamsFailValidationInsteadOfSilentNull() {
+    for (String key : new String[] {"cursor", "after_sequence", "afterSequence"}) {
+      ErrorHandler.ValidationFailedException failed = assertThrows(
+          ErrorHandler.ValidationFailedException.class,
+          () -> service.list(Map.of(key, "abc"), caller()));
+
+      assertEquals(key, failed.fieldName());
+    }
+    verifyNoInteractions(scoped);
+  }
+
+  @Test
   void pageAndSizeClamp() {
     when(scoped.list(any(ScopeResolver.VerifiedCaller.class),
         any(ScopedAuditQuery.Filters.class), anyInt(), anyInt())).thenReturn(List.of());
@@ -189,7 +201,21 @@ class AuditReadServiceTest {
     JsonNode node = service.readByIdAsSuperAdmin(id.toString(), "root");
 
     assertEquals(id.toString(), node.path("event_id").asText());
-    verify(scoped, atLeast(1))
+    verify(scoped, times(2))
+        .findByEventIdInScope(any(ScopeResolver.VerifiedCaller.class), eq(id));
+  }
+
+  @Test
+  void superAdminReadByIdProbesFullCoverSetOnMiss() {
+    UUID id = UUID.randomUUID();
+    service.issueGrant(grant("root", "7", "8"));
+    when(scoped.findByEventIdInScope(any(ScopeResolver.VerifiedCaller.class), eq(id)))
+        .thenReturn(Optional.empty());
+
+    assertThrows(AuditReadService.EventNotFoundException.class,
+        () -> service.readByIdAsSuperAdmin(id.toString(), "root"));
+
+    verify(scoped, times(2))
         .findByEventIdInScope(any(ScopeResolver.VerifiedCaller.class), eq(id));
   }
 

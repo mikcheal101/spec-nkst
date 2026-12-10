@@ -12,7 +12,9 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3310/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
     username: ${SPRING_DATASOURCE_USERNAME:sa}
-    password: ${SPRING_DATASOURCE_PASSWORD:}
+    # Mandatory placeholder (no default): fail fast when unset, per repo
+    # secrets rule (NoCommittedSecretsTest). Tests override via test resources.
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE:10}
@@ -76,10 +78,11 @@ server:
     client-auth: ${SERVER_SSL_CLIENT_AUTH:need}
     key-store: ${SERVER_SSL_KEY_STORE:}
     key-store-type: ${SERVER_SSL_KEY_STORE_TYPE:PKCS12}
-    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD:}
+    # Mandatory placeholders: fail fast when mTLS is enabled without material.
+    key-store-password: ${SERVER_SSL_KEY_STORE_PASSWORD}
     trust-store: ${SERVER_SSL_TRUST_STORE:}
     trust-store-type: ${SERVER_SSL_TRUST_STORE_TYPE:PKCS12}
-    trust-store-password: ${SERVER_SSL_TRUST_STORE_PASSWORD:}
+    trust-store-password: ${SERVER_SSL_TRUST_STORE_PASSWORD}
 
 # Actuator stays internal: health/info/prometheus/metrics only, never env/config.
 management:

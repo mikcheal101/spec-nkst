@@ -63,6 +63,34 @@ class AuditReadPresenterTest {
   }
 
   @Test
+  void acronymRunsStayTogether() {
+    ObjectNode root = mapper.createObjectNode();
+    root.put("eventID", "e-1");
+    root.put("correlationID", "c-1");
+    root.put("targetURLValue", "v-1");
+    root.put("ledgerSequence", "7");
+
+    JsonNode out = presenter.snakeCase(root);
+
+    assertEquals("e-1", out.path("event_id").asText());
+    assertEquals("c-1", out.path("correlation_id").asText());
+    assertEquals("v-1", out.path("target_url_value").asText());
+    assertEquals("7", out.path("ledger_sequence").asText());
+  }
+
+  @Test
+  void collidingKeysLastWriteWins() {
+    ObjectNode root = mapper.createObjectNode();
+    root.put("eventId", "first");
+    root.put("event_id", "second");
+
+    JsonNode out = presenter.snakeCase(root);
+
+    assertEquals("second", out.path("event_id").asText());
+    assertEquals(1, out.size());
+  }
+
+  @Test
   void nestedObjectsAndArraysConvert() {
     ObjectNode payload = mapper.createObjectNode();
     payload.put("secretToken", "shh");

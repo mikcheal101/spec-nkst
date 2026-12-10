@@ -22,8 +22,11 @@ import java.util.Map;
 import java.util.UUID;
 import ledger.config.ErrorHandler;
 import ledger.controller.AuditReadController;
+import ledger.domain.RedactionService;
+import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
 import ledger.service.AuditReadService;
+import ledger.service.RedactionEgressHook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -256,6 +259,29 @@ class AuditReadControllerBranchesTest {
     assertEquals(400, reply.getStatusCode().value());
     assertEquals("VALIDATION_FAILED", reply.getBody().get("code").asText());
     assertEquals(0, reply.getBody().get("events").size());
+  }
+
+  @Test
+  void serviceOnlyPrincipal_deniesWith403() throws Exception {
+    ScopedAuditQuery scoped = mock(ScopedAuditQuery.class);
+    RedactionEgressHook egress =
+        new RedactionEgressHook(new RedactionService(mapper), mapper);
+    AuditReadController closed = new AuditReadController(
+        new AuditReadService(scoped, egress, mapper));
+    MockMvc closedMvc = MockMvcBuilders.standaloneSetup(closed)
+        .setControllerAdvice(new ErrorHandler())
+        .build();
+    TestingAuthenticationToken service =
+        new TestingAuthenticationToken("svc-ledger", null, "ROLE_SERVICE");
+    service.setAuthenticated(true);
+    String id = UUID.randomUUID().toString();
+
+    closedMvc.perform(get("/audit-events").principal(service))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("SCOPE_DENIED"));
+    closedMvc.perform(get("/audit-events/" + id).principal(service))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("SCOPE_DENIED"));
   }
 
   private ScopeResolver.VerifiedCaller captureCaller() {

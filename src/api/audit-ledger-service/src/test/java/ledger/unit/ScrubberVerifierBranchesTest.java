@@ -65,6 +65,7 @@ class ScrubberVerifierBranchesTest {
     String scrubbed = ExceptionScrubber.scrub("user secret hunter2");
 
     assertTrue(scrubbed.contains(ExceptionScrubber.REDACTED));
+    assertFalse(scrubbed.contains("hunter2"));
   }
 
   @Test

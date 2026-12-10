@@ -20,10 +20,13 @@ import ledger.messaging.OutboxRelay.ReplayHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 // Unit test for the outbox relay fail-closed and replay rules.
-// No Spring context here, so no transaction synchronization is active
-// and publishAfterCommit must take the immediate-send path.
+// No Spring context here: without an active transaction synchronization,
+// publishAfterCommit must fail closed instead of sending early.
 @SuppressWarnings("unchecked")
 class OutboxRelayTest {
 
@@ -59,10 +62,41 @@ class OutboxRelayTest {
   }
 
   @Test
-  void publishAfterCommitWithoutTransactionSendsImmediately() {
-    relay.publishAfterCommit("key-1", "corr-1");
+  void publishAfterCommitWithoutTransactionFailsClosed() {
+    assertThrows(IllegalStateException.class,
+        () -> relay.publishAfterCommit("key-1", "corr-1"));
 
-    verify(signals, times(1)).send(eq("audit-ledger-replay-signal"), eq("key-1"), eq("corr-1"));
+    verifyNoInteractions(signals);
+  }
+
+  @Test
+  void publishAfterCommitFiresOnCommit() {
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      relay.publishAfterCommit("key-tx", "corr-tx");
+
+      verifyNoInteractions(signals);
+      TransactionSynchronizationUtils.triggerAfterCommit();
+
+      verify(signals, times(1)).send(eq("audit-ledger-replay-signal"), eq("key-tx"), eq("corr-tx"));
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void publishAfterCommitSilentOnRollback() {
+    TransactionSynchronizationManager.initSynchronization();
+    try {
+      relay.publishAfterCommit("key-rb", "corr-rb");
+
+      TransactionSynchronizationUtils.triggerAfterCompletion(
+          TransactionSynchronization.STATUS_ROLLED_BACK);
+
+      verifyNoInteractions(signals);
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
   }
 
   @Test

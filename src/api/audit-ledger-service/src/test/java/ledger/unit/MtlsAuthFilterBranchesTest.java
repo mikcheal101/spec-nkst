@@ -12,7 +12,10 @@ import java.lang.reflect.Field;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,7 +48,17 @@ class MtlsAuthFilterBranchesTest {
   private X509Certificate validLeaf(String dn) {
     X509Certificate leaf = mock(X509Certificate.class);
     when(leaf.getSubjectX500Principal()).thenReturn(new X500Principal(dn));
+    when(leaf.getNotBefore()).thenReturn(new Date());
     return leaf;
+  }
+
+  private MtlsAuthFilter trustingFilter() {
+    return new MtlsAuthFilter(Set.of(""), Set.of(""), 90) {
+      @Override
+      protected boolean isChainTrusted(X509Certificate[] chain) {
+        return true;
+      }
+    };
   }
 
   private void setField(Object target, String name, Object value) throws Exception {
@@ -69,7 +82,7 @@ class MtlsAuthFilterBranchesTest {
     MockHttpServletResponse response = new MockHttpServletResponse();
     AtomicBoolean called = new AtomicBoolean();
     FilterChain chain = (req, res) -> called.set(true);
-    openFilter().doFilter(request, response, chain);
+    trustingFilter().doFilter(request, response, chain);
     assertTrue(called.get());
     assertEquals("ledger-writer",
         SecurityContextHolder.getContext().getAuthentication().getPrincipal());
@@ -124,26 +137,71 @@ class MtlsAuthFilterBranchesTest {
   }
 
   @Test
-  void unverifiedHeaderWithCnFallsThroughToNormalize() throws Exception {
+  void unverifiedHeaderWithCnDenied() throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/entries");
     request.addHeader("X-Ssl-Client-Verified", "FAILED");
     request.addHeader("X-Ssl-Client-CN", "ledger-writer");
     MockHttpServletResponse response = new MockHttpServletResponse();
     AtomicBoolean called = new AtomicBoolean();
     openFilter().doFilter(request, response, (req, res) -> called.set(true));
-    assertTrue(called.get());
-    assertEquals("ledger-writer",
-        SecurityContextHolder.getContext().getAuthentication().getPrincipal());
+    assertEquals(401, response.getStatus());
+    assertTrue(response.getContentAsString().contains("NO_IDENTITY"));
+    assertTrue(!called.get());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
   }
 
   @Test
-  void noVerifiedHeaderWithCnFallsThroughToNormalize() throws Exception {
+  void noVerifiedHeaderWithCnDenied() throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/entries");
     request.addHeader("X-Ssl-Client-CN", "ledger-writer");
     MockHttpServletResponse response = new MockHttpServletResponse();
     AtomicBoolean called = new AtomicBoolean();
     openFilter().doFilter(request, response, (req, res) -> called.set(true));
-    assertTrue(called.get());
+    assertEquals(401, response.getStatus());
+    assertTrue(response.getContentAsString().contains("NO_IDENTITY"));
+    assertTrue(!called.get());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  @Test
+  void staleLeafDenied() throws Exception {
+    X509Certificate leaf = validLeaf("CN=ledger-writer");
+    when(leaf.getNotBefore())
+        .thenReturn(Date.from(Instant.now().minus(Duration.ofDays(200))));
+    MockHttpServletRequest request = requestWithChain(new X509Certificate[] {leaf});
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicBoolean called = new AtomicBoolean();
+    openFilter().doFilter(request, response, (req, res) -> called.set(true));
+    assertEquals(401, response.getStatus());
+    assertTrue(response.getContentAsString().contains("NO_IDENTITY"));
+    assertTrue(!called.get());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  @Test
+  void nullNotBeforeDenied() throws Exception {
+    X509Certificate leaf = validLeaf("CN=ledger-writer");
+    when(leaf.getNotBefore()).thenReturn(null);
+    MockHttpServletRequest request = requestWithChain(new X509Certificate[] {leaf});
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicBoolean called = new AtomicBoolean();
+    openFilter().doFilter(request, response, (req, res) -> called.set(true));
+    assertEquals(401, response.getStatus());
+    assertTrue(response.getContentAsString().contains("NO_IDENTITY"));
+    assertTrue(!called.get());
+  }
+
+  @Test
+  void unknownIssuerDenied() throws Exception {
+    X509Certificate leaf = validLeaf("CN=ledger-writer");
+    MockHttpServletRequest request = requestWithChain(new X509Certificate[] {leaf});
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    AtomicBoolean called = new AtomicBoolean();
+    openFilter().doFilter(request, response, (req, res) -> called.set(true));
+    assertEquals(401, response.getStatus());
+    assertTrue(response.getContentAsString().contains("NO_IDENTITY"));
+    assertTrue(!called.get());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
   }
 
   @Test

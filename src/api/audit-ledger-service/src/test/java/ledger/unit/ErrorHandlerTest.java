@@ -3,11 +3,12 @@ package ledger.unit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import jakarta.validation.ConstraintViolationException;
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.Map;
 import java.util.UUID;
@@ -151,19 +152,52 @@ class ErrorHandlerTest {
     }
 
     @Test
-    void genericExceptionFallsBackTo503() {
+    void genericExceptionMaps500() {
         ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleUnknown(
                 new IllegalStateException("boom"), requestWith("c-12"));
-        assertBody(res, HttpStatus.SERVICE_UNAVAILABLE, "RETRYABLE_FAULT",
-                "Transient fault. Retry the request.", "c-12");
+        assertBody(res, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_FAULT",
+                "Internal fault occurred.", "c-12");
     }
 
     @Test
-    void frameworkErrorResponsePassesThroughWithItsStatus() {
+    void frameworkErrorKeepsCodedBodyAndCorrelation() {
         ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleUnknown(
                 new HttpRequestMethodNotSupportedException("POST"), requestWith("c-13"));
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, res.getStatusCode());
-        assertNull(res.getBody());
+        assertNotNull(res.getBody());
+        assertEquals("METHOD_NOT_ALLOWED", res.getBody().code());
+        assertEquals("Method not allowed.", res.getBody().message());
+        assertEquals("c-13", res.getBody().correlationId());
+    }
+
+    @Test
+    void sqlExceptionMaps500NotInternal() {
+        SQLException sqlEx = new SQLException(
+                "Duplicate entry 'x' for key 'PRIMARY' hunter2 password=secret");
+        ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleUnknown(
+                sqlEx, requestWith("c-14"));
+        assertBody(res, HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_FAULT",
+                "Internal fault occurred.", "c-14");
+        String combined = (res.getBody().code() + " " + res.getBody().message()
+                + " " + res.getBody().correlationId()).toLowerCase();
+        assertFalse(combined.contains("hunter2"));
+        assertFalse(combined.contains("duplicate"));
+        assertFalse(combined.contains("password"));
+    }
+
+    @Test
+    void hostileCorrelationHeaderIsSanitized() {
+        String nasty = "evil; DROP TABLE audit -- hunter2 <script>alert(1)</script>";
+        ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleNoIdentity(
+                new ErrorHandler.NoIdentityException(), requestWith(nasty));
+        assertNotNull(res.getBody());
+        String correlation = res.getBody().correlationId();
+        assertNotNull(correlation);
+        assertNotEquals(nasty, correlation);
+        assertFalse(correlation.contains("DROP"));
+        assertFalse(correlation.contains(" "));
+        assertFalse(correlation.contains(";"));
+        assertFalse(correlation.contains("<"));
     }
 
     @Test
@@ -242,6 +276,6 @@ class ErrorHandlerTest {
                 "authorization", "secret"}) {
             assertFalse(combined.contains(leak), "leaked: " + leak);
         }
-        assertEquals("Transient fault. Retry the request.", res.getBody().message());
+        assertEquals("Internal fault occurred.", res.getBody().message());
     }
 }

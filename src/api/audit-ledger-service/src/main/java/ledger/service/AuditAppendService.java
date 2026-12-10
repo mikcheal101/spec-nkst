@@ -1,22 +1,21 @@
 package ledger.service;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import jakarta.annotation.PostConstruct;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import ledger.config.ErrorHandler;
 import ledger.domain.AuditEvent;
 import ledger.domain.LedgerClock;
 import ledger.repository.AuditEventRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class AuditAppendService {
@@ -25,6 +24,7 @@ public class AuditAppendService {
   private final LedgerClock clock;
   private final ObjectMapper mapper = new ObjectMapper();
   private volatile String head;
+  private volatile boolean initialized;
   public record AppendCommand(UUID eventId, Long churchId, String producerName, String eventType, String actorId, String actorRole, String actorScope, AuditEvent.TargetType targetType, String targetId, AuditEvent.Category category, String action, String sourceService, UUID correlationId, AuditEvent.Outcome outcome, Instant occurredAt, Integer schemaVersion, String idempotencyKey, String beforeJson, String afterJson) {
   }
   public record AppendResult(AuditEvent event, boolean created) {
@@ -41,8 +41,9 @@ public class AuditAppendService {
     this.head = GENESIS;
   }
   @Transactional
-  public synchronized AppendResult append(AppendCommand cmd) {
+  public synchronized AppendResult append(final AppendCommand cmd) {
     require(cmd);
+    requireInitialized();
     UUID id = cmd.eventId() == null ? UUID.randomUUID() : cmd.eventId();
     String key = cmd.idempotencyKey().trim();
     var byKey = events.findByIdempotencyKey(key);
@@ -52,12 +53,18 @@ public class AuditAppendService {
     if (events.findByEventId(id).isPresent()) {
       throw new ErrorHandler.EventIdConflictException();
     }
-    Instant serverTs = clock.now();
     String prior = head;
-    String hash = sha256Hex(canonical(id, serverTs, cmd, key, prior));
-    AuditEvent saved = events.save(new AuditEvent(id, serverTs, cmd.occurredAt(), cmd.churchId(), cmd.producerName(), cmd.eventType(), cmd.actorId(), cmd.actorRole(), cmd.actorScope(), cmd.targetType(), cmd.targetId(), cmd.category(), cmd.action(), cmd.sourceService(), cmd.correlationId(), cmd.outcome(), cmd.schemaVersion(), key, cmd.beforeJson(), cmd.afterJson(), prior, hash));
+    AuditEvent draft = buildEvent(cmd, id, clock.now(), key, prior, null);
+    String hash = IntegrityVerifier.chainHash(prior, draft);
+    AuditEvent stored;
+    try {
+      stored = events.save(buildEvent(cmd, id, draft.getServerTs(), key, prior, hash));
+    } catch (DataIntegrityViolationException conflict) {
+      AuditEvent raced = new IdempotencyService(events).resolveRace(key, conflict);
+      return new AppendResult(raced, false);
+    }
     head = hash;
-    return new AppendResult(saved, true);
+    return new AppendResult(stored, true);
   }
   @Transactional
   public AppendOutcome append(JsonNode body, String idempotencyKey, String subject) {
@@ -75,10 +82,45 @@ public class AuditAppendService {
   public String lastHash() {
     return head;
   }
-  public synchronized void restore(String stored) {
+  public synchronized void restore(final String stored) {
     if (GENESIS.equals(head) && stored != null && !stored.isBlank()) {
       head = stored;
     }
+  }
+  // Loads the chain head and clock at startup. Production calls this via
+  // PostConstruct; direct construction stays uninitialized until init runs.
+  @PostConstruct
+  public synchronized void initializeChain() {
+    Optional<AuditEvent> latest = events.findTopByOrderByLedgerSequenceDesc();
+    if (latest.isPresent()) {
+      head = latest.get().getEventHash();
+      clock.restore(latest.get().getServerTs());
+    } else {
+      head = GENESIS;
+    }
+    initialized = true;
+  }
+  // Alias for initializeChain. Tests and operators use this short name.
+  public synchronized void init() {
+    initializeChain();
+  }
+  // Refuses appends before init so a restart never forks from GENESIS.
+  // Maps to RETRYABLE_FAULT (503): the caller retries after startup.
+  private void requireInitialized() {
+    if (!initialized) {
+      throw new ErrorHandler.RetryableFaultException();
+    }
+  }
+  // Builds one ledger row. Hash stays with IntegrityVerifier only.
+  private AuditEvent buildEvent(final AppendCommand cmd, final UUID id,
+      final Instant serverTs, final String key, final String prior,
+      final String hash) {
+    return new AuditEvent(id, serverTs, cmd.occurredAt(), cmd.churchId(),
+        cmd.producerName(), cmd.eventType(), cmd.actorId(), cmd.actorRole(),
+        cmd.actorScope(), cmd.targetType(), cmd.targetId(), cmd.category(),
+        cmd.action(), cmd.sourceService(), cmd.correlationId(), cmd.outcome(),
+        cmd.schemaVersion(), key, cmd.beforeJson(), cmd.afterJson(), prior,
+        hash);
   }
   private AppendCommand commandFrom(JsonNode body, String key, String subject) {
     try {
@@ -122,49 +164,12 @@ public class AuditAppendService {
     if (cmd.schemaVersion() == null) throw new ErrorHandler.ValidationFailedException("schemaVersion");
     if (blank(cmd.idempotencyKey())) throw new ErrorHandler.ValidationFailedException("idempotencyKey");
   }
-  private String canonical(UUID id, Instant serverTs, AppendCommand cmd, String key, String prior) {
-    StringBuilder out = new StringBuilder(512);
-    out.append(prior).append('|');
-    out.append(id).append('|');
-    out.append(serverTs).append('|');
-    out.append(text(cmd.occurredAt())).append('|');
-    out.append(text(cmd.churchId())).append('|');
-    out.append(text(cmd.producerName())).append('|');
-    out.append(text(cmd.eventType())).append('|');
-    out.append(text(cmd.actorId())).append('|');
-    out.append(text(cmd.actorRole())).append('|');
-    out.append(text(cmd.actorScope())).append('|');
-    out.append(text(cmd.targetType())).append('|');
-    out.append(text(cmd.targetId())).append('|');
-    out.append(text(cmd.category())).append('|');
-    out.append(text(cmd.action())).append('|');
-    out.append(text(cmd.sourceService())).append('|');
-    out.append(text(cmd.correlationId())).append('|');
-    out.append(text(cmd.outcome())).append('|');
-    out.append(text(cmd.schemaVersion())).append('|');
-    out.append(key).append('|');
-    out.append(text(cmd.beforeJson())).append('|');
-    out.append(text(cmd.afterJson()));
-    return out.toString();
-  }
-  private String sha256Hex(String text) {
-    try {
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] raw = digest.digest(text.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(raw);
-    } catch (NoSuchAlgorithmException ex) {
-      throw new IllegalStateException("SHA-256 unavailable", ex);
-    }
-  }
-  private static String req(JsonNode body, String name) {
+  private static String req(final JsonNode body, final String name) {
     String raw = body.path(name).asText(null);
     if (raw == null || raw.trim().isEmpty()) throw new ErrorHandler.ValidationFailedException(name);
     return raw.trim();
   }
   private static boolean blank(String value) {
     return value == null || value.trim().isEmpty();
-  }
-  private static String text(Object value) {
-    return value == null ? "" : value.toString();
   }
 }

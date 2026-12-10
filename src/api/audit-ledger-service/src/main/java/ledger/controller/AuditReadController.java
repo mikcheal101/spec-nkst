@@ -87,6 +87,9 @@ public class AuditReadController {
   }
 
   /** Lists one church scope for a direct caller. Denial returns a status, never throws. */
+  // Intentionally closed for ROLE_SERVICE-only callers: the mTLS filter mints no church
+  // scope, so service identities deny closed with 403 here. Never trust client-supplied
+  // scope to reopen this; reads reopen only with a server-side scope source.
   public ResponseEntity<JsonNode> list(String churchId,
       ScopeResolver.VerifiedCaller caller) {
     try {

@@ -1,6 +1,8 @@
 package ledger.messaging;
 
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -17,6 +19,8 @@ public class OutboxRelay {
 
     static final String REPLAY_SIGNAL_TOPIC = "audit-ledger-replay-signal";
 
+    private static final Logger LOG = LoggerFactory.getLogger(OutboxRelay.class);
+
     private final KafkaTemplate<String, String> signals;
 
     public OutboxRelay(KafkaTemplate<String, String> signals) {
@@ -29,7 +33,10 @@ public class OutboxRelay {
             TransactionSynchronizationManager.registerSynchronization(afterCommit(idempotencyKey, correlationId));
             return;
         }
-        sendSignal(idempotencyKey, correlationId);
+        // Fail closed: sending now could publish before the row commits, so
+        // call sites must run inside a @Transactional boundary.
+        LOG.warn("OUTBOX_NO_TRANSACTION keyHash={}", idempotencyKey.hashCode());
+        throw new IllegalStateException("Outbox publish requires an active transaction");
     }
 
     public void sendSignal(String idempotencyKey, String correlationId) {

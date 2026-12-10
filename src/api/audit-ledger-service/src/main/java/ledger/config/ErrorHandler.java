@@ -140,13 +140,22 @@ public class ErrorHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnknown(Exception ex, HttpServletRequest req) {
-        if (ex instanceof org.springframework.web.ErrorResponse framework) {
-            return ResponseEntity.status(framework.getStatusCode()).build();
-        }
+    public ResponseEntity<ErrorHandler.ErrorResponse> handleUnknown(Exception ex, HttpServletRequest req) {
         String correlationId = resolveCorrelation(req);
-        LOG.warn("code=RETRYABLE_FAULT correlation={} type={}", correlationId, ex.getClass().getSimpleName());
-        return reply(HttpStatus.SERVICE_UNAVAILABLE, "RETRYABLE_FAULT", correlationId);
+        if (ex instanceof org.springframework.web.ErrorResponse framework) {
+            HttpStatus status = HttpStatus.resolve(framework.getStatusCode().value());
+            HttpStatus resolved = status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR;
+            String code = resolved.name();
+            LOG.warn("code={} correlation={} type={}", code, correlationId, ex.getClass().getSimpleName());
+            return ResponseEntity.status(framework.getStatusCode())
+                    .body(new ErrorResponse(code, messageFor(code), correlationId));
+        }
+        if (ex instanceof RetryableFaultException) {
+            LOG.warn("code=RETRYABLE_FAULT correlation={}", correlationId);
+            return reply(HttpStatus.SERVICE_UNAVAILABLE, "RETRYABLE_FAULT", correlationId);
+        }
+        LOG.warn("code=INTERNAL_FAULT correlation={} type={}", correlationId, ex.getClass().getSimpleName());
+        return reply(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_FAULT", correlationId);
     }
 
     private ResponseEntity<ErrorResponse> reply(HttpStatus status, String code, String correlationId) {
@@ -156,11 +165,17 @@ public class ErrorHandler {
     private String resolveCorrelation(HttpServletRequest request) {
         String header = request != null ? request.getHeader(CORRELATION_HEADER) : null;
         if (header != null && !header.isBlank()) {
-            return header;
+            String safe = ExceptionScrubber.safeCorrelationId(header);
+            if (!"unknown".equals(safe)) {
+                return safe;
+            }
         }
         String mdc = MDC.get("correlationId");
         if (mdc != null && !mdc.isBlank()) {
-            return mdc;
+            String safeMdc = ExceptionScrubber.safeCorrelationId(mdc);
+            if (!"unknown".equals(safeMdc)) {
+                return safeMdc;
+            }
         }
         return UUID.randomUUID().toString();
     }
@@ -174,6 +189,8 @@ public class ErrorHandler {
             case "KEY_CONFLICT" -> "Idempotency key already exists.";
             case "EVENT_ID_CONFLICT" -> "Event identifier already exists.";
             case "RATE_EXCEEDED" -> "Ingest rate limit exceeded.";
+            case "INTERNAL_FAULT" -> "Internal fault occurred.";
+            case "METHOD_NOT_ALLOWED" -> "Method not allowed.";
             default -> "Transient fault. Retry the request.";
         };
     }

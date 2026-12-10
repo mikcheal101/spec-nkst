@@ -9,6 +9,7 @@ import ledger.service.AuditAppendService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
@@ -58,8 +59,7 @@ public final class AuditEventConsumer {
     }
     try {
       if (events.findByIdempotencyKey(key).isPresent()) {
-        LOG.info("code=DUPLICATE_SKIPPED correlation={}", correlationOf(record.value()));
-        ack(acknowledgment);
+        ackDuplicate(record, acknowledgment);
         return;
       }
       AuditAppendService.AppendOutcome outcome = appends.append(record.value(), key, producerOf(record));
@@ -68,6 +68,10 @@ public final class AuditEventConsumer {
     } catch (ErrorHandler.ValidationFailedException | ErrorHandler.EventIdConflictException ex) {
       LOG.warn("code=VALIDATION_FAILED correlation={}", correlationOf(record.value()));
       ack(acknowledgment);
+    } catch (ErrorHandler.KeyConflictException ex) {
+      ackDuplicate(record, acknowledgment);
+    } catch (DataIntegrityViolationException ex) {
+      handleStorageRace(key, record, acknowledgment, ex);
     }
   }
 
@@ -124,6 +128,20 @@ public final class AuditEventConsumer {
   private void ack(Acknowledgment acknowledgment) {
     if (acknowledgment != null) {
       acknowledgment.acknowledge();
+    }
+  }
+
+  private void ackDuplicate(ConsumerRecord<String, JsonNode> record, Acknowledgment acknowledgment) {
+    LOG.info("code=DUPLICATE_SKIPPED correlation={}", correlationOf(record.value()));
+    ack(acknowledgment);
+  }
+
+  private void handleStorageRace(String key, ConsumerRecord<String, JsonNode> record,
+      Acknowledgment acknowledgment, DataIntegrityViolationException ex) {
+    if (events.findByIdempotencyKey(key).isPresent()) {
+      ackDuplicate(record, acknowledgment);
+    } else {
+      throw ex;
     }
   }
 }

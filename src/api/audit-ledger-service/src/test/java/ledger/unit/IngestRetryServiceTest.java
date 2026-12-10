@@ -1,6 +1,8 @@
 package ledger.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,6 +26,7 @@ import ledger.repository.AuditEventRepository;
 import ledger.service.IngestRetryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 // Covers bounded retry, fallback buffer, and ordered replay with fake ports.
 class IngestRetryServiceTest {
@@ -55,6 +58,11 @@ class IngestRetryServiceTest {
     @Override
     public Optional<AuditEvent> findByIdempotencyKey(String idempotencyKey) {
       return Optional.ofNullable(byKey.get(idempotencyKey));
+    }
+
+    @Override
+    public Optional<AuditEvent> findTopByOrderByLedgerSequenceDesc() {
+      return Optional.empty();
     }
   }
 
@@ -176,8 +184,9 @@ class IngestRetryServiceTest {
         ErrorHandler.ScopeDeniedException::new,
         ErrorHandler.KeyConflictException::new,
         ErrorHandler.EventIdConflictException::new,
-        ErrorHandler.RateExceededException::new);
-    assertEquals(7, faults.size());
+        ErrorHandler.RateExceededException::new,
+        () -> new DataIntegrityViolationException("uk_fallback_idempotency"));
+    assertEquals(8, faults.size());
     for (Supplier<RuntimeException> fault : faults) {
       AtomicInteger runs = new AtomicInteger();
       RuntimeException failure = fault.get();
@@ -200,15 +209,34 @@ class IngestRetryServiceTest {
   }
 
   @Test
-  void bufferSavesExhaustedRecord() {
+  void bufferStartsRetryableWithBackoffDueTime() {
     UUID correlation = UUID.randomUUID();
+    Instant before = Instant.now();
     FallbackRecord saved = service.buffer("key-9", "{\"op\":\"x\"}", 7L, correlation);
-    assertTrue(saved.isExhausted());
-    assertEquals(FallbackRecord.MAX_ATTEMPTS, saved.getAttemptCount());
+    assertNotNull(saved);
+    assertEquals(0, saved.getAttemptCount());
+    assertTrue(saved.canRetry());
+    assertFalse(saved.isExhausted());
+    assertNotNull(saved.getNextRetryTime());
+    assertFalse(saved.getNextRetryTime().isBefore(before));
     assertEquals("key-9", saved.getIdempotencyKey());
     assertEquals(7L, saved.getLedgerIntentSequence());
     assertEquals(correlation, saved.getCorrelationId());
     assertTrue(store.contains("key-9"));
+  }
+
+  @Test
+  void bufferSkipsDuplicateKeyViolation() {
+    service.setFallbackStore(failingStore(new DataIntegrityViolationException("duplicate")));
+    assertNull(service.buffer("dup-key", "{\"op\":\"x\"}", 1L, UUID.randomUUID()));
+  }
+
+  @Test
+  void bufferPropagatesNonDuplicateFailures() {
+    service.setFallbackStore(failingStore(new IllegalStateException("outage")));
+    assertThrows(IllegalStateException.class,
+        () -> service.buffer("key-x", "{\"op\":\"x\"}", 1L, UUID.randomUUID()));
+    assertFalse(store.contains("key-x"));
   }
 
   @Test
@@ -240,6 +268,24 @@ class IngestRetryServiceTest {
 
   private static FallbackRecord record(String key, long sequence) {
     return new FallbackRecord(null, key, "{\"op\":\"x\"}", sequence, UUID.randomUUID(), Instant.now());
+  }
+
+  private static IngestRetryService.FallbackStore failingStore(RuntimeException failure) {
+    return new IngestRetryService.FallbackStore() {
+      @Override
+      public FallbackRecord save(FallbackRecord record) {
+        throw failure;
+      }
+
+      @Override
+      public List<FallbackRecord> findOrdered(int limit) {
+        return List.of();
+      }
+
+      @Override
+      public void delete(FallbackRecord record) {
+      }
+    };
   }
 
   private static AuditEvent eventFor(String key) {

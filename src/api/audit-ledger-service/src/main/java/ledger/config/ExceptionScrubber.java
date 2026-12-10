@@ -1,8 +1,8 @@
 package ledger.config;
 
 import jakarta.validation.ConstraintViolationException;
-import java.util.Locale;
-import java.util.Set;
+import java.util.regex.Pattern;
+import ledger.domain.RedactionService;
 import org.slf4j.Logger;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -22,10 +22,22 @@ public final class ExceptionScrubber {
     private static final int MAX_FIELD_LENGTH = 64;
     private static final int MAX_CORRELATION_LENGTH = 64;
 
-    private static final Set<String> SENSITIVE_TOKENS = Set.of(
-            "password", "passwd", "pwd", "secret", "token",
-            "apikey", "api-key", "accesskey", "clientsecret",
-            "credential", "privatekey", "refreshtoken", "authorization");
+    // Secret-bearing name fragments, mirroring RedactionService (with credential).
+    private static final String SENSITIVE_NAME_ALTERNATION = "password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|"
+            + "client[_-]?secret|credential|private[_-]?key|refresh[_-]?token|session[_-]?token|id[_-]?token|authorization|bearer";
+
+    // Standalone secret shapes, mirroring RedactionService.
+    private static final Pattern SECRET_VALUE_PATTERN = Pattern.compile(
+            "-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+|"
+            + "(?i)(bearer [A-Za-z0-9\\-._~+/=]+|sk_(live|test)_[A-Za-z0-9]+|ghp_[A-Za-z0-9]+|gho_[A-Za-z0-9]+|xox[bap]-[A-Za-z0-9-]+)");
+
+    // Named pairs with an equals or colon separator and optional quotes.
+    private static final Pattern NAMED_SECRET_PATTERN = Pattern.compile("(?i)([\"']?)("
+            + SENSITIVE_NAME_ALTERNATION + ")([\"']?)(\\s*[=:]\\s*)([\"']?)[^\\s\"',}]+");
+
+    // Bare pairs with no separator, such as "user secret hunter2".
+    private static final Pattern BARE_SECRET_PATTERN = Pattern.compile("(?i)\\b("
+            + SENSITIVE_NAME_ALTERNATION + ")\\s+[^\\s=:,\"'{}]+");
 
     private ExceptionScrubber() {
     }
@@ -61,15 +73,9 @@ public final class ExceptionScrubber {
         if (raw == null) {
             return REDACTED;
         }
-        String scrubbed = raw.replaceAll("(?i)(password|passwd|pwd|secret|token|apikey|api_key|access_token|refresh_token)\\s*=\\s*\\S+",
-            "$1=" + REDACTED);
-        for (String token : SENSITIVE_TOKENS) {
-            if (scrubbed.toLowerCase(java.util.Locale.ROOT).contains(token)) {
-                scrubbed = scrubbed + " " + REDACTED;
-                break;
-            }
-        }
-        return scrubbed;
+        String scrubbed = SECRET_VALUE_PATTERN.matcher(raw).replaceAll(REDACTED);
+        scrubbed = NAMED_SECRET_PATTERN.matcher(scrubbed).replaceAll("$1$2$3$4$5" + REDACTED);
+        return BARE_SECRET_PATTERN.matcher(scrubbed).replaceAll("$1 " + REDACTED);
     }
 
     /**
@@ -181,20 +187,12 @@ public final class ExceptionScrubber {
 
     /**
      * Checks whether a field name denotes a secret-bearing value.
+     * It delegates to RedactionService so both gates share one list.
      *
      * @param name the field name, may be null
      * @return true when the name matches a secret token
      */
     public static boolean isSensitiveName(String name) {
-        if (name == null || name.isBlank()) {
-            return false;
-        }
-        String lower = name.toLowerCase(Locale.ROOT);
-        for (String token : SENSITIVE_TOKENS) {
-            if (lower.contains(token)) {
-                return true;
-            }
-        }
-        return false;
+        return RedactionService.isSensitiveName(name);
     }
 }

@@ -39,4 +39,11 @@ public interface AuditEventRepository extends Repository<AuditEvent, Long> {
    * @return the record when present
    */
   Optional<AuditEvent> findByIdempotencyKey(String idempotencyKey);
+
+  /**
+   * Find the head of the chain: the record with the highest ledger sequence.
+   * The service loads the head hash and clock from this row at startup.
+   * @return the latest record when the ledger is non-empty
+   */
+  Optional<AuditEvent> findTopByOrderByLedgerSequenceDesc();
 }

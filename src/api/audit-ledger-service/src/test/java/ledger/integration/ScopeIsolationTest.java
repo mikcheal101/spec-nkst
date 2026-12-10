@@ -10,6 +10,7 @@ import java.sql.Statement;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import ledger.controller.AuditReadController;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
@@ -53,6 +54,10 @@ class ScopeIsolationTest {
 
   static EntityManagerFactory entities;
   static ScopedAuditQuery scoped;
+
+  // Seed chain state: first row takes GENESIS, later rows chain forward.
+  static String lastPrior = "GENESIS";
+  static final AtomicInteger insertCount = new AtomicInteger(0);
 
   @BeforeAll
   static void createSchemaAndSeed() throws Exception {
@@ -181,6 +186,8 @@ class ScopeIsolationTest {
   }
 
   static void insertEvent(String churchId, String actorId, String action) throws Exception {
+    // Chain distinct priors: V4 enforces UNIQUE(prior_hash) on the ledger.
+    String prior = "GENESIS".equals(lastPrior) ? "GENESIS" : lastPrior;
     try (Connection conn = open();
         PreparedStatement insert = conn.prepareStatement("INSERT INTO audit_event"
             + " (event_id, server_ts, occurred_at, church_id, producer_name, event_type,"
@@ -189,13 +196,15 @@ class ScopeIsolationTest {
             + " prior_hash, event_hash)"
             + " VALUES (?, NOW(6), NOW(6), ?, 'seed-service', 'seed.event',"
             + " ?, 'SEED', 'MEMBER', 'member-1', 'DOMAIN', ?,"
-            + " 'seed-service', 'SUCCESS', 1, ?, 'GENESIS', 'seed')")) {
+            + " 'seed-service', 'SUCCESS', 1, ?, ?, 'seed')")) {
       insert.setString(1, UUID.randomUUID().toString());
       insert.setLong(2, Long.parseLong(churchId));
       insert.setString(3, actorId);
       insert.setString(4, action);
       insert.setString(5, "idem-" + UUID.randomUUID());
+      insert.setString(6, prior);
       assertEquals(1, insert.executeUpdate());
+      lastPrior = "seed-prior-" + insertCount.incrementAndGet();
     }
   }
 

@@ -12,6 +12,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import ledger.domain.AuditEvent;
+import ledger.config.ErrorHandler;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
 import org.flywaydb.core.Flyway;
@@ -98,12 +99,17 @@ class ScopedAuditQueryFiltersTest {
     t2 = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MILLIS);
     corrA = UUID.randomUUID();
     corrB = UUID.randomUUID();
+    // V4 makes prior_hash unique: each seed row chains a distinct prior hash
+    // instead of repeating the single genesis value.
     eventA = insert(101L, "alice", AuditEvent.TargetType.MEMBER, "m-1",
-        AuditEvent.Category.DOMAIN, "member.create", AuditEvent.Outcome.SUCCESS, corrA, t1);
+        AuditEvent.Category.DOMAIN, "member.create", AuditEvent.Outcome.SUCCESS, corrA, t1,
+        "GENESIS");
     insert(101L, "bob", AuditEvent.TargetType.ROLE, "r-9",
-        AuditEvent.Category.ROLE, "role.update", AuditEvent.Outcome.DENIED, corrB, t2);
+        AuditEvent.Category.ROLE, "role.update", AuditEvent.Outcome.DENIED, corrB, t2,
+        "seed-prior-b");
     insert(202L, "alice", AuditEvent.TargetType.MEMBER, "m-1",
-        AuditEvent.Category.DOMAIN, "member.create", AuditEvent.Outcome.SUCCESS, corrA, t1);
+        AuditEvent.Category.DOMAIN, "member.create", AuditEvent.Outcome.SUCCESS, corrA, t1,
+        "seed-prior-c");
   }
 
   @Test
@@ -169,8 +175,12 @@ class ScopedAuditQueryFiltersTest {
   void invertedRangeThrows() {
     ScopedAuditQuery q = query();
     var bad = f(null, null, null, null, null, null, null, t2, t1, null);
-    assertThrows(IllegalArgumentException.class, () -> q.list(CALLER, bad, 0, 10));
-    assertThrows(IllegalArgumentException.class, () -> q.count(CALLER, bad));
+    ErrorHandler.ValidationFailedException listFailed = assertThrows(
+        ErrorHandler.ValidationFailedException.class, () -> q.list(CALLER, bad, 0, 10));
+    ErrorHandler.ValidationFailedException countFailed = assertThrows(
+        ErrorHandler.ValidationFailedException.class, () -> q.count(CALLER, bad));
+    assertEquals("to", listFailed.fieldName());
+    assertEquals("to", countFailed.fieldName());
   }
 
   @Test
@@ -214,7 +224,7 @@ class ScopedAuditQueryFiltersTest {
 
   static UUID insert(long churchId, String actorId, AuditEvent.TargetType targetType, String targetId,
       AuditEvent.Category category, String action, AuditEvent.Outcome outcome,
-      UUID correlationId, Instant serverTs) throws Exception {
+      UUID correlationId, Instant serverTs, String priorHash) throws Exception {
     UUID eventId = UUID.randomUUID();
     try (Connection conn = open();
         PreparedStatement insert = conn.prepareStatement("INSERT INTO audit_event"
@@ -224,7 +234,7 @@ class ScopedAuditQueryFiltersTest {
             + " prior_hash, event_hash)"
             + " VALUES (?, ?, ?, ?, 'seed-service', 'seed.event',"
             + " ?, 'SEED', ?, ?, ?, ?,"
-            + " 'seed-service', ?, ?, 1, ?, 'GENESIS', 'seed')")) {
+            + " 'seed-service', ?, ?, 1, ?, ?, 'seed')")) {
       insert.setString(1, eventId.toString());
       insert.setTimestamp(2, Timestamp.from(serverTs));
       insert.setTimestamp(3, Timestamp.from(serverTs));
@@ -237,6 +247,7 @@ class ScopedAuditQueryFiltersTest {
       insert.setString(10, correlationId.toString());
       insert.setString(11, outcome.name());
       insert.setString(12, "idem-" + UUID.randomUUID());
+      insert.setString(13, priorHash);
       assertEquals(1, insert.executeUpdate());
     }
     return eventId;

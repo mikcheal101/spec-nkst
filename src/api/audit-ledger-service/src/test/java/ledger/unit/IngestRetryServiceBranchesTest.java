@@ -50,6 +50,11 @@ class IngestRetryServiceBranchesTest {
     public Optional<AuditEvent> findByIdempotencyKey(String idempotencyKey) {
       return keys.contains(idempotencyKey) ? Optional.of(eventFor(idempotencyKey)) : Optional.empty();
     }
+
+    @Override
+    public Optional<AuditEvent> findTopByOrderByLedgerSequenceDesc() {
+      return Optional.empty();
+    }
   }
 
   static final class FakeStore implements IngestRetryService.FallbackStore {
@@ -61,7 +66,8 @@ class IngestRetryServiceBranchesTest {
     @Override
     public FallbackRecord save(FallbackRecord record) {
       if (failOnSave) {
-        throw new ErrorHandler.RetryableFaultException();
+        // Duplicate-key shape: the only save fault buffer() swallows.
+        throw new org.springframework.dao.DuplicateKeyException("duplicate key");
       }
       ordered.add(record);
       return record;

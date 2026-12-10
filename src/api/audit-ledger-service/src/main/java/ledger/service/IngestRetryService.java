@@ -8,6 +8,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import ledger.config.ErrorHandler;
 import ledger.domain.FallbackRecord;
 import ledger.repository.AuditEventRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,14 +111,13 @@ public class IngestRetryService {
     if (events.findByIdempotencyKey(key.trim()).isPresent()) {
       return null;
     }
+    // Fresh rows start retryable at attempt 0 with a backoff due time.
+    Instant due = Instant.now().plusMillis(computeDelayMs(1));
     FallbackRecord record = new FallbackRecord(null, key.trim(), intent,
-        sequence, correlation, Instant.now());
-    while (!record.isExhausted()) {
-      record.incrementAttempt();
-    }
+        sequence, correlation, due);
     try {
       return store.save(record);
-    } catch (RuntimeException duplicate) {
+    } catch (DataIntegrityViolationException duplicate) {
       LOG.warn("INGEST_BUFFER_DUPLICATE keyHash={}", key.trim().hashCode());
       return null;
     }
@@ -165,6 +165,8 @@ public class IngestRetryService {
     }
   }
 
+  // Integrity violations must not retry: the row already exists, so callers
+  // buffer directly instead of burning attempts on a poison intent.
   private static boolean isRetryable(RuntimeException failure) {
     return !(failure instanceof ErrorHandler.ValidationFailedException
         || failure instanceof ErrorHandler.NoIdentityException
@@ -172,7 +174,8 @@ public class IngestRetryService {
         || failure instanceof ErrorHandler.ScopeDeniedException
         || failure instanceof ErrorHandler.KeyConflictException
         || failure instanceof ErrorHandler.EventIdConflictException
-        || failure instanceof ErrorHandler.RateExceededException);
+        || failure instanceof ErrorHandler.RateExceededException
+        || failure instanceof DataIntegrityViolationException);
   }
 
   private static boolean blank(String value) {

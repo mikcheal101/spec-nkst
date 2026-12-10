@@ -6,10 +6,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import ledger.config.ErrorHandler;
+import ledger.controller.AuditPagePolicy;
 import ledger.domain.AuditEvent;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
@@ -20,8 +22,11 @@ import org.springframework.stereotype.Service;
 @Service
 public final class AuditReadService {
 
-  static final int MAX_PAGE_SIZE = 100;
-  static final int DEFAULT_PAGE_SIZE = 20;
+  // Cursor pagination is not part of the read contract. Offset/page resolved
+  // by AuditPagePolicy is the single paging mechanism, so cursor-shaped
+  // params fail closed with 400 instead of being silently ignored.
+  private static final Set<String> REJECTED_CURSOR_KEYS =
+      Set.of("cursor", "after_sequence", "afterSequence");
 
   private final ScopedAuditQuery scoped;
   private final RedactionEgressHook egress;
@@ -88,19 +93,26 @@ public final class AuditReadService {
     return presenter.pageOf(items, scoped.count(single, parsed), window[0], window[1]);
   }
 
+  // Probes the full grant cover set before returning. Every granted church
+  // is queried even after a hit, so response timing does not reveal which
+  // church owns the event.
   public JsonNode readByIdAsSuperAdmin(String eventId, String superAdminId) {
     requireWiring();
     UUID id = AuditReadGuard.eventUuid(eventId);
     SuperAdminGrantStore.SuperAdminGrant grant =
         grants.requireGrant(AuditReadGuard.subjectOf(superAdminId), null);
+    AuditEvent found = null;
     for (String church : grant.churchIds()) {
-      var found = scoped.findByEventIdInScope(
+      Optional<AuditEvent> hit = scoped.findByEventIdInScope(
           AuditReadGuard.singleChurch(grant.superAdminId(), church), id);
-      if (found.isPresent()) {
-        return presenter.snakeCase(egress.fromEvent(found.get()));
+      if (found == null && hit.isPresent()) {
+        found = hit.get();
       }
     }
-    throw new EventNotFoundException();
+    if (found == null) {
+      throw new EventNotFoundException();
+    }
+    return presenter.snakeCase(egress.fromEvent(found));
   }
 
   public JsonNode listAsSuperAdmin(Map<String, String> filters, String superAdminId) {
@@ -117,6 +129,7 @@ public final class AuditReadService {
   }
 
   private ScopedAuditQuery.Filters parsedFilters(Map<String, String> query) {
+    rejectCursorParams(query);
     Instant from = parsed(query, "from", Instant::parse);
     Instant to = parsed(query, "to", Instant::parse);
     if (from != null && to != null && from.isAfter(to)) {
@@ -143,19 +156,23 @@ public final class AuditReadService {
     }
   }
 
+  // Single paging policy lives in AuditPagePolicy.resolve: 400 on page/size
+  // below one, clamp to 100 above the maximum, defaults otherwise.
   private int[] windowOf(Map<String, String> query) {
     Integer page = parsed(query, "page", Integer::valueOf);
     Integer size = parsed(query, "size", Integer::valueOf);
-    if (page != null && page < 1) {
-      throw new ErrorHandler.ValidationFailedException("page");
+    AuditPagePolicy.PageWindow window = AuditPagePolicy.resolve(page, size);
+    return new int[] {window.page(), window.size(), window.offset()};
+  }
+
+  // Cursor pagination is unsupported, so cursor-shaped params fail closed
+  // with 400 instead of being silently dropped while afterSequence stays null.
+  private void rejectCursorParams(Map<String, String> query) {
+    for (String key : REJECTED_CURSOR_KEYS) {
+      if (query.containsKey(key)) {
+        throw new ErrorHandler.ValidationFailedException(key);
+      }
     }
-    if (size != null && size < 1) {
-      throw new ErrorHandler.ValidationFailedException("size");
-    }
-    int safeSize = size == null ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
-    int safePage = page == null ? 1 : page;
-    int offset = (int) Math.min((long) (safePage - 1) * safeSize, Integer.MAX_VALUE);
-    return new int[] {safePage, safeSize, offset};
   }
 
   private void requireWiring() {

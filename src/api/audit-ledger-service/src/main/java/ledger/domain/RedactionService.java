@@ -34,7 +34,9 @@ public final class RedactionService {
       "password", "passwd", "pwd", "secret", "token",
       "apikey", "accesskey", "clientsecret",
       "privatekey", "refreshtoken", "sessiontoken",
-      "idtoken", "authorization", "bearer");
+      "idtoken", "authorization", "bearer",
+      // A bare credential label holds a secret even with an unshaped value.
+      "credential");
 
   // Value shapes that mark a text value as secret.
   private static final Pattern SECRET_VALUE_PATTERN = Pattern.compile(

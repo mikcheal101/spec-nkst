@@ -39,6 +39,7 @@ class AuditAppendServiceValidationTest {
   void setUp() {
     events = mock(AuditEventRepository.class);
     service = new AuditAppendService(events, new LedgerClock());
+    service.initializeChain();
   }
 
   private static AppendCommand validCommand() {

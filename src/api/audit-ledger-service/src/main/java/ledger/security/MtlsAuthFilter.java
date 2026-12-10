@@ -1,12 +1,16 @@
 package ledger.security;
 
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
@@ -22,6 +26,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 /**
  * Verifies producer identity with mutual TLS (FR-030).
@@ -86,10 +94,8 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         if (chain != null && chain.length > 0) {
             return verifyChain(chain);
         }
-        if ("SUCCESS".equalsIgnoreCase(request.getHeader(VERIFIED_HEADER))) {
-            return normalize(request.getHeader(CN_HEADER));
-        }
-        if (chain == null && request.getHeader(CN_HEADER) == null) {
+        // The edge proxy must strip these headers; only trust them on the proxy connection.
+        if (!"SUCCESS".equalsIgnoreCase(request.getHeader(VERIFIED_HEADER))) {
             return null;
         }
         return normalize(request.getHeader(CN_HEADER));
@@ -102,7 +108,38 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         } catch (CertificateExpiredException | CertificateNotYetValidException e) {
             return null;
         }
+        if (isStale(leaf)) {
+            return null;
+        }
+        if (!isChainTrusted(chain)) {
+            return null;
+        }
         return normalize(leaf.getSubjectX500Principal().getName());
+    }
+
+    private boolean isStale(X509Certificate leaf) {
+        Date notBefore = leaf.getNotBefore();
+        if (notBefore == null) {
+            return true;
+        }
+        long ageMillis = System.currentTimeMillis() - notBefore.getTime();
+        return ageMillis > TimeUnit.DAYS.toMillis(maxCertAgeDays);
+    }
+
+    protected boolean isChainTrusted(X509Certificate[] chain) {
+        try {
+            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init((KeyStore) null);
+            for (TrustManager manager : tmf.getTrustManagers()) {
+                if (manager instanceof X509TrustManager trustManager) {
+                    trustManager.checkClientTrusted(chain, "RSA");
+                    return true;
+                }
+            }
+            return false;
+        } catch (GeneralSecurityException | RuntimeException e) {
+            return false;
+        }
     }
 
     String normalize(String raw) {

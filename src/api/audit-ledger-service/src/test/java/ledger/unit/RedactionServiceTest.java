@@ -57,7 +57,7 @@ class RedactionServiceTest {
     JsonNode redacted = RedactionService.redact(root);
 
     assertEquals(RedactionService.REDACTED,
-        redacted.path("credentials").path("password").asText());
+        redacted.path("account").path("password").asText());
     assertEquals(RedactionService.REDACTED,
         redacted.path("session").path("token").asText());
     assertEquals(RedactionService.REDACTED,
@@ -225,7 +225,7 @@ class RedactionServiceTest {
     session.put("username", "alice");
     session.set("nested", nested);
     ObjectNode root = mapper.createObjectNode();
-    root.set("credentials", credentials);
+    root.set("account", credentials);
     root.set("session", session);
     return root;
   }

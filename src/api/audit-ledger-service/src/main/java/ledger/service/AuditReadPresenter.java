@@ -34,7 +34,13 @@ public final class AuditReadPresenter {
     return pageNode;
   }
 
-  /** Converts one node tree to snake_case keys. It returns leaves unchanged. */
+  /**
+   * Converts one node tree to snake_case keys. It returns leaves unchanged.
+   * When two keys normalize to the same snake_case form (for example
+   * "eventId" and "event_id"), the later key in iteration order wins.
+   * Last-write-wins is deterministic for insertion-ordered nodes and keeps
+   * redaction markers intact without inventing new key names.
+   */
   public JsonNode snakeCase(JsonNode node) {
     if (node instanceof ObjectNode object) {
       ObjectNode out = mapper.createObjectNode();
@@ -50,16 +56,32 @@ public final class AuditReadPresenter {
     return node;
   }
 
-  /** Converts one camelCase key to snake_case. */
+  /**
+   * Converts one camelCase key to snake_case. Acronym runs stay together:
+   * "eventID" becomes "event_id", not "event_i_d". An underscore is added
+   * before an uppercase letter when the previous letter is lowercase or a
+   * digit, or when the previous letter is uppercase and the next letter is
+   * lowercase (the end of an acronym run, as in "targetURLValue").
+   */
   private String snakeKey(String key) {
     StringBuilder out = new StringBuilder(key.length() + 4);
     for (int index = 0; index < key.length(); index++) {
       char current = key.charAt(index);
-      if (Character.isUpperCase(current) && index > 0) {
+      if (Character.isUpperCase(current) && index > 0 && needsSeparator(key, index)) {
         out.append('_');
       }
       out.append(Character.toLowerCase(current));
     }
     return out.toString();
+  }
+
+  /** Checks whether an underscore precedes the uppercase letter at index. */
+  private boolean needsSeparator(String key, int index) {
+    char previous = key.charAt(index - 1);
+    if (Character.isLowerCase(previous) || Character.isDigit(previous)) {
+      return true;
+    }
+    return Character.isUpperCase(previous) && index + 1 < key.length()
+        && Character.isLowerCase(key.charAt(index + 1));
   }
 }

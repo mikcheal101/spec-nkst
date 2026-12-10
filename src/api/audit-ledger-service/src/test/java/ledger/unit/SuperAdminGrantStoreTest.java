@@ -106,11 +106,8 @@ class SuperAdminGrantStoreTest {
 
   @Test
   void wrongIssuerDenies() {
-    store.issueGrant(grant(ADMIN, CHURCHES, PURPOSE, today().plusDays(1), false,
-        "Mallam Someone Else"));
-
-    assertThrows(ErrorHandler.ScopeDeniedException.class,
-        () -> store.requireGrant(ADMIN, Set.of("church-a")));
+    assertThrows(ErrorHandler.ScopeDeniedException.class, () -> store.issueGrant(
+        grant(ADMIN, CHURCHES, PURPOSE, today().plusDays(1), false, "Mallam Someone Else")));
   }
 
   @Test
@@ -121,5 +118,40 @@ class SuperAdminGrantStoreTest {
     SuperAdminGrant result = store.requireGrant(ADMIN, CHURCHES);
 
     assertEquals(CHURCHES, result.churchIds());
+  }
+
+  @Test
+  void reissueOverActiveGrantDenies() {
+    store.issueGrant(validGrant());
+
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
+        () -> store.issueGrant(validGrant()));
+  }
+
+  @Test
+  void revokeThenReissueWorks() {
+    store.issueGrant(validGrant());
+    store.revoke(ADMIN);
+    store.issueGrant(validGrant());
+
+    SuperAdminGrant result = store.requireGrant(ADMIN, Set.of("church-a"));
+
+    assertEquals(ADMIN, result.superAdminId());
+  }
+
+  @Test
+  void expiredGrantAllowsReissue() {
+    store.issueGrant(grant(ADMIN, CHURCHES, PURPOSE, today().minusDays(1), false,
+        SuperAdminGrantStore.GRANT_ISSUER));
+    store.issueGrant(validGrant());
+
+    SuperAdminGrant result = store.requireGrant(ADMIN, Set.of("church-b"));
+
+    assertEquals(CHURCHES, result.churchIds());
+  }
+
+  @Test
+  void revokeMissingGrantDenies() {
+    assertThrows(ErrorHandler.ScopeDeniedException.class, () -> store.revoke(ADMIN));
   }
 }

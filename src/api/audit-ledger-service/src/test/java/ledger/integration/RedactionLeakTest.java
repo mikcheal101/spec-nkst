@@ -54,6 +54,7 @@ class RedactionLeakTest {
     String after = ingress.apply(payload.path("after").toString());
     MemoryAuditEvents store = new MemoryAuditEvents();
     AuditAppendService service = new AuditAppendService(store);
+    service.init();
     AuditAppendService.AppendResult result = service.append(new AuditAppendService.AppendCommand(
         UUID.randomUUID(), 7L, "auth-service", "credential.rotate", "admin-1", "SUPER_ADMIN", "church:7",
         AuditEvent.TargetType.CREDENTIAL, "cred-1", AuditEvent.Category.CREDENTIAL,
@@ -191,6 +192,12 @@ class RedactionLeakTest {
     @Override
     public Optional<AuditEvent> findByIdempotencyKey(String idempotencyKey) {
       return Optional.ofNullable(byKey.get(idempotencyKey));
+    }
+
+    @Override
+    public Optional<AuditEvent> findTopByOrderByLedgerSequenceDesc() {
+      return rows.entrySet().stream().max(Map.Entry.comparingByKey())
+          .map(Map.Entry::getValue);
     }
 
     int storedCount() {

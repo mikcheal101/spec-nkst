@@ -28,7 +28,7 @@ public class SuperAdminGrantStore {
 
   private final ConcurrentMap<String, SuperAdminGrant> grants = new ConcurrentHashMap<>();
 
-  /** Stores one grant after it passes shape checks. It replaces any prior grant. */
+  /** Stores one grant after it passes shape checks. It never overwrites an active grant. */
   public void issueGrant(SuperAdminGrant grant) {
     if (grant == null || grant.churchIds() == null) {
       throw new ErrorHandler.ValidationFailedException("grant");
@@ -38,9 +38,26 @@ public class SuperAdminGrantStore {
     if (churches.isEmpty()) {
       throw new ErrorHandler.ValidationFailedException("grant");
     }
+    if (!GRANT_ISSUER.equals(grant.issuer())) {
+      throw new ErrorHandler.ScopeDeniedException();
+    }
     String key = grant.superAdminId() == null ? "" : grant.superAdminId().trim();
+    if (grants.containsKey(key) && isActive(key)) {
+      throw new ErrorHandler.ScopeDeniedException();
+    }
     grants.put(key, new SuperAdminGrant(grant.superAdminId(), churches, grant.purpose(),
         grant.expiryDate(), grant.revoked(), grant.issuer()));
+  }
+
+  /** Revokes the stored grant for one admin so a replacement may be issued. */
+  public void revoke(String admin) {
+    String key = admin == null ? "" : admin.trim();
+    SuperAdminGrant existing = grants.get(key);
+    if (existing == null) {
+      throw new ErrorHandler.ScopeDeniedException();
+    }
+    grants.put(key, new SuperAdminGrant(existing.superAdminId(), existing.churchIds(),
+        existing.purpose(), existing.expiryDate(), true, existing.issuer()));
   }
 
   /** Returns the valid grant for one admin, or denies with 403 semantics. */
@@ -61,5 +78,15 @@ public class SuperAdminGrantStore {
       throw new ErrorHandler.ScopeDeniedException();
     }
     return grant;
+  }
+
+  /** Reports whether the stored grant still passes the read-time decision table. */
+  private boolean isActive(String key) {
+    try {
+      requireGrant(key, null);
+      return true;
+    } catch (ErrorHandler.ScopeDeniedException denied) {
+      return false;
+    }
   }
 }

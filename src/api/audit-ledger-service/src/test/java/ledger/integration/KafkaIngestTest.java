@@ -59,6 +59,7 @@ class KafkaIngestTest {
     assertEquals(key, records.get(1).key());
     MemoryAuditEvents store = new MemoryAuditEvents();
     AuditAppendService service = new AuditAppendService(store);
+    service.init();
     AuditAppendService.AppendOutcome first = append(service, records.get(0));
     AuditAppendService.AppendOutcome retry = append(service, records.get(1));
     assertFalse(first.duplicate());
@@ -83,6 +84,7 @@ class KafkaIngestTest {
     List<ConsumerRecord<String, String>> records = consumeTwo(topic);
     MemoryAuditEvents store = new MemoryAuditEvents();
     AuditAppendService service = new AuditAppendService(store);
+    service.init();
     AuditAppendService.AppendOutcome first = append(service, records.get(0));
     AuditAppendService.AppendOutcome second = append(service, records.get(1));
     assertFalse(first.duplicate());
@@ -184,6 +186,12 @@ class KafkaIngestTest {
     @Override
     public Optional<AuditEvent> findByIdempotencyKey(String idempotencyKey) {
       return Optional.ofNullable(byKey.get(idempotencyKey));
+    }
+
+    @Override
+    public Optional<AuditEvent> findTopByOrderByLedgerSequenceDesc() {
+      return rows.entrySet().stream().max(Map.Entry.comparingByKey())
+          .map(Map.Entry::getValue);
     }
 
     int storedCount() {

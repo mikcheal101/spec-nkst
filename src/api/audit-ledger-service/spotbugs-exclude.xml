@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SpotBugs exclusions for the audit ledger service. Each entry holds a
+  dated justification. No blanket exclusion exists. The gate runs at Max
+  effort with a Medium threshold. Re-review each entry every 90 days. -->
+<FindBugsFilter>
+  <!-- 2026-12-10 T049: FallbackRecord is a JPA entity. Hibernate needs a
+    non-final class for proxies. The throwing constructor rejects null keys. -->
+  <Match>
+    <Class name="ledger.domain.FallbackRecord"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-10 T049: AuditAppendService owns @Transactional methods.
+    Spring builds a subclass proxy, so the class must stay non-final. -->
+  <Match>
+    <Class name="ledger.service.AuditAppendService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-10 T049: IngestRetryService owns @Transactional methods.
+    Spring builds a subclass proxy, so the class must stay non-final. -->
+  <Match>
+    <Class name="ledger.service.IngestRetryService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-10 T049: constructor-injected Spring singletons. The container
+    owns the lifecycle. Each reference never escapes its owning bean. -->
+  <Match>
+    <Class name="ledger.controller.IngestController"/>
+    <Field name="appendService"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="ledger.messaging.OutboxRelay"/>
+    <Field name="signals"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="ledger.repository.AuditListQuery"/>
+    <Field name="scoped"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="ledger.repository.ScopedAuditQuery"/>
+    <Field name="entities"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="ledger.service.AuditReadService"/>
+    <Field name="scoped"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="ledger.service.AuditReadService"/>
+    <Field name="egress"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+</FindBugsFilter>

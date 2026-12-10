@@ -64,6 +64,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '405':
+          description: Method is not allowed. Reply holds a coded framework error body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal fault occurred. Reply holds INTERNAL_FAULT with no internal details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '503':
           description: Fault is retryable. Send the request again.
           content:
@@ -237,14 +249,14 @@ components:
           type: object
     ErrorResponse:
       type: object
-      description: Deterministic error reply. It holds only a fixed code, a fixed message, and a correlation identifier.
+      description: Deterministic error reply. It holds only a fixed code, a fixed message, and a correlation identifier. Framework errors keep their status with a coded body. Unexpected faults use INTERNAL_FAULT with no internal details.
       required:
         - code
         - message
       properties:
         code:
           type: string
-          description: Fixed error code.
+          description: Fixed error code. METHOD_NOT_ALLOWED is a coded framework error. INTERNAL_FAULT is an unexpected fault.
           enum:
             - VALIDATION_FAILED
             - NO_IDENTITY
@@ -253,6 +265,8 @@ components:
             - KEY_CONFLICT
             - EVENT_ID_CONFLICT
             - RATE_EXCEEDED
+            - METHOD_NOT_ALLOWED
+            - INTERNAL_FAULT
             - RETRYABLE_FAULT
         message:
           type: string

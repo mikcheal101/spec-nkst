@@ -67,3 +67,11 @@
 **Rationale**: Field-name logs keep diagnostics useful with zero leak risk. Scrub-before-log blocks secrets in logs, metrics, traces, and replies. Deterministic errors give callers stable handling.
 
 **Alternatives considered**: Full exception propagation fails because it leaks secrets. Unbounded retries fail because they break burst targets. Memory-only queues fail because they lose data.
+
+## 9. PR #19 Review Remediation
+
+**Decision**: Fix all review findings before merge. One canonical hash (`IntegrityVerifier.chainHash`) serves writer and verifier. The service reloads the chain head at startup and refuses to append when uninitialized; V4 adds UNIQUE(prior_hash). The mTLS filter denies without SUCCESS proxy attestation and validates trust plus 90-day age. `event_type` uses the action vocabulary allowlist; ingest fields carry size caps (key 128, text 1024, blobs 64 KB). Unexpected faults map to 500 INTERNAL_FAULT. The fallback buffer treats only unique violations as duplicates and births rows at attempt zero. The outbox requires an active transaction. Grants enforce issuer at write time with explicit revoke. Egress redacts JSON-string blobs. Pagination, clock zone, and snake-case rules each have one enforced policy.
+
+**Rationale**: Each fix closes a concrete failure the review proved: unverifiable hashes, forkable chains, spoofable identity, lost events, leaked secrets, and dead-or-lying read paths.
+
+**Alternatives considered**: Leaving the read path "fixed" by trusting client scope fails because it creates IDOR. Editing V1-V3 migrations fails because Flyway checksums brick boot; new behavior ships in V4-V5 only.

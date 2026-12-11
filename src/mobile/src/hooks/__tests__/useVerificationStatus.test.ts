@@ -129,3 +129,41 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     expect(shouldRedirectToStatus('pending_verification', '/restricted/contributions')).toBe(true);
   });
 });
+
+describe('E2E-only verification override (EXPO_PUBLIC_E2E_VERIFICATION_STATUS)', () => {
+  // The Detox shell has no verification-status source wired into App, so the
+  // giving spec opts in through Metro env. Production never sets it.
+  const KEY = 'EXPO_PUBLIC_E2E_VERIFICATION_STATUS';
+
+  afterEach(() => {
+    delete process.env[KEY];
+  });
+
+  async function gateWithEnv(value?: string): Promise<typeof canAccessRestricted> {
+    if (value === undefined) delete process.env[KEY];
+    else process.env[KEY] = value;
+    let gate: typeof canAccessRestricted = () => false;
+    jest.isolateModules(() => {
+      // Fresh module registry so the inlined env read re-evaluates.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      ({ canAccessRestricted: gate } = require('../useVerificationStatus'));
+    });
+    return gate;
+  }
+
+  it('stays fail-closed when the override is unset', async () => {
+    const gate = await gateWithEnv();
+    expect(gate(null)).toBe(false);
+    expect(gate('pending_verification')).toBe(false);
+  });
+
+  it('opens restricted navigation only for the explicit verified value', async () => {
+    const gate = await gateWithEnv('verified');
+    expect(gate(null)).toBe(true);
+  });
+
+  it('ignores any other override value', async () => {
+    const gate = await gateWithEnv('pending_verification');
+    expect(gate(null)).toBe(false);
+  });
+});

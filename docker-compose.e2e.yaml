@@ -1,4 +1,4 @@
-# E2E throughput overrides — merge on top of docker-compose.yaml:
+# E2E overrides — merge on top of docker-compose.yaml:
 #
 #   docker compose -f docker-compose.yaml -f docker-compose.e2e.yaml up -d --build
 #
@@ -6,6 +6,11 @@
 # browsers, which legitimately exceeds the production budgets (120/min general,
 # 600/min search). Only this file raises them; a plain `docker compose up -d` keeps
 # the production defaults. Never merge this file for a real deployment.
+#
+# This file also carries the E2E-only contributions wiring: the Paystack WireMock
+# stub and the `/api/v1` gateway prefix the mobile client expects
+# (`src/mobile/src/hooks/contributionSubmitApi.ts`). Both are test-only; the base
+# stack keeps the service at root paths and with no payment gateway configured.
 services:
   auth:
     environment:
@@ -20,3 +25,66 @@ services:
   announcement:
     environment:
       APP_RATE_LIMIT_BUDGET_PER_MINUTE: 1200
+
+  contributions-service:
+    depends_on:
+      paystack-stub:
+        condition: service_healthy
+    environment:
+      # Mobile giving calls /api/v1/contributions*; the controllers map root
+      # paths, so the E2E stack supplies the gateway prefix.
+      SERVER_SERVLET_CONTEXT_PATH: /api/v1
+      # The service authenticates through its mTLS filter (MtlsAuthFilter).
+      # Spring Boot's fallback web security chain would otherwise demand HTTP
+      # Basic + CSRF before that filter runs. E2E-only: the filter still
+      # enforces the identity headers on every non-actuator request.
+      SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration,org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration
+      # Deterministic Paystack stub (WireMock) instead of the real gateway.
+      PAYSTACK_BASE_URL: http://paystack-stub:8080
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-sk_test_e2e_stub}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-whsec_test_e2e_stub}
+      PAYSTACK_TIMEOUT_MS: 2000
+      PAYSTACK_MAX_ATTEMPTS: 3
+
+  # E2E-only Paystack stand-in. Mappings live in e2e/contributions/wiremock:
+  # POST /transaction/initialize echoes the submitted reference with an
+  # authorization_url, GET /transaction/verify/{reference} answers success.
+  paystack-stub:
+    container_name: identity-paystack-stub
+    image: wiremock/wiremock:3.13.1
+    networks:
+      - church-network
+    ports:
+      # Admin/inspection surface on loopback only; the service reaches :8080
+      # over the compose network.
+      - "127.0.0.1:8085:8080"
+    volumes:
+      - ./e2e/contributions/wiremock:/home/wiremock:ro
+    command: ["--port", "8080", "--global-response-templating", "--verbose"]
+    restart: unless-stopped
+
+  # E2E-only mobile API bridge (Detox giving spec). The app points at
+  # http://localhost:8088: giving paths go to contributions-service with the
+  # seeded church-1 test identity, every other path goes to api-service
+  # unchanged. Production auth semantics stay untouched. The proxy source and
+  # limitation are documented in e2e/contributions/mobile-api-bridge.js.
+  mobile-api-bridge:
+    container_name: identity-mobile-api-bridge
+    image: node:26.14.0-alpine
+    networks:
+      - church-network
+    depends_on:
+      - api-service
+      - contributions-service
+    ports:
+      - "8088:8080"
+    environment:
+      PORT: 8080
+      API_UPSTREAM: http://api-service:82
+      CONTRIB_UPSTREAM: http://contributions-service:85
+      CONTRIB_TEST_TOKEN: test-member-token
+      CONTRIB_SERVICE_NAME: mobile-e2e-bridge
+    volumes:
+      - ./e2e/contributions/mobile-api-bridge.js:/app/mobile-api-bridge.js:ro
+    command: ["node", "/app/mobile-api-bridge.js"]
+    restart: unless-stopped

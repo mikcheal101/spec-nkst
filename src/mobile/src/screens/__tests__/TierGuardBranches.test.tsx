@@ -85,6 +85,9 @@ describe('TierUpgradeScreen guard body (line 53 consequent)', () => {
   it('reports submit guidance when the P4 submit rejects', async () => {
     const request = jest.fn(async (path: string): Promise<unknown> => {
       if (path === SUBMIT_PATH) throw new Error('submit boom');
+      // A valid Guest refresh keeps this on the submit-failure arm; a
+      // malformed body parses as revoked and routes to onRefreshNeeded.
+      if (path === TIER_PATH) return { tier: 'GUEST', churchId: 'church-a', version: 2 };
       return {};
     });
     const onUpgraded = jest.fn();

@@ -60,6 +60,32 @@ export const styles = StyleSheet.create({
     fontSize: typography.body,
     color: colors.accent,
   },
+  categoriesMessage: {
+    fontSize: typography.body,
+    color: colors.textSecondary,
+    marginBottom: spacing.group,
+  },
+  categoriesError: {
+    fontSize: typography.body,
+    color: colors.error,
+    marginBottom: spacing.group,
+  },
+  amountLabel: {
+    fontSize: typography.body,
+    color: colors.textSecondary,
+    marginBottom: spacing.labelGap,
+  },
+  amountInput: {
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: radius.control,
+    paddingHorizontal: spacing.group,
+    paddingVertical: spacing.control,
+    marginBottom: spacing.group,
+    minHeight: MIN_TOUCH_TARGET,
+    fontSize: typography.body,
+    color: colors.text,
+  },
   segmented: {
     flexDirection: 'row',
     backgroundColor: colors.surfaceMuted,
@@ -100,5 +126,8 @@ export const styles = StyleSheet.create({
   giveNowText: {
     fontSize: typography.body,
     color: colors.onPrimary,
+  },
+  giveNowDisabled: {
+    opacity: 0.5,
   },
 });

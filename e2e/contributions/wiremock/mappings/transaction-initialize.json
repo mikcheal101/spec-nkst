@@ -1,0 +1,15 @@
+{
+  "name": "paystack transaction initialize",
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/transaction/initialize"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"status\":true,\"message\":\"Authorization URL created\",\"data\":{\"authorization_url\":\"http://paystack-stub:8080/checkout/{{jsonPath request.body '$.reference'}}\",\"access_code\":\"stub_access_code\",\"reference\":\"{{jsonPath request.body '$.reference'}}\"}}"
+  }
+}

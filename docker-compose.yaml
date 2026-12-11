@@ -8,6 +8,7 @@ volumes:
   church_announcement_db:
   church_auth_db:
   church_api_db:
+  church_contributions_db:
   es-data:
   kafka-data:
   redis-data:
@@ -231,6 +232,47 @@ services:
       start_period: 45s
     restart: unless-stopped
 
+  contributions-service:
+    container_name: identity-contributions-service
+    build:
+      context: src/api
+      dockerfile: contributions-service/Dockerfile
+    networks:
+      - church-network
+    ports:
+      - "85:85"
+    depends_on:
+      contributions-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 85
+      # TLS terminates upstream in deployment. These placeholders in
+      # application.yaml must still resolve; no key material exists here.
+      SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-changeit}
+      SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-changeit}
+      SPRING_DATASOURCE_URL: "jdbc:mysql://contributions-db:3306/church_contributions_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      SPRING_DATASOURCE_USERNAME: sa
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Same secret sources as auth/api-service so member tokens verify.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or your secret store}
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:?set INTERNAL_AUTH_TOKEN in .env or your secret store}
+      # Paystack gateway. Blank in the base stack (checkout fails closed);
+      # docker-compose.e2e.yaml points it at the WireMock stub.
+      PAYSTACK_BASE_URL: ${PAYSTACK_BASE_URL:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
+      CONTRIB_SUPER_ADMIN_SEED: ${CONTRIB_SUPER_ADMIN_SEED:-}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/85' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    restart: unless-stopped
+
   web:
     container_name: church-web
     build:
@@ -289,6 +331,28 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
     ports:
       - "127.0.0.1:3308:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u sa -p$$MYSQL_PASSWORD || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  contributions-db:
+    container_name: identity-contributions-db
+    image: mysql:8.0
+    networks:
+      - church-network
+    volumes:
+      - church_contributions_db:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
+      MYSQL_DATABASE: church_contributions_db
+      MYSQL_USER: sa
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+    ports:
+      - "127.0.0.1:3310:3306"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u sa -p$$MYSQL_PASSWORD || exit 1"]
       interval: 10s

@@ -51,4 +51,14 @@ regexes = [
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxfQ\.invalidsig''',
   # Random-UUID test idempotency keys for 019 Odin remediation tests, not credentials.
   '''odin-t[0-9]+-''',
+  # 022 contributions-service docs use documented non-secret placeholders
+  # (quickstart/e2e-runbook/release-evidence). Real secrets never contain
+  # these words; actual credentials live in gitignored seed-output/.env*.
+  '''placeholder''',
+  # E2E-only test bearer seam: these fixed tokens are accepted ONLY when the
+  # profile-gated test identity is enabled (CONTRIB_AUTH_TEST_TOKENS_ENABLED,
+  # default false, set solely by docker-compose.e2e.yaml). They never work
+  # against real hosts, carry no authority outside E2E, and must never be
+  # replaced with real credentials in tracked files.
+  '''test-(member|admin|super-admin)-token''',
 ]

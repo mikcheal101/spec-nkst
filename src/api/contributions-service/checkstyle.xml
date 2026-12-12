@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!-- SpotBugs gates live in spotbugs-exclude.xml next to this file. The build wires that file in pom.xml. -->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="error"/>
+
+    <module name="FileLength">
+        <property name="max" value="200"/>
+    </module>
+    <module name="NewlineAtEndOfFile"/>
+    <module name="TreeWalker">
+        <!-- Blank lines do not hide logic. The gate counts code lines only. -->
+        <module name="MethodLength">
+            <property name="max" value="35"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="OuterTypeFilename"/>
+        <module name="OneTopLevelClass"/>
+    </module>
+</module>

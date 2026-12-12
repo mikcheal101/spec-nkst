@@ -39,7 +39,7 @@ function denialBody(): Record<string, unknown> {
 describe('tier-gated screens re-guard on navigation', () => {
   it('redirects ContributionsScreen from a blocked route', () => {
     const { guard, navigate } = guardFor('/contributions');
-    render(<ContributionsScreen guard={guard} />);
+    render(<ContributionsScreen client={{ request: jest.fn() }} guard={guard} />);
     expect(navigate).toHaveBeenCalledWith(TIER_DENIAL_ROUTE);
   });
 
@@ -75,7 +75,7 @@ describe('tier-gated screens re-guard on navigation', () => {
     expect(open.navigate).not.toHaveBeenCalled();
 
     const denial = guardFor(TIER_DENIAL_ROUTE);
-    render(<ContributionsScreen guard={denial.guard} />);
+    render(<ContributionsScreen client={{ request: jest.fn() }} guard={denial.guard} />);
     expect(denial.navigate).not.toHaveBeenCalled();
   });
 });

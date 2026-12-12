@@ -1,0 +1,21 @@
+{
+  "name": "paystack transaction verify - flaky first attempt",
+  "priority": 1,
+  "scenarioName": "paystack-verify-retry",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "Recovered",
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/transaction/verify/.*-flaky",
+    "headers": {
+      "Authorization": { "matches": "Bearer .+" }
+    }
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"status\":false,\"message\":\"Temporary gateway fault\"}"
+  }
+}

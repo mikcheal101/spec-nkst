@@ -26,6 +26,8 @@ const childEnv = {
   JWT_SECRET: 'compose-check-placeholder',
   INTERNAL_AUTH_TOKEN: 'compose-check-placeholder',
   AUTH_BACKFILL_LEGACY_ROOT_PASSWORD: 'compose-check-placeholder',
+  PAYSTACK_SECRET_KEY: 'compose-check-placeholder',
+  PAYSTACK_WEBHOOK_SECRET: 'compose-check-placeholder',
   // An exported-but-empty variable wins over `.env` and, because the compose file
   // uses `${VAR:-default}`, forces the production default to be rendered.
   APP_RATE_LIMIT_BUDGET_PER_MINUTE: '',

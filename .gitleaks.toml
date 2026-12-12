@@ -51,4 +51,9 @@ regexes = [
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxfQ\.invalidsig''',
   # Random-UUID test idempotency keys for 019 Odin remediation tests, not credentials.
   '''odin-t[0-9]+-''',
+  # 022 contributions-service docs use documented non-secret placeholders
+  # (quickstart/e2e-runbook/release-evidence). Real secrets never contain
+  # these words; actual credentials live in gitignored seed-output/.env*.
+  '''placeholder''',
+  '''test-(member|admin|super-admin)-token''',
 ]

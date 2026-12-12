@@ -250,8 +250,8 @@ services:
       SERVER_PORT: 85
       # TLS terminates upstream in deployment. These placeholders in
       # application.yaml must still resolve; no key material exists here.
-      SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-changeit}
-      SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-changeit}
+      SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-TEST-ONLY-changeit}
+      SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-TEST-ONLY-changeit}
       SPRING_DATASOURCE_URL: "jdbc:mysql://contributions-db:3306/church_contributions_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
       SPRING_DATASOURCE_USERNAME: sa
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
@@ -262,8 +262,8 @@ services:
       # Paystack gateway. Blank in the base stack (checkout fails closed);
       # docker-compose.e2e.yaml points it at the WireMock stub.
       PAYSTACK_BASE_URL: ${PAYSTACK_BASE_URL:-}
-      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
-      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET}
       CONTRIB_SUPER_ADMIN_SEED: ${CONTRIB_SUPER_ADMIN_SEED:-}
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/85' || exit 1"]

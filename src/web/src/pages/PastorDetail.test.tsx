@@ -52,6 +52,21 @@ import PastorDetail from './PastorDetail'
 import { usePastor, useUpdatePastor, useDeletePastor, usePeopleList } from '../hooks/usePeople'
 import { useAllChurches } from '../hooks/useChurches'
 
+// Opening the edit dialog seeds the member search with the pastor's name, and
+// PastorDetail debounces that search by 300ms. When the debounce fires it also
+// resets the member page to 0, which can undo a pagination click that happened
+// in between (more likely under parallel test load). Wait until the debounced
+// value has actually been applied before interacting with pagination.
+async function waitForMemberSearchDebounce() {
+  await waitFor(
+    () =>
+      expect(vi.mocked(usePeopleList)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'John Doe' }),
+      ),
+    { timeout: 5000 },
+  )
+}
+
 const defaultPastorData = {
   id: 1, firstName: 'John', lastName: 'Doe', middleName: 'M', gender: 'Male',
   email: 'pastor@test.com', phoneNumber: '1111111', position: 'Senior Pastor',
@@ -335,6 +350,7 @@ describe('PastorDetail', () => {
     await user.click(screen.getByText('Edit'))
     const searchInput = screen.getByPlaceholderText('Search members...')
     await user.click(searchInput)
+    await waitForMemberSearchDebounce()
     expect(screen.getByText('1 / 3')).toBeInTheDocument()
     const nextBtn = screen.getByRole('button', { name: 'Next page' })
     await user.click(nextBtn)
@@ -351,6 +367,7 @@ describe('PastorDetail', () => {
     await user.click(screen.getByText('Edit'))
     const searchInput = screen.getByPlaceholderText('Search members...')
     await user.click(searchInput)
+    await waitForMemberSearchDebounce()
     const nextBtn = screen.getByRole('button', { name: 'Next page' })
     await user.click(nextBtn)
     expect(await screen.findByText('2 / 3', {}, { timeout: 5000 })).toBeInTheDocument()

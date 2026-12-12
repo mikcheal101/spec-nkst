@@ -1,0 +1,15 @@
+{
+  "name": "paystack transaction verify",
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPathPattern": "/transaction/verify/.*"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"status\":true,\"message\":\"Verification successful\",\"data\":{\"status\":\"success\",\"reference\":\"{{request.pathSegments.[2]}}\",\"amount\":500000,\"currency\":\"NGN\"}}"
+  }
+}

@@ -1,0 +1,159 @@
+openapi: 3.0.3
+info:
+  title: Contributions Service API
+  version: 1.0.0
+  description: Record member gifts per church. Use Paystack checkout or bank transfer. Verify payments by webhook. Uses ASD-STE100 terms.
+servers:
+  - url: https://contributions.internal
+security:
+  - bearerAuth: []
+paths:
+  /contributions/categories:
+    get:
+      summary: List active categories of caller church
+      description: Return active categories of caller church. Derive church scope from verified claims. Hide inactive categories. Uses ASD-STE100 terms.
+      responses:
+        '200': {description: Return active categories of caller church., content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Category'}}, example: [{id: cat_001, name: Tithe, type: tithe, currency: NGN, active: true}]}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny cross-church access with no disclosure., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /contributions:
+    post:
+      summary: Submit one contribution checkout
+      description: Create one pending contribution. Require Idempotency-Key header. Keep the key unique in one church. Return the first record on repeat. Uses ASD-STE100 terms.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}, example: key-001}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContributionSubmit'}
+            example: {church_id: ch_001, category_id: cat_001, amountMinor: 5000, currency: NGN}
+      responses:
+        '201': {description: Create one pending contribution., content: {application/json: {schema: {$ref: '#/components/schemas/Contribution'}}}}
+        '400': {description: Reject bad currency or bad amount., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny cross-church access with no disclosure., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {description: Reject key reuse with different payload. Keep the first record., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, example: {code: IDEMPOTENCY_COLLISION, message: Key exists with different payload., correlationId: corr-001}}}}
+        '422': {description: Reject inactive category before payment starts., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}, example: {code: INACTIVE_CATEGORY, message: Category is inactive., correlationId: corr-002}}}}
+  /contributions/{id}:
+    get:
+      summary: Show one member receipt
+      description: Return one contribution of the caller. Allow the giving member or a church admin of the same church. Deny other callers with 403. Uses ASD-STE100 terms.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Return the receipt with amount and currency and category., content: {application/json: {schema: {$ref: '#/components/schemas/Contribution'}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny callers outside the owning church., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: Find no record in caller scope., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /contributions/bank-transfer/initiate:
+    post:
+      summary: Issue virtual account for one contribution
+      description: Request one dedicated virtual account from the gateway. Link the account to one pending contribution. Require no proof upload. Uses ASD-STE100 terms.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ContributionSubmit'}}
+      responses:
+        '201': {description: Return gateway virtual-account details., content: {application/json: {schema: {$ref: '#/components/schemas/VirtualAccount'}}}}
+        '400': {description: Reject bad currency or bad amount., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {description: Reject inactive category before payment starts., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /internal/webhooks/paystack:
+    post:
+      summary: Apply one gateway webhook event
+      description: Verify the webhook signature before state change. Move status forward only. Ignore duplicate delivery. Keep settled records out of pending. Uses ASD-STE100 terms.
+      security: [{webhookSignature: []}]
+      parameters:
+        - {name: X-Paystack-Signature, in: header, required: true, schema: {type: string}, example: sig-example-001}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+            example: {reference: ref-001, status: success, amount: 5000, currency: NGN}
+      responses:
+        '200': {description: Apply the webhook or ignore the duplicate.}
+        '400': {description: Reject bad gateway payload., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {description: Reject unsigned or invalid signature., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /admin/contributions:
+    get:
+      summary: List contributions of caller church
+      description: Return records of caller church only. Filter by category and status and date. Deny a principal with conflicting church scope with 403. Cause no side effect on denial. Uses ASD-STE100 terms.
+      parameters:
+        - {name: category_id, in: query, required: false, schema: {type: string}}
+        - {name: status, in: query, required: false, schema: {type: string, enum: [pending, settled, reversed, failed]}}
+        - {name: from, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: false, schema: {type: string, format: date-time}}
+      responses:
+        '200': {description: Return scoped records with filters applied., content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Contribution'}}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny cross-church access with no disclosure., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: Find no record in caller scope., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /admin/contributions/totals:
+    get:
+      summary: Show settled subtotals per currency
+      description: Sum settled contributions only. Show one subtotal per currency. Convert no currency. Drop pending and failed and reversed records. Uses ASD-STE100 terms.
+      responses:
+        '200': {description: Return per-currency settled subtotals., content: {application/json: {schema: {$ref: '#/components/schemas/Totals'}, example: {NGN: 15000, USD: 200}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny cross-church access with no disclosure., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /admin/categories:
+    get:
+      summary: List all categories of caller church
+      description: Return all categories of caller church. Allow church-admin or super-admin only. Deny other callers with 403. Uses ASD-STE100 terms.
+      responses:
+        '200': {description: Return all categories of caller church., content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Category'}}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny caller without admin role., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    post:
+      summary: Create one category
+      description: Create one category in caller church. Allow church-admin or super-admin only. Record the change in the audit trail. Uses ASD-STE100 terms.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryCreate'}
+            example: {name: Offering, type: offering, currency: NGN}
+      responses:
+        '201': {description: Create one category., content: {application/json: {schema: {$ref: '#/components/schemas/Category'}}}}
+        '400': {description: Reject bad category input., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '401': {description: Send no identity in the request., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '403': {description: Deny caller without admin role., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /admin/categories/{id}:
+    put:
+      summary: Update one category
+      description: Update one category in caller church. Allow church-admin or super-admin only. Keep past contributions unchanged. Uses ASD-STE100 terms.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CategoryCreate'}}
+      responses:
+        '200': {description: Update one category., content: {application/json: {schema: {$ref: '#/components/schemas/Category'}}}}
+        '403': {description: Deny caller without admin role., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: Find no category in caller scope., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    delete:
+      summary: Deactivate one category
+      description: Deactivate one category in caller church. Stop new submissions. Keep past records unchanged. Uses ASD-STE100 terms.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: Deactivate one category.}
+        '403': {description: Deny caller without admin role., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '404': {description: Find no category in caller scope., content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+    webhookSignature: {type: apiKey, in: header, name: X-Paystack-Signature}
+  schemas:
+    Category: {type: object, description: Show one collection target. Uses ASD-STE100 terms., properties: {id: {type: string, example: cat_001}, name: {type: string, example: Tithe}, type: {type: string, enum: [tithe, offering, custom-other], example: tithe}, currency: {type: string, enum: [NGN, USD], example: NGN}, active: {type: boolean, example: true}}}
+    CategoryCreate: {type: object, description: Accept one category body. Uses ASD-STE100 terms., required: [name, type, currency], properties: {name: {type: string, example: Offering}, type: {type: string, enum: [tithe, offering, custom-other], example: offering}, currency: {type: string, enum: [NGN, USD], example: NGN}, active: {type: boolean, example: true}}}
+    ContributionSubmit: {type: object, description: Accept one gift body. Reject GBP with 400. Uses ASD-STE100 terms., required: [church_id, category_id, amountMinor, currency], properties: {church_id: {type: string, example: ch_001}, category_id: {type: string, example: cat_001}, amountMinor: {type: integer, minimum: 1, description: Hold the gift amount in minor units. Reject zero or negative values. Uses ASD-STE100 terms., example: 5000}, currency: {type: string, enum: [NGN, USD], example: NGN}}}
+    Contribution: {type: object, description: Show one member gift. Move status forward only. Never return settled records to pending. Uses ASD-STE100 terms., properties: {id: {type: string, example: contrib_001}, church_id: {type: string, example: ch_001}, category_id: {type: string, example: cat_001}, member_id: {type: string, example: mem_001}, amountMinor: {type: integer, minimum: 1, description: Hold the gift amount in minor units. Uses ASD-STE100 terms., example: 5000}, currency: {type: string, enum: [NGN, USD], example: NGN}, status: {type: string, enum: [pending, settled, reversed, failed], example: settled}, gateway_reference: {type: string, example: ref-001}}}
+    VirtualAccount: {type: object, description: Show gateway transfer details for one contribution. Uses ASD-STE100 terms., properties: {contribution_id: {type: string, example: contrib_001}, account_number: {type: string, example: 0123456789}, bank_name: {type: string, example: Example Bank}, amountMinor: {type: integer, minimum: 1, description: Hold the transfer amount in minor units. Uses ASD-STE100 terms., example: 5000}, currency: {type: string, enum: [NGN, USD], example: NGN}, reference: {type: string, example: ref-001}}}
+    Totals: {type: object, description: Show one subtotal per currency in minor units for settled gifts only. Uses ASD-STE100 terms., properties: {NGN: {type: number, example: 15000}, USD: {type: number, example: 200}}}
+    Error: {type: object, description: Return one coded error with correlation identifier. Hide secrets and paths. Uses ASD-STE100 terms., required: [code, message, correlationId], properties: {code: {type: string, example: FORBIDDEN}, message: {type: string, example: Access denied.}, correlationId: {type: string, example: corr-001}}}

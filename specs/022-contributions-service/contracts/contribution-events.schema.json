@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://nkst-sys.internal/schemas/contribution-events-1.0.0.json",
+  "title": "Contribution lifecycle event",
+  "description": "Describe one contribution state change. Emit the event after each forward transition. Keep secrets out of the payload. Uses ASD-STE100 terms.",
+  "type": "object",
+  "required": [
+    "contribution_id",
+    "church_id",
+    "category_id",
+    "member_id",
+    "amountMinor",
+    "currency",
+    "status",
+    "gateway_reference",
+    "occurred_at",
+    "correlation_id"
+  ],
+  "properties": {
+    "contribution_id": {
+      "type": "string",
+      "description": "Hold the contribution identifier. Use one example value only.",
+      "example": "contrib_001"
+    },
+    "church_id": {
+      "type": "string",
+      "description": "Hold the owning church identifier. Scope all reads by this value.",
+      "example": "ch_001"
+    },
+    "category_id": {
+      "type": "string",
+      "description": "Hold the category identifier. Link the gift to one category.",
+      "example": "cat_001"
+    },
+    "member_id": {
+      "type": "string",
+      "description": "Hold the giving member identifier. Hide member secrets.",
+      "example": "mem_001"
+    },
+    "amountMinor": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Hold the gift amount in minor units. Keep the value positive. Uses ASD-STE100 terms.",
+      "example": 5000
+    },
+    "currency": {
+      "type": "string",
+      "enum": ["NGN", "USD"],
+      "description": "Hold the gift currency. Accept NGN or USD only.",
+      "example": "NGN"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending", "settled", "reversed", "failed"],
+      "description": "Hold the new status. Move forward only. Never return settled records to pending.",
+      "example": "settled"
+    },
+    "gateway_reference": {
+      "type": "string",
+      "description": "Hold the gateway payment reference. Match each reference once.",
+      "example": "ref-001"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Hold the transition time. Use RFC 3339 format.",
+      "example": "2026-12-10T10:00:00Z"
+    },
+    "correlation_id": {
+      "type": "string",
+      "description": "Hold the trace identifier. Copy the value into logs and errors.",
+      "example": "corr-001"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,12 @@
+# Test-only overrides for the contributions service (T005).
+# Mirrors the audit-ledger-service convention: secret-bearing keys
+# stay blank here (allowed by NoCommittedSecretsTest for test resources).
+# Datasource truth comes from @ServiceConnection Testcontainers; SSL stays off.
+spring:
+  datasource:
+    password:
+server:
+  ssl:
+    enabled: false
+    key-store-password:
+    trust-store-password:

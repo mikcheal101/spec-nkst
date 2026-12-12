@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SpotBugs exclusions for the contributions service. Each entry holds a
+  dated justification. No blanket exclusion exists. The gate runs at Max
+  effort with a Medium threshold. Re-review each entry every 90 days. -->
+<FindBugsFilter>
+  <!-- 2026-12-10 T057: JPA entities. Hibernate needs non-final classes for
+    proxies. The throwing constructors reject null keys and invalid state. -->
+  <Match>
+    <Class name="contrib.domain.Contribution"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.domain.ContributionAuditEvent"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.domain.ContributionCategory"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.domain.PaymentReconciliation"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-10 T057: Spring-managed classes. The container owns the
+    lifecycle and builds proxies, so these classes stay non-final. -->
+  <Match>
+    <Class name="contrib.controller.AdminReportingController"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-11 T059/T060: Spring-managed admin read controllers and their
+    services. The container owns the lifecycle and builds proxies, so these
+    classes stay non-final. Each constructor rejects null dependencies. -->
+  <Match>
+    <Class name="contrib.controller.AdminAuditController"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.controller.AdminReconciliationController"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.AuditTrailService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.ReconciliationReviewService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.messaging.ContributionWebhookConsumer"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.messaging.OutboxRelay"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.BankTransferService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.CategoryService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.ContributionService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.IdempotencyService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.PaystackClient"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.ReportingService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.SettlementTimeoutService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.VirtualAccountService"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-10 T057: constructor-injected Spring singletons and one record
+    component. The container owns the lifecycle; each reference never
+    escapes its owning bean or the module boundary. -->
+  <Match>
+    <Class name="contrib.controller.AdminCategoryController"/>
+    <Field name="categories"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="contrib.controller.ContributionController"/>
+    <Field name="contributions"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="contrib.security.CategoryGuard$Caller"/>
+    <Field name="roles"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="contrib.security.CategoryGuard$Caller"/>
+    <Field name="roles"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <!-- 2026-12-10 T057: service result records carry JPA-managed entities.
+    They are internal DTOs; controllers serialize the entity, never the
+    record, so the reference does not cross the API boundary. -->
+  <Match>
+    <Class name="contrib.service.BankTransferService$BankTransferResult"/>
+    <Field name="contribution"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.BankTransferService$BankTransferResult"/>
+    <Field name="contribution"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.ContributionService$SubmitResult"/>
+    <Field name="contribution"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.ContributionService$SubmitResult"/>
+    <Field name="contribution"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+</FindBugsFilter>

@@ -54,11 +54,21 @@ upstream, the filter trusts `X-Ssl-Client-Verified: SUCCESS` plus
 Direct E2E calls also use the documented test identities compiled into the service
 (never secrets):
 
-| Bearer token | Caller | Church scope |
-|---|---|---|
-| `test-member-token` | `member-1` | 1 |
-| `test-admin-token` | `admin-1` (church-admin) | 1 |
-| `test-super-admin-token` | `root-1` (super-admin) | any |
+| Variable | Bearer token | Caller | Church scope |
+|---|---|---|---|
+| `TEST_MEMBER_TOKEN` | `test-member-token` | `member-1` | 1 |
+| `TEST_ADMIN_TOKEN` | `test-admin-token` | `admin-1` (church-admin) | 1 |
+| `TEST_SUPER_ADMIN_TOKEN` | `test-super-admin-token` | `root-1` (super-admin) | any |
+
+```bash
+TEST_MEMBER_TOKEN=test-member-token
+TEST_ADMIN_TOKEN=test-admin-token
+TEST_SUPER_ADMIN_TOKEN=test-super-admin-token
+```
+
+These bearer values authenticate only against the E2E compose override. The
+override excludes the Spring Boot security auto-configuration and enables the
+compiled test identities. Production rejects these values.
 
 Paths: the base compose serves the controller root paths (`/contributions`). The
 E2E override sets `SERVER_SERVLET_CONTEXT_PATH=/api/v1`, matching the mobile client
@@ -112,12 +122,12 @@ Recorded output (2026-12-11, stack left running):
 ```text
 == wait for Paystack stub on http://localhost:8085 ==
 
-== seed one active category as test-admin-token ==
-$ curl -X POST http://localhost:85/api/v1/admin/categories -H "Authorization: Bearer test-admin-token" -d {"name":"E2E Tithe 20261211121305","type":"tithe","currency":"NGN","active":true}
+== seed one active category as $TEST_ADMIN_TOKEN ==
+$ curl -X POST http://localhost:85/api/v1/admin/categories -H "Authorization: Bearer $TEST_ADMIN_TOKEN" -d {"name":"E2E Tithe 20261211121305","type":"tithe","currency":"NGN","active":true}
 {"id":1,"name":"E2E Tithe 20261211121305","type":"tithe","currency":"NGN","active":true}
 
-== GET /contributions/categories as test-member-token ==
-$ curl http://localhost:85/api/v1/contributions/categories -H "Authorization: Bearer test-member-token"
+== GET /contributions/categories as $TEST_MEMBER_TOKEN ==
+$ curl http://localhost:85/api/v1/contributions/categories -H "Authorization: Bearer $TEST_MEMBER_TOKEN"
 [
   {
     "id": "1",
@@ -147,7 +157,7 @@ signature: 6a43a50c18a6d0b9acba87186307e776dfb43dd214907d4e06b572f09d9e8c9e91ced
 HTTP 200
 
 == GET /contributions/1 until settled ==
-$ curl http://localhost:85/api/v1/contributions/1 -H "Authorization: Bearer test-member-token"
+$ curl http://localhost:85/api/v1/contributions/1 -H "Authorization: Bearer $TEST_MEMBER_TOKEN"
 {
   "id": "1",
   "church_id": "1",
@@ -186,7 +196,7 @@ Environment variables (no secrets committed):
 | `ADMIN_TOKEN` | church-admin/super-admin bearer for guest create and tier grant |
 | `E2E_CHURCH_A_ID` | church the guest joins |
 | `E2E_MEMBER_USERNAME`, `E2E_MEMBER_PASSWORD` | the provisioned member the app signs in as |
-| `CONTRIB_BASE_URL`, `CONTRIB_ADMIN_TOKEN` | contributions category seed (`test-admin-token`, church 1) |
+| `CONTRIB_BASE_URL`, `CONTRIB_ADMIN_TOKEN` | contributions category seed (`$TEST_ADMIN_TOKEN`, church 1) |
 
 Steps:
 
@@ -212,7 +222,7 @@ Steps:
    `{"expectedVersion": <version>}`. Expect `afterTier: STANDARD_MEMBER`.
 8. Seed a giving category in the member's church:
    `POST $CONTRIB_BASE_URL/api/v1/admin/categories` with
-   `Authorization: Bearer test-admin-token` (church 1 only) and
+   `Authorization: Bearer $TEST_ADMIN_TOKEN` (church 1 only) and
    `{"name": "...", "type": "tithe", "currency": "NGN", "active": true}`.
    For another church, insert the row with SQL into `contribution_category`.
 9. Run the Detox spec with `E2E_MEMBER_USERNAME` / `E2E_MEMBER_PASSWORD`.
@@ -270,7 +280,7 @@ container port `8080`, on `church-network`.
 
 | Incoming path | Upstream | Headers added |
 |---|---|---|
-| `/api/v1/contributions*` | `contributions-service:85` | `Authorization: Bearer test-member-token`, `X-Ssl-Client-Verified: SUCCESS`, `X-Ssl-Client-CN: mobile-e2e-bridge` |
+| `/api/v1/contributions*` | `contributions-service:85` | `Authorization: Bearer test-member-token` (`$TEST_MEMBER_TOKEN`), `X-Ssl-Client-Verified: SUCCESS`, `X-Ssl-Client-CN: mobile-e2e-bridge` |
 | every other path | `api-service:82` | none; the app's real member JWT passes through |
 
 **Limitation**: a give is attributed to the seeded church-1 test member

@@ -6,7 +6,11 @@
 
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import type { ContributionChannel, UseContributionSubmitResult } from '../hooks/useContributionSubmit';
+import type {
+  ContributionChannel,
+  ContributionCurrency,
+  UseContributionSubmitResult,
+} from '../hooks/useContributionSubmit';
 import { styles } from './ContributionsScreen.styles';
 
 const GIVE_NOW_COPY = 'Give Now';
@@ -16,6 +20,7 @@ const AMOUNT_LABEL = 'Amount';
 export interface ContributionsCheckoutProps {
   readonly amountMajor: string;
   readonly channel: ContributionChannel;
+  readonly currency: ContributionCurrency;
   readonly formatAmount: (amountMinor: number, currency: string) => string;
   readonly onAmountChange: (value: string) => void;
   readonly onGiveNow?: () => void;
@@ -25,23 +30,25 @@ export interface ContributionsCheckoutProps {
 export function ContributionsCheckout({
   amountMajor,
   channel,
+  currency,
   formatAmount,
   onAmountChange,
   onGiveNow,
   submission,
 }: ContributionsCheckoutProps) {
   const giveDisabled = onGiveNow === undefined;
+  const amountLabel = `${AMOUNT_LABEL} in ${currency}`;
   return (
     <>
-      <Text style={styles.amountLabel}>{AMOUNT_LABEL}</Text>
+      <Text style={styles.amountLabel}>{amountLabel}</Text>
       <TextInput
         testID="contributions-amount-input"
         style={styles.amountInput}
         value={amountMajor}
         onChangeText={onAmountChange}
-        keyboardType="numeric"
+        keyboardType="decimal-pad"
         placeholder="0.00"
-        accessibilityLabel={AMOUNT_LABEL}
+        accessibilityLabel={amountLabel}
       />
       <Pressable
         testID="contributions-give-now"
@@ -60,7 +67,12 @@ export function ContributionsCheckout({
         </Text>
       ) : null}
       {submission.error !== null ? (
-        <Text testID="contributions-error" style={styles.gateCopy}>
+        <Text
+          testID="contributions-error"
+          style={styles.gateCopy}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           {submission.error}
         </Text>
       ) : null}

@@ -167,7 +167,17 @@ class VirtualAccountServiceTest {
     assertThrows(IllegalStateException.class, () -> accounts.deactivate("ref-001"));
     assertTrue(accounts.accountExpiresAt("ref-001").isEmpty());
     assertDoesNotThrow(() -> accounts.release("ref-001"));
-    verify(gateway, times(2)).deactivate("ref-001");
+    verify(gateway, times(1 + VirtualAccountService.RELEASE_ATTEMPTS)).deactivate("ref-001");
+  }
+
+  @Test
+  void release_retriesDeactivateThenAbsorbs() {
+    VirtualAccountService accounts = new VirtualAccountService(gateway);
+    doThrow(new IllegalStateException("gateway down")).when(gateway).deactivate("ref-001");
+
+    assertDoesNotThrow(() -> accounts.release("ref-001"));
+
+    verify(gateway, times(VirtualAccountService.RELEASE_ATTEMPTS)).deactivate("ref-001");
   }
 
   @Test
@@ -180,7 +190,7 @@ class VirtualAccountServiceTest {
     verify(gateway, never()).deactivate(any());
 
     assertDoesNotThrow(() -> accounts.release("ref-001"));
-    verify(gateway).deactivate("ref-001");
+    verify(gateway, times(VirtualAccountService.RELEASE_ATTEMPTS)).deactivate("ref-001");
   }
 
   @Test

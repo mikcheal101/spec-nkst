@@ -10,6 +10,9 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import contrib.config.ErrorHandler;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -37,12 +40,21 @@ public class SettlementTimeoutService {
   private final ContributionRepository repository;
   private final VirtualAccountService accounts;
   private final List<Long> churchIds;
+  private final boolean enabled;
 
-  /** Spring wiring: repository plus dedicated-account release. */
+  /** Default bean: sweeps the configured church list, or all pending when unlisted. */
   @Autowired
   public SettlementTimeoutService(
+      ContributionRepository repository, VirtualAccountService accounts,
+      @Value("${contributions.settlement-timeout.church-ids:}") List<Long> churchIds,
+      @Value("${contributions.settlement-timeout.enabled:true}") boolean enabled) {
+    this(repository, churchIds == null ? List.of() : List.copyOf(churchIds), accounts, enabled);
+  }
+
+  /** Wiring with an explicit sweep fan-out scope; enabled. */
+  public SettlementTimeoutService(
       ContributionRepository repository, VirtualAccountService accounts) {
-    this(repository, List.of(), accounts);
+    this(repository, List.of(), accounts, true);
   }
 
   /**
@@ -53,10 +65,18 @@ public class SettlementTimeoutService {
   public SettlementTimeoutService(
       ContributionRepository repository, List<Long> churchIds,
       VirtualAccountService accounts) {
+    this(repository, churchIds, accounts, true);
+  }
+
+  /** Full wiring: explicit scopes plus the enabled flag. */
+  public SettlementTimeoutService(
+      ContributionRepository repository, List<Long> churchIds,
+      VirtualAccountService accounts, boolean enabled) {
     this.repository = Objects.requireNonNull(repository, "repository");
     this.churchIds =
         List.copyOf(Objects.requireNonNull(churchIds, "churchIds"));
     this.accounts = Objects.requireNonNull(accounts, "accounts");
+    this.enabled = enabled;
   }
 
   /** Reports true when createdAt is at least 24 hours before now. */
@@ -83,7 +103,7 @@ public class SettlementTimeoutService {
       return false;
     }
     contribution.transitionTo(Contribution.Status.FAILED);
-    repository.save(contribution);
+    persist(contribution);
     accounts.release(contribution.getGatewayReference());
     LOG.info("SETTLEMENT_TIMEOUT churchId={} contributionId={}",
         contribution.getChurchId(), contribution.getId());
@@ -126,9 +146,35 @@ public class SettlementTimeoutService {
   @Scheduled(fixedDelayString =
       "${contributions.settlement-timeout.sweep-delay-ms:3600000}")
   public void sweepExpiredPending() {
-    Instant now = Instant.now();
+    sweepExpiredPendingAt(Instant.now());
+  }
+
+  /** Sweep entry with a caller clock for deterministic tests. */
+  public void sweepExpiredPendingAt(Instant now) {
+    Objects.requireNonNull(now, "now");
+    if (!enabled) {
+      LOG.warn("code=SETTLEMENT_SWEEP_DISABLED sweep=skipped "
+          + "set contributions.settlement-timeout.enabled=true to sweep pending settlement");
+      return;
+    }
+    if (churchIds.isEmpty()) {
+      int expired = expireStale(
+          new ArrayList<>(repository.findByStatus(Contribution.Status.PENDING)), now);
+      LOG.info("SETTLEMENT_SWEEP scope=all expired={}", expired);
+      return;
+    }
     for (Long churchId : churchIds) {
       sweepChurch(churchId, now);
+    }
+  }
+
+  /** Persists one timeout row; a lost optimistic-lock race retries on the next sweep. */
+  private void persist(Contribution contribution) {
+    try {
+      repository.save(contribution);
+    } catch (ObjectOptimisticLockingFailureException ex) {
+      LOG.warn("code=OPTIMISTIC_LOCK_RETRY church={}", contribution.getChurchId());
+      throw new ErrorHandler.RetryableFaultException();
     }
   }
 }

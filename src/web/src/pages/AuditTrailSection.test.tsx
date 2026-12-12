@@ -1,7 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AuditTrailSection } from './AuditTrailSection'
+import { dayBoundISO } from './contributionsAdminApi'
 import { showErrorToast } from '../shared/utils/swal'
+
+vi.mock('./contributionsAdminApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./contributionsAdminApi')>()
+  return { ...actual, dayBoundISO: vi.fn(actual.dayBoundISO) }
+})
 
 const i18n = vi.hoisted(() => ({ t: (key: string, fallback?: string): string => fallback ?? key }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: i18n.t }) }))
@@ -16,11 +22,13 @@ function response(body: unknown, ok = true, status = 200) {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchMock.mockReset()
+  localStorage.setItem('accessToken', 'tok')
   i18n.t = (key: string, fallback?: string) => fallback ?? key
   vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -63,14 +71,18 @@ describe('AuditTrailSection', () => {
 
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map(([u]) => String(u))
+      const fromISO = new Date(2024, 0, 1).toISOString()
+      const toISO = new Date(2024, 1, 1, 23, 59, 59, 999).toISOString()
       expect(urls.some((u) => u.includes('entity_type=CONTRIBUTION')
         && u.includes('action=CREATE')
-        && u.includes('from=2024-01-01T00%3A00%3A00.000Z')
-        && u.includes('to=2024-02-01T00%3A00%3A00.000Z'))).toBe(true)
+        && u.includes(`from=${encodeURIComponent(fromISO)}`)
+        && u.includes(`to=${encodeURIComponent(toISO)}`)
+        && u.includes('page=0')
+        && u.includes('size=20'))).toBe(true)
     })
   })
 
-  it('clears the filters and reloads without a query string', async () => {
+  it('clears the filters and reloads with paging only', async () => {
     fetchMock.mockResolvedValue(response([]))
     const user = userEvent.setup()
     render(<AuditTrailSection />)
@@ -80,9 +92,37 @@ describe('AuditTrailSection', () => {
     await user.click(screen.getByText('Clear'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    expect(String(fetchMock.mock.calls[1][0])).toContain('/api/v1/admin/audit-events')
-    expect(String(fetchMock.mock.calls[1][0])).not.toContain('?')
+    const cleared = String(fetchMock.mock.calls[1][0])
+    expect(cleared).toContain('/api/v1/admin/audit-events')
+    expect(cleared).toContain('page=0')
+    expect(cleared).not.toContain('action=')
     expect(screen.getByLabelText('Action')).toHaveValue('')
+  })
+
+  it('caps unbounded lists with a pager instead of handing them to the table', async () => {
+    fetchMock.mockResolvedValue(response(Array.from({ length: 21 }, (_, i) => ({ id: `e${i}` }))))
+    const user = userEvent.setup()
+    render(<AuditTrailSection />)
+    expect(await screen.findByText('e0')).toBeInTheDocument()
+    expect(screen.queryByText('e20')).not.toBeInTheDocument()
+    expect(screen.getByText('Showing 1–20 of 21')).toBeInTheDocument()
+    await user.click(screen.getByText('Next'))
+    expect(await screen.findByText('e20')).toBeInTheDocument()
+    expect(screen.getByText('Showing 21–21 of 21')).toBeInTheDocument()
+  })
+
+  it('shows a field error for invalid dates without fetching', async () => {
+    fetchMock.mockResolvedValue(response([]))
+    const user = userEvent.setup()
+    render(<AuditTrailSection />)
+    await screen.findByText('No audit events found')
+
+    vi.mocked(dayBoundISO).mockReturnValueOnce({ iso: null, error: 'Invalid date: bad' })
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2024-02-01' } })
+    await user.click(screen.getByText('Apply'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid date')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('shows access denied on 403 without toasting', async () => {

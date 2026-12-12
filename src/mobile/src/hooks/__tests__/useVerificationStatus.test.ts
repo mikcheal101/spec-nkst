@@ -166,4 +166,23 @@ describe('E2E-only verification override (EXPO_PUBLIC_E2E_VERIFICATION_STATUS)',
     const gate = await gateWithEnv('pending_verification');
     expect(gate(null)).toBe(false);
   });
+
+  it('stays fail-closed in a production build even with the override set', async () => {
+    const slot = globalThis as unknown as { __DEV__?: unknown };
+    const previous = slot.__DEV__;
+    slot.__DEV__ = false;
+    try {
+      process.env[KEY] = 'verified';
+      let gate: typeof canAccessRestricted = () => false;
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        ({ canAccessRestricted: gate } = require('../useVerificationStatus'));
+      });
+      expect(gate(null)).toBe(false);
+      expect(gate('verified')).toBe(true);
+    } finally {
+      slot.__DEV__ = previous;
+      delete process.env[KEY];
+    }
+  });
 });

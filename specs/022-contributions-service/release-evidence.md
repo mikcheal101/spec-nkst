@@ -19,6 +19,8 @@ waiver. CI remains the merge authority. Owner: Hirekaan Micheal Hemen.
 | File ceilings (XII) | Backend class 200 lines; method 35 lines; test file 300 lines; TSX screen 180 lines; TS logic file 200 lines | PASS 2026-12-10 on every touched file: main classes at or below 200; test files at or below 300 (`CheckoutContractTest` trimmed to 300); web hooks at or below 200; TSX screens at or below 180 | Manual line audit 2026-12-10 (command in Coverage Notes) |
 | Module gate (T052) | `./mvnw -B verify` requires exit 0 | PASS 2026-12-11: exit 0 (`mvn -B verify`, 514 tests) | `specs/022-contributions-service/tasks.md` T052 |
 
+<!-- T072-PARENT: regenerate the Coverage (IV-3) and Module gate (T052) numbers above from the final `mvn -B verify` run. T072 leaves these rows untouched. -->
+
 ## Secret-Scan Report
 
 - Command (module scope): `gitleaks detect --no-git --redact --source
@@ -26,8 +28,8 @@ waiver. CI remains the merge authority. Owner: Hirekaan Micheal Hemen.
   found. Scanner read 301.59 KB. Report: `/tmp/gitleaks-contrib.json`
   (content `[]`).
 - Command (full tree): `gitleaks detect --no-git --redact --source . --config
-  .gitleaks.toml`. Result: 6 findings. Scanner read 414.66 MB. Report:
-  `/tmp/gitleaks-full.json`.
+  .gitleaks.toml`. Result 2026-12-12: 5 findings (F1 closed, F2-F6 unchanged).
+  Scanner read 444.42 MB. Report: `/tmp/gitleaks-full-t072.json`.
 - Scan coverage: the run inspects file contents directly. It does not depend on
   `.git` presence. Default rulesets cover `.properties`, `.yml`/`.yaml`,
   compose files, Dockerfiles, scripts, and source files. `.gitleaks.toml`
@@ -35,27 +37,46 @@ waiver. CI remains the merge authority. Owner: Hirekaan Micheal Hemen.
   `coverage/`, `playwright-report/`, `test-results/`), lockfiles, local-only
   `.env` files, and documented placeholder patterns (`test-secret`,
   `dummy-secret`, `change-me`, `example.com`, `localhost`, and others).
-- Finding F1 (in scope): `specs/022-contributions-service/quickstart.md` line
-  16 flags rule `stripe-access-token`. The flagged value is
-  `sk_test_placeholder`. The file states "Use test keys only. Use no real
-  secrets." This is a documented placeholder. It holds no real credential.
-  The allowlist does not match the token `placeholder`. Fix option: rename the
-  value to a token the allowlist covers (for example a value that holds
-  `test-secret`). This file does not belong to T058. The fix belongs to the
-  quickstart owner.
+- Finding F1 (in scope, CLOSED 2026-12-12):
+  `specs/022-contributions-service/quickstart.md` flagged rule
+  `stripe-access-token` on `sk_test_placeholder`. The value now holds
+  `test-secret` (`sk_test_test-secret_e2e`). A fresh specs-scope run reports
+  no leaks found. The file states "Use test keys only. Use no real secrets."
+  It holds no real credential.
 - Findings F2-F3 (out of scope, pre-existing):
   `src/mobile/artifacts/ios.sim.debug.2026-12-08 17-50-31Z/.../device.log`
   lines 355 and 378 flag rule `square-access-token`. These lines sit in a
   simulator test artifact log. They precede this feature. They need owner
   triage.
 - Findings F4-F6 (out of scope, pre-existing): `CodeResources` signature files
-  under `src/mobile/ios/Pods/` flag rule `generic-api-key`. These files belong
-  to third-party prebuilt frameworks (`React-Core-prebuilt`,
-  `ReactNativeDependencies`). They hold Apple code-signature hashes. They hold
-  no committed secret. They need an allowlist entry or a vendor-path exclusion
-  by the mobile owner.
+  under `src/mobile/ios/Pods/` flag rule `generic-api-key` at
+  `React-Core-prebuilt/React.xcframework/_CodeSignature/CodeResources` lines
+  55798 and 62343 and at
+  `ReactNativeDependencies/framework/packages/react-native/ReactNativeDependencies.xcframework/_CodeSignature/CodeResources`
+  line 5715. These files belong to third-party prebuilt frameworks
+  (`React-Core-prebuilt`, `ReactNativeDependencies`). They hold Apple
+  code-signature hashes. They hold no committed secret. They need an allowlist
+  entry or a vendor-path exclusion by the mobile owner.
 
 ## Coverage Gate Status
+
+<!-- T072-PARENT: the INSTRUCTION/LINE/BRANCH ratios and test counts below are
+     stale until the final `mvn -B verify` re-run. T072 leaves these lines
+     untouched; the parent pastes the final numbers into FINAL-BACKEND-GATE-NUMBERS. -->
+
+<!-- FINAL-BACKEND-GATE-NUMBERS (T072 placeholder; only the parent edits inside) -->
+> **Final backend gate (2026-12-12, parent `mvn verify` after T064–T072 plus
+> parent fix-ups):** BUILD SUCCESS. Tests: 603 run, 0 failures, 0 errors,
+> 0 skipped. JaCoCo BUNDLE: INSTRUCTION 8921/9031 (98.78 percent),
+> LINE 1772/1803 (98.28 percent), BRANCH 928/964 (96.27 percent), all at or
+> above the 0.95 minimum. Source: `target/site/jacoco/jacoco.xml`.
+> Checkstyle: 0 violations. SpotBugs (Max effort, Medium threshold):
+> 0 findings (`rolesOf` null-path fixed in code; 3 dated exclusions added for
+> `AdminRoleGuard`). Gitleaks full-tree scan: 5 findings, all in gitignored
+> untracked files (simulator `device.log`, Pods `CodeResources`); 0 findings
+> in tracked files. Compose E2E config: `docker compose -f docker-compose.yaml
+> -f docker-compose.e2e.yaml config -q` clean with the E2E example env.
+<!-- END FINAL-BACKEND-GATE-NUMBERS -->
 
 - Gate command: `cd src/api/contributions-service && ./mvnw -B verify`.
   It must exit 0. It enforces JaCoCo BUNDLE INSTRUCTION, LINE, and BRANCH at
@@ -79,10 +100,10 @@ waiver. CI remains the merge authority. Owner: Hirekaan Micheal Hemen.
 
 - Checkstyle config `checkstyle.xml` enforces FileLength 200 and MethodLength
   35 with severity error. The `pom.xml` binds the gate to `verify` with
-  `failOnViolation` true. Status 2026-12-10: PASS, 0 violations.
+  `failOnViolation` true. Status 2026-12-12: PASS, 0 violations.
 - SpotBugs runs at effort Max and threshold Medium. `spotbugs-exclude.xml`
-  holds 28 dated, per-finding suppressions with justification. No blanket
-  exclusion exists. Status 2026-12-11: PASS, 0 findings.
+  holds 31 dated, per-finding suppressions with justification. No blanket
+  exclusion exists. Status 2026-12-12: PASS, 0 findings.
 - Ceiling audit (2026-12-10) after the splits and trims: every touched file
   is inside its ceiling.
   - Backend main classes: `AdminCategoryController` 200,
@@ -112,8 +133,9 @@ waiver. CI remains the merge authority. Owner: Hirekaan Micheal Hemen.
 
 ## Layer Coverage (T057)
 
-- Backend: PASS 2026-12-11. 461 tests, 0 failures. JaCoCo instruction
-  99.39 percent, line 99.20 percent, branch 98.59 percent.
+- Backend: SUPERSEDED. The 461-test figure predates T059-T062 and conflicts with
+  the Coverage Gate Status result. The final count and JaCoCo ratios live in the
+  FINAL-BACKEND-GATE-NUMBERS block; the parent pastes them at T072 close.
 - Web: PASS 2026-12-11. Command `npx vitest run --coverage` from `src/web`.
   Full run: 147 test files, 1931 tests, exit 0. Global result: statements
   98.59 percent, branches 96.73 percent, functions 99.03 percent, lines
@@ -237,11 +259,11 @@ Gap disposition:
 | RA-01 | Semgrep did not run locally. The host runs Intel macOS. Semgrep 1.183.0+ ships no Intel macOS `semgrep-core` binary. CI runs the scan in Docker image `semgrep/semgrep:1.187.0`. | Rationale: local run is impossible on this host; CI job `sast-semgrep` stays mandatory and blocks merge on CRITICAL/HIGH. Risk: low for evidence purposes; no code ships without the CI scan. | 2026-12-17 |
 | RA-02 | SCA scans did not run locally. `npm audit` needs full `npm ci` installs. Dependency-Check needs `NVD_API_KEY` and network access. CI owns both runs. | Rationale: CI job `sca-dependencies` stays mandatory and blocks on CRITICAL/HIGH CVEs; the Kafka codec pins in `pom.xml` already sit above fixed versions. Risk: low for evidence purposes; no merge without the CI result. | 2026-12-17 |
 | RA-03 | ESLint and `tsc -b` did not run locally in this session. Checkstyle and SpotBugs now run in `verify` (0 violations, 0 findings). | Rationale: the CI job `frontend-quality` stays mandatory and blocks on violations. Risk: low for evidence purposes; web and mobile `tsc --noEmit` were clean on 2026-12-10. | 2026-12-17 |
-| RA-04 | Secret finding F1 flags placeholder `sk_test_placeholder` in `quickstart.md`. The value is not a real secret. | Rationale: documented test placeholder; the file instructs test keys only. Risk: negligible if the value never becomes a real key. Remediation: rename to an allowlisted placeholder before merge, then re-run gitleaks. This acceptance lapses on fix. | 2026-12-17 |
-| BLOCK-01 | CLOSED 2026-12-10: the coverage gate passes (line 99.20 percent, branch 98.59 percent; 461 tests, 0 failures). New unit suites cover every layer. | Closed. No acceptance needed. | Closed |
+| RA-04 | CLOSED 2026-12-12: `quickstart.md` no longer holds `sk_test_placeholder`. The placeholder values now hold `test-secret` (for example `sk_test_test-secret_e2e`). A fresh specs-scope gitleaks run reports no leaks found. | Closed. No acceptance needed. | Closed |
+| BLOCK-01 | CLOSED 2026-12-10: the coverage gate passed; the 461-test figure is superseded by FINAL-BACKEND-GATE-NUMBERS in Coverage Gate Status. | Closed. No acceptance needed. | Closed |
 | BLOCK-02 | CLOSED 2026-12-10: every touched file is inside its Principle XII ceiling (see the ceiling audit). The four former violations were split or trimmed. | Closed. No Constitution exception needed. | Closed |
-| RA-05 | T062 wired the real Paystack Dedicated Virtual Account assign call (`POST /dedicated_account/assign`) through `PaystackClient`, replacing the deterministic adapter. It is tested against the JDK HTTP stub. Live sandbox verification did not run: `PAYSTACK_SECRET_KEY` is absent and no sandbox credentials exist in the environment or the untracked `.env`. | Rationale: the request/response mapping, retry/backoff, error mapping, and replay idempotency are covered by stub-based tests; no invented credentials were used. Risk: the sandbox may reject a field shape the stub accepts. Remediation: run the assign call once against the Paystack sandbox when test credentials are supplied, then close this acceptance. Owner: Hirekaan Micheal Hemen. | Open until sandbox verification |
-| RA-06 | T056 Android giving E2E did not run: no Android emulator is booted on this host. The iOS giving E2E now exists and passes under T063. | Owner approved iOS only on 2026-12-11. `e2e/contributions-giving.e2e.js` passed on the iPhone 15 simulator: sign-in, fund, amount, checkout, signed webhook, settled receipt. The Android target needs a booted emulator. | Open until the Android run |
+| RA-05 | T062 wired the real Paystack Dedicated Virtual Account assign call (`POST /dedicated_account/assign`) through `PaystackClient`, replacing the deterministic adapter. It is tested against the JDK HTTP stub. Live sandbox verification did not run: `PAYSTACK_SECRET_KEY` is absent and no sandbox credentials exist in the environment or the untracked `.env`. | Rationale: the request/response mapping, retry/backoff, error mapping, and replay idempotency are covered by stub-based tests; no invented credentials were used. Risk: the sandbox may reject a field shape the stub accepts. Remediation: run the assign call once against the Paystack sandbox when test credentials are supplied, then close this acceptance. Owner: Hirekaan Micheal Hemen. Status 2026-12-12: still pending; the sandbox call did not run. | Open until sandbox verification |
+| RA-06 | T056 Android giving E2E did not run: no Android emulator is booted on this host. The iOS giving E2E now exists and passes under T063. | Owner approved iOS only on 2026-12-11. `e2e/contributions-giving.e2e.js` passed on the iPhone 15 simulator: sign-in, fund, amount, checkout, signed webhook, settled receipt. The Android target needs a booted emulator. Status 2026-12-12: still pending; no Android run exists. | Open until the Android run |
 
 ## Mobile E2E (T056) Status: iOS DELIVERED, Android PENDING
 
@@ -280,8 +302,9 @@ Updated 2026-12-11 after T063. The earlier blockers are closed on iOS:
   percent, branch 98.71 percent); Checkstyle 0 violations; SpotBugs 0 findings;
   module-scope secret scan 0 findings; `application.yaml` files hold secret
   placeholders only.
+  <!-- T072-PARENT: numbers above are stale until the final `mvn -B verify` re-run; see FINAL-BACKEND-GATE-NUMBERS. -->
 - Open items: RA-01, RA-02, and RA-03 defer CI-owned scans with expiry
-  2026-12-17; RA-04 records the quickstart placeholder; RA-05 records the
+  2026-12-17; RA-04 is closed by the quickstart rename; RA-05 records the
   pending Paystack sandbox verification. BLOCK-01 (coverage) and BLOCK-02
   (ceilings) are closed.
 - Scope: T058 only. T052 owns `./mvnw -B verify`. T057 owns coverage closure.

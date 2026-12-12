@@ -261,3 +261,15 @@ Task: "T029 mobile UI in src/mobile/src/screens/ContributionsScreen.tsx"
 - [X] T061 Call `VirtualAccountService.deactivate` after settlement, failure, and 24-hour expiry in `src/api/contributions-service/src/main/java/contrib/service/` and test each path, per the virtual-account expiry edge case and FR-008 (partial)
 - [ ] T062 Wire the real Paystack dedicated virtual account assign call in place of the deterministic adapter and verify it against the sandbox, per FR-008 and RA-05 (partial)
 - [X] T063 Add contributions-service with a Paystack stub and a Standard Member fixture to the E2E stack, then write and run the Detox giving spec on iOS and Android, per plan.md Testing and T056 (missing) — iOS DONE 2026-12-11 (`e2e/contributions-giving.e2e.js` PASS); Android not run: no booted emulator, owner approved iOS only
+
+## Phase 9: Odin remediation (blocks PR #20 merge)
+
+- [X] T064 Harden auth seam: profile-gate test tokens, fail-closed mTLS headers, scrub correlation IDs
+- [X] T065 Fix data layer: drop unscoped finders, fix memberId type, per-church dedupe V2, paging, composite indexes, CHECKs/FKs, version column, gateway-ref attach
+- [X] T066 Fix services: Paystack URI encoding, idempotency race, category merge, refund verify, sweep default, issuance persistence, reversal poison loop
+- [X] T067 Fix webhook consumer plus admin reads: gateway verify on refund, role guard, exact deny codes, paged reads, lock handling
+- [X] T068 Harden config plus E2E rig: loopback binds, bridge auth, stub fidelity, proof negatives, scanner config
+- [X] T069 Fix web UI: minor-unit submit, shared money format, paging, session church, parse guards, accessibility
+- [X] T070 Fix mobile: authenticated transport, poll denial, encoding, dates, history errors, E2E seam gate
+- [X] T071 Prove negatives: contract plus integration tests for settle, dedupe, forgery, isolation, collisions, conflicts
+- [X] T072 Correct docs: threat-model scope, quickstart vars, runbook tokens, evidence numbers

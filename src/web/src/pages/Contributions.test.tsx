@@ -36,12 +36,15 @@ vi.mock('../hooks/useContributions', () => ({
   useContributionReceipt: vi.fn(() => ({ data: null, isLoading: false, isError: false, error: null, refetch: vi.fn() })),
   codedMessage: (err: unknown) => (err instanceof Error ? err.message : 'Request failed'),
   formatMinor: (minor: number, currency: string) => `${currency} ${minor / 100}`,
+  resolveAmountMinor: (r: any) => (typeof r?.amountMinor === 'number' ? r.amountMinor : r?.amount != null ? Math.round(Number(r.amount) * 100) : undefined),
+  newIdempotencyKey: () => 'test-key',
   isMismatchHold: () => false,
 }))
 
 import Contributions from './Contributions'
 import { useContributionsList, useRecordContribution } from '../hooks/useContributions'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
+import { ApiError } from '../shared/utils/error'
 
 let onlineSpy: ReturnType<typeof vi.spyOn> | undefined
 function mockOnline(value: boolean) {
@@ -100,7 +103,8 @@ describe('Contributions', () => {
     await waitFor(() => {
       expect(mockRecordAsync).toHaveBeenCalledWith(expect.objectContaining({
         contributorName: 'Test Member',
-        amount: 1000,
+        amountMinor: 100000,
+        idempotencyKey: expect.any(String),
       }))
       expect(showSuccessToast).toHaveBeenCalled()
     })
@@ -232,6 +236,7 @@ describe('Contributions', () => {
   it('surfaces category failures and retries until categories load', async () => {
     vi.resetModules()
     vi.stubEnv('VITE_API_BASE_URL', 'http://api.test')
+    localStorage.setItem('accessToken', 'token-1')
     const { ApiError: FreshApiError } = await import('../shared/utils/error')
     const fetchMock = vi.fn()
       .mockRejectedValueOnce('boom')
@@ -255,6 +260,7 @@ describe('Contributions', () => {
   it('pauses category loading while offline and retries when back online', async () => {
     vi.resetModules()
     vi.stubEnv('VITE_CONTRIBUTION_API_URL', '')
+    localStorage.setItem('accessToken', 'token-1')
     mockOnline(false)
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -286,5 +292,66 @@ describe('Contributions', () => {
     fireEvent.click(screen.getByText('contributions.give'))
     expect(screen.getByText('contributions.noCategories')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('converts once to integer minor units and rejects dust amounts', async () => {
+    const user = userEvent.setup()
+    render(<Contributions />)
+    await user.click(screen.getByText('contributions.newContribution'))
+    await user.type(screen.getAllByDisplayValue('')[0], 'Test Member')
+    await user.type(screen.getByRole('spinbutton'), '0.001')
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
+    expect(mockRecordAsync).not.toHaveBeenCalled()
+  })
+
+  it('rejects trailing-junk amounts that parseFloat would accept', async () => {
+    const user = userEvent.setup()
+    render(<Contributions />)
+    await user.click(screen.getByText('contributions.newContribution'))
+    await user.type(screen.getAllByDisplayValue('')[0], 'Test Member')
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '100abc' } })
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
+    expect(mockRecordAsync).not.toHaveBeenCalled()
+  })
+
+  it('reuses one idempotency key per form open across retries', async () => {
+    mockRecordAsync.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(undefined)
+    const user = userEvent.setup()
+    render(<Contributions />)
+    await user.click(screen.getByText('contributions.newContribution'))
+    await user.type(screen.getAllByDisplayValue('')[0], 'Test')
+    await user.type(screen.getByRole('spinbutton'), '100')
+    const formEl = document.querySelector('form')!
+    fireEvent.submit(formEl)
+    await waitFor(() => expect(mockRecordAsync).toHaveBeenCalledTimes(1))
+    fireEvent.submit(formEl)
+    await waitFor(() => expect(mockRecordAsync).toHaveBeenCalledTimes(2))
+    const first = mockRecordAsync.mock.calls[0][0] as Record<string, unknown>
+    const second = mockRecordAsync.mock.calls[1][0] as Record<string, unknown>
+    expect(first.idempotencyKey).toEqual(expect.any(String))
+    expect(second.idempotencyKey).toBe(first.idempotencyKey)
+    expect(first.amountMinor).toBe(10000)
+    expect(first).not.toHaveProperty('amount')
+  })
+
+  it('shows member history errors with retry', async () => {
+    const refetch = vi.fn()
+    vi.mocked(useContributionsList).mockReturnValue({ data: [], isLoading: false, isError: true, error: new Error('boom'), refetch } as any)
+    render(<Contributions />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('boom')
+    fireEvent.click(screen.getByText('common.retry'))
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('shows access denied for forbidden member history', async () => {
+    vi.mocked(useContributionsList).mockReturnValue({ data: [], isLoading: false, isError: true, error: new ApiError('denied', { status: 403 }), refetch: vi.fn() } as any)
+    render(<Contributions />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('contributions.accessDenied')
   })
 })

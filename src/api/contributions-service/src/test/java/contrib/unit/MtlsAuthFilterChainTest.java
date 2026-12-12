@@ -73,7 +73,8 @@ class MtlsAuthFilterChainTest {
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
-    new TestFilter(Set.of(), Set.of(), 90).doFilter(request, response, chain);
+    new TestFilter(Set.of("payments-service"), Set.of(), 90, true)
+        .doFilter(request, response, chain);
 
     verifyNoInteractions(chain);
     assertDenied(response, "NO_IDENTITY");
@@ -87,9 +88,26 @@ class MtlsAuthFilterChainTest {
     request.setAttribute(CERT_ATTR, new X509Certificate[0]);
     FilterChain chain = mock(FilterChain.class);
 
-    new MtlsAuthFilter(Set.of(), Set.of(), 90).doFilter(request, response(), chain);
+    new MtlsAuthFilter(Set.of("payments-service"), Set.of(), 90, true)
+        .doFilter(request, response(), chain);
 
     verify(chain).doFilter(eq(request), any());
+  }
+
+  @Test
+  void emptyAllowList_deniesTrustedChain() throws Exception {
+    X509Certificate leaf = certificate(new Date(), "CN=payments-service");
+    MockHttpServletRequest request = request("/contributions");
+    request.setAttribute(CERT_ATTR, new X509Certificate[] {leaf});
+    FilterChain chain = mock(FilterChain.class);
+    TestFilter filter = new TestFilter(Set.of(), Set.of(), 90, true);
+    filter.trustOverride = true;
+    MockHttpServletResponse response = response();
+
+    filter.doFilter(request, response, chain);
+
+    verifyNoInteractions(chain);
+    assertDenied(response, "NO_IDENTITY");
   }
 
   @Test
@@ -98,7 +116,7 @@ class MtlsAuthFilterChainTest {
     MockHttpServletRequest request = request("/contributions");
     request.setAttribute(CERT_ATTR, new X509Certificate[] {leaf});
     FilterChain chain = mock(FilterChain.class);
-    TestFilter filter = new TestFilter(Set.of(), Set.of(), 90);
+    TestFilter filter = new TestFilter(Set.of("payments-service"), Set.of(), 90, false);
     filter.trustOverride = true;
 
     filter.doFilter(request, response(), chain);
@@ -143,7 +161,7 @@ class MtlsAuthFilterChainTest {
         new X509Certificate[] {certificate(new Date(), "CN=payments-service")});
     MockHttpServletResponse response = response();
 
-    new MtlsAuthFilter(Set.of(), Set.of(), 90)
+    new MtlsAuthFilter(Set.of("payments-service"), Set.of(), 90, false)
         .doFilter(request, response, mock(FilterChain.class));
 
     assertDenied(response, "NO_IDENTITY");
@@ -161,7 +179,7 @@ class MtlsAuthFilterChainTest {
         .orElseThrow();
     List<X509Certificate> authorities = List.of(manager.getAcceptedIssuers());
 
-    TestFilter filter = new TestFilter(Set.of(), Set.of(), 90);
+    TestFilter filter = new TestFilter(Set.of("payments-service"), Set.of(), 90, false);
     boolean accepted = authorities.stream()
         .anyMatch(ca -> filter.realTrust(new X509Certificate[] {ca}));
 
@@ -174,8 +192,8 @@ class MtlsAuthFilterChainTest {
 
     private Boolean trustOverride;
 
-    TestFilter(Set<String> allowed, Set<String> revoked, int maxCertAgeDays) {
-      super(allowed, revoked, maxCertAgeDays);
+    TestFilter(Set<String> allowed, Set<String> revoked, int maxCertAgeDays, boolean trust) {
+      super(allowed, revoked, maxCertAgeDays, trust);
     }
 
     @Override

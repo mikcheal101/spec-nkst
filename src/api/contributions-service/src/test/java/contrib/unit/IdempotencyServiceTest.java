@@ -79,11 +79,18 @@ class IdempotencyServiceTest {
   }
 
   @Test
-  void gatewayReferenceMismatchConflicts() {
+  void gatewayReferenceIsExcludedFromTheFingerprint() {
     storedFor("key-1", stored());
     Attempt changed = new Attempt(2L, 3L, 5_000L, Contribution.Currency.NGN, "ref-2");
-    assertThrows(ErrorHandler.ReferenceConflictException.class,
-        () -> service.replayOrThrow(1L, "key-1", changed, "corr-1"));
+    assertTrue(service.replayOrThrow(1L, "key-1", changed, "corr-1").isPresent());
+  }
+
+  @Test
+  void differentReferenceStillReplaysTheSamePayload() {
+    storedFor("key-1",
+        new Contribution(1L, 2L, 3L, 5_000L, Contribution.Currency.NGN, "key-1", "ref-1"));
+    Attempt attempt = new Attempt(2L, 3L, 5_000L, Contribution.Currency.NGN, "ref-other");
+    assertTrue(service.replayOrThrow(1L, "key-1", attempt, "corr-1").isPresent());
   }
 
   @Test

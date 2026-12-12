@@ -1,26 +1,37 @@
 package contrib.controller;
 
-import contrib.config.ErrorHandler;
 import contrib.domain.Contribution;
-import contrib.security.ScopeResolver;
+import contrib.security.SuperAdminGrantStore;
+import contrib.service.AdminRoleGuard;
 import contrib.service.ReportingService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-// Church-scoped reporting reads. Delegates filtering to ReportingService.
+// Church-scoped reporting reads. The guard denies members before the
+// service runs. Delegates filtering to ReportingService.
 @RestController
 public class AdminReportingController {
 
   private final ReportingService reporting;
+  private final AdminRoleGuard guard;
 
   public AdminReportingController(ReportingService reporting) {
+    this(reporting, new AdminRoleGuard(new SuperAdminGrantStore(Set.of())));
+  }
+
+  @Autowired
+  public AdminReportingController(ReportingService reporting, AdminRoleGuard guard) {
     this.reporting = Objects.requireNonNull(reporting, "reporting");
+    this.guard = Objects.requireNonNull(guard, "guard");
   }
 
   // Lists scoped records with category, status, and date filters.
@@ -30,15 +41,20 @@ public class AdminReportingController {
       @RequestParam(value = "status", required = false) String status,
       @RequestParam(value = "from", required = false) String from,
       @RequestParam(value = "to", required = false) String to,
-      Authentication caller) {
-    ScopeResolver.VerifiedCaller verified = requireCaller(caller);
-    return reporting.records(filtersOf(categoryId, status, from, to), verified);
+      Authentication caller,
+      @RequestHeader(value = "Authorization", required = false) String authorization) {
+    AdminRoleGuard.CallerContext context = guard.resolve(caller, authorization);
+    guard.requireAdmin(context);
+    return reporting.records(filtersOf(categoryId, status, from, to), context.caller());
   }
 
   // Returns one settled subtotal per currency with zero conversion.
   @GetMapping("/admin/contributions/totals")
-  public Map<String, Long> totals(Authentication caller) {
-    return reporting.totals(requireCaller(caller));
+  public Map<String, Long> totals(Authentication caller,
+      @RequestHeader(value = "Authorization", required = false) String authorization) {
+    AdminRoleGuard.CallerContext context = guard.resolve(caller, authorization);
+    guard.requireAdmin(context);
+    return reporting.totals(context.caller());
   }
 
   // Forwards every filter to the service, which applies them before pagination.
@@ -58,15 +74,5 @@ public class AdminReportingController {
       filters.put("to", to);
     }
     return filters;
-  }
-
-  // Derives the caller scope from the verified authentication only.
-  private ScopeResolver.VerifiedCaller requireCaller(Authentication caller) {
-    if (caller == null || !caller.isAuthenticated() || caller.getName() == null
-        || caller.getName().isBlank()) {
-      throw new ErrorHandler.NoIdentityException();
-    }
-    return new ScopeResolver.VerifiedCaller(
-        caller.getName().trim(), CallerBinding.churchIdsOf(caller), true);
   }
 }

@@ -86,6 +86,24 @@
     <Class name="contrib.service.VirtualAccountService"/>
     <Bug pattern="CT_CONSTRUCTOR_THROW"/>
   </Match>
+  <!-- 2026-12-12 T067: admin role-guard bean. The container owns the
+    lifecycle and builds proxies; the constructor rejects null dependencies. -->
+  <Match>
+    <Class name="contrib.service.AdminRoleGuard"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <!-- 2026-12-12 T067: role-guard caller-context record. Role sets are
+    built fresh per call and never escape the module boundary. -->
+  <Match>
+    <Class name="contrib.service.AdminRoleGuard$CallerContext"/>
+    <Field name="roles"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="contrib.service.AdminRoleGuard$CallerContext"/>
+    <Field name="roles"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- 2026-12-10 T057: constructor-injected Spring singletons and one record
     component. The container owns the lifecycle; each reference never
     escapes its owning bean or the module boundary. -->

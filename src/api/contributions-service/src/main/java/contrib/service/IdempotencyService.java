@@ -44,7 +44,6 @@ public class IdempotencyService {
       Objects.requireNonNull(currency, "currency");
     }
   }
-
   /**
    * Finds the stored submission for one church and key.
    *
@@ -89,13 +88,15 @@ public class IdempotencyService {
 
   /**
    * Reports true when the stored record matches the incoming payload.
-   * Status is excluded: a replay after settlement still matches.
+   * Status is excluded: a replay after settlement still matches. The
+   * server-generated gateway reference is excluded too: it is assigned
+   * after the key claim, so concurrent claims must compare only the
+   * caller-supplied fields or every race would look like a conflict.
    */
   private boolean samePayload(Contribution existing, Attempt attempt) {
     return Objects.equals(existing.getCategoryId(), attempt.categoryId())
         && Objects.equals(existing.getMemberId(), attempt.memberId())
         && Objects.equals(existing.getAmountMinor(), attempt.amountMinor())
-        && Objects.equals(existing.getCurrency(), attempt.currency())
-        && Objects.equals(existing.getGatewayReference(), attempt.gatewayReference());
+        && Objects.equals(existing.getCurrency(), attempt.currency());
   }
 }

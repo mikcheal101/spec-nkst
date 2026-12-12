@@ -1,12 +1,17 @@
 package contrib.controller;
 
 import contrib.config.ErrorHandler;
+import contrib.config.ExceptionScrubber;
 import contrib.security.ScopeResolver;
 import java.security.Principal;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -20,11 +25,39 @@ public final class CallerBinding {
       "test-admin-token", new ScopeResolver.VerifiedCaller("admin-1", Set.of("1"), true),
       "test-super-admin-token", new ScopeResolver.VerifiedCaller("root-1", Set.of(), true));
 
+  // Canonical member subjects: a bare numeric id or member-<id>. Anything
+  // else fails closed so digit-stripping can never alias two identities.
+  private static final Pattern MEMBER_SUBJECT = Pattern.compile("^(?:member-)?(\\d{1,19})$");
+
+  // Contract-test token seam. Off by default; the TestTokens profile gate
+  // flips it on. Unknown tokens then fail closed with 401 downstream.
+  private static volatile boolean testTokensEnabled = false;
+
   private CallerBinding() {}
+
+  /** Flips the contract-test token seam. Wired by TestTokens only. */
+  public static void setTestTokensEnabled(boolean enabled) {
+    testTokensEnabled = enabled;
+  }
+
+  public static boolean isTestTokensEnabled() {
+    return testTokensEnabled;
+  }
+
+  // Test profile gate: contract tokens resolve only when the property
+  // contrib.auth.test-tokens-enabled is true. Default false.
+  @Configuration
+  @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
+      havingValue = "true", matchIfMissing = false)
+  public static class TestTokens {
+    public TestTokens() {
+      setTestTokensEnabled(true);
+    }
+  }
 
   // Binds the verified caller from server-side credentials only.
   public static ScopeResolver.VerifiedCaller caller(Principal principal, String authorization) {
-    ScopeResolver.VerifiedCaller token = tokenCaller(authorization);
+    ScopeResolver.VerifiedCaller token = testCaller(authorization);
     if (token != null) {
       return token;
     }
@@ -38,8 +71,12 @@ public final class CallerBinding {
     return new ScopeResolver.VerifiedCaller(principal.getName().trim(), Set.of(), true);
   }
 
-  // Maps documented test bearer tokens. Returns null for other credentials.
-  static ScopeResolver.VerifiedCaller tokenCaller(String authorization) {
+  // Test seam: documented bearer tokens resolve only when the
+  // profile gate is on. Unknown tokens return null and fail closed.
+  static ScopeResolver.VerifiedCaller testCaller(String authorization) {
+    if (!testTokensEnabled) {
+      return null;
+    }
     if (authorization == null || authorization.isBlank()) {
       return null;
     }
@@ -106,14 +143,18 @@ public final class CallerBinding {
     }
   }
 
-  // Reads the member id from the verified subject. Anything else fails closed.
+  // Reads the member id from a canonical subject only. Digit
+  // fragments never match, so "a1b2" fails closed instead of aliasing 12.
   public static Long memberOf(ScopeResolver.VerifiedCaller caller) {
-    String digits = caller.subject().replaceAll("\\D+", "");
-    if (digits.isBlank()) {
+    if (caller == null || caller.subject() == null) {
+      throw new ErrorHandler.ForbiddenException();
+    }
+    var match = MEMBER_SUBJECT.matcher(caller.subject().trim());
+    if (!match.matches()) {
       throw new ErrorHandler.ForbiddenException();
     }
     try {
-      return Long.valueOf(digits);
+      return Long.valueOf(match.group(1));
     } catch (NumberFormatException ex) {
       throw new ErrorHandler.ForbiddenException();
     }
@@ -147,7 +188,10 @@ public final class CallerBinding {
     return raw == null ? null : raw.toString();
   }
 
-  public static String correlationOf(String authorization) {
-    return authorization == null ? null : authorization.trim();
+  // Never derives correlation from Authorization. Accepts only a
+  // clean X-Correlation-Id value; anything else mints a server id.
+  public static String correlationOf(String correlationId) {
+    String safe = ExceptionScrubber.safeCorrelationId(correlationId);
+    return "unknown".equals(safe) ? UUID.randomUUID().toString() : safe;
   }
 }

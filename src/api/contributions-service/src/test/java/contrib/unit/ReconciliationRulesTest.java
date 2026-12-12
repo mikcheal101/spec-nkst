@@ -6,17 +6,28 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import contrib.domain.Contribution;
 import contrib.domain.ContributionValidator;
 import contrib.domain.PaymentReconciliation;
+import contrib.messaging.ContributionWebhookConsumer;
+import contrib.repository.ContributionRepository;
+import contrib.repository.PaymentReconciliationRepository;
 import contrib.service.ReversalService;
 import contrib.service.SettlementTimeoutService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Pure unit tests for bank-transfer reconciliation rules (US4, FR-010, FR-012).
@@ -33,32 +44,89 @@ import org.junit.jupiter.api.Test;
  */
 class ReconciliationRulesTest {
 
+  private ContributionWebhookConsumer consumer;
+
+  private ContributionRepository contributions;
+
+  private PaymentReconciliationRepository reconciliations;
+
+  @BeforeEach
+  void setUp() {
+    contributions = mock(ContributionRepository.class);
+    reconciliations = mock(PaymentReconciliationRepository.class);
+    consumer = new ContributionWebhookConsumer(contributions, reconciliations);
+  }
+
   @Test
   void matcherAcceptsExactReferenceAmountAndCurrency() {
     Contribution pending = pendingContribution();
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-001"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
+    when(contributions.save(any())).thenAnswer(call -> call.getArgument(0));
 
-    assertTrue(threeWayMatches(pending, "ref-001", 5000L, "NGN"));
+    consumer.applyTransfer(7L, "evt-001", "ref-001", 5000L, "NGN");
+
+    assertEquals(Contribution.Status.SETTLED, pending.getStatus());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.MATCHED, saved.getValue().getMatchResult());
+    assertEquals(pending.getId(), saved.getValue().getContributionId());
   }
 
   @Test
   void matcherRejectsAmountMismatch() {
     Contribution pending = pendingContribution();
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-002"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
 
-    assertFalse(threeWayMatches(pending, "ref-001", 9999L, "NGN"));
+    consumer.applyTransfer(7L, "evt-002", "ref-001", 9999L, "NGN");
+
+    assertEquals(Contribution.Status.PENDING, pending.getStatus());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.MISMATCHED,
+        saved.getValue().getMatchResult());
+    verify(contributions, never()).save(any());
   }
 
   @Test
   void matcherRejectsCurrencyMismatch() {
     Contribution pending = pendingContribution();
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-003"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
 
-    assertFalse(threeWayMatches(pending, "ref-001", 5000L, "USD"));
+    consumer.applyTransfer(7L, "evt-003", "ref-001", 5000L, "USD");
+
+    assertEquals(Contribution.Status.PENDING, pending.getStatus());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.MISMATCHED,
+        saved.getValue().getMatchResult());
+    verify(contributions, never()).save(any());
   }
 
   @Test
   void matcherRejectsReferenceMismatch() {
     Contribution pending = pendingContribution();
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-004"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
 
-    assertFalse(threeWayMatches(pending, "ref-002", 5000L, "NGN"));
+    consumer.applyTransfer(7L, "evt-004", "ref-002", 5000L, "NGN");
+
+    assertEquals(Contribution.Status.PENDING, pending.getStatus());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.UNMATCHED,
+        saved.getValue().getMatchResult());
+    verify(contributions, never()).save(any());
   }
 
   @Test
@@ -181,23 +249,27 @@ class ReconciliationRulesTest {
   @Test
   void mismatchHoldKeepsPendingWithMismatchRow() {
     Contribution pending = pendingContribution();
-    Instant now = Instant.now();
-    PaymentReconciliation row = new PaymentReconciliation(7L, 1L, "ref-001",
-        "evt-002", PaymentReconciliation.MatchResult.MISMATCHED, null, now, now);
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-002"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
+
+    consumer.applyTransfer(7L, "evt-002", "ref-001", 9999L, "NGN");
 
     assertEquals(Contribution.Status.PENDING, pending.getStatus());
+    assertEquals(5000L, pending.getAmountMinor());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations, times(1)).save(saved.capture());
+    PaymentReconciliation row = saved.getValue();
     assertEquals(PaymentReconciliation.MatchResult.MISMATCHED, row.getMatchResult());
+    assertEquals(7L, row.getChurchId());
+    assertEquals(pending.getId(), row.getContributionId());
+    assertEquals("evt-002", row.getGatewayEventId());
+    verify(contributions, never()).save(any());
   }
 
   private Contribution pendingContribution() {
     return new Contribution(7L, 3L, 9L, 5000L,
         Contribution.Currency.NGN, "key-001", "ref-001");
-  }
-
-  private boolean threeWayMatches(Contribution contribution,
-      String reference, long amountMinor, String currency) {
-    return reference.equals(contribution.getGatewayReference())
-        && contribution.getAmountMinor() == amountMinor
-        && contribution.getCurrency().name().equals(currency);
   }
 }

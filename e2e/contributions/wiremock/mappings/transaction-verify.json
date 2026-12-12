@@ -1,9 +1,12 @@
 {
-  "name": "paystack transaction verify",
-  "priority": 1,
+  "name": "paystack transaction verify - success (fixed E2E amount/currency)",
+  "priority": 5,
   "request": {
     "method": "GET",
-    "urlPathPattern": "/transaction/verify/.*"
+    "urlPathPattern": "/transaction/verify/.+",
+    "headers": {
+      "Authorization": { "matches": "Bearer .+" }
+    }
   },
   "response": {
     "status": 200,

@@ -1,10 +1,13 @@
 /**
  * contributionSubmitApi tests: paths, category parsing, virtual-account
  * parsing, POST outcomes (receipt/transfer/denial/network), receipt reads.
- * Transport is the injectable `ApiFetcher`. Strict TS: no `any`.
+ *
+ * Transport is the gated `ApiClient.request` (shell-owned session: the client
+ * adds `Authorization: Bearer <session-token>` itself, so paths stay
+ * relative and no token ever appears in a URL). Strict TS: no `any`.
  */
 
-import type { ApiFetcher, ApiFetcherResponse } from '../../api/client';
+import type { ContributionRequest } from '../contributionSubmitState';
 import type { ContributionSubmitInput } from '../contributionSubmitState';
 import {
   CONTRIBUTION_BANK_TRANSFER_PATH,
@@ -21,7 +24,6 @@ import {
   transferOf,
 } from '../contributionSubmitApi';
 
-const BASE_URL = 'https://gateway.example.test';
 const INPUT: ContributionSubmitInput = { categoryId: 'category-1', amountMinor: 125000, currency: 'NGN' };
 const RECEIPT_BODY = { id: 'contribution-1', category_id: 'category-1', amountMinor: 125000, currency: 'NGN', status: 'pending' };
 const TRANSFER_BODY = {
@@ -34,8 +36,17 @@ const TRANSFER_BODY = {
   expires_at: '2026-12-12T00:00:00.000Z',
 };
 
-function fetcherOf(response: ApiFetcherResponse): jest.Mock {
-  return jest.fn().mockResolvedValue(response);
+/** Gated-transport stub: resolves with `body`, so `request` owns the URL. */
+function requestOf(body: unknown): jest.Mock {
+  return jest.fn().mockResolvedValue(body);
+}
+
+function throwingRequestOf(error: unknown): jest.Mock {
+  return jest.fn().mockRejectedValue(error);
+}
+
+function asRequest(mock: jest.Mock): ContributionRequest {
+  return { request: mock } as unknown as ContributionRequest;
 }
 
 describe('contributionSubmitApi paths', () => {
@@ -76,47 +87,60 @@ describe('categoryOf / fetchCategories', () => {
     expect(categoryOf({ id: 1, name: 'x', currency: 'NGN', min_amount_minor: -1, maxAmountMinor: 'abc' })).toEqual({ id: '1', name: 'x', currency: 'NGN' });
   });
 
-  it('GETs the categories path and parses the data envelope', async () => {
-    const fetcher = fetcherOf({
-      status: 200,
-      body: { data: [{ id: 7, name: 'Tithe', currency: 'NGN' }, { id: '8', name: 'Offering', currency: 'USD' }] },
-    });
-    expect(await fetchCategories(fetcher as ApiFetcher, BASE_URL)).toEqual({
+  it('GETs the relative categories path and parses the data envelope', async () => {
+    const request = requestOf({ data: [{ id: 7, name: 'Tithe', currency: 'NGN' }, { id: '8', name: 'Offering', currency: 'USD' }] });
+    expect(await fetchCategories(asRequest(request))).toEqual({
       kind: 'categories',
       categories: [{ id: '7', name: 'Tithe', currency: 'NGN' }, { id: '8', name: 'Offering', currency: 'USD' }],
     });
-    expect(fetcher).toHaveBeenCalledWith(`${BASE_URL}${CONTRIBUTION_CATEGORIES_PATH}`, { method: 'GET' });
+    expect(request).toHaveBeenCalledWith(CONTRIBUTION_CATEGORIES_PATH, { method: 'GET' });
+  });
+
+  it('never places token material in the request path', async () => {
+    const request = requestOf({ data: [] });
+    await fetchCategories(asRequest(request));
+    const path = String(request.mock.calls[0][0]);
+    expect(path).not.toMatch(/token|bearer|accessToken|session/i);
+    expect(path.startsWith('/api/v1/')).toBe(true);
   });
 
   it('accepts a bare array, skips malformed rows, and denies a bad envelope', async () => {
-    const bare = fetcherOf({ status: 200, body: [{ id: 7, name: 'Tithe', currency: 'NGN' }, null] });
-    expect(await fetchCategories(bare as ApiFetcher, BASE_URL)).toEqual({
+    const bare = requestOf([{ id: 7, name: 'Tithe', currency: 'NGN' }, null]);
+    expect(await fetchCategories(asRequest(bare))).toEqual({
       kind: 'categories',
       categories: [{ id: '7', name: 'Tithe', currency: 'NGN' }],
     });
-    const bad = fetcherOf({ status: 200, body: { data: 'nope' } });
-    expect(await fetchCategories(bad as ApiFetcher, BASE_URL)).toEqual({
+    const bad = requestOf({ data: 'nope' });
+    expect(await fetchCategories(asRequest(bad))).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',
     });
   });
 
-  it('denies a non-2xx read with the coded message', async () => {
-    const fetcher = fetcherOf({ status: 503, body: { message: 'Service down', code: 'DOWN' } });
-    expect(await fetchCategories(fetcher as ApiFetcher, BASE_URL)).toEqual({
+  it('denies a thrown coded error with the server message', async () => {
+    const request = throwingRequestOf({ message: 'Service down', code: 'DOWN' });
+    expect(await fetchCategories(asRequest(request))).toEqual({
       kind: 'denial',
       message: 'Service down (DOWN)',
     });
-    const bare = fetcherOf({ status: 500, body: null });
-    expect(await fetchCategories(bare as ApiFetcher, BASE_URL)).toEqual({
+    const bare = throwingRequestOf(null);
+    expect(await fetchCategories(asRequest(bare))).toEqual({
       kind: 'denial',
-      message: 'Categories failed (500).',
+      message: 'Categories failed. Try again.',
     });
   });
 
-  it('returns network when the category transport rejects', async () => {
-    const fetcher = jest.fn().mockRejectedValue(new Error('offline'));
-    expect(await fetchCategories(fetcher as ApiFetcher, BASE_URL)).toEqual({ kind: 'network' });
+  it('denies the rotation redirect without a network call', async () => {
+    const request = requestOf(undefined);
+    expect(await fetchCategories(asRequest(request))).toEqual({
+      kind: 'denial',
+      message: 'Password rotation is required before continuing. Complete rotation to proceed.',
+    });
+  });
+
+  it('returns network when the gated transport rejects with an Error', async () => {
+    const request = throwingRequestOf(new Error('offline'));
+    expect(await fetchCategories(asRequest(request))).toEqual({ kind: 'network' });
   });
 });
 
@@ -172,106 +196,131 @@ describe('transferOf', () => {
 });
 
 describe('postContribution', () => {
-  it('posts JSON with the idempotency key and includes a non-empty church id', async () => {
-    const fetcher = fetcherOf({ status: 201, body: RECEIPT_BODY });
-    await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'key-1', {
-      ...INPUT,
-      churchId: 'church-1',
-    });
-    expect(fetcher).toHaveBeenCalledWith(`${BASE_URL}${CONTRIBUTION_SUBMIT_PATH}`, {
+  it('posts minor units with the idempotency key and no church scope', async () => {
+    const request = requestOf(RECEIPT_BODY);
+    await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-1', INPUT);
+    expect(request).toHaveBeenCalledWith(CONTRIBUTION_SUBMIT_PATH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' },
-      body: JSON.stringify({ category_id: 'category-1', amountMinor: 125000, currency: 'NGN', church_id: 'church-1' }),
+      body: JSON.stringify({ category_id: 'category-1', amountMinor: 125000, currency: 'NGN' }),
     });
   });
 
-  it('omits church_id when absent or empty', async () => {
-    for (const churchId of [undefined, '']) {
-      const fetcher = fetcherOf({ status: 200, body: RECEIPT_BODY });
-      await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'key-2', { ...INPUT, churchId });
-      expect(JSON.parse(String(fetcher.mock.calls[0][1].body))).not.toHaveProperty('church_id');
-    }
+  it('never sends church_id: scope derives from the session claims', async () => {
+    const request = requestOf(RECEIPT_BODY);
+    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-2', INPUT);
+    const sent = JSON.parse(String(request.mock.calls[0][1].body)) as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('church_id');
+    expect(sent).not.toHaveProperty('churchId');
+    expect(outcome.kind).toBe('receipt');
+  });
+
+  it('never places token material in the submit path', async () => {
+    const request = requestOf(RECEIPT_BODY);
+    await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-3', INPUT);
+    const path = String(request.mock.calls[0][0]);
+    expect(path).not.toMatch(/token|bearer|accessToken|session/i);
   });
 
   it('returns the receipt for a 2xx receipt body', async () => {
-    const fetcher = fetcherOf({ status: 200, body: RECEIPT_BODY });
-    const outcome = await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
+    const request = requestOf(RECEIPT_BODY);
+    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
     expect(outcome.kind === 'receipt' && outcome.receipt.id).toBe('contribution-1');
   });
 
   it('returns the transfer on the bank-transfer path', async () => {
-    const fetcher = fetcherOf({ status: 201, body: TRANSFER_BODY });
-    const outcome = await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT);
+    const request = requestOf(TRANSFER_BODY);
+    const outcome = await postContribution(asRequest(request), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT);
     expect(outcome.kind === 'transfer' && outcome.transfer.bankName).toBe('Example Bank');
   });
 
-  it('denies with the coded server message on a non-2xx status', async () => {
-    const fetcher = fetcherOf({ status: 422, body: { message: 'Amount too low', code: 'VALIDATION', correlationId: 'corr-1' } });
-    const outcome = await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
+  it('denies a thrown coded error with the server message', async () => {
+    const request = throwingRequestOf({ message: 'Amount too low', code: 'VALIDATION', correlationId: 'corr-1' });
+    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
     expect(outcome).toEqual({ kind: 'denial', message: 'Amount too low (VALIDATION, corr-1)' });
   });
 
-  it('falls back to the status message when the error body has no message', async () => {
-    const fetcher = fetcherOf({ status: 500, body: null });
-    const fallback = await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
-    expect(fallback).toEqual({ kind: 'denial', message: 'Contribution failed (500).' });
-    const early = fetcherOf({ status: 199, body: {} });
-    expect(await postContribution(early as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({ kind: 'denial', message: 'Contribution failed (199).' });
+  it('falls back to a status message when the thrown body has no message', async () => {
+    const bare = throwingRequestOf(null);
+    expect(await postContribution(asRequest(bare), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
+      kind: 'denial',
+      message: 'Contribution failed. Try again.',
+    });
+    const coded = throwingRequestOf({ status: 500 });
+    expect(await postContribution(asRequest(coded), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
+      kind: 'denial',
+      message: 'Contribution failed (500).',
+    });
+  });
+
+  it('denies the rotation redirect without a network call', async () => {
+    const request = requestOf(undefined);
+    expect(await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
+      kind: 'denial',
+      message: 'Password rotation is required before continuing. Complete rotation to proceed.',
+    });
   });
 
   it('denies an unexpected 2xx body on both paths', async () => {
-    const transferOnCheckout = fetcherOf({ status: 200, body: TRANSFER_BODY });
-    expect(await postContribution(transferOnCheckout as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
+    const transferOnCheckout = requestOf(TRANSFER_BODY);
+    expect(await postContribution(asRequest(transferOnCheckout), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',
     });
-    const badTransfer = fetcherOf({ status: 200, body: { ...TRANSFER_BODY, currency: 'GBP' } });
-    expect(await postContribution(badTransfer as ApiFetcher, BASE_URL, CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT)).toEqual({
+    const badTransfer = requestOf({ ...TRANSFER_BODY, currency: 'GBP' });
+    expect(await postContribution(asRequest(badTransfer), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT)).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',
     });
   });
 
-  it('returns network when the transport rejects', async () => {
-    const fetcher = jest.fn().mockRejectedValue(new Error('offline'));
-    expect(await postContribution(fetcher as ApiFetcher, BASE_URL, CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
+  it('returns network when the gated transport rejects with an Error', async () => {
+    const request = throwingRequestOf(new Error('offline'));
+    expect(await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
       kind: 'network',
     });
   });
 });
 
 describe('readReceipt', () => {
-  it('GETs the encoded receipt path and returns the receipt', async () => {
-    const fetcher = fetcherOf({ status: 200, body: RECEIPT_BODY });
-    const outcome = await readReceipt(fetcher as ApiFetcher, BASE_URL, 'a/b');
-    expect(fetcher).toHaveBeenCalledWith(`${BASE_URL}${CONTRIBUTION_RECEIPT_PREFIX}a%2Fb`, { method: 'GET' });
+  it('GETs the encoded relative receipt path and returns the receipt', async () => {
+    const request = requestOf(RECEIPT_BODY);
+    const outcome = await readReceipt(asRequest(request), 'a/b');
+    expect(request).toHaveBeenCalledWith(`${CONTRIBUTION_RECEIPT_PREFIX}a%2Fb`, { method: 'GET' });
     expect(outcome.kind).toBe('receipt');
   });
 
-  it('denies on a non-2xx status with the coded message', async () => {
-    const fetcher = fetcherOf({ status: 404, body: { message: 'Not found', code: 'NOT_FOUND' } });
-    expect(await readReceipt(fetcher as ApiFetcher, BASE_URL, 'id-1')).toEqual({
+  it('never places token material in the receipt path', async () => {
+    const request = requestOf(RECEIPT_BODY);
+    await readReceipt(asRequest(request), 'id-9');
+    const path = String(request.mock.calls[0][0]);
+    expect(path).not.toMatch(/token|bearer|accessToken|session/i);
+  });
+
+  it('denies a thrown coded error with the server message', async () => {
+    const request = throwingRequestOf({ message: 'Not found', code: 'NOT_FOUND' });
+    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
       kind: 'denial',
       message: 'Not found (NOT_FOUND)',
     });
-    const bare = fetcherOf({ status: 503, body: 'nope' });
-    expect(await readReceipt(bare as ApiFetcher, BASE_URL, 'id-1')).toEqual({
+    const bare = throwingRequestOf('nope');
+    expect(await readReceipt(asRequest(bare), 'id-1')).toEqual({
       kind: 'denial',
-      message: 'Receipt failed (503).',
+      message: 'Receipt failed. Try again.',
     });
   });
 
   it('denies an unexpected 2xx body', async () => {
-    const fetcher = fetcherOf({ status: 200, body: { id: '' } });
-    expect(await readReceipt(fetcher as ApiFetcher, BASE_URL, 'id-1')).toEqual({
+    const request = requestOf({ id: '' });
+    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',
     });
   });
 
-  it('returns network when the transport rejects', async () => {
-    const fetcher = jest.fn().mockRejectedValue(new Error('offline'));
-    expect(await readReceipt(fetcher as ApiFetcher, BASE_URL, 'id-1')).toEqual({ kind: 'network' });
+  it('returns network when the gated transport rejects with an Error', async () => {
+    const request = throwingRequestOf(new Error('offline'));
+    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({ kind: 'network' });
   });
 });
 

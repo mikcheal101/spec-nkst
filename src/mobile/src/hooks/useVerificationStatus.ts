@@ -51,21 +51,25 @@ export type VerificationGateStatus = VerificationStatusValue | string | null | u
  * E2E-only verification override. The Detox shell has no verification-status
  * source wired into `App` (the prop defaults to null), so the giving spec sets
  * `EXPO_PUBLIC_E2E_VERIFICATION_STATUS=verified` in the Metro environment.
- * The value is inlined by the Expo bundler; unset in every production build,
- * where {@link canAccessRestricted} keeps its exact contract. Client-side only:
- * the server `STATUS_GATED` denial stays authoritative.
+ * The value is inlined by the Expo bundler; unset (or any non-dev build, via
+ * the `__DEV__` gate below) fails closed, where {@link canAccessRestricted}
+ * keeps its exact contract. Client-side only: the server `STATUS_GATED`
+ * denial stays authoritative.
  */
-const E2E_VERIFICATION_OVERRIDE =
-  process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS === 'verified';
+function e2eVerificationOverrideActive(): boolean {
+  const devSlot = globalThis as unknown as { __DEV__?: unknown };
+  if (devSlot.__DEV__ !== true) return false;
+  return process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS === 'verified';
+}
 
 /**
  * Pure access decision: `true` iff `status` is exactly `verified`. Every other
  * input — `onboarding_incomplete`, `pending_verification`, `rejected`,
  * missing (`null`/`undefined`), or unknown — returns `false` (fail closed).
- * The E2E-only override above is the single exception and never ships set.
+ * The dev-only E2E override above is the single exception and never ships set.
  */
 export function canAccessRestricted(status: VerificationGateStatus): boolean {
-  return status === 'verified' || E2E_VERIFICATION_OVERRIDE;
+  return status === 'verified' || e2eVerificationOverrideActive();
 }
 
 /**

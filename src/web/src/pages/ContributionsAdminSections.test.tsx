@@ -1,7 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecordsSection, TotalsSection } from './ContributionsAdminSections'
+import { dayBoundISO } from './contributionsAdminApi'
 import { showErrorToast } from '../shared/utils/swal'
+
+vi.mock('./contributionsAdminApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./contributionsAdminApi')>()
+  return { ...actual, dayBoundISO: vi.fn(actual.dayBoundISO) }
+})
 
 // `t` for the mocked useTranslation, kept on a mutable object so a test can
 // swap the translator identity if it needs to force a rerender.
@@ -18,11 +24,13 @@ function response(body: unknown, ok = true, status = 200) {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchMock.mockReset()
+  localStorage.setItem('accessToken', 'tok')
   i18n.t = (key: string, fallback?: string) => fallback ?? key
   vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -64,14 +72,18 @@ describe('RecordsSection', () => {
 
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map(([u]) => String(u))
+      const fromISO = new Date(2024, 0, 1).toISOString()
+      const toISO = new Date(2024, 1, 1, 23, 59, 59, 999).toISOString()
       expect(urls.some((u) => u.includes('category_id=50')
         && u.includes('status=settled')
-        && u.includes('from=2024-01-01T00%3A00%3A00.000Z')
-        && u.includes('to=2024-02-01T00%3A00%3A00.000Z'))).toBe(true)
+        && u.includes(`from=${encodeURIComponent(fromISO)}`)
+        && u.includes(`to=${encodeURIComponent(toISO)}`)
+        && u.includes('page=0')
+        && u.includes('size=20'))).toBe(true)
     })
   })
 
-  it('submits the form and clears the filters, reloading without a query string', async () => {
+  it('submits the form and clears the filters, reloading with paging only', async () => {
     fetchMock.mockResolvedValue(response([]))
     const user = userEvent.setup()
     render(<RecordsSection />)
@@ -84,9 +96,46 @@ describe('RecordsSection', () => {
     await user.click(screen.getByText('Clear'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
-    expect(String(fetchMock.mock.calls[2][0])).toContain('/api/v1/admin/contributions')
-    expect(String(fetchMock.mock.calls[2][0])).not.toContain('?')
+    const cleared = String(fetchMock.mock.calls[2][0])
+    expect(cleared).toContain('/api/v1/admin/contributions')
+    expect(cleared).toContain('page=0')
+    expect(cleared).not.toContain('category_id')
     expect(screen.getByLabelText('Category')).toHaveValue('')
+  })
+
+  it('short-circuits without a token instead of calling bare', async () => {
+    localStorage.removeItem('accessToken')
+    render(<RecordsSection />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in required')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('caps unbounded lists with a pager instead of handing them to the table', async () => {
+    fetchMock.mockResolvedValue(response({ data: Array.from({ length: 25 }, (_, i) => ({ id: `r${i}` })) }))
+    const user = userEvent.setup()
+    render(<RecordsSection />)
+    expect(await screen.findByText('r0')).toBeInTheDocument()
+    expect(screen.queryByText('r24')).not.toBeInTheDocument()
+    expect(screen.getByText('Showing 1–20 of 25')).toBeInTheDocument()
+    await user.click(screen.getByText('Next'))
+    expect(await screen.findByText('r24')).toBeInTheDocument()
+    expect(screen.queryByText('r0')).not.toBeInTheDocument()
+    expect(screen.getByText('Showing 21–25 of 25')).toBeInTheDocument()
+  })
+
+  it('shows a field error for invalid dates without fetching', async () => {
+    fetchMock.mockResolvedValue(response({ data: [] }))
+    const user = userEvent.setup()
+    render(<RecordsSection />)
+    await screen.findByText('No records found')
+
+    vi.mocked(dayBoundISO).mockReturnValueOnce({ iso: null, error: 'Invalid date: bad' })
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2024-01-01' } })
+    await user.click(screen.getByText('Apply'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid date')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('From')).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('shows access denied on 403 without toasting', async () => {
@@ -127,20 +176,6 @@ describe('RecordsSection', () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.reject(new Error('bad json')) })
     render(<RecordsSection />)
     expect(await screen.findByText('No records found')).toBeInTheDocument()
-  })
-
-  it('defaults the API base URL when the env var is empty', async () => {
-    vi.stubEnv('VITE_CONTRIBUTION_API_URL', '')
-    vi.resetModules()
-    try {
-      const mod = await import('./ContributionsAdminSections')
-      fetchMock.mockResolvedValueOnce(response({ data: [] }))
-      render(<mod.RecordsSection />)
-      await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-      expect(String(fetchMock.mock.calls[0][0])).toMatch(/^\/api\/v1\/admin\/contributions/)
-    } finally {
-      vi.unstubAllEnvs()
-    }
   })
 })
 

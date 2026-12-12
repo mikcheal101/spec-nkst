@@ -41,7 +41,6 @@ import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -153,8 +152,8 @@ class BankTransferFlowTest {
     assertEquals("settled", readReceipt(id).path("status").asText());
     assertTrue(recons.findByChurchIdAndGatewayEventId(CHURCH, SETTLE_EVENT).isPresent());
 
-    MvcResult totals = mvc.perform(get("/admin/contributions/totals")
-        .principal(memberCaller())).andReturn();
+    MvcResult totals = mvc.perform(get("/admin/contributions/totals").principal(adminCaller()))
+        .andReturn();
     assertEquals(200, totals.getResponse().getStatus());
     assertEquals(AMOUNT, mapper.readTree(totals.getResponse().getContentAsString()).path("NGN").asLong());
 
@@ -169,16 +168,16 @@ class BankTransferFlowTest {
 
     JsonNode issuedStale = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
     String staleId = field(issuedStale, "contribution_id", "contributionId");
-    Contribution stale = contributions
-        .findByChurchIdAndId(CHURCH, Long.parseLong(staleId)).orElseThrow();
+    Contribution stale = contributions.findByChurchIdAndId(CHURCH, Long.parseLong(staleId))
+        .orElseThrow();
     assertTrue(timeouts.expireIfStale(stale, Instant.now().plus(Duration.ofHours(25))));
     assertEquals("failed", readReceipt(staleId).path("status").asText());
 
     assertEquals(200,
         postWebhook(transferBody(ReversalService.REFUND_EVENT_NAME, REFUND_EVENT, reference, AMOUNT)));
     assertEquals("reversed", waitForStatus(id, "reversed").path("status").asText());
-    MvcResult afterRefund = mvc.perform(get("/admin/contributions/totals")
-        .principal(memberCaller())).andReturn();
+    MvcResult afterRefund = mvc.perform(get("/admin/contributions/totals").principal(adminCaller()))
+        .andReturn();
     assertEquals(200, afterRefund.getResponse().getStatus());
     assertEquals(0L,
         mapper.readTree(afterRefund.getResponse().getContentAsString()).path("NGN").asLong());
@@ -201,10 +200,8 @@ class BankTransferFlowTest {
         .formatted(CHURCH, categoryId, MEMBER)
         + "\"amountMinor\":%d,\"currency\":\"NGN\"}".formatted(amount);
     MvcResult result = mvc.perform(post("/contributions/bank-transfer/initiate")
-        .principal(memberCaller())
-        .contentType(MediaType.APPLICATION_JSON)
-        .header("Idempotency-Key", key)
-        .content(json)).andReturn();
+        .principal(memberCaller()).contentType(MediaType.APPLICATION_JSON)
+        .header("Idempotency-Key", key).content(json)).andReturn();
     assertEquals(expected, result.getResponse().getStatus());
     return mapper.readTree(result.getResponse().getContentAsString());
   }
@@ -214,8 +211,7 @@ class BankTransferFlowTest {
     mac.init(new SecretKeySpec(WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
     String signature = HexFormat.of().formatHex(mac.doFinal(body));
     MvcResult result = mvc.perform(post("/internal/webhooks/paystack")
-        .contentType(MediaType.APPLICATION_JSON)
-        .header("X-Paystack-Signature", signature)
+        .contentType(MediaType.APPLICATION_JSON).header("X-Paystack-Signature", signature)
         .content(body)).andReturn();
     return result.getResponse().getStatus();
   }
@@ -229,20 +225,26 @@ class BankTransferFlowTest {
       }
       Thread.sleep(250L);
     }
-    fail("contribution " + id + " never reached " + want);
-    throw new IllegalStateException("unreachable");
+    throw new IllegalStateException("contribution " + id + " never reached " + want);
   }
 
   JsonNode readReceipt(String id) throws Exception {
-    MvcResult result = mvc.perform(get("/contributions/{id}", id)
-        .principal(memberCaller())).andReturn();
+    MvcResult result = mvc.perform(get("/contributions/{id}", id).principal(memberCaller()))
+        .andReturn();
     assertEquals(200, result.getResponse().getStatus());
     return mapper.readTree(result.getResponse().getContentAsString());
   }
 
   static TestingAuthenticationToken memberCaller() {
+    TestingAuthenticationToken token =
+        new TestingAuthenticationToken("member-" + MEMBER, null, "ROLE_MEMBER_" + CHURCH);
+    token.setAuthenticated(true);
+    return token;
+  }
+
+  static TestingAuthenticationToken adminCaller() {
     TestingAuthenticationToken token = new TestingAuthenticationToken(
-        "member-" + MEMBER, null, "ROLE_MEMBER_" + CHURCH);
+        "admin-" + CHURCH, null, "ROLE_CHURCH_" + CHURCH, "ROLE_CHURCH_ADMIN");
     token.setAuthenticated(true);
     return token;
   }
@@ -257,8 +259,7 @@ class BankTransferFlowTest {
   static byte[] transferBody(String event, String gatewayEventId, String reference, long amount) {
     String json = "{\"event\":\"%s\",\"data\":{\"id\":%s,\"reference\":\"%s\","
         .formatted(event, gatewayEventId, reference)
-        + "\"amount\":%d,\"currency\":\"NGN\",\"status\":\"success\","
-        .formatted(amount)
+        + "\"amount\":%d,\"currency\":\"NGN\",\"status\":\"success\",".formatted(amount)
         + "\"gateway_response\":\"Successful\"}}";
     return json.getBytes(StandardCharsets.UTF_8);
   }

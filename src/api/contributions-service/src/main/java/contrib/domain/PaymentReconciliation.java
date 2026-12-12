@@ -11,18 +11,21 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-// Links one gateway payment to one contribution.
+// Links one gateway payment to one contribution. Dedupe is per church:
+// the same gateway pair may recur in another church, never in one church.
 @Entity
 @Table(name = "payment_reconciliation",
-    uniqueConstraints = @UniqueConstraint(name = "uk_recon_webhook_dedupe",
-        columnNames = {"gateway_event_id", "gateway_reference"}),
+    uniqueConstraints = @UniqueConstraint(name = "uk_recon_church_webhook_dedupe",
+        columnNames = {"church_id", "gateway_event_id", "gateway_reference"}),
     indexes = {
       @Index(name = "idx_recon_church", columnList = "church_id"),
-      @Index(name = "idx_recon_contribution", columnList = "contribution_id")})
+      @Index(name = "idx_recon_contribution", columnList = "contribution_id"),
+      @Index(name = "idx_recon_church_event", columnList = "church_id,gateway_event_id")})
 public class PaymentReconciliation {
 
   // Result of matching gateway money to a contribution.
@@ -56,6 +59,11 @@ public class PaymentReconciliation {
 
   @Column(name = "received_at", nullable = false, updatable = false)
   private Instant receivedAt;
+
+  // Optimistic lock. Concurrent webhook deliveries collide here; callers
+  // catch the lock exception and re-read before retrying. Backed by V2.
+  @Version
+  private Long version;
 
   @Column(name = "processed_at")
   private Instant processedAt;
@@ -103,4 +111,5 @@ public class PaymentReconciliation {
   public Instant getAccountExpiresAt() {return accountExpiresAt;}
   public Instant getReceivedAt() {return receivedAt;}
   public Instant getProcessedAt() {return processedAt;}
+  public Long getVersion() {return version;}
 }

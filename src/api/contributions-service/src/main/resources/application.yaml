@@ -117,6 +117,17 @@ contributions:
     fixed-rate-ms: ${CONTRIBUTIONS_VERIFIER_FIXED_RATE_MS:300000}
     max-lag-ms: ${CONTRIBUTIONS_VERIFIER_MAX_LAG_MS:300000}
 
+# Test-token seam (T064). Off by default; e2e compose enables it with
+# CONTRIB_AUTH_TEST_TOKENS_ENABLED=true. Unknown tokens fail closed.
+contrib:
+  auth:
+    test-tokens-enabled: ${CONTRIB_AUTH_TEST_TOKENS_ENABLED:false}
+  mtls:
+    trust-headers: ${CONTRIB_MTLS_TRUST_HEADERS:false}
+    allowed-services: ${CONTRIB_MTLS_ALLOWED_SERVICES:}
+    revoked-services: ${CONTRIB_MTLS_REVOKED_SERVICES:}
+    max-cert-age-days: ${CONTRIB_MTLS_MAX_CERT_AGE_DAYS:90}
+
 # Paystack gateway (FR-008, T062). Base URL is non-secret deployment config.
 # Dedicated-account identity and preferred bank are supplied per deployment;
 # tests point base-url at a local stub and inject test-only identity.

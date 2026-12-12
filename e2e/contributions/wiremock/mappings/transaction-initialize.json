@@ -1,9 +1,12 @@
 {
   "name": "paystack transaction initialize",
-  "priority": 1,
+  "priority": 2,
   "request": {
     "method": "POST",
-    "urlPath": "/transaction/initialize"
+    "urlPath": "/transaction/initialize",
+    "headers": {
+      "Authorization": { "matches": "Bearer .+" }
+    }
   },
   "response": {
     "status": 200,

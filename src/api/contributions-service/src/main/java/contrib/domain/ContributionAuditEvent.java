@@ -36,7 +36,7 @@ public class ContributionAuditEvent {
   @Column(name = "actor_id", nullable = false, updatable = false)
   private String actorId;
 
-  @Column(name = "action", nullable = false, updatable = false)
+  @Column(name = "action", nullable = false, updatable = false, length = 128)
   private String action;
 
   @Enumerated(EnumType.STRING)
@@ -46,7 +46,7 @@ public class ContributionAuditEvent {
   @Column(name = "entity_id", nullable = false, updatable = false)
   private Long entityId;
 
-  @Column(name = "reason_code", nullable = false, updatable = false)
+  @Column(name = "reason_code", nullable = false, updatable = false, length = 128)
   private String reasonCode;
 
   @Column(name = "occurred_at", nullable = false, updatable = false)
@@ -61,18 +61,25 @@ public class ContributionAuditEvent {
       EntityType entityType, Long entityId, String reasonCode, Instant occurredAt) {
     Objects.requireNonNull(churchId, "churchId");
     Objects.requireNonNull(actorId, "actorId");
-    Objects.requireNonNull(action, "action");
     Objects.requireNonNull(entityType, "entityType");
     Objects.requireNonNull(entityId, "entityId");
-    Objects.requireNonNull(reasonCode, "reasonCode");
     Objects.requireNonNull(occurredAt, "occurredAt");
     this.churchId = churchId;
     this.actorId = actorId;
-    this.action = action;
+    this.action = checkField(action, "action");
     this.entityType = entityType;
     this.entityId = entityId;
-    this.reasonCode = reasonCode;
+    this.reasonCode = checkField(reasonCode, "reasonCode");
     this.occurredAt = occurredAt;
+  }
+
+  // Codes hold 1 to 128 characters, matching the VARCHAR(128) columns.
+  private static String checkField(String value, String field) {
+    Objects.requireNonNull(value, field);
+    if (value.isEmpty() || value.length() > 128) {
+      throw new IllegalArgumentException(field + " holds 1 to 128 characters");
+    }
+    return value;
   }
 
   // Defaults event time for direct JPA use.

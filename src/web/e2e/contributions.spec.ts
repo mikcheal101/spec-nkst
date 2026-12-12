@@ -148,6 +148,29 @@ test.describe('contributions journey (T030 member give)', () => {
       await expect(page.getByText('Pending')).toHaveCount(0)
     })
 
+    test('church_id tampering is ignored: the client omits church scope and 403 still surfaces', async ({ page }) => {
+      let body: Record<string, unknown> | null = null
+      await page.route('**/api/v1/contributions', async (route) => {
+        if (route.request().method() === 'POST') {
+          body = (route.request().postDataJSON() ?? {}) as Record<string, unknown>
+          return route.fulfill({ status: 403, contentType: 'application/json',
+            body: JSON.stringify({ message: 'Cross-church write denied', code: 'FORBIDDEN', correlationId: 'corr-2' }) })
+        }
+        return route.continue()
+      })
+      await openGive(page)
+      await fillGive(page)
+      await page.getByRole('button', { name: 'Pay', exact: true }).click()
+      const alert = page.getByRole('dialog', { name: 'Give' }).getByRole('alert')
+      await expect(alert).toContainText('FORBIDDEN')
+      // The client never sends church scope: the server derives it from the
+      // caller claims, so a tampered church_id has nowhere to ride along.
+      expect(body).not.toBeNull()
+      expect(body).not.toHaveProperty('church_id')
+      expect(body).not.toHaveProperty('churchId')
+      await expect(page.getByText('Pending')).toHaveCount(0)
+    })
+
     test('admin totals equal settled sums per currency, pending adds zero', async ({ page }) => {
       const totals = { data: [
         { currency: 'NGN', totalMinor: 500000 },

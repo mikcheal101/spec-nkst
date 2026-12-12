@@ -1,5 +1,6 @@
 package contrib.messaging;
 
+import contrib.config.ExceptionScrubber;
 import contrib.domain.ContributionAuditEvent;
 import contrib.repository.ContributionAuditEventRepository;
 import contrib.repository.PaymentReconciliationRepository;
@@ -145,8 +146,10 @@ public class OutboxRelay {
     }
   }
 
+  // Logs only scrubbed correlation ids: header-only values that hold
+  // token shapes or illegal characters collapse to unknown downstream.
   private String safe(String correlationId) {
-    return correlationId == null || correlationId.isBlank() ? "unknown" : correlationId;
+    return ExceptionScrubber.safeCorrelationId(correlationId);
   }
 
   /** Ordered redelivery target for one audit row. */

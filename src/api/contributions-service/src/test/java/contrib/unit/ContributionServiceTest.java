@@ -109,7 +109,7 @@ class ContributionServiceTest {
 
   private void stubSettleMatch(Contribution row) {
     when(reconciliations.findByChurchIdAndGatewayEventId(CHURCH, EVENT)).thenReturn(Optional.empty());
-    when(contributions.findByChurchId(CHURCH)).thenReturn(List.of(contribution("ref-9"), row));
+    when(contributions.findByChurchIdAndGatewayReference(CHURCH, REF)).thenReturn(Optional.of(row));
   }
 
   @Test
@@ -133,7 +133,7 @@ class ContributionServiceTest {
   void submitRejectsMissingInactiveInvalidAndMismatchedCategories() {
     assertThrows(NullPointerException.class, () -> service.submit(null));
     assertThrows(NullPointerException.class, () -> service.settle(null));
-    assertThrows(ErrorHandler.ForbiddenException.class,
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
         () -> service.submit(submit("NGN", 5_000L, null, null)));
     when(categories.findByChurchIdAndId(CHURCH, CATEGORY)).thenReturn(Optional.of(category(false)));
     ResponseStatusException inactive = assertThrows(ResponseStatusException.class,

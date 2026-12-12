@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../shared/utils/error'
 import { invalidateDashboardCounters } from './queryInvalidation'
-import type { ContributionReceipt, ContributionSubmitInput } from './useContributions'
+import { formatMinor, resolveAmountMinor } from './contributionMoney'
+import { isMismatchHold, normalizeBankTransfer } from './contributionPayloads'
+import type { ContributionSubmitInput } from './useContributions'
 
 // ─── Shared contribution transport (T050 hardening) ───
 // Moved here from useContributions so both hooks stay under 200 lines.
@@ -18,14 +20,27 @@ export function newIdempotencyKey(): string {
 
 function toApiError(res: Response, body: unknown, fallback: string): ApiError {
   const payload = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const headerCorrelation =
+    typeof res.headers?.get === 'function' ? res.headers.get('X-Correlation-ID') : null
   return new ApiError(
     (payload.message as string) || (payload.error as string) || fallback,
     {
       status: res.status,
       code: typeof payload.code === 'string' ? payload.code : undefined,
-      correlationId: typeof payload.correlationId === 'string' ? payload.correlationId : undefined,
+      correlationId:
+        typeof payload.correlationId === 'string' ? payload.correlationId : (headerCorrelation ?? undefined),
     },
   )
+}
+
+function parseBody(res: Response, raw: string): unknown {
+  if (!raw) return {}
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    // Unparseable bodies surface as coded API errors, never SyntaxErrors.
+    throw toApiError(res, null, `Request failed (${res.status})`)
+  }
 }
 
 export async function contributionRequest<T>(
@@ -35,11 +50,16 @@ export async function contributionRequest<T>(
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new ApiError('You are offline. Reconnect and retry; no duplicate will be created.', { code: 'OFFLINE', status: 0 })
   }
+  // No-token short-circuit: never issue a bare unauthenticated call. The
+  // caller surfaces this as a sign-in/denied state.
   const token = localStorage.getItem('accessToken')
+  if (!token) {
+    throw new ApiError('Sign in required.', { status: 401, code: 'UNAUTHENTICATED' })
+  }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Correlation-ID': newIdempotencyKey(),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Authorization: `Bearer ${token}`,
     ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
   }
   const attempt = async (): Promise<T> => {
@@ -53,7 +73,7 @@ export async function contributionRequest<T>(
         signal: controller.signal,
       })
       const raw = await res.text()
-      const body = raw ? JSON.parse(raw) as unknown : {}
+      const body = parseBody(res, raw)
       if (!res.ok) throw toApiError(res, body, `Request failed (${res.status})`)
       const data = (body && typeof body === 'object' ? (body as Record<string, unknown>).data : undefined) ?? body
       return data as T
@@ -77,77 +97,10 @@ export async function contributionRequest<T>(
   }
 }
 
-export function formatMinor(amountMinor: number, currency: string): string {
-  return `${currency} ${(amountMinor / 100).toLocaleString()}`
-}
+export { formatMinor, isMismatchHold, normalizeBankTransfer, resolveAmountMinor }
+export type { BankTransferInitiation } from './contributionPayloads'
 
 // ─── Bank-transfer channel (T050) ───
-
-export interface BankTransferInitiation {
-  id: string
-  accountNumber: string
-  bankName: string
-  amountMinor?: number
-  amount?: number
-  currency: string
-  reference: string
-  expiresAt?: string | null
-  status: string
-  gateway_reference?: string
-  holdReason?: string | null
-}
-
-const MISMATCH_HOLD_STATUSES = new Set(['held', 'mismatch_hold', 'mismatch-hold', 'on_hold', 'on-hold'])
-
-/** True when the receipt is held for amount-mismatch review. */
-export function isMismatchHold(
-  receipt: (ContributionReceipt & { holdReason?: string | null; hold_reason?: string | null }) | null | undefined,
-): boolean {
-  if (!receipt) return false
-  if (MISMATCH_HOLD_STATUSES.has(String(receipt.status ?? '').toLowerCase())) return true
-  const reason = receipt.holdReason ?? receipt.hold_reason ?? null
-  return typeof reason === 'string' && reason.trim().length > 0
-}
-
-/** Normalize snake_case/camelCase virtual-account payloads into one shape. */
-export function normalizeBankTransfer(raw: unknown): BankTransferInitiation {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const str = (...keys: string[]): string => {
-    for (const k of keys) {
-      const v = r[k]
-      if (typeof v === 'string' && v) return v
-    }
-    return ''
-  }
-  const num = (...keys: string[]): number | undefined => {
-    for (const k of keys) {
-      const v = r[k]
-      if (typeof v === 'number' && Number.isFinite(v)) return v
-    }
-    return undefined
-  }
-  const optStr = (...keys: string[]): string | null => {
-    for (const k of keys) {
-      const v = r[k]
-      if (typeof v === 'string' && v) return v
-    }
-    return null
-  }
-  const gatewayRef = str('gateway_reference', 'gatewayReference')
-  return {
-    id: str('id', 'contribution_id', 'contributionId'),
-    accountNumber: str('accountNumber', 'account_number', 'virtualAccountNumber', 'virtual_account_number'),
-    bankName: str('bankName', 'bank_name', 'bank'),
-    amountMinor: num('amountMinor', 'amount_minor'),
-    amount: num('amount'),
-    currency: str('currency') || 'NGN',
-    reference: str('reference', 'transferReference', 'transfer_reference') || gatewayRef,
-    expiresAt: optStr('expiresAt', 'expires_at'),
-    status: str('status') || 'pending',
-    gateway_reference: gatewayRef || undefined,
-    holdReason: optStr('holdReason', 'hold_reason'),
-  }
-}
 
 function guardCheckoutAmount(input: ContributionSubmitInput): void {
   if (input.currency !== 'NGN' && input.currency !== 'USD') {
@@ -171,7 +124,9 @@ export function useInitiateBankTransfer() {
       guardCheckoutAmount(input)
       const raw = await contributionRequest<unknown>('/api/v1/contributions/bank-transfer/initiate', {
         method: 'POST',
-        body: { church_id: input.churchId, category_id: input.categoryId, amountMinor: input.amountMinor, currency: input.currency },
+        // church_id is intentionally omitted: the server scopes the call from
+        // the caller's claims, so a client value could only tamper with scope.
+        body: { category_id: input.categoryId, amountMinor: input.amountMinor, currency: input.currency },
         idempotencyKey: input.idempotencyKey || newIdempotencyKey(),
       })
       return normalizeBankTransfer(raw)

@@ -57,7 +57,12 @@ export function ContributionsFundPicker({
       ) : null}
       {categoriesError !== null ? (
         <View>
-          <Text testID="contributions-categories-error" style={styles.categoriesError}>
+          <Text
+            testID="contributions-categories-error"
+            style={styles.categoriesError}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
             {categoriesError}
           </Text>
           <Pressable

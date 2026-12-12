@@ -35,6 +35,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
  * them in the database query before pagination. Totals return one subtotal per
  * currency over settled records only, with zero conversion. Cross-church
  * requests receive 403 with zero records and zero side effects.
+ *
+ * <p>Controller-shape only: the service is mocked, so church isolation is
+ * proven by ReportingIsolationTest; this file pins the HTTP shape only.
  */
 class ReportingContractTest {
 
@@ -156,7 +159,7 @@ class ReportingContractTest {
 
   private TestingAuthenticationToken caller() {
     TestingAuthenticationToken token = new TestingAuthenticationToken(
-        "admin-1", null, "ROLE_CHURCH_7");
+        "admin-1", null, "ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN");
     token.setAuthenticated(true);
     return token;
   }

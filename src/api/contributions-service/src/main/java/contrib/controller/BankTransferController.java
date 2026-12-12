@@ -28,7 +28,8 @@ public class BankTransferController {
       @RequestHeader("Idempotency-Key") String key,
       @RequestBody Map<String, Object> body,
       Principal principal,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
     BankTransferService.BankTransferCommand command =
@@ -37,7 +38,7 @@ public class BankTransferController {
             CallerBinding.memberOf(caller),
             CallerBinding.asLong(body.get("amountMinor"), "amountMinor"),
             CallerBinding.asString(body.get("currency")), key, caller.subject(),
-            CallerBinding.correlationOf(authorization));
+            CallerBinding.correlationOf(correlationId));
     BankTransferService.BankTransferResult result = transfers.submitBankTransfer(command);
     HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
     return ResponseEntity.status(status).body(presentTransfer(result));

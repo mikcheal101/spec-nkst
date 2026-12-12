@@ -19,7 +19,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,12 +31,12 @@ import org.springframework.web.server.ResponseStatusException;
 /** Submit plus settle for checkout giving (T025, US1). Zero secrets. */
 @Service
 public class ContributionService {
+  private static final Logger LOG = LoggerFactory.getLogger(ContributionService.class);
   public record SubmitCommand(Long churchId, Long categoryId, Long memberId, Long amountMinor,
       String currency, String key, String email, String actor, String corr) {}
   public record SubmitResult(Contribution contribution, String checkoutUrl, boolean replayed) {}
   public record SettleCommand(Long churchId, String gatewayEventId, String gatewayReference,
       Long amountMinor, String currency, boolean success, String actor, String corr) {}
-
   private final ContributionRepository contributions;
   private final ContributionCategoryRepository categories;
   private final PaymentReconciliationRepository reconciliations;
@@ -42,9 +46,8 @@ public class ContributionService {
   private final PaystackClient gateway;
   private final VirtualAccountService accounts;
   public ContributionService(ContributionRepository contributions, ContributionCategoryRepository cats,
-      PaymentReconciliationRepository recons, ContributionAuditEventRepository audits,
-      IdempotencyService idempotency, OutboxRelay outbox, PaystackClient gateway,
-      VirtualAccountService accounts) {
+      PaymentReconciliationRepository recons, ContributionAuditEventRepository audits, IdempotencyService idempotency,
+      OutboxRelay outbox, PaystackClient gateway, VirtualAccountService accounts) {
     this.contributions = Objects.requireNonNull(contributions, "contributions");
     this.categories = Objects.requireNonNull(cats, "categories");
     this.reconciliations = Objects.requireNonNull(recons, "reconciliations");
@@ -55,66 +58,62 @@ public class ContributionService {
     this.accounts = Objects.requireNonNull(accounts, "accounts");
   }
 
-  /** Validates, replays idempotent keys, persists pending, initializes gateway. */
+  /** Validates, claims the key row-first, then initializes the gateway. */
   @Transactional
   public SubmitResult submit(SubmitCommand cmd) {
     Objects.requireNonNull(cmd, "command");
-    ContributionCategory category = categories.findByChurchIdAndId(cmd.churchId(), cmd.categoryId())
-        .orElseThrow(ErrorHandler.ForbiddenException::new);
+    ContributionCategory category = categories.findByChurchIdAndId(cmd.churchId(), cmd.categoryId()).orElseThrow(ErrorHandler.ScopeDeniedException::new);
     if (!category.isActive()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_INACTIVE");
     }
-    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(),
-        cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(),
-        category.getMaxAmountMinor(), cmd.key(), null)));
+    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)));
     Contribution.Currency currency = parseCurrency(cmd.currency());
     Optional<Contribution> existing = idempotency.findExisting(cmd.churchId(), cmd.key());
     if (existing.isPresent()) {
-      IdempotencyService.Attempt attempt = new IdempotencyService.Attempt(cmd.categoryId(),
-          cmd.memberId(), cmd.amountMinor(), currency, existing.get().getGatewayReference());
-      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(),
-          attempt, cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
+      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
       return new SubmitResult(original, null, true);
     }
     String reference = "c-" + UUID.randomUUID().toString().replace("-", "");
+    Contribution saved;
+    try {
+      saved = persist(new Contribution(cmd.churchId(), cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference));
+    } catch (DataIntegrityViolationException conflict) {
+      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, reference), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
+      return new SubmitResult(original, null, true);
+    }
     String checkoutUrl = initialize(cmd, currency, reference);
-    Contribution saved = contributions.save(new Contribution(cmd.churchId(), cmd.categoryId(),
-        cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference));
     emit(cmd.churchId(), cmd.actor(), "pending", saved, "SUBMITTED", cmd.corr());
     return new SubmitResult(saved, checkoutUrl, false);
+  }
+
+  private IdempotencyService.Attempt attempt(SubmitCommand cmd, Contribution.Currency currency, String reference) {
+    return new IdempotencyService.Attempt(cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, reference);
   }
 
   /** Settles a verified webhook exactly once. Duplicates change zero records. */
   @Transactional
   public Optional<Contribution> settle(SettleCommand cmd) {
     Objects.requireNonNull(cmd, "command");
-    Optional<PaymentReconciliation> seen = reconciliations.findByChurchIdAndGatewayEventId(
-        cmd.churchId(), cmd.gatewayEventId());
+    Optional<PaymentReconciliation> seen = reconciliations.findByChurchIdAndGatewayEventId(cmd.churchId(), cmd.gatewayEventId());
     if (seen.isPresent()) {
       return contributions.findByChurchIdAndId(cmd.churchId(), seen.get().getContributionId());
     }
-    Optional<Contribution> match = contributions.findByChurchId(cmd.churchId()).stream()
-        .filter(row -> cmd.gatewayReference().equals(row.getGatewayReference())).findFirst();
+    Optional<Contribution> match = contributions.findByChurchIdAndGatewayReference(cmd.churchId(), cmd.gatewayReference());
     if (match.isEmpty()) {
       reconcile(cmd, null, PaymentReconciliation.MatchResult.UNMATCHED);
       return Optional.empty();
     }
     Contribution contribution = match.get();
     PaystackClient.Verification verified = verify(cmd.gatewayReference(), cmd.corr());
-    boolean amountsMatch = verified.matches(contribution.getAmountMinor(),
-        contribution.getCurrency().name())
-        && Objects.equals(cmd.amountMinor(), contribution.getAmountMinor())
-        && cmd.currency().equalsIgnoreCase(contribution.getCurrency().name());
+    boolean amountsMatch = verified.matches(contribution.getAmountMinor(), contribution.getCurrency().name()) && Objects.equals(cmd.amountMinor(), contribution.getAmountMinor()) && cmd.currency().equalsIgnoreCase(contribution.getCurrency().name());
     if (!amountsMatch) {
       reconcile(cmd, contribution.getId(), PaymentReconciliation.MatchResult.MISMATCHED);
       return Optional.empty();
     }
     if (!cmd.success() || !verified.success()) {
-      return Optional.of(transition(cmd, contribution, Contribution.Status.FAILED,
-          "GATEWAY_DECLINED", "failed"));
+      return Optional.of(transition(cmd, contribution, Contribution.Status.FAILED, "GATEWAY_DECLINED", "failed"));
     }
-    return Optional.of(transition(cmd, contribution, Contribution.Status.SETTLED,
-        "GATEWAY_CONFIRMED", "settled"));
+    return Optional.of(transition(cmd, contribution, Contribution.Status.SETTLED, "GATEWAY_CONFIRMED", "settled"));
   }
 
   private Contribution transition(SettleCommand cmd, Contribution contribution,
@@ -122,7 +121,7 @@ public class ContributionService {
     boolean changed = contribution.canTransitionTo(next);
     if (changed) {
       contribution.transitionTo(next);
-      contributions.save(contribution);
+      persist(contribution);
       accounts.release(contribution.getGatewayReference());
     }
     reconcile(cmd, contribution.getId(), PaymentReconciliation.MatchResult.MATCHED);
@@ -132,28 +131,28 @@ public class ContributionService {
     return contribution;
   }
 
-  private void emit(Long churchId, String actorId, String status, Contribution contribution,
-      String reason, String corrId) {
-    ContributionAuditEvent audit = audits.save(new ContributionAuditEvent(churchId,
-        actorId == null || actorId.isBlank() ? "system" : actorId, status,
-        ContributionAuditEvent.EntityType.CONTRIBUTION, contribution.getId(), reason, Instant.now()));
-    outbox.publishAfterCommit(status, audit, Map.of("id", contribution.getId(), "churchId",
-        churchId, "categoryId", contribution.getCategoryId(), "memberId", contribution.getMemberId(),
-        "amountMinor", contribution.getAmountMinor(), "currency", contribution.getCurrency().name(),
-        "status", status, "gatewayReference", contribution.getGatewayReference()), corrId);
+  /** Persists one row; a lost optimistic-lock race retries via webhook redelivery. */
+  private Contribution persist(Contribution contribution) {
+    try {
+      return contributions.save(contribution);
+    } catch (ObjectOptimisticLockingFailureException ex) {
+      LOG.warn("code=OPTIMISTIC_LOCK_RETRY church={}", contribution.getChurchId());
+      throw new ErrorHandler.RetryableFaultException();
+    }
   }
 
-  private void reconcile(SettleCommand cmd, Long contributionId,
-      PaymentReconciliation.MatchResult result) {
-    Instant now = Instant.now();
-    reconciliations.save(new PaymentReconciliation(cmd.churchId(), contributionId,
-        cmd.gatewayReference(), cmd.gatewayEventId(), result, null, now, now));
+  private void emit(Long churchId, String actorId, String status, Contribution contribution, String reason, String corrId) {
+    ContributionAuditEvent audit = audits.save(new ContributionAuditEvent(churchId, actorId == null || actorId.isBlank() ? "system" : actorId, status, ContributionAuditEvent.EntityType.CONTRIBUTION, contribution.getId(), reason, Instant.now()));
+    outbox.publishAfterCommit(status, audit, Map.of("id", contribution.getId(), "churchId", churchId, "categoryId", contribution.getCategoryId(), "memberId", contribution.getMemberId(), "amountMinor", contribution.getAmountMinor(), "currency", contribution.getCurrency().name(), "status", status, "gatewayReference", contribution.getGatewayReference()), corrId);
+  }
+
+  private void reconcile(SettleCommand cmd, Long contributionId, PaymentReconciliation.MatchResult result) {
+    reconciliations.save(new PaymentReconciliation(cmd.churchId(), contributionId, cmd.gatewayReference(), cmd.gatewayEventId(), result, null, Instant.now(), Instant.now()));
   }
 
   private String initialize(SubmitCommand cmd, Contribution.Currency currency, String reference) {
     try {
-      return gateway.initialize(gatewayEmail(cmd.email(), cmd.memberId(), cmd.churchId()),
-          cmd.amountMinor(), currency.name(), reference, Map.of(), cmd.corr()).authorizationUrl();
+      return gateway.initialize(gatewayEmail(cmd.email(), cmd.memberId(), cmd.churchId()), cmd.amountMinor(), currency.name(), reference, Map.of(), cmd.corr()).authorizationUrl();
     } catch (ErrorHandler.ValidationFailedException ex) {
       throw ex;
     } catch (RuntimeException ex) {
@@ -161,7 +160,6 @@ public class ContributionService {
     }
   }
 
-  // Gateway needs an email; the API treats it as optional.
   static String gatewayEmail(String email, Long memberId, Long churchId) {
     if (email != null && !email.isBlank()) {
       return email.trim();

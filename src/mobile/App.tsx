@@ -586,7 +586,7 @@ export default function App({
     ) : effectiveRoute === ROTATION_ROUTE ? (
       <ForcedRotationScreen client={apiClient} onSuccess={handleAuthSuccess} />
     ) : isRestrictedRoute(effectiveRoute) ? (
-      <ContributionsScreen />
+      <ContributionsScreen client={apiClient} />
     ) : effectiveRoute === ANNOUNCEMENTS_ROUTE ? (
       <AnnouncementsScreen announcements={[]} />
     ) : effectiveRoute === TIER_UPGRADE_ROUTE ? (

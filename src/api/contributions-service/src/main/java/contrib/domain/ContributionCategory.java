@@ -125,6 +125,17 @@ public class ContributionCategory {
     return active;
   }
 
+  // Applies an admin edit to the managed row so save merges the same row.
+  public void updateDetails(String name, CategoryType type, Currency currency, boolean active,
+      Long minAmountMinor, Long maxAmountMinor) {
+    setName(Objects.requireNonNull(name, "name"));
+    this.type = Objects.requireNonNull(type, "type");
+    this.currency = Objects.requireNonNull(currency, "currency");
+    setBounds(minAmountMinor, maxAmountMinor);
+    this.active = active;
+    this.updatedAt = Instant.now();
+  }
+
   // Reports true when the amount fits the optional minimum and maximum.
   public boolean allowsAmount(long amountMinor) {
     if (minAmountMinor != null && amountMinor < minAmountMinor) {

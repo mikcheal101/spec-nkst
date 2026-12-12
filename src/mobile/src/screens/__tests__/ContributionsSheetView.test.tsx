@@ -191,4 +191,39 @@ describe('ContributionsSheetView', () => {
       dismiss.mockRestore();
     }
   });
+
+  it('keeps the amount header non-interactive in a production build even with the env set', () => {
+    process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS = 'verified';
+    const slot = globalThis as unknown as { __DEV__?: unknown };
+    const previous = slot.__DEV__;
+    slot.__DEV__ = false;
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
+    try {
+      render(<ContributionsSheetView {...viewProps()} />);
+      fireEvent.press(screen.getByTestId('contributions-amount-header'));
+      expect(dismiss).not.toHaveBeenCalled();
+    } finally {
+      dismiss.mockRestore();
+      delete process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS;
+      slot.__DEV__ = previous;
+    }
+  });
+
+  it('labels the amount input with its currency and uses the decimal keypad', () => {
+    const props = viewProps({ currency: 'USD' });
+    render(<ContributionsSheetView {...props} />);
+    const input = screen.getByTestId('contributions-amount-input');
+    expect(input.props.accessibilityLabel).toBe('Amount in USD');
+    expect(input.props.keyboardType).toBe('decimal-pad');
+  });
+
+  it('announces submission errors as a live alert region', () => {
+    const failing = viewProps({
+      submission: { ...idle, phase: 'error', error: 'Contribution denied' },
+    });
+    render(<ContributionsSheetView {...failing} />);
+    const error = screen.getByTestId('contributions-error');
+    expect(error.props.accessibilityRole).toBe('alert');
+    expect(error.props.accessibilityLiveRegion).toBe('polite');
+  });
 });

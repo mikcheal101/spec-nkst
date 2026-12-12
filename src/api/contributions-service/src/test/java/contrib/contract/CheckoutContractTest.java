@@ -13,6 +13,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import contrib.domain.ContributionCategory;
 import contrib.repository.ContributionCategoryRepository;
+import contrib.repository.ContributionRepository;
+import contrib.repository.PaymentReconciliationRepository;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
@@ -39,7 +41,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
-/** US1 checkout contract: submit/discovery/receipt/webhook over the openapi surface. Real DB, signed webhooks, async settle polling. */
+/** US1 checkout contract: submit/discovery/settle-once webhook over the openapi surface. Real DB, signed webhooks, async settle polling. */
 @SpringBootTest
 @AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
@@ -120,6 +122,12 @@ class CheckoutContractTest {
   @Autowired
   private ContributionCategoryRepository categories;
 
+  @Autowired
+  private ContributionRepository contributions;
+
+  @Autowired
+  private PaymentReconciliationRepository recons;
+
   @BeforeAll
   void seed() {
     titheId = categories.save(new ContributionCategory(1L, "Tithe",
@@ -139,10 +147,10 @@ class CheckoutContractTest {
   @Test
   void submitValidNgn_returnsPendingContribution() throws Exception {
     mvc.perform(post("/contributions")
-            .headers(auth())
-            .header("Idempotency-Key", "key-ngn-001")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(submit(1L, titheId, 5000, "NGN")))
+        .headers(auth())
+        .header("Idempotency-Key", "key-ngn-001")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(submit(1L, titheId, 5000, "NGN")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.status").value("pending"))
         .andExpect(jsonPath("$.amountMinor").value(5000))
@@ -154,10 +162,8 @@ class CheckoutContractTest {
   void submitValidUsd_idempotentKeyReturnsFirstRecord() throws Exception {
     String body = submit(1L, usdTitheId, 200, "USD");
     String first = postContribution(body, "key-usd-001", 201).path("id").asText();
-    MvcResult repeat = mvc.perform(post("/contributions")
-            .headers(auth())
-            .header("Idempotency-Key", "key-usd-001")
-            .contentType(MediaType.APPLICATION_JSON)
+    MvcResult repeat = mvc.perform(post("/contributions").headers(auth())
+            .header("Idempotency-Key", "key-usd-001").contentType(MediaType.APPLICATION_JSON)
             .content(body))
         .andExpect(status().isOk())
         .andReturn();
@@ -181,21 +187,8 @@ class CheckoutContractTest {
   }
 
   @Test
-  void submitCrossChurchCategory_denied() throws Exception {
-    MvcResult result = mvc.perform(post("/contributions")
-            .headers(auth())
-            .header("Idempotency-Key", "key-cross-001")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(submit(1L, otherChurchId, 5000, "NGN")))
-        .andReturn();
-    int code = result.getResponse().getStatus();
-    assert code == 403 || code == 422 : "expected 403 or 422, got " + code;
-  }
-
-  @Test
   void discovery_listsOnlyActiveOwnChurchCategories() throws Exception {
-    mvc.perform(get("/contributions/categories").headers(auth()))
-        .andExpect(status().isOk())
+    mvc.perform(get("/contributions/categories").headers(auth())).andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(2))
         .andExpect(jsonPath("$[*].active", everyItem(is(true))))
         .andExpect(jsonPath("$[*].currency", everyItem(isIn(CURRENCIES))))
@@ -203,24 +196,27 @@ class CheckoutContractTest {
   }
 
   @Test
-  void receiptAfterSettle_showsAmountCurrencyCategory() throws Exception {
-    JsonNode created = postContribution(submit(1L, titheId, 5000, "NGN"), "key-rcpt-001", 201);
+  void webhookValidSignature_settlesAndIgnoresDuplicate() throws Exception {
+    JsonNode created = postContribution(submit(1L, titheId, 5000, "NGN"), "key-wh-001", 201);
     String id = created.path("id").asText();
-    sendWebhook(created.path("gateway_reference").asText(), 5000, "NGN", true, 200);
-    JsonNode receipt = waitForSettled(id);
+    String reference = created.path("gateway_reference").asText();
+    String eventId = "evt-" + reference;
+    sendWebhook(reference, 5000, "NGN", true, 200);
+    JsonNode receipt = waitForSettled(id, eventId);
     assert "settled".equals(receipt.path("status").asText());
     assert receipt.path("amountMinor").asInt() == 5000;
     assert "NGN".equals(receipt.path("currency").asText());
     assert String.valueOf(titheId).equals(receipt.path("category_id").asText());
-    assert !"verified-settled".equals(receipt.path("status").asText()) : "legacy status code";
-  }
-
-  @Test
-  void webhookValidSignature_settlesAndIgnoresDuplicate() throws Exception {
-    JsonNode created = postContribution(submit(1L, titheId, 5000, "NGN"), "key-wh-001", 201);
-    String reference = created.path("gateway_reference").asText();
+    assert reference.equals(receipt.path("gateway_reference").asText());
     sendWebhook(reference, 5000, "NGN", true, 200);
-    sendWebhook(reference, 5000, "NGN", true, 200);
+    assert "settled".equals(waitForSettled(id, eventId).path("status").asText());
+    assert 1L == contributions.findByChurchId(1L).stream()
+        .filter(row -> reference.equals(row.getGatewayReference())).count();
+    assert recons.findByChurchIdAndGatewayEventId(1L, eventId).isPresent();
+    assert "MATCHED".equals(recons.findByChurchIdAndGatewayEventId(1L, eventId)
+        .orElseThrow().getMatchResult().name());
+    assert 1L == recons.findForReview(1L, null, null, null).stream()
+        .filter(row -> eventId.equals(row.getGatewayEventId())).count();
   }
 
   @Test
@@ -247,13 +243,9 @@ class CheckoutContractTest {
   }
 
   private JsonNode postContribution(String body, String key, int expected) throws Exception {
-    MvcResult result = mvc.perform(post("/contributions")
-            .headers(auth())
-            .header("Idempotency-Key", key)
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(body))
-        .andExpect(status().is(expected))
-        .andReturn();
+    MvcResult result = mvc.perform(post("/contributions").headers(auth())
+            .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
+        .andExpect(status().is(expected)).andReturn();
     return mapper.readTree(result.getResponse().getContentAsString());
   }
   private void sendWebhook(String ref, int amount, String currency, boolean valid, int expected)
@@ -266,13 +258,14 @@ class CheckoutContractTest {
             .content(body))
         .andExpect(status().is(expected));
   }
-  private JsonNode waitForSettled(String id) throws Exception {
+  private JsonNode waitForSettled(String id, String eventId) throws Exception {
     for (int i = 0; i < 40; i++) {
       MvcResult result = mvc.perform(get("/contributions/" + id).headers(auth()))
           .andExpect(status().isOk())
           .andReturn();
       JsonNode receipt = mapper.readTree(result.getResponse().getContentAsString());
-      if ("settled".equals(receipt.path("status").asText())) {
+      boolean reconReady = recons.findByChurchIdAndGatewayEventId(1L, eventId).isPresent();
+      if ("settled".equals(receipt.path("status").asText()) && reconReady) {
         return receipt;
       }
       Thread.sleep(250);

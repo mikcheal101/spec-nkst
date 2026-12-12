@@ -2,8 +2,9 @@ package contrib.service;
 
 import contrib.config.ErrorHandler;
 import contrib.config.ExceptionScrubber;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
@@ -16,39 +17,26 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Paystack gateway client for checkout and dedicated virtual accounts (T024, T062).
- * Calls the real {@code /transaction/initialize}, {@code /transaction/verify},
- * and {@code /dedicated_account/assign} paths against {@code paystack.base-url},
- * so JDK stub servers work with zero real secrets. Callers require
- * {@link Verification#matches} before fulfilment. Logs carry codes and
- * correlation only, never email, keys, amounts, or bodies.
- */
+/** Paystack gateway client for checkout and dedicated virtual accounts. */
 @Component
 public class PaystackClient {
-
-  private static final Logger LOG = LoggerFactory.getLogger(PaystackClient.class);
-  private static final String INITIALIZE_PATH = "/transaction/initialize";
-  private static final String VERIFY_PATH = "/transaction/verify/";
-  private static final String ASSIGN_PATH = "/dedicated_account/assign";
-
-  private final RestClient rest;
+  private static final Logger LOG = LoggerFactory.getLogger(PaystackClient.class);  private final RestClient rest;
   private final ObjectMapper mapper;
   private final String baseUrl;
   private final String secretKey;
   private final int maxAttempts;
   private final long backoffMs;
 
-  public PaystackClient(
-      @Value("${paystack.base-url:}") String baseUrl,
+  public PaystackClient(@Value("${paystack.base-url:}") String baseUrl,
       @Value("${paystack.secret-key:}") String secretKey,
       @Value("${paystack.timeout-ms:750}") int timeoutMs,
       @Value("${paystack.max-attempts:3}") int maxAttempts,
-      @Value("${paystack.backoff-ms:200}") long backoffMs,
-      ObjectMapper mapper) {
+      @Value("${paystack.backoff-ms:200}") long backoffMs, ObjectMapper mapper) {
     this.baseUrl = Objects.requireNonNullElse(baseUrl, "").trim().replaceAll("/+$", "");
     this.secretKey = Objects.requireNonNullElse(secretKey, "");
     this.maxAttempts = maxAttempts;
@@ -59,22 +47,14 @@ public class PaystackClient {
     factory.setReadTimeout(Duration.ofMillis(Math.max(1, timeoutMs)));
     this.rest = RestClient.builder().requestFactory(factory).build();
   }
-
-  /** Gateway authorization outcome for one initialize call. */
   public record InitializeResult(String authorizationUrl, String reference) {}
-  /** Gateway verification outcome. Fulfil only when success and match hold. */
   public record Verification(boolean success, long amountMinor, String currency) {
     public boolean matches(long expectedAmountMinor, String expectedCurrency) {
-      return success && amountMinor == expectedAmountMinor
-          && currency.equalsIgnoreCase(expectedCurrency);
+      return success && amountMinor == expectedAmountMinor && currency.equalsIgnoreCase(expectedCurrency);
     }
   }
-  /** Customer identity sent with one dedicated virtual account assignment. */
-  public record DedicatedCustomer(String email, String firstName, String lastName,
-      String phone, String country) {}
-  /** Assigned dedicated virtual account: gateway number plus bank label. */
+  public record DedicatedCustomer(String email, String firstName, String lastName, String phone, String country) {}
   public record DedicatedAccount(String accountNumber, String bankName) {}
-
   /** Initializes one checkout: email, minor amount, currency, reference, metadata. */
   public InitializeResult initialize(String email, long amountMinor, String currency,
       String reference, Map<String, String> metadata, String correlationId) {
@@ -82,13 +62,9 @@ public class PaystackClient {
     Objects.requireNonNull(currency, "currency");
     Objects.requireNonNull(reference, "reference");
     requireGateway(correlationId);
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("email", email);
-    body.put("amount", amountMinor);
-    body.put("currency", currency);
-    body.put("reference", reference);
-    body.put("metadata", Objects.requireNonNullElse(metadata, Map.of()));
-    JsonNode data = call("POST", INITIALIZE_PATH, body, correlationId).path("data");
+    Map<String, Object> body = Map.of("email", email, "amount", amountMinor, "currency", currency,
+        "reference", reference, "metadata", Objects.requireNonNullElse(metadata, Map.of()));
+    JsonNode data = call("POST", uri("/transaction/initialize"), body, correlationId).path("data");
     String url = data.path("authorization_url").asText("");
     String returned = data.path("reference").asText("");
     if (url.isBlank()) {
@@ -103,11 +79,10 @@ public class PaystackClient {
   public Verification verify(String reference, String correlationId) {
     Objects.requireNonNull(reference, "reference");
     requireGateway(correlationId);
-    JsonNode data = call("GET", VERIFY_PATH + reference, null, correlationId).path("data");
+    JsonNode data = call("GET", uri("/transaction/verify/{reference}", reference), null, correlationId).path("data");
     boolean success = "success".equalsIgnoreCase(data.path("status").asText(""));
     LOG.info("code=PAYSTACK_VERIFIED correlation={}", safe(correlationId));
-    return new Verification(success, data.path("amount").asLong(-1L),
-        data.path("currency").asText(""));
+    return new Verification(success, data.path("amount").asLong(-1L), data.path("currency").asText(""));
   }
 
   /** Assigns one dedicated virtual account; rejection is a validation failure. */
@@ -115,14 +90,9 @@ public class PaystackClient {
       String preferredBank, String correlationId) {
     Objects.requireNonNull(customer, "customer");
     requireGateway(correlationId);
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("email", customer.email());
-    body.put("first_name", customer.firstName());
-    body.put("last_name", customer.lastName());
-    body.put("phone", customer.phone());
-    body.put("preferred_bank", preferredBank);
-    body.put("country", customer.country());
-    JsonNode data = call("POST", ASSIGN_PATH, body, correlationId).path("data");
+    Map<String, Object> body = Map.of("email", customer.email(), "first_name", customer.firstName(),
+        "last_name", customer.lastName(), "phone", customer.phone(), "preferred_bank", preferredBank, "country", customer.country());
+    JsonNode data = call("POST", uri("/dedicated_account/assign"), body, correlationId).path("data");
     String number = data.path("account_number").asText("");
     String bank = data.path("bank").path("name").asText("");
     if (number.isBlank() || bank.isBlank()) {
@@ -133,11 +103,49 @@ public class PaystackClient {
     return new DedicatedAccount(number, bank);
   }
 
-  private JsonNode call(String method, String path, Object body, String correlationId) {
+  /** Builds a gateway URI; template variables encode as single segment values. */
+  URI uri(String template, Object... variables) {
+    URI base = gatewayBase();
+    String path = template;
+    for (Object variable : variables) {
+      int open = path.indexOf('{');
+      path = path.substring(0, open)
+          + UriUtils.encodePathSegment(String.valueOf(variable), StandardCharsets.UTF_8)
+          + path.substring(path.indexOf('}', open) + 1);
+    }
+    return UriComponentsBuilder.fromUri(base).path(path).build(true).toUri();
+  }
+
+  /** Parses and allowlists the configured gateway base. */
+  private URI gatewayBase() {
+    URI base;
+    try {
+      base = URI.create(baseUrl);
+    } catch (IllegalArgumentException ex) {
+      LOG.warn("code=PAYSTACK_BASE_URL_REJECTED correlation=unknown");
+      throw new ErrorHandler.RetryableFaultException();
+    }
+    assertAllowlisted(base);
+    return base;
+  }
+
+  /** Rejects non-https bases except loopback stubs; rejects non-Paystack hosts. */
+  private void assertAllowlisted(URI base) {
+    String host = base.getHost();
+    boolean loopback = host != null && (host.equals("127.0.0.1") || host.equalsIgnoreCase("localhost") || host.equals("::1"));
+    boolean allowed = host != null && (loopback || host.equals("api.paystack.co") || host.endsWith(".paystack.co"));
+    boolean https = "https".equalsIgnoreCase(base.getScheme());
+    if (!allowed || !(https || ("http".equalsIgnoreCase(base.getScheme()) && loopback))) {
+      LOG.warn("code=PAYSTACK_BASE_URL_REJECTED correlation=unknown");
+      throw new ErrorHandler.RetryableFaultException();
+    }
+  }
+
+  private JsonNode call(String method, URI url, Object body, String correlationId) {
     int attempts = Math.max(1, maxAttempts);
     for (int attempt = 1;; attempt++) {
       try {
-        return attempt(method, path, body);
+        return attempt(method, url, body);
       } catch (HttpServerErrorException | ResourceAccessException ex) {
         if (attempt >= attempts) {
           ExceptionScrubber.logWarn(LOG, ex, correlationId);
@@ -155,17 +163,11 @@ public class PaystackClient {
     }
   }
 
-  private JsonNode attempt(String method, String path, Object body) {
+  private JsonNode attempt(String method, URI url, Object body) {
     if ("POST".equals(method)) {
-      String raw = rest.post().uri(baseUrl + path)
-          .header("Authorization", "Bearer " + secretKey)
-          .body(body).retrieve().body(String.class);
-      return parse(raw);
+      return parse(rest.post().uri(url).header("Authorization", "Bearer " + secretKey).body(body).retrieve().body(String.class));
     }
-    String raw = rest.get().uri(baseUrl + path)
-        .header("Authorization", "Bearer " + secretKey)
-        .retrieve().body(String.class);
-    return parse(raw);
+    return parse(rest.get().uri(url).header("Authorization", "Bearer " + secretKey).retrieve().body(String.class));
   }
 
   private JsonNode parse(String raw) {
@@ -194,7 +196,5 @@ public class PaystackClient {
     }
   }
 
-  private static String safe(String correlationId) {
-    return ExceptionScrubber.safeCorrelationId(correlationId);
-  }
+  private static String safe(String id) { return ExceptionScrubber.safeCorrelationId(id); }
 }

@@ -28,8 +28,8 @@ function setup() {
   return { invalidate, wrapper }
 }
 
-beforeEach(() => { vi.clearAllMocks() })
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers() })
+beforeEach(() => { vi.clearAllMocks(); localStorage.setItem('accessToken', 'tok') })
+afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers() })
 
 describe('newIdempotencyKey', () => {
   it('uses crypto.randomUUID when available', () => {
@@ -60,8 +60,23 @@ describe('contributionRequest', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('http://localhost:82/x')
     expect(init).toMatchObject({ method: 'GET', body: undefined })
-    expect(init?.headers).not.toHaveProperty('Authorization')
+    expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok' })
     expect(init?.headers).not.toHaveProperty('Idempotency-Key')
+  })
+
+  it('short-circuits without a token instead of calling bare', async () => {
+    localStorage.removeItem('accessToken')
+    const fetchMock = stubFetch(async () => json({}))
+    await expect(contributionRequest('/x')).rejects.toMatchObject({ code: 'UNAUTHENTICATED', status: 401 })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('surfaces unparseable bodies as coded API errors', async () => {
+    stubFetch(async () => new Response('<html>nope', { status: 502 }))
+    await expect(contributionRequest('/x')).rejects.toMatchObject({
+      status: 502,
+      message: 'Request failed (502)',
+    })
   })
 
   it('sends auth, correlation, idempotency headers and a JSON body', async () => {
@@ -138,8 +153,9 @@ describe('contributionRequest', () => {
 })
 
 describe('formatMinor', () => {
-  it('formats minor units with the currency', () => {
-    expect(formatMinor(123456, 'USD')).toBe(`USD ${(1234.56).toLocaleString()}`)
+  it('formats minor amounts with exactly two fraction digits', () => {
+    expect(formatMinor(123456, 'USD')).toBe('USD 1,234.56')
+    expect(formatMinor(5000, 'NGN')).toBe('NGN 50.00')
   })
 })
 

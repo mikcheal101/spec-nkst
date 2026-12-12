@@ -2,9 +2,11 @@ package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -170,6 +172,7 @@ class CategoryServiceEdgeTest {
             () -> service.update(caller, roles, 1L, null, good, null));
     assertEquals("categoryId", ex.fieldName());
     when(categories.findByChurchIdAndId(1L, 7L)).thenReturn(Optional.empty());
+    when(categories.existsById(7L)).thenReturn(true);
     assertThrows(ErrorHandler.ForbiddenException.class,
         () -> service.update(caller, roles, 1L, 7L, good, null));
   }
@@ -202,6 +205,52 @@ class CategoryServiceEdgeTest {
     assertEquals(1, service.list(caller, roles, 1L, null).size());
     assertEquals(1, service.list(caller, roles, 1L, true).size());
     assertTrue(service.list(caller, roles, 1L, false).isEmpty());
+  }
+
+  @Test
+  void updateMutatesManagedRowWithoutNewIdentity() throws Exception {
+    ContributionCategory managed = existing(true);
+    when(categories.findByChurchIdAndId(1L, 7L)).thenReturn(Optional.of(managed));
+    var caller = caller("admin-1", "1");
+    var roles = Set.of("church-admin");
+
+    ContributionCategory saved = service.update(caller, roles, 1L, 7L,
+        input("Harvest", "custom-other", "NGN", true, null, null), null);
+
+    assertSame(managed, saved);
+    assertEquals(7L, saved.getId());
+    ArgumentCaptor<ContributionCategory> savedRow =
+        ArgumentCaptor.forClass(ContributionCategory.class);
+    verify(categories).save(savedRow.capture());
+    assertSame(managed, savedRow.getValue());
+    assertEquals(7L, savedRow.getValue().getId());
+  }
+
+  @Test
+  void setActiveMutatesManagedRowWithoutNewIdentity() throws Exception {
+    ContributionCategory managed = existing(false);
+    when(categories.findByChurchIdAndId(1L, 7L)).thenReturn(Optional.of(managed));
+
+    ContributionCategory saved = service.activate(caller("admin-1", "1"),
+        Set.of("church-admin"), 1L, 7L, "LAUNCH");
+
+    assertSame(managed, saved);
+    assertEquals(7L, saved.getId());
+    assertTrue(saved.isActive());
+  }
+
+  @Test
+  void saveLockRaceIsRetryable() throws Exception {
+    when(categories.findByChurchIdAndId(1L, 7L)).thenReturn(Optional.of(existing(true)));
+    doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+        ContributionCategory.class, 7L)).when(categories).save(any());
+    var caller = caller("admin-1", "1");
+
+    assertThrows(ErrorHandler.RetryableFaultException.class, () -> service.update(caller,
+        Set.of("church-admin"), 1L, 7L, input("Harvest", "custom-other", "NGN", true, null, null),
+        null));
+    assertThrows(ErrorHandler.RetryableFaultException.class,
+        () -> service.activate(caller, Set.of("church-admin"), 1L, 7L, null));
   }
 
   @Test

@@ -5,8 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import contrib.domain.Contribution;
+import contrib.domain.ContributionCategory;
 import contrib.domain.PaymentReconciliation;
 import contrib.domain.PaymentReconciliation.MatchResult;
+import contrib.repository.ContributionCategoryRepository;
+import contrib.repository.ContributionRepository;
 import contrib.repository.PaymentReconciliationRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -67,6 +71,12 @@ class ReconciliationReviewIsolationTest {
   @Autowired
   PaymentReconciliationRepository reconciliations;
 
+  @Autowired
+  ContributionRepository contributions;
+
+  @Autowired
+  ContributionCategoryRepository categories;
+
   @Test
   void queueIsChurchScopedSortedAndFiltered() throws Exception {
     PaymentReconciliation mismatch = save(CHURCH_A, 501L, MatchResult.MISMATCHED, T1);
@@ -99,7 +109,7 @@ class ReconciliationReviewIsolationTest {
 
     JsonNode newest = all.get(0);
     assertEquals(matched.getId(), newest.path("id").asLong());
-    assertEquals(503L, newest.path("contributionId").asLong());
+    assertEquals(matched.getContributionId(), newest.path("contributionId").asLong());
     assertTrue(newest.path("gatewayReference").asText().startsWith("ref-"));
     assertTrue(newest.path("gatewayEventId").asText().startsWith("evt-"));
     assertEquals("MATCHED", newest.path("matchResult").asText());
@@ -134,9 +144,22 @@ class ReconciliationReviewIsolationTest {
 
   PaymentReconciliation save(long churchId, Long contributionId, MatchResult result,
       Instant received) {
-    return reconciliations.save(new PaymentReconciliation(churchId, contributionId,
+    Long linked = contributionId == null ? null : link(churchId);
+    return reconciliations.save(new PaymentReconciliation(churchId, linked,
         "ref-" + UUID.randomUUID(), "evt-" + UUID.randomUUID(), result, null,
         received, received.plusSeconds(5)));
+  }
+
+  // Links one real contribution so the V2 RESTRICT foreign key holds.
+  // The passed-in id is a placeholder; the stored row carries the real id.
+  private Long link(long churchId) {
+    ContributionCategory category = categories.save(new ContributionCategory(churchId,
+        "Review", ContributionCategory.CategoryType.OFFERING,
+        ContributionCategory.Currency.NGN, true, null, null));
+    Contribution gift = contributions.save(new Contribution(churchId, category.getId(),
+        9000L, 1000L, Contribution.Currency.NGN, "recon-" + UUID.randomUUID(),
+        "ref-link-" + UUID.randomUUID()));
+    return gift.getId();
   }
 
   JsonNode read(long churchId, String... filters) throws Exception {

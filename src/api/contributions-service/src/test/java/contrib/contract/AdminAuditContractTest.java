@@ -70,7 +70,7 @@ class AdminAuditContractTest {
         event(2L, "CATEGORY_UPDATED", EntityType.CATEGORY, 9L, "ADMIN_REQUEST"),
         event(1L, "CONTRIBUTION_SETTLED", EntityType.CONTRIBUTION, 8L, "WEBHOOK")));
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7")))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(2)))
         .andExpect(jsonPath("$[0].*", hasSize(7)))
@@ -90,7 +90,7 @@ class AdminAuditContractTest {
     when(repository.search(7L, null, null, null, null)).thenReturn(List.of(
         event(1L, "CATEGORY_CREATED", EntityType.CATEGORY, 9L, "ADMIN_REQUEST")));
 
-    mockMvc.perform(get(GATEWAY_PATH).principal(caller("ROLE_CHURCH_7")))
+    mockMvc.perform(get(GATEWAY_PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(1)))
         .andExpect(jsonPath("$[0].entityType").value("CATEGORY"));
@@ -103,7 +103,7 @@ class AdminAuditContractTest {
     when(repository.search(7L, EntityType.CATEGORY, "CATEGORY_CREATED", from, to))
         .thenReturn(List.of(event(1L, "CATEGORY_CREATED", EntityType.CATEGORY, 9L, "ADMIN")));
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("entity_type", " category ")
             .param("action", " CATEGORY_CREATED ")
             .param("from", from.toString())
@@ -118,7 +118,7 @@ class AdminAuditContractTest {
   void blankFiltersMeanUnfiltered() throws Exception {
     when(repository.search(7L, null, null, null, null)).thenReturn(List.of());
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("entity_type", " ")
             .param("action", "")
             .param("from", "  ")
@@ -144,7 +144,7 @@ class AdminAuditContractTest {
 
   @Test
   void unknownEntityTypeReturns400WithCode() throws Exception {
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("entity_type", "MEMBER"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
@@ -154,10 +154,10 @@ class AdminAuditContractTest {
 
   @Test
   void malformedDateReturns400WithCode() throws Exception {
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7")).param("from", "not-a-date"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN")).param("from", "not-a-date"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7")).param("to", "2026-13-01"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN")).param("to", "2026-13-01"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 
@@ -192,7 +192,7 @@ class AdminAuditContractTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("NO_IDENTITY"));
 
-    TestingAuthenticationToken unauthenticated = caller("ROLE_CHURCH_7");
+    TestingAuthenticationToken unauthenticated = caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN");
     unauthenticated.setAuthenticated(false);
     mockMvc.perform(get(PATH).principal(unauthenticated))
         .andExpect(status().isUnauthorized());

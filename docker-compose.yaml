@@ -240,7 +240,8 @@ services:
     networks:
       - church-network
     ports:
-      - "85:85"
+      # Loopback only: never publish the service port on all interfaces.
+      - "127.0.0.1:85:85"
     depends_on:
       contributions-db:
         condition: service_healthy
@@ -262,8 +263,8 @@ services:
       # Paystack gateway. Blank in the base stack (checkout fails closed);
       # docker-compose.e2e.yaml points it at the WireMock stub.
       PAYSTACK_BASE_URL: ${PAYSTACK_BASE_URL:-}
-      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY}
-      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:?set PAYSTACK_SECRET_KEY in .env or your secret store}
+      PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:?set PAYSTACK_WEBHOOK_SECRET in .env or your secret store}
       CONTRIB_SUPER_ADMIN_SEED: ${CONTRIB_SUPER_ADMIN_SEED:-}
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/85' || exit 1"]

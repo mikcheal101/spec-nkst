@@ -111,7 +111,7 @@ class BankTransferServiceTest {
   void submit_unknownCategoryIsForbidden() {
     when(categories.findByChurchIdAndId(7L, 3L)).thenReturn(Optional.empty());
 
-    assertThrows(ErrorHandler.ForbiddenException.class,
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
         () -> service.submitBankTransfer(command("member-1")));
     verify(contributions, never()).save(any());
   }

@@ -1,7 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ReviewQueueSection } from './ReviewQueueSection'
+import { dayBoundISO } from './contributionsAdminApi'
 import { showErrorToast } from '../shared/utils/swal'
+
+vi.mock('./contributionsAdminApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./contributionsAdminApi')>()
+  return { ...actual, dayBoundISO: vi.fn(actual.dayBoundISO) }
+})
 
 // `t` for the mocked useTranslation, kept on a mutable object so a test can
 // swap the translator identity if it needs to force a rerender.
@@ -18,11 +24,13 @@ function response(body: unknown, ok = true, status = 200) {
 beforeEach(() => {
   vi.clearAllMocks()
   fetchMock.mockReset()
+  localStorage.setItem('accessToken', 'tok')
   i18n.t = (key: string, fallback?: string) => fallback ?? key
   vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -46,7 +54,8 @@ describe('ReviewQueueSection', () => {
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toContain('/api/v1/admin/reconciliations')
-    expect(String(url)).not.toContain('?')
+    expect(String(url)).toContain('page=0')
+    expect(String(url)).toContain('size=20')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok')
   })
 
@@ -63,13 +72,17 @@ describe('ReviewQueueSection', () => {
 
     await waitFor(() => {
       const urls = fetchMock.mock.calls.map(([u]) => String(u))
+      const fromISO = new Date(2024, 0, 1).toISOString()
+      const toISO = new Date(2024, 1, 1, 23, 59, 59, 999).toISOString()
       expect(urls.some((u) => u.includes('match_result=MISMATCHED')
-        && u.includes('from=2024-01-01T00%3A00%3A00.000Z')
-        && u.includes('to=2024-02-01T00%3A00%3A00.000Z'))).toBe(true)
+        && u.includes(`from=${encodeURIComponent(fromISO)}`)
+        && u.includes(`to=${encodeURIComponent(toISO)}`)
+        && u.includes('page=0')
+        && u.includes('size=20'))).toBe(true)
     })
   })
 
-  it('reloads without a query string when Apply is pressed with no filters', async () => {
+  it('reloads with paging only when Apply is pressed with no filters', async () => {
     fetchMock.mockResolvedValue(response([]))
     const user = userEvent.setup()
     render(<ReviewQueueSection />)
@@ -80,7 +93,35 @@ describe('ReviewQueueSection', () => {
     await user.click(screen.getByText('Apply'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    expect(String(fetchMock.mock.calls[1][0])).not.toContain('?')
+    const reloaded = String(fetchMock.mock.calls[1][0])
+    expect(reloaded).toContain('page=0')
+    expect(reloaded).not.toContain('match_result')
+  })
+
+  it('caps unbounded lists with a pager instead of handing them to the table', async () => {
+    fetchMock.mockResolvedValue(response(Array.from({ length: 22 }, (_, i) => ({ id: `rec${i}`, gatewayReference: `GW-${i}` }))))
+    const user = userEvent.setup()
+    render(<ReviewQueueSection />)
+    expect(await screen.findByText('GW-0')).toBeInTheDocument()
+    expect(screen.queryByText('GW-21')).not.toBeInTheDocument()
+    expect(screen.getByText('Showing 1–20 of 22')).toBeInTheDocument()
+    await user.click(screen.getByText('Next'))
+    expect(await screen.findByText('GW-21')).toBeInTheDocument()
+    expect(screen.getByText('Showing 21–22 of 22')).toBeInTheDocument()
+  })
+
+  it('shows a field error for invalid dates without fetching', async () => {
+    fetchMock.mockResolvedValue(response([]))
+    const user = userEvent.setup()
+    render(<ReviewQueueSection />)
+    await screen.findByText('No reconciliations found')
+
+    vi.mocked(dayBoundISO).mockReturnValueOnce({ iso: null, error: 'Invalid date: bad' })
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2024-01-01' } })
+    await user.click(screen.getByText('Apply'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid date')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('shows access denied on 403 without toasting', async () => {

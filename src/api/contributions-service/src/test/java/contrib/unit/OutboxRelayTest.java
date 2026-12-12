@@ -146,6 +146,18 @@ class OutboxRelayTest {
   }
 
   @Test
+  void publishNow_scrubsUnsafeCorrelationButStillSends() {
+    when(mapper.writeValueAsString(payload)).thenReturn("{}");
+    when(events.send(TOPIC, "11", "{}"))
+        .thenReturn(CompletableFuture.completedFuture(null));
+
+    relay.publishNow("pending", audit, payload, "Bearer secret-token!!!");
+    relay.publishNow("pending", audit, payload, null);
+
+    verify(events, org.mockito.Mockito.times(2)).send(TOPIC, "11", "{}");
+  }
+
+  @Test
   void publishNowWrapsSerializationFailure() {
     when(mapper.writeValueAsString(any())).thenThrow(new RuntimeException("bad payload"));
 

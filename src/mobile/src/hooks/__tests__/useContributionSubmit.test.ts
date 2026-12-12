@@ -1,13 +1,22 @@
 /**
  * Coverage slice for `useContributionSubmit` (T029): validation, retry-once
  * POST, receipt polling, denials, timeout/offline, transfer, reset, unmount.
+ *
+ * Poll denials break immediately (surface the message, phase error, no
+ * timeout flag); only network faults retry. Transport is the gated
+ * `ApiClient.request` stub. Strict TS: no `any`.
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import type { PostOutcome } from '../contributionSubmitApi';
 import { delay, postContribution, readReceipt } from '../contributionSubmitApi';
-import type { ContributionReceipt, ContributionSubmitInput, ContributionTransfer } from '../contributionSubmitState';
+import type {
+  ContributionReceipt,
+  ContributionRequest,
+  ContributionSubmitInput,
+  ContributionTransfer,
+} from '../contributionSubmitState';
 import { useContributionSubmit } from '../useContributionSubmit';
 
 jest.mock('../contributionSubmitApi', () => {
@@ -19,8 +28,9 @@ const postMock = postContribution as jest.MockedFunction<typeof postContribution
 const readMock = readReceipt as jest.MockedFunction<typeof readReceipt>;
 const delayMock = delay as jest.MockedFunction<typeof delay>;
 
-const fetcher = jest.fn();
-const options = { baseUrl: 'https://api.test', fetcher, pollIntervalMs: 10, maxPollAttempts: 3 };
+const request = jest.fn();
+const client = { request } as unknown as ContributionRequest;
+const options = { client, pollIntervalMs: 10, maxPollAttempts: 3 };
 const input: ContributionSubmitInput = { categoryId: 'cat-1', amountMinor: 500, currency: 'NGN' };
 
 const receipt = (overrides: Partial<ContributionReceipt> = {}): ContributionReceipt => ({
@@ -71,7 +81,7 @@ beforeEach(() => {
 
 describe('useContributionSubmit', () => {
   it('starts idle with default options', () => {
-    const { result } = renderHook(() => useContributionSubmit());
+    const { result } = renderHook(() => useContributionSubmit(options));
     expect(result.current).toMatchObject({
       phase: 'idle', loading: false, error: null, timedOut: false, offline: false, receipt: null, transfer: null,
     });
@@ -85,8 +95,15 @@ describe('useContributionSubmit', () => {
     expect(result.current).toMatchObject({ phase: 'settled', loading: false, receipt: settledReceipt() });
     expect(readMock).not.toHaveBeenCalled();
     expect(postMock).toHaveBeenCalledWith(
-      fetcher, options.baseUrl, '/api/v1/contributions', 'key-1', expect.objectContaining({ categoryId: 'cat-1' }),
+      client, '/api/v1/contributions', 'key-1', expect.objectContaining({ categoryId: 'cat-1' }),
     );
+  });
+
+  it('never sends church scope: the server derives it from the session', async () => {
+    postMock.mockResolvedValueOnce({ kind: 'receipt', receipt: settledReceipt() });
+    const { result } = renderHook(() => useContributionSubmit(options));
+    await submit(result);
+    expect(postMock.mock.calls[0][3]).not.toHaveProperty('churchId');
   });
 
   it('polls a pending receipt until it settles', async () => {
@@ -108,14 +125,15 @@ describe('useContributionSubmit', () => {
     expect(result.current).toMatchObject({ phase: 'error', loading: false, error: 'Contribution failed (402).' });
   });
 
-  it('keeps polling after a coded receipt denial', async () => {
+  it('breaks the poll immediately on a coded receipt denial', async () => {
     postMock.mockResolvedValueOnce({ kind: 'receipt', receipt: receipt() });
-    readMock
-      .mockResolvedValueOnce({ kind: 'denial', message: 'Receipt failed (500).' })
-      .mockResolvedValueOnce({ kind: 'receipt', receipt: settledReceipt() });
+    readMock.mockResolvedValueOnce({ kind: 'denial', message: 'Receipt failed (503).' });
     const { result } = renderHook(() => useContributionSubmit(options));
-    expect((await submit(result))?.status).toBe('settled');
-    expect(readMock).toHaveBeenCalledTimes(2);
+    expect(await submit(result)).toBeNull();
+    expect(readMock).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({
+      phase: 'error', loading: false, timedOut: false, offline: false, error: 'Receipt failed (503).',
+    });
   });
 
   it('retries a network POST once and then succeeds', async () => {
@@ -132,7 +150,7 @@ describe('useContributionSubmit', () => {
     const { result } = renderHook(() => useContributionSubmit(options));
     expect(await submit(result)).toBeNull();
     expect(postMock).toHaveBeenCalledTimes(2);
-    const keys = postMock.mock.calls.map((call) => call[3]);
+    const keys = postMock.mock.calls.map((call) => call[2]);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
     expect(result.current).toMatchObject({
@@ -159,15 +177,23 @@ describe('useContributionSubmit', () => {
     postMock.mockResolvedValueOnce({ kind: 'transfer', transfer });
     readMock.mockResolvedValueOnce({ kind: 'receipt', receipt: settledReceipt() });
     const { result } = renderHook(() => useContributionSubmit(options));
-    const outcome = await submit(result, { ...input, churchId: 'church-9', channel: 'bank-transfer' });
+    const outcome = await submit(result, { ...input, channel: 'bank-transfer' });
     expect(outcome?.status).toBe('settled');
     expect(result.current.transfer).toEqual(transfer);
     expect(postMock).toHaveBeenCalledWith(
-      fetcher, options.baseUrl, '/api/v1/contributions/bank-transfer/initiate', expect.any(String), expect.anything(),
+      client, '/api/v1/contributions/bank-transfer/initiate', expect.any(String), expect.anything(),
     );
   });
 
-  it('defaults the channel and church id for a transfer, skipping transfer receipt reads', async () => {
+  it('treats the transfer church echo as display-only null scope', async () => {
+    postMock.mockResolvedValueOnce({ kind: 'transfer', transfer });
+    readMock.mockResolvedValueOnce({ kind: 'receipt', receipt: settledReceipt() });
+    const { result } = renderHook(() => useContributionSubmit(options));
+    await submit(result, { ...input, channel: 'bank-transfer' });
+    expect(result.current.transfer).toEqual(transfer);
+  });
+
+  it('defaults the channel, skipping transfer receipt reads', async () => {
     postMock.mockResolvedValueOnce({ kind: 'transfer', transfer });
     readMock
       .mockResolvedValueOnce({ kind: 'transfer', transfer })
@@ -196,7 +222,6 @@ describe('useContributionSubmit', () => {
   const timeouts: Array<[PostOutcome, string, boolean]> = [
     [{ kind: 'receipt', receipt: receipt() }, 'Confirmation timed out. Your payment may still settle.', false],
     [{ kind: 'network' }, 'Network unavailable. Check your connection and try again.', true],
-    [{ kind: 'denial', message: 'Receipt failed (503).' }, 'Receipt failed (503).', false],
   ];
 
   it.each(timeouts)('times out with the expected message (%#)', async (readOutcome, message, offline) => {

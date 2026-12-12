@@ -56,9 +56,9 @@ const category = (overrides: Partial<ContributionCategory> = {}): ContributionCa
   ...overrides,
 })
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); localStorage.setItem('accessToken', 'tok') })
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { localStorage.clear(); vi.unstubAllGlobals() })
 
 describe('useContributionsList', () => {
   it('fetches contributions', async () => {
@@ -69,12 +69,21 @@ describe('useContributionsList', () => {
     expect(result.current.data).toEqual([{ id: 'c1', amount: 100 }])
   })
 
-  it('passes the church filter to the API', async () => {
+  it('ignores a client church filter: the server scopes from claims', async () => {
     vi.mocked(contributionApi.listContributions).mockResolvedValueOnce({ data: [] })
     const { wrapper } = createWrapper()
     const { result } = renderHook(() => useContributionsList({ churchId: 'church-1' }), { wrapper })
     await waitFor(() => expect(result.current.isLoading).toBe(false))
-    expect(contributionApi.listContributions).toHaveBeenCalledWith({ churchId: 'church-1' })
+    expect(contributionApi.listContributions).toHaveBeenCalledWith()
+  })
+
+  it('short-circuits without a token instead of calling bare', async () => {
+    localStorage.removeItem('accessToken')
+    const { wrapper } = createWrapper()
+    const { result } = renderHook(() => useContributionsList(), { wrapper })
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(result.current.error).toMatchObject({ code: 'UNAUTHENTICATED', status: 401 })
+    expect(contributionApi.listContributions).not.toHaveBeenCalled()
   })
 
   it('surfaces API errors through unwrap', async () => {
@@ -90,24 +99,37 @@ describe('useContributionsList', () => {
 })
 
 describe('useRecordContribution', () => {
-  it('records a contribution and invalidates caches', async () => {
-    vi.mocked(contributionApi.recordContribution).mockResolvedValueOnce({ data: { id: 'c1' } })
-    const { wrapper, qc } = createWrapper()
-    const invalidate = vi.spyOn(qc, 'invalidateQueries')
-    const { result } = renderHook(() => useRecordContribution(), { wrapper })
-    await act(async () => { await result.current.mutateAsync({ amount: 100 }) })
-    expect(contributionApi.recordContribution).toHaveBeenCalledWith({ amount: 100 })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['contributions'] })
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['dashboard', 'counters'] })
-  })
-
-  it('does not invalidate caches when the API rejects', async () => {
-    vi.mocked(contributionApi.recordContribution).mockResolvedValueOnce({ error: 'nope' })
+  it('records minor units with an idempotency key and invalidates caches', async () => {
+    const fetchMock = stubFetch({ data: { id: 'c1' } })
     const { wrapper, qc } = createWrapper()
     const invalidate = vi.spyOn(qc, 'invalidateQueries')
     const { result } = renderHook(() => useRecordContribution(), { wrapper })
     await act(async () => {
-      await expect(result.current.mutateAsync({ amount: 1 })).rejects.toThrow('nope')
+      await result.current.mutateAsync({ amountMinor: 100000, currency: 'NGN', idempotencyKey: 'legacy-1' })
+    })
+    const [, init] = fetchMock.mock.calls[0]
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/contributions')
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('legacy-1')
+    expect(init.body).toBe(JSON.stringify({ amountMinor: 100000, currency: 'NGN' }))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['contributions'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['dashboard', 'counters'] })
+  })
+
+  it('mints an idempotency key when the caller has none', async () => {
+    const fetchMock = stubFetch({ data: { id: 'c1' } })
+    const { wrapper } = createWrapper()
+    const { result } = renderHook(() => useRecordContribution(), { wrapper })
+    await act(async () => { await result.current.mutateAsync({ amountMinor: 100 }) })
+    expect((fetchMock.mock.calls[0][1].headers as Record<string, string>)['Idempotency-Key']).toEqual(expect.any(String))
+  })
+
+  it('does not invalidate caches when the API rejects', async () => {
+    stubFetch({ message: 'nope' }, { ok: false, status: 500 })
+    const { wrapper, qc } = createWrapper()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    const { result } = renderHook(() => useRecordContribution(), { wrapper })
+    await act(async () => {
+      await expect(result.current.mutateAsync({ amountMinor: 1 })).rejects.toThrow('nope')
     })
     expect(invalidate).not.toHaveBeenCalled()
   })

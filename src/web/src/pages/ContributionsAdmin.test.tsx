@@ -17,8 +17,8 @@ const cat = (o: Partial<Cat> = {}): Cat => ({ id: 'c1', name: 'Tithe', type: 'ti
 const res = (body: unknown, status = 200) => ({ ok: status < 400, status, json: vi.fn().mockResolvedValue(body) })
 const fetchMock = vi.fn()
 
-beforeEach(() => { vi.clearAllMocks(); fetchMock.mockReset(); vi.stubGlobal('fetch', fetchMock) })
-afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => { vi.clearAllMocks(); fetchMock.mockReset(); localStorage.setItem('accessToken', 'tok'); vi.stubGlobal('fetch', fetchMock) })
+afterEach(() => { localStorage.clear(); vi.unstubAllGlobals() })
 
 async function openForm() {
   const user = userEvent.setup()
@@ -60,13 +60,11 @@ describe('ContributionsAdmin', () => {
     })
   })
 
-  it('renders the empty message for a non-array payload without a token', async () => {
-    fetchMock.mockResolvedValueOnce(res({ items: [] }))
+  it('short-circuits without a token instead of calling bare', async () => {
+    localStorage.removeItem('accessToken')
     render(<CategoryGovernanceSection />)
-    expect(await screen.findByText('No categories yet')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(`${BASE}/api/v1/admin/categories`, {
-      headers: { 'Content-Type': 'application/json' },
-    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign in required')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('shows the API error and retries', async () => {
@@ -200,6 +198,19 @@ describe('ContributionsAdmin', () => {
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
     expect(JSON.parse(put[1].body)).toEqual({ name: 'Tithe', type: 'tithe', currency: 'NGN', active: true })
     expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')![0]).toBe(`${BASE}/api/v1/admin/categories/c1`)
+  })
+
+  it('encodes category ids in activate/deactivate paths', async () => {
+    fetchMock
+      .mockResolvedValueOnce(res({ data: [cat({ id: 'a/b c', active: false })] }))
+      .mockResolvedValueOnce(res({ data: {} }))
+      .mockResolvedValueOnce(res({ data: [] }))
+    const user = userEvent.setup()
+    render(<CategoryGovernanceSection />)
+    await user.click(await screen.findByRole('button', { name: 'Activate' }))
+    await waitFor(() => expect(showSuccessToast).toHaveBeenCalled())
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(put[0]).toBe(`${BASE}/api/v1/admin/categories/${encodeURIComponent('a/b c')}`)
   })
 
   it('shows denied when activation is forbidden', async () => {

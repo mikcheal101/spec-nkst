@@ -17,6 +17,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -24,6 +26,19 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 // Unit checks for CallerBinding: server-side caller binding and fail-closed parsing.
 class CallerBindingTest {
+
+  private static final String UUID_PATTERN =
+      "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+  @BeforeEach
+  void enableTestTokens() {
+    CallerBinding.setTestTokensEnabled(true);
+  }
+
+  @AfterEach
+  void disableTestTokens() {
+    CallerBinding.setTestTokensEnabled(false);
+  }
 
   private static ScopeResolver.VerifiedCaller verified(String subject, Set<String> churches,
       boolean verified) {
@@ -174,15 +189,28 @@ class CallerBindingTest {
   }
 
   @Test
-  void memberOf_parsesDigitsOrFailsClosed() {
+  void memberOf_acceptsCanonicalSubjectsOnly() {
     assertEquals(1L, CallerBinding.memberOf(verified("member-1", Set.of(), true)));
     assertEquals(42L, CallerBinding.memberOf(verified("member-42", Set.of(), true)));
+    assertEquals(7L, CallerBinding.memberOf(verified("7", Set.of(), true)));
+    assertEquals(1L, CallerBinding.memberOf(verified("  member-1  ", Set.of(), true)));
     assertThrows(ErrorHandler.ForbiddenException.class,
         () -> CallerBinding.memberOf(verified("member-", Set.of(), true)));
     assertThrows(ErrorHandler.ForbiddenException.class,
         () -> CallerBinding.memberOf(verified("abc", Set.of(), true)));
     assertThrows(ErrorHandler.ForbiddenException.class,
         () -> CallerBinding.memberOf(verified("99999999999999999999999999", Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> CallerBinding.memberOf(verified("a1b2", Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> CallerBinding.memberOf(verified("member-1x", Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> CallerBinding.memberOf(verified("admin-1", Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> CallerBinding.memberOf(verified("1-2", Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> CallerBinding.memberOf(verified(null, Set.of(), true)));
+    assertThrows(ErrorHandler.ForbiddenException.class, () -> CallerBinding.memberOf(null));
   }
 
   @Test
@@ -213,12 +241,19 @@ class CallerBindingTest {
   }
 
   @Test
-  void asString_and_correlationOf_handleNulls() {
+  void asString_mapsNullsAndValues() {
     assertNull(CallerBinding.asString(null));
     assertEquals("x", CallerBinding.asString("x"));
     assertEquals("5", CallerBinding.asString(5));
+  }
 
-    assertNull(CallerBinding.correlationOf(null));
-    assertEquals("abc", CallerBinding.correlationOf("  abc  "));
+  @Test
+  void correlationOf_neverDerivesFromAuthorization() {
+    assertEquals("corr-123", CallerBinding.correlationOf("corr-123"));
+    assertTrue(CallerBinding.correlationOf(null).matches(UUID_PATTERN));
+    assertTrue(CallerBinding.correlationOf("   ").matches(UUID_PATTERN));
+    assertTrue(CallerBinding.correlationOf("Bearer test-member-token").matches(UUID_PATTERN));
+    assertTrue(CallerBinding.correlationOf("not valid!").matches(UUID_PATTERN));
+    assertTrue(CallerBinding.correlationOf("x".repeat(65)).matches(UUID_PATTERN));
   }
 }

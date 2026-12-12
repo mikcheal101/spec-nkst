@@ -43,7 +43,8 @@ public class ContributionController {
       @RequestHeader("Idempotency-Key") String key,
       @RequestBody Map<String, Object> body,
       Principal principal,
-      @RequestHeader(value = "Authorization", required = false) String authorization) {
+      @RequestHeader(value = "Authorization", required = false) String authorization,
+      @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
     ContributionService.SubmitCommand command = new ContributionService.SubmitCommand(churchId,
@@ -52,7 +53,7 @@ public class ContributionController {
         CallerBinding.asLong(body.get("amountMinor"), "amountMinor"),
         CallerBinding.asString(body.get("currency")), key,
         body.get("email") == null ? null : body.get("email").toString(), caller.subject(),
-        CallerBinding.correlationOf(authorization));
+        CallerBinding.correlationOf(correlationId));
     ContributionService.SubmitResult result = contributions.submit(command);
     HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
     return ResponseEntity.status(status).body(present(result.contribution()));

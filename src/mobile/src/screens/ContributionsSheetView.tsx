@@ -69,10 +69,14 @@ export function ContributionsSheetView({
   submission,
 }: ContributionsSheetViewProps) {
   // E2E-only testability seam: the Detox giving spec must dismiss the numeric
-  // keypad (no return key exists) to reach Give Now. Unset in production, so
-  // the amount header stays non-interactive there.
+  // keypad (no return key exists) to reach Give Now. Gated behind __DEV__ as
+  // well as the env flag, so a production build never enables it even if the
+  // variable leaks into the bundle; unset fails closed (non-interactive).
+  const devSlot = globalThis as unknown as { __DEV__?: unknown };
   const dismissKeyboardOnHeaderTap =
-    process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS === 'verified' ? Keyboard.dismiss : undefined;
+    devSlot.__DEV__ === true && process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS === 'verified'
+      ? Keyboard.dismiss
+      : undefined;
   return (
     <View testID="restricted-content" style={styles.wrapper}>
       <View testID="contributions-sheet" style={styles.sheet}>
@@ -104,6 +108,7 @@ export function ContributionsSheetView({
         <ContributionsCheckout
           amountMajor={amountMajor}
           channel={channel}
+          currency={currency}
           formatAmount={formatMinor}
           onAmountChange={onAmountChange}
           onGiveNow={onGiveNow}

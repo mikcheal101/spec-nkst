@@ -63,7 +63,7 @@ class ReconciliationReviewContractTest {
         row(1L, null, MatchResult.MISMATCHED, RECEIVED, RECEIVED.plusSeconds(5));
     when(repository.findForReview(7L, null, null, null)).thenReturn(List.of(newest, older));
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7")))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(2)))
         .andExpect(jsonPath("$[0].id").value(2))
@@ -93,7 +93,7 @@ class ReconciliationReviewContractTest {
         .thenReturn(List.of(row));
 
     mockMvc.perform(get(PATH)
-            .principal(caller("ROLE_CHURCH_7"))
+            .principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("match_result", "MISMATCHED")
             .param("from", "2026-12-01T00:00:00Z")
             .param("to", "2026-12-09T00:00:00Z"))
@@ -112,7 +112,7 @@ class ReconciliationReviewContractTest {
     when(repository.findForReview(7L, MatchResult.MATCHED, null, null))
         .thenReturn(List.of(row));
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("match_result", "matched"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].matchResult").value("MATCHED"));
@@ -124,7 +124,7 @@ class ReconciliationReviewContractTest {
   void blankFiltersAreIgnored() throws Exception {
     when(repository.findForReview(7L, null, null, null)).thenReturn(List.of());
 
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("match_result", "   ")
             .param("from", "")
             .param("to", "  "))
@@ -155,7 +155,7 @@ class ReconciliationReviewContractTest {
 
   @Test
   void invalidMatchResultReturns400WithCode() throws Exception {
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("match_result", "REFUNDED"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
@@ -166,7 +166,7 @@ class ReconciliationReviewContractTest {
 
   @Test
   void invalidFromReturns400WithCode() throws Exception {
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("from", "not-an-instant"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
@@ -176,7 +176,7 @@ class ReconciliationReviewContractTest {
 
   @Test
   void invalidToReturns400WithCode() throws Exception {
-    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7"))
+    mockMvc.perform(get(PATH).principal(caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN"))
             .param("to", "2026-13-40T00:00:00Z"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
@@ -195,7 +195,7 @@ class ReconciliationReviewContractTest {
 
   @Test
   void unauthenticatedCallerReturns401() throws Exception {
-    TestingAuthenticationToken token = caller("ROLE_CHURCH_7");
+    TestingAuthenticationToken token = caller("ROLE_CHURCH_7", "ROLE_CHURCH_ADMIN");
     token.setAuthenticated(false);
 
     mockMvc.perform(get(PATH).principal(token))

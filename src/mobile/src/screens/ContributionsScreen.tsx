@@ -9,11 +9,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { createGlobalFetcher } from '../api/client';
-import { getApiBaseUrl } from '../api/config';
 import { TIER_DENIAL_ROUTE } from '../security/tierGuard';
 import { useTierGuard, type TierGuardState } from '../hooks/useTierGuard';
 import { fetchCategories, type ContributionCategory } from '../hooks/contributionSubmitApi';
+import type { ContributionRequest } from '../hooks/contributionSubmitState';
 import {
   useContributionSubmit,
   type ContributionChannel,
@@ -34,16 +33,23 @@ const NETWORK_ERROR_COPY = 'Network unavailable. Check your connection and try a
 export interface ContributionsScreenProps {
   /** Lifecycle re-guard; restricted screens re-guard on navigation. */
   readonly guard?: TierGuardState;
-  /** Injectable transport plus poll bounds; tests inject a stub fetcher. */
-  readonly submitOptions?: UseContributionSubmitOptions;
+  /**
+   * Shell-owned gated client (`ApiClient.request`): every category, submit,
+   * and receipt call carries `Authorization: Bearer <session-token>` with
+   * refresh plus 401 handling. Required so no path can run unauthenticated.
+   */
+  readonly client: ContributionRequest;
+  /** Injectable poll bounds; tests inject tight bounds here. */
+  readonly submitOptions?: Omit<UseContributionSubmitOptions, 'client'>;
 }
 
-export function ContributionsScreen({ guard, submitOptions }: ContributionsScreenProps = {}) {
+export function ContributionsScreen({ guard, client, submitOptions }: ContributionsScreenProps) {
   useTierGuard(guard ?? INERT_GUARD);
-  const injectedFetcher = submitOptions?.fetcher;
-  const injectedBaseUrl = submitOptions?.baseUrl;
-  const fetcher = useMemo(() => injectedFetcher ?? createGlobalFetcher(), [injectedFetcher]);
-  const baseUrl = useMemo(() => injectedBaseUrl ?? getApiBaseUrl(), [injectedBaseUrl]);
+  const hookOptions: UseContributionSubmitOptions = useMemo(
+    () => ({ ...submitOptions, client }),
+    [client, submitOptions],
+  );
+  const submission = useContributionSubmit(hookOptions);
   const [categories, setCategories] = useState<readonly ContributionCategory[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -51,12 +57,11 @@ export function ContributionsScreen({ guard, submitOptions }: ContributionsScree
   const [amountMajor, setAmountMajor] = useState('');
   const [currency, setCurrency] = useState<ContributionCurrency>('NGN');
   const [channel, setChannel] = useState<ContributionChannel>('checkout');
-  const submission = useContributionSubmit(submitOptions);
 
   const loadCategories = useCallback(async (): Promise<void> => {
     setCategoriesLoading(true);
     setCategoriesError(null);
-    const outcome = await fetchCategories(fetcher, baseUrl);
+    const outcome = await fetchCategories(client);
     if (outcome.kind === 'categories') {
       setCategories(outcome.categories);
       setCategoryId(outcome.categories[0]?.id ?? null);
@@ -66,7 +71,7 @@ export function ContributionsScreen({ guard, submitOptions }: ContributionsScree
       setCategoriesError(outcome.kind === 'network' ? NETWORK_ERROR_COPY : outcome.message);
     }
     setCategoriesLoading(false);
-  }, [baseUrl, fetcher]);
+  }, [client]);
 
   useEffect(() => {
     void loadCategories();

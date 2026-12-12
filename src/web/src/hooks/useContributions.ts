@@ -4,18 +4,37 @@ import { unwrap } from './useApi'
 import { ApiError } from '../shared/utils/error'
 import { invalidateDashboardCounters } from './queryInvalidation'
 import { contributionRequest, formatMinor, newIdempotencyKey } from './useBankTransfer'
+import { toMinor as sharedToMinor } from './contributionMoney'
 
-export function useContributionsList(params?: { churchId?: string }) {
+export function useContributionsList(_params?: { churchId?: string }) {
   return useQuery({
-    queryKey: ['contributions', params],
-    queryFn: () => unwrap(contributionApi.listContributions(params)),
+    queryKey: ['contributions'],
+    // Server scopes by caller claims; a client churchId is ignored on purpose.
+    queryFn: async () => {
+      if (!localStorage.getItem('accessToken')) {
+        throw new ApiError('Sign in required.', { status: 401, code: 'UNAUTHENTICATED' })
+      }
+      return unwrap(contributionApi.listContributions())
+    },
   })
 }
 
 export function useRecordContribution() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: Record<string, unknown>) => unwrap(contributionApi.recordContribution(data)),
+    // Legacy record form posts minor units with a caller-supplied
+    // Idempotency-Key (fresh per form open, reused across retries).
+    mutationFn: (data: Record<string, unknown>) => {
+      const key = typeof data.idempotencyKey === 'string' && data.idempotencyKey
+        ? data.idempotencyKey
+        : newIdempotencyKey()
+      const { idempotencyKey: _ignored, ...body } = data
+      return contributionRequest<unknown>('/api/v1/contributions', {
+        method: 'POST',
+        body,
+        idempotencyKey: key,
+      })
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['contributions'] }); invalidateDashboardCounters(qc) },
   })
 }
@@ -51,6 +70,7 @@ export interface ContributionSubmitInput {
   categoryId: string
   amountMinor: number
   currency: string
+  /** Deprecated: ignored. The server scopes church from the caller claims. */
   churchId?: string
   category?: ContributionCategory | null
   channel?: CheckoutChannel
@@ -66,7 +86,7 @@ export function useContributionCategories() {
 }
 
 function toMinor(amountMajor: number): number {
-  return Math.round(amountMajor * 100)
+  return sharedToMinor(amountMajor)
 }
 
 /** Coded error text: `CODE: message` so 400/422/409 states stay identifiable. */
@@ -112,8 +132,9 @@ export function useSubmitContribution() {
       }
       return contributionRequest<ContributionReceipt>('/api/v1/contributions', {
         method: 'POST',
+        // church_id is intentionally omitted: the server scopes the call from
+        // the caller's claims, so a client value could only tamper with scope.
         body: {
-          church_id: input.churchId,
           category_id: input.categoryId,
           amountMinor: input.amountMinor,
           currency: input.currency,
@@ -145,6 +166,5 @@ export function useContributionReceipt(id: string | null) {
 // ─── Bank-transfer channel (T050 hardening) ───
 // Implemented in ./useBankTransfer; re-exported here so existing imports keep working.
 export type { BankTransferInitiation } from './useBankTransfer'
-export { formatMinor, isMismatchHold, normalizeBankTransfer, useInitiateBankTransfer } from './useBankTransfer'
-
+export { formatMinor, isMismatchHold, newIdempotencyKey, normalizeBankTransfer, resolveAmountMinor, useInitiateBankTransfer } from './useBankTransfer'
 export { toMinor }

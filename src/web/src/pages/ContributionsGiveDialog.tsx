@@ -5,6 +5,8 @@ import {
   codedMessage,
   formatMinor,
   isMismatchHold,
+  newIdempotencyKey,
+  resolveAmountMinor,
   useContributionReceipt,
   useInitiateBankTransfer,
   useSubmitContribution,
@@ -30,14 +32,12 @@ interface Props {
   onClose: () => void
 }
 
-function newKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
-  return `key-${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 export default function ContributionsGiveDialog({ categories, catLoading, catError, online, onRetryCategories, onClose }: Props) {
   const { t } = useTranslation()
   const [giveForm, setGiveForm] = useState({ categoryId: '', amount: '', currency: 'NGN', channel: 'paystack' as CheckoutChannel })
-  const [giveKey, setGiveKey] = useState(() => newKey())
+  // Fresh Idempotency-Key per dialog open; retries reuse it so no duplicate
+  // checkout is created, and reopening mints a new one.
+  const [giveKey, setGiveKey] = useState(() => newIdempotencyKey())
   const [receiptId, setReceiptId] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const paystackMut = useSubmitContribution()
@@ -51,7 +51,7 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
   function close() {
     setReceiptId(null)
     setSubmitError(null)
-    setGiveKey(newKey())
+    setGiveKey(newIdempotencyKey())
     paystackMut.reset()
     bankMut.reset()
     onClose()
@@ -64,8 +64,9 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
       const msg = 'OFFLINE: You are offline. Reconnect and retry; no duplicate will be created.'
       setSubmitError(msg); showErrorToast(msg); return
     }
-    const major = parseFloat(giveForm.amount)
-    if (!giveForm.categoryId || Number.isNaN(major) || major <= 0) {
+    // Numeric validation uses Number(): parseFloat would accept trailing junk.
+    const major = Number(giveForm.amount)
+    if (!giveForm.categoryId || !Number.isFinite(major) || major <= 0) {
       const msg = t('contributions.enterAmount', 'Enter a category and a valid amount.')
       setSubmitError(msg)
       showErrorToast(msg)
@@ -77,7 +78,14 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
       showErrorToast(msg)
       return
     }
+    // Single conversion point: minor units are integers greater than zero.
     const minor = Math.round(major * 100)
+    if (!Number.isInteger(minor) || minor <= 0) {
+      const msg = t('contributions.enterAmount', 'Enter a category and a valid amount.')
+      setSubmitError(msg)
+      showErrorToast(msg)
+      return
+    }
     if (selected?.minAmountMinor != null && minor < selected.minAmountMinor) {
       const msg = `AMOUNT_OUT_OF_RANGE: Amount is below the minimum of ${formatMinor(selected.minAmountMinor, selected.currency)} for this category.`
       setSubmitError(msg)
@@ -110,7 +118,7 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
 
   const receiptError = receiptQuery.isError ? codedMessage(receiptQuery.error) : null
   const hold = isMismatchHold(receipt as never)
-  const accountAmount = bankAccount ? (bankAccount.amountMinor ?? (bankAccount.amount != null ? Math.round(bankAccount.amount * 100) : null)) : null
+  const accountAmount = bankAccount ? (resolveAmountMinor(bankAccount) ?? null) : null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={close}>
@@ -156,7 +164,7 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
             : categories.length === 0 ? <p>{t('contributions.noCategories', 'No active categories available.')}</p>
             : (<div className="flex flex-col gap-1.5"><label htmlFor="give-category">{t('contributions.category', 'Category')} <span className="text-danger">*</span></label><select id="give-category" value={giveForm.categoryId} onChange={(e) => setGiveForm({ ...giveForm, categoryId: e.target.value })}><option value="">{t('contributions.selectCategory', 'Select a category')}</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.currency})</option>)}</select>{selected && (selected.minAmountMinor != null || selected.maxAmountMinor != null) && (<p className="text-sm text-ink-secondary">{t('contributions.amountRange', 'Allowed range')}: {selected.minAmountMinor != null ? formatMinor(selected.minAmountMinor, selected.currency) : '…'} – {selected.maxAmountMinor != null ? formatMinor(selected.maxAmountMinor, selected.currency) : '…'}</p>)}</div>)}
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5"><label htmlFor="give-amount">{t('contributions.amount')} <span className="text-danger">*</span></label><input id="give-amount" type="number" step="0.01" min="0" value={giveForm.amount} onChange={(e) => setGiveForm({ ...giveForm, amount: e.target.value })} /></div>
+              <div className="flex flex-col gap-1.5"><label htmlFor="give-amount">{t('contributions.amount')} <span className="text-danger">*</span></label><input id="give-amount" type="number" step="0.01" min="0" inputMode="decimal" value={giveForm.amount} onChange={(e) => setGiveForm({ ...giveForm, amount: e.target.value })} aria-describedby="give-amount-hint give-form-error" aria-invalid={submitError != null} /><p id="give-amount-hint" className="text-sm text-ink-secondary">{t('contributions.amountHint', 'Enter the amount in major units, e.g. 5000.00.')}</p></div>
               <div className="flex flex-col gap-1.5"><label htmlFor="give-currency">{t('contributions.currency')}</label><select id="give-currency" value={giveForm.currency} onChange={(e) => setGiveForm({ ...giveForm, currency: e.target.value })}>{checkoutCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
             </div>
             <fieldset className="space-y-2">
@@ -164,7 +172,7 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
               <label className="flex items-center gap-2 text-sm"><input type="radio" name="give-channel" value="paystack" checked={giveForm.channel === 'paystack'} onChange={() => setGiveForm({ ...giveForm, channel: 'paystack' })} />{t('contributions.channelPaystack', 'Paystack checkout')}</label>
               <label className="flex items-center gap-2 text-sm"><input type="radio" name="give-channel" value="bank-transfer" checked={giveForm.channel === 'bank-transfer'} onChange={() => setGiveForm({ ...giveForm, channel: 'bank-transfer' })} />{t('contributions.channelBankTransfer', 'Bank transfer')}</label>
             </fieldset>
-            {submitError && <p role="alert" className="text-sm text-danger">{submitError}</p>}
+            {submitError && <p role="alert" id="give-form-error" className="text-sm text-danger">{submitError}</p>}
             {giveForm.channel === 'paystack'
               ? <p className="text-sm text-ink-secondary">{t('contributions.paystackNote', 'Payment runs through Paystack checkout.')}</p>
               : <p className="text-sm text-ink-secondary">{t('contributions.bankTransferNote', 'We will issue a virtual account. Transfer the exact amount within 24 hours.')}</p>}

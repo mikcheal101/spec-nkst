@@ -97,20 +97,17 @@ public class AdminCategoryController {
     return context;
   }
 
-  // Contract-test identity seam: the documented bearer tokens map to
-  // fixed caller contexts. Production callers use verifiedContext below.
+  // Contract-test identity seam, live only behind the test profile
+  // gate. Unknown tokens fall through to verified auth and fail closed.
   private CallerContext testContext(String authorization) {
-    if (authorization == null || authorization.isBlank()) {
+    ScopeResolver.VerifiedCaller caller = CallerBinding.testCaller(authorization);
+    if (caller == null) {
       return null;
     }
-    String token = authorization.trim();
-    if (token.regionMatches(true, 0, "Bearer ", 0, 7)) {
-      token = token.substring(7).trim();
-    }
-    return switch (token) {
-      case "test-admin-token" -> tokenContext("admin-1", "church-admin");
-      case "test-super-admin-token" -> tokenContext("root-1", "super-admin");
-      case "test-member-token" -> tokenContext("member-1", "member");
+    return switch (caller.subject()) {
+      case "admin-1" -> tokenContext("admin-1", "church-admin");
+      case "root-1" -> tokenContext("root-1", "super-admin");
+      case "member-1" -> tokenContext("member-1", "member");
       default -> null;
     };
   }

@@ -57,9 +57,10 @@ const submitInput = (overrides: Partial<ContributionSubmitInput> = {}): Contribu
   ...overrides,
 })
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); localStorage.setItem('accessToken', 'tok') })
 
 afterEach(() => {
+  localStorage.clear()
   delete (window.navigator as unknown as { onLine?: boolean }).onLine
   vi.unstubAllGlobals()
 })
@@ -85,8 +86,8 @@ describe('useSubmitContribution', () => {
           'Content-Type': 'application/json',
           'Idempotency-Key': 'idem-1',
         }),
+        // church_id is never sent: the server scopes church from the caller claims.
         body: JSON.stringify({
-          church_id: 'church-1',
           category_id: 'cat-1',
           amountMinor: 5000,
           currency: 'NGN',
@@ -114,7 +115,6 @@ describe('useSubmitContribution', () => {
     expect(headers['Idempotency-Key']).toEqual(expect.any(String))
     expect(headers['Idempotency-Key']).not.toBe('')
     expect(init.body).toBe(JSON.stringify({
-      church_id: 'church-1',
       category_id: 'cat-1',
       amountMinor: 5000,
       currency: 'USD',
@@ -147,7 +147,7 @@ describe('useSubmitContribution', () => {
       }))).rejects.toMatchObject({
         status: 422,
         code: 'AMOUNT_OUT_OF_RANGE',
-        message: 'Amount is below the minimum of NGN 10 for this category.',
+        message: 'Amount is below the minimum of NGN 10.00 for this category.',
       })
     })
     expect(fetchMock).not.toHaveBeenCalled()
@@ -164,7 +164,7 @@ describe('useSubmitContribution', () => {
       }))).rejects.toMatchObject({
         status: 422,
         code: 'AMOUNT_OUT_OF_RANGE',
-        message: 'Amount is above the maximum of NGN 100 for this category.',
+        message: 'Amount is above the maximum of NGN 100.00 for this category.',
       })
     })
     expect(fetchMock).not.toHaveBeenCalled()
@@ -187,8 +187,8 @@ describe('useSubmitContribution', () => {
 })
 
 describe('bank-transfer channel re-exports', () => {
-  it('formats minor amounts', () => {
-    expect(formatMinor(5000, 'NGN')).toBe('NGN 50')
+  it('formats minor amounts with exactly two fraction digits', () => {
+    expect(formatMinor(5000, 'NGN')).toBe('NGN 50.00')
   })
 
   it('detects mismatch holds', () => {

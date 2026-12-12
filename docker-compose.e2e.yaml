@@ -45,6 +45,19 @@ services:
       PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-TEST-ONLY-whsec_test_e2e_stub}
       PAYSTACK_TIMEOUT_MS: 2000
       PAYSTACK_MAX_ATTEMPTS: 3
+      # E2E-only identity seams. The backend reads contrib.auth.test-tokens-enabled
+      # and contrib.mtls.trust-headers (both default false; the base stack never
+      # sets them). Only this override enables the documented test bearer tokens
+      # and header-based mTLS identity. Never set these outside E2E.
+      CONTRIB_AUTH_TEST_TOKENS_ENABLED: "true"
+      CONTRIB_MTLS_TRUST_HEADERS: "true"
+      # Fail-closed mTLS allow-list (contrib.mtls.allowed-services): an empty
+      # list denies EVERYTHING, so every CN the E2E rig presents must appear
+      # here (lowercase, comma-separated, no blanks): e2e-runner and
+      # paystack-e2e (prove-stack.sh MTLS/webhook legs), mobile-e2e-bridge
+      # (mobile-api-bridge.js CONTRIB_SERVICE_NAME on contributions routes),
+      # mobile-e2e-spec (mobile Detox support bridge direct-to-service calls).
+      CONTRIB_MTLS_ALLOWED_SERVICES: "e2e-runner,paystack-e2e,mobile-e2e-bridge,mobile-e2e-spec"
 
   # E2E-only Paystack stand-in. Mappings live in e2e/contributions/wiremock:
   # POST /transaction/initialize echoes the submitted reference with an
@@ -77,7 +90,8 @@ services:
       - api-service
       - contributions-service
     ports:
-      - "8088:8080"
+      # Loopback only: the Detour/Detox runner reaches the bridge on localhost.
+      - "127.0.0.1:8088:8080"
     environment:
       PORT: 8080
       API_UPSTREAM: http://api-service:82

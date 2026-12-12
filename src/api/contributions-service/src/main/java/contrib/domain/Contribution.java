@@ -12,8 +12,10 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 // One member gift to one category in one church.
 @Entity
@@ -21,9 +23,10 @@ import java.util.Objects;
     uniqueConstraints = @UniqueConstraint(name = "uk_contrib_church_key",
         columnNames = {"church_id", "idempotency_key"}),
     indexes = {
-      @Index(name = "idx_contrib_church", columnList = "church_id"),
-      @Index(name = "idx_contrib_category", columnList = "category_id"),
-      @Index(name = "idx_contrib_status", columnList = "status")})
+      @Index(name = "idx_contrib_church_status", columnList = "church_id,status"),
+      @Index(name = "idx_contrib_church_category", columnList = "church_id,category_id"),
+      @Index(name = "idx_contrib_church_member", columnList = "church_id,member_id"),
+      @Index(name = "idx_contrib_church_gwref", columnList = "church_id,gateway_reference")})
 public class Contribution {
 
   // Allowed settlement currencies. It must match the category currency.
@@ -31,6 +34,9 @@ public class Contribution {
 
   // Lifecycle states. Webhooks apply forward transitions only.
   public enum Status {PENDING, SETTLED, REVERSED, FAILED}
+
+  // Gateway reference charset: letters, digits, dot, hyphen, equals.
+  static final Pattern GATEWAY_REFERENCE = Pattern.compile("[A-Za-z0-9.\\-=]{1,128}");
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,6 +50,9 @@ public class Contribution {
 
   @Column(name = "member_id", nullable = false)
   private Long memberId;
+
+  // Member identity is owned by another bounded context, so member_id
+  // carries no foreign key (see V2). Callers validate membership first.
 
   @Column(name = "amount_minor", nullable = false)
   private Long amountMinor;
@@ -61,6 +70,11 @@ public class Contribution {
 
   @Column(name = "gateway_reference")
   private String gatewayReference;
+
+  // Optimistic lock. Concurrent settles collide here; callers catch the
+  // lock exception and re-read before retrying. Backed by V2 version.
+  @Version
+  private Long version;
 
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -147,6 +161,16 @@ public class Contribution {
     this.updatedAt = Instant.now();
   }
 
+  // Attaches the gateway reference after issuing. Only the checked path
+  // mutates the reference, so no generic setter ships.
+  public void attachGatewayReference(String reference) {
+    Objects.requireNonNull(reference, "gatewayReference");
+    if (!GATEWAY_REFERENCE.matcher(reference).matches()) {
+      throw new IllegalArgumentException("gatewayReference invalid");
+    }
+    this.gatewayReference = reference;
+  }
+
   public Long getId() {return id;}
   public Long getChurchId() {return churchId;}
   public Long getCategoryId() {return categoryId;}
@@ -156,6 +180,7 @@ public class Contribution {
   public String getIdempotencyKey() {return idempotencyKey;}
   public Status getStatus() {return status;}
   public String getGatewayReference() {return gatewayReference;}
+  public Long getVersion() {return version;}
   public Instant getCreatedAt() {return createdAt;}
   public Instant getUpdatedAt() {return updatedAt;}
 }

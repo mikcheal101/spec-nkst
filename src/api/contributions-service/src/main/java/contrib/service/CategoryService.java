@@ -13,14 +13,16 @@ import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 
-// Admin category governance (FR-003/FR-004). Church-admins act in their own
-// church, super-admins in any church, everyone else gets 403. Deactivation stops
-// submits only; past records stay unchanged. Every change writes one audit.
+// Admin category governance (FR-003/FR-004). Church-admins act in their own church,
+// super-admins anywhere, everyone else 403. Deactivation stops submits; past rows stay.
 @Service
 public class CategoryService {
   private static final Logger LOG = LoggerFactory.getLogger(CategoryService.class);
@@ -41,7 +43,7 @@ public class CategoryService {
     String actor = requireCategoryAdmin(caller, roles, churchId);
     Objects.requireNonNull(input, "input");
     checkBounds(input.minAmountMinor(), input.maxAmountMinor());
-    ContributionCategory saved = categories.save(new ContributionCategory(churchId,
+    ContributionCategory saved = persist(new ContributionCategory(churchId,
         checkedName(input.name()), parseType(input.type()), parseCurrency(input.currency()),
         input.active(), input.minAmountMinor(), input.maxAmountMinor()));
     audit(churchId, actor, "CATEGORY_CREATED", saved.getId(), reasonCode);
@@ -57,10 +59,9 @@ public class CategoryService {
     checkBounds(input.minAmountMinor(), input.maxAmountMinor());
     boolean active = input.active() == null ? existing.isActive() : input.active();
     String action = active == existing.isActive() ? "CATEGORY_UPDATED" : active ? "CATEGORY_ACTIVATED" : "CATEGORY_DEACTIVATED";
-    ContributionCategory copy = new ContributionCategory(churchId,
-        checkedName(input.name()), parseType(input.type()), parseCurrency(input.currency()),
-        active, input.minAmountMinor(), input.maxAmountMinor());
-    ContributionCategory saved = categories.save(withId(copy, existing.getId()));
+    existing.updateDetails(checkedName(input.name()), parseType(input.type()),
+        parseCurrency(input.currency()), active, input.minAmountMinor(), input.maxAmountMinor());
+    ContributionCategory saved = persist(existing);
     audit(churchId, actor, action, saved.getId(), reasonCode);
     return saved;
   }
@@ -82,23 +83,20 @@ public class CategoryService {
     }
     return List.copyOf(categories.findByChurchIdAndActive(churchId, active));
   }
-  // Flips the flag on the same row; deactivation stops new submits
-  // through isSubmittable while past records stay unchanged.
+  // Flips the flag on the same row; deactivation stops submits, past rows stay.
   private ContributionCategory setActive(ScopeResolver.VerifiedCaller caller,
       Set<String> roles, Long churchId, Long categoryId, boolean active,
       String reasonCode) {
     String actor = requireCategoryAdmin(caller, roles, churchId);
     ContributionCategory existing = loadScoped(churchId, categoryId);
-    ContributionCategory copy = new ContributionCategory(churchId,
-        existing.getName(), existing.getType(), existing.getCurrency(), active,
+    existing.updateDetails(existing.getName(), existing.getType(), existing.getCurrency(), active,
         existing.getMinAmountMinor(), existing.getMaxAmountMinor());
-    ContributionCategory saved = categories.save(withId(copy, existing.getId()));
+    ContributionCategory saved = persist(existing);
     audit(churchId, actor, active ? "CATEGORY_ACTIVATED" : "CATEGORY_DEACTIVATED",
         saved.getId(), reasonCode);
     return saved;
   }
-  // Allows church-admins in their own church and super-admins anywhere.
-  // Any other role, missing identity, or scope mismatch fails closed.
+  // Allows church-admins in their own church and super-admins anywhere; all else fails closed.
   private String requireCategoryAdmin(ScopeResolver.VerifiedCaller caller,
       Set<String> roles, Long churchId) {
     if (caller == null || caller.subject() == null || caller.subject().isBlank()) {
@@ -126,8 +124,14 @@ public class CategoryService {
     if (categoryId == null) {
       throw new ErrorHandler.ValidationFailedException("categoryId");
     }
-    return categories.findByChurchIdAndId(churchId, categoryId)
-        .orElseThrow(ErrorHandler.ForbiddenException::new);
+    var scoped = categories.findByChurchIdAndId(churchId, categoryId);
+    if (scoped.isPresent()) {
+      return scoped.get();
+    }
+    if (categories.existsById(categoryId)) {
+      throw new ErrorHandler.ForbiddenException();
+    }
+    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "CATEGORY_NOT_FOUND");
   }
   private String checkedName(String raw) {
     if (raw == null || raw.isBlank() || raw.trim().length() > 100) {
@@ -160,15 +164,13 @@ public class CategoryService {
       throw new ErrorHandler.ValidationFailedException("maxAmountMinor");
     }
   }
-  // Carries the row identity onto a rebuilt copy so save merges the same row.
-  private ContributionCategory withId(ContributionCategory copy, Long id) {
+  // Persists one row; a lost optimistic-lock race retries via caller redelivery.
+  private ContributionCategory persist(ContributionCategory category) {
     try {
-      var field = ContributionCategory.class.getDeclaredField("id");
-      field.setAccessible(true);
-      field.set(copy, id);
-      return copy;
-    } catch (ReflectiveOperationException ex) {
-      throw new IllegalStateException("category identity copy failed", ex);
+      return categories.save(category);
+    } catch (ObjectOptimisticLockingFailureException ex) {
+      LOG.warn("code=OPTIMISTIC_LOCK_RETRY church={}", category.getChurchId());
+      throw new ErrorHandler.RetryableFaultException();
     }
   }
   // Appends one audit fact, then emits the outbox step only after commit.
@@ -179,8 +181,7 @@ public class CategoryService {
     ContributionAuditEvent saved = audits.save(new ContributionAuditEvent(
         churchId, actor, action, ContributionAuditEvent.EntityType.CATEGORY,
         entityId, reason, Instant.now()));
-    afterCommit(() -> LOG.info("code=CATEGORY_AUDIT_OUTBOX action={} entity={}",
-        action, entityId));
+    afterCommit(() -> LOG.info("code=CATEGORY_AUDIT_OUTBOX action={} entity={}", action, entityId));
     return saved;
   }
   private void afterCommit(Runnable task) {

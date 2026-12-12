@@ -20,6 +20,7 @@ import contrib.service.CategoryService;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -36,8 +37,14 @@ class AdminCategoryControllerTest {
 
   @BeforeEach
   void setUp() {
+    CallerBinding.setTestTokensEnabled(true);
     service = mock(CategoryService.class);
     controller = new AdminCategoryController(service);
+  }
+
+  @AfterEach
+  void resetTestTokens() {
+    CallerBinding.setTestTokensEnabled(false);
   }
 
   private static void setId(ContributionCategory category, long id) throws Exception {

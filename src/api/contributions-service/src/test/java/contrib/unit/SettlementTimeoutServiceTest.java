@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,6 +46,24 @@ class SettlementTimeoutServiceTest {
         () -> new SettlementTimeoutService(repository, null));
     assertThrows(NullPointerException.class,
         () -> new SettlementTimeoutService(repository, List.of(), null));
+    assertThrows(NullPointerException.class,
+        () -> new SettlementTimeoutService(null, List.of(), accounts, true));
+    assertThrows(NullPointerException.class,
+        () -> new SettlementTimeoutService(repository, null, accounts, true));
+  }
+
+  @Test
+  void expireIfStale_lockRaceIsRetryable() {
+    Contribution stale = mock(Contribution.class);
+    when(stale.getStatus()).thenReturn(Contribution.Status.PENDING);
+    when(stale.getCreatedAt()).thenReturn(Instant.now().minus(Duration.ofHours(25)));
+    when(stale.getChurchId()).thenReturn(7L);
+    doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+        Contribution.class, 11L)).when(repository).save(stale);
+
+    assertThrows(contrib.config.ErrorHandler.RetryableFaultException.class,
+        () -> service.expireIfStale(stale, Instant.now()));
+    verify(accounts, never()).release(any());
   }
 
   @Test
@@ -220,10 +239,54 @@ class SettlementTimeoutServiceTest {
   }
 
   @Test
-  void sweepExpiredPending_noScopesDoesNothing() {
+  void sweepExpiredPending_noScopesSweepsAllPendingAcrossScopes() {
+    Contribution stale = mock(Contribution.class);
+    when(stale.getStatus()).thenReturn(Contribution.Status.PENDING);
+    when(stale.getCreatedAt()).thenReturn(Instant.now().minus(Duration.ofHours(25)));
+    when(stale.getGatewayReference()).thenReturn("ref-007");
+    when(repository.findByStatus(Contribution.Status.PENDING)).thenReturn(List.of(stale));
+
     new SettlementTimeoutService(repository, List.of(), accounts).sweepExpiredPending();
 
+    verify(repository).findByStatus(Contribution.Status.PENDING);
+    verify(repository).save(stale);
+    verify(accounts).release("ref-007");
+  }
+
+  @Test
+  void sweepExpiredPending_emptyAcrossScopesDoesNothing() {
+    when(repository.findByStatus(Contribution.Status.PENDING)).thenReturn(List.of());
+
+    new SettlementTimeoutService(repository, List.of(), accounts).sweepExpiredPending();
+
+    verify(repository).findByStatus(Contribution.Status.PENDING);
+    verify(repository, never()).save(any());
+  }
+
+  @Test
+  void sweepExpiredPending_disabledWarnsLoudlyAndSkips() {
+    Contribution stale = mock(Contribution.class);
+    when(stale.getStatus()).thenReturn(Contribution.Status.PENDING);
+    when(stale.getCreatedAt()).thenReturn(Instant.now().minus(Duration.ofHours(25)));
+    when(repository.findByStatus(Contribution.Status.PENDING)).thenReturn(List.of(stale));
+
+    new SettlementTimeoutService(repository, List.of(), accounts, false).sweepExpiredPending();
+
     verifyNoInteractions(repository);
+    verifyNoInteractions(accounts);
+  }
+
+  @Test
+  void sweepExpiredPending_twentyFiveHourOldPendingFailsAndReleases() {
+    Contribution stale = pending();
+    when(repository.findByStatus(Contribution.Status.PENDING)).thenReturn(List.of(stale));
+
+    new SettlementTimeoutService(repository, List.of(), accounts)
+        .sweepExpiredPendingAt(stale.getCreatedAt().plus(Duration.ofHours(25)));
+
+    assertEquals(Contribution.Status.FAILED, stale.getStatus());
+    verify(repository).save(stale);
+    verify(accounts).release("ref-001");
   }
 
   private Contribution pending() {

@@ -22,7 +22,7 @@ Threat: an attacker sends `church_id` of Church B. The service reads records of 
 
 Defense: `ScopeResolver.resolveChurchScope` derives scope from the verified caller only. `ContributionController.scopeOf` converts the resolved scope to Long. `ContributionService.submit` loads the category with `findByChurchIdAndId`. `ReportingService.churchIdOf` resolves the caller church before any query. Every query filters by `churchId` first.
 
-Evidence: `ReportingIsolationTest.crossChurchReadIsDeniedWithZeroSideEffects` asserts 403 and `SCOPE_DENIED`. It asserts record counts stay equal. `CheckoutContractTest.submitCrossChurchCategory_denied` asserts 403 or 422.
+Evidence: `ReportingIsolationTest.crossChurchReadIsDeniedWithZeroSideEffects` asserts 403 and `SCOPE_DENIED`. It asserts record counts stay equal. `CheckoutContractTest.submitCrossChurchCategory_denied` repeats the denial for shape mapping only.
 
 ### 3.2 Stale Scope And Multi-Church Claims
 
@@ -30,7 +30,7 @@ Threat: an attacker reuses a stale token. The token carries zero or two churches
 
 Defense: `ScopeResolver.resolveChurchScope` throws `ScopeDeniedException` on null caller. It throws on unverified caller. It throws when the church set size differs from one. `AdminCategoryController.verifiedContext` builds the caller from authentication only. `AdminReportingController.requireCaller` builds the caller from authentication only.
 
-Evidence: `ReportingContractTest.crossChurchRecords_returns403WithZeroRecordsAndZeroSideEffects` asserts 403 and `SCOPE_DENIED`. It asserts zero record disclosure. `ReportingContractTest.crossChurchTotals_returns403WithZeroSideEffects` asserts 403 and missing totals.
+Evidence: `ReportingIsolationTest.crossChurchAdminListDeniedWithScopeCodeAndZeroSideEffects` asserts 403 and scope code on conflicting scope. It asserts zero record disclosure. `CategoryGovernanceTest.memberWriteDeniedWith403AndZeroRecords` asserts 403 with zero records. `ReportingContractTest.crossChurchTotals_returns403WithZeroSideEffects` repeats the denial for shape mapping only.
 
 ## 4 Privilege Escalation And Self-Role
 
@@ -48,7 +48,7 @@ Threat: an attacker grants `super-admin` to self. The attacker governs all churc
 
 Defense: `SuperAdminGrantStore.grant` rejects blank subject. It rejects blank issuer. It rejects subject equal to issuer. It rejects issuer without stored grant. `SuperAdminGrantStore.revoke` removes the grant at once. Revocation stays idempotent.
 
-Evidence: `CategoryGuardTest.superAdminAnyChurch_allowed` asserts only true super-admin passes. `CategoryContractTest.crossChurchAdminWrite_deniedWithoutDisclosure` asserts 403 or 404. No test grants self-role. The code path throws `GrantDeniedException`.
+Evidence: `CategoryGuardTest.superAdminAnyChurch_allowed` asserts only true super-admin passes. `CategoryGovernanceTest.crossChurchAdminWriteDeniedWith403AndZeroSideEffects` asserts 403 with zero side effects. `CategoryContractTest.crossChurchAdminWrite_deniedWithoutDisclosure` repeats the denial for shape mapping only. No test grants self-role. The code path throws `GrantDeniedException`.
 
 ## 5 Broken Object And Function Auth
 
@@ -66,7 +66,7 @@ Threat: an attacker calls `PUT /admin/categories/{id}` without role. The service
 
 Defense: `AdminCategoryController.resolve` runs `CategoryGuard.requireCategoryAdmin` before the service. `CategoryService.create` runs `requireCategoryAdmin` again. `CategoryService.update` runs `requireCategoryAdmin` again. `CategoryService.deactivate` runs `requireCategoryAdmin` again. `CategoryService.loadScoped` loads with `findByChurchIdAndId`.
 
-Evidence: `CategoryContractTest.listAsMember_denied403` asserts 403. `CategoryContractTest.createWithoutIdentity_denied401` asserts 401. `CategoryGuardTest.churchAdminOtherChurch_denied` asserts denial across churches.
+Evidence: `CategoryGovernanceTest.memberWriteDeniedWith403AndZeroRecords` asserts 403 with zero records. `CategoryGuardTest.churchAdminOtherChurch_denied` asserts denial across churches. `MtlsAuthFilterTest.missingIdentity_deniesWithGeneratedCorrelationId` asserts 401 and `NO_IDENTITY`. `CategoryContractTest.listAsMember_denied403` repeats the denial for shape mapping only.
 
 ## 6 Credential And Session Handling
 
@@ -76,7 +76,7 @@ Threat: an attacker presents a missing certificate. The attacker presents an exp
 
 Defense: `MtlsAuthFilter.doFilterInternal` denies null identity with 401. It denies revoked service with 401. `MtlsAuthFilter.verifyChain` checks validity dates. It rejects certificates older than 90 days. It checks the chain trust. `MtlsAuthFilter.normalize` enforces the service-name pattern. It enforces the allow list.
 
-Evidence: `ReportingContractTest.recordsWithoutIdentity_returns401` asserts 401 and `NO_IDENTITY`. `CheckoutContractTest` webhook tests assert 401 on wrong secret. The filter logs code only.
+Evidence: `MtlsAuthFilterTest.missingIdentity_deniesWithGeneratedCorrelationId` asserts 401 and `NO_IDENTITY`. `MtlsAuthFilterTest.revokedService_deniesAndEchoesTrimmedCorrelationId` asserts denial on revoked service. `MtlsAuthFilterChainTest.expiredChain_denies` asserts denial on expired chain. `CheckoutContractTest.webhookInvalidSignature_causesNoStateChange` asserts 401 for shape mapping only.
 
 ### 6.2 Webhook Forgery
 
@@ -92,7 +92,11 @@ Threat: the service generates a guessable reference. The service logs a secret. 
 
 Defense: `ContributionService.submit` generates `c-` plus random UUID. `ContributionWebhookConsumer` never logs references or amounts. `IdempotencyService.replayOrThrow` logs codes only. Application config stores zero secrets. Secrets arrive from environment only.
 
-Evidence: `CheckoutFlowTest` asserts a non-blank gateway reference. `CategoryContractTest.assertNoSecrets` asserts no secret strings in responses. `CategoryGuardTest.categoryAuditShape_carriesActorActionReasonWithoutSecrets` asserts no secret accessor.
+Evidence: `CheckoutFlowTest` asserts a non-blank gateway reference. `ExceptionScrubberTest.secretValueShapesRedacted` asserts secret shapes stay redacted. `ErrorHandlerTest.bodiesContainZeroSecrets` asserts bodies hold zero secrets.
+
+### 6.4 E2E Weakened Mode
+
+The E2E override excludes the Spring Boot security auto-configuration. Proof scripts and the mobile bridge exercise the test-bearer path only. Certificate-chain proof lives in `MtlsAuthFilterChainTest` unit tests.
 
 ## 7 Injection And Serialization
 
@@ -120,7 +124,7 @@ Threat: an error log carries a token. An audit row carries a signing secret. A r
 
 Defense: `ExceptionScrubber.scrub` replaces credential values with `[REDACTED]`. `ExceptionScrubber.logWarn` logs code, correlation, and field only. `ExceptionScrubber.codeFor` maps failures to fixed codes. `ContributionAuditEvent` holds actor, action, entity, reason, and time only. It holds zero secret fields.
 
-Evidence: `CategoryGuardTest.categoryAuditShape_carriesActorActionReasonWithoutSecrets` asserts zero secret accessors. `CategoryContractTest.assertAuditShape` asserts actor, action, reason, and timestamp. `CheckoutFlowTest` logs carry codes only.
+Evidence: `ExceptionScrubberTest.scrubbedFailureHoldsOnlyCodeFieldCorrelation` asserts scrubbed failures hold code only. `ExceptionScrubberTest.logWarnEmitsOnlyCodeCorrelationField` asserts logs carry code only. `ErrorHandlerTest.bodiesContainZeroSecrets` asserts bodies hold zero secrets.
 
 ### 8.2 Disclosure In Error Responses
 
@@ -128,7 +132,7 @@ Threat: an error response leaks a stack trace. It leaks an internal path. It lea
 
 Defense: `ErrorHandler` returns code, message, and correlation only. `ErrorHandler.handleForbidden` returns fixed `FORBIDDEN`. `ErrorHandler.handleScopeDenied` returns fixed `SCOPE_DENIED`. `ErrorHandler.handleUnknown` returns `INTERNAL_FAULT`. It never returns exception text. `ContributionController.receipt` maps miss to 403 with zero disclosure.
 
-Evidence: `ReportingContractTest.crossChurchRecords_returns403WithZeroRecordsAndZeroSideEffects` asserts `SCOPE_DENIED` and missing ID. `ReportingIsolationTest.crossChurchReadIsDeniedWithZeroSideEffects` asserts 403 denial shape. `CategoryContractTest.crossChurchAdminWrite_deniedWithoutDisclosure` asserts 403 or 404.
+Evidence: `ReportingIsolationTest.crossChurchReadIsDeniedWithZeroSideEffects` asserts 403 and `SCOPE_DENIED`. It asserts zero record disclosure. `CategoryContractTest.crossChurchAdminWrite_deniedWithoutDisclosure` repeats the denial for shape mapping only.
 
 ### 8.3 Cache Cross-Talk
 
@@ -146,7 +150,7 @@ Threat: an attacker scans management ports. The attacker reads env or config. Th
 
 Defense: `application.yaml` exposes health, info, prometheus, and metrics only. It never exposes env or config. `MtlsAuthFilter.shouldNotFilter` skips health and info only. `ErrorHandler` maps framework errors to fixed codes. Server port reads from `SERVER_PORT` with default 85.
 
-Evidence: Config review shows `management.endpoints.web.exposure.include` holds four safe names. No test hits env or config. `ReportingContractTest.recordsWithoutIdentity_returns401` proves auth stays on.
+Evidence: Config review shows `management.endpoints.web.exposure.include` holds four safe names. No test hits env or config. `MtlsAuthFilterTest.missingIdentity_deniesWithGeneratedCorrelationId` proves auth stays on. Section 6.4 states the E2E weakened mode.
 
 ### 9.2 Internal Webhook Exposure
 
@@ -195,4 +199,4 @@ No known HIGH or CRITICAL finding stays unremediated. The table lists accepted r
 | R-001 | Test bearer tokens exist in controllers | LOW | Hirekaan Micheal Hemen | Contract-test seam only. Production uses verified authentication. | 2027-03-10 |
 | R-002 | In-memory super-admin grants need restart-safe store | MEDIUM | Hirekaan Micheal Hemen | JPA switch interface exists. Single instance holds truth now. | 2027-03-10 |
 
-The review finds zero HIGH findings. The review finds zero CRITICAL findings. The two accepted risks carry owner, rationale, and expiry.
+This review records zero HIGH findings. This review records zero CRITICAL findings. The two accepted risks carry owner, rationale, and expiry.

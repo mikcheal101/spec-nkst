@@ -13,6 +13,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import contrib.security.MtlsAuthFilter;
 import jakarta.servlet.FilterChain;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,11 +22,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import tools.jackson.databind.ObjectMapper;
 
 // US1 producer identity, header paths: mTLS filter unit checks. No Spring
 // context, no I/O. Missing, malformed or revoked identities deny with 401
-// and a correlation id; only a verified identity reaches the chain with
-// ROLE_SERVICE. Certificate-chain paths live in MtlsAuthFilterChainTest.
+// and a scrubbed correlation id; only a verified identity on a populated
+// allow-list reaches the chain with ROLE_SERVICE. Certificate-chain paths
+// live in MtlsAuthFilterChainTest.
 class MtlsAuthFilterTest {
 
   private static final String CN_HEADER = "X-Ssl-Client-CN";
@@ -38,8 +42,8 @@ class MtlsAuthFilterTest {
     SecurityContextHolder.clearContext();
   }
 
-  static MtlsAuthFilter filter(Set<String> allowed, Set<String> revoked) {
-    return new MtlsAuthFilter(allowed, revoked, 90);
+  static MtlsAuthFilter filter(Set<String> allowed, Set<String> revoked, boolean trust) {
+    return new MtlsAuthFilter(allowed, revoked, 90, trust);
   }
 
   static MockHttpServletRequest request(String path) {
@@ -66,7 +70,7 @@ class MtlsAuthFilterTest {
 
   @Test
   void actuatorHealthAndInfo_skipFilter() throws Exception {
-    MtlsAuthFilter filter = filter(Set.of(), Set.of());
+    MtlsAuthFilter filter = filter(Set.of(), Set.of(), false);
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
@@ -82,7 +86,8 @@ class MtlsAuthFilterTest {
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(request("/contributions"), response, chain);
+    filter(Set.of("payments-service"), Set.of(), true)
+        .doFilter(request("/contributions"), response, chain);
 
     verifyNoInteractions(chain);
     assertDenied(response, "NO_IDENTITY");
@@ -96,7 +101,7 @@ class MtlsAuthFilterTest {
     MockHttpServletRequest request = identified("CN=Payments-Service, OU=prod");
     FilterChain chain = mock(FilterChain.class);
 
-    filter(Set.of(), Set.of()).doFilter(request, response(), chain);
+    filter(Set.of("payments-service"), Set.of(), true).doFilter(request, response(), chain);
 
     verify(chain).doFilter(eq(request), any());
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -107,6 +112,56 @@ class MtlsAuthFilterTest {
   }
 
   @Test
+  void headerIdentityIgnoredWhenTrustHeadersOff() throws Exception {
+    FilterChain chain = mock(FilterChain.class);
+    MockHttpServletResponse response = response();
+
+    filter(Set.of("payments-service"), Set.of(), false)
+        .doFilter(identified("payments-service"), response, chain);
+
+    verifyNoInteractions(chain);
+    assertDenied(response, "NO_IDENTITY");
+  }
+
+  @Test
+  void nullSetsAndNullEntries_denySafely() throws Exception {
+    Set<String> sparse = new HashSet<>(Arrays.asList(null, " ", ""));
+    MtlsAuthFilter sparseFilter = filter(sparse, sparse, true);
+    MockHttpServletResponse denied = response();
+
+    sparseFilter.doFilter(identified("payments-service"), denied, mock(FilterChain.class));
+
+    assertDenied(denied, "NO_IDENTITY");
+    FilterChain chain = mock(FilterChain.class);
+    filter(new HashSet<>(Arrays.asList(null, "payments-service")),
+        null, true).doFilter(identified("payments-service"), response(), chain);
+    verify(chain).doFilter(any(), any());
+  }
+
+  @Test
+  void emptyAllowList_alwaysDenies() throws Exception {
+    FilterChain chain = mock(FilterChain.class);
+    MockHttpServletResponse response = response();
+
+    filter(Set.of(), Set.of(), true).doFilter(identified("payments-service"), response, chain);
+
+    verifyNoInteractions(chain);
+    assertDenied(response, "NO_IDENTITY");
+  }
+
+  @Test
+  void blankOnlyAllowList_denies() throws Exception {
+    FilterChain chain = mock(FilterChain.class);
+    MockHttpServletResponse response = response();
+
+    filter(Set.of(" ", ""), Set.of(), true)
+        .doFilter(identified("payments-service"), response, chain);
+
+    verifyNoInteractions(chain);
+    assertDenied(response, "NO_IDENTITY");
+  }
+
+  @Test
   void unverifiedHeader_denies() throws Exception {
     MockHttpServletRequest request = request("/contributions");
     request.addHeader(VERIFIED_HEADER, "FAILED");
@@ -114,7 +169,7 @@ class MtlsAuthFilterTest {
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(request, response, chain);
+    filter(Set.of("payments-service"), Set.of(), true).doFilter(request, response, chain);
 
     verifyNoInteractions(chain);
     assertDenied(response, "NO_IDENTITY");
@@ -127,7 +182,7 @@ class MtlsAuthFilterTest {
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(request, response, chain);
+    filter(Set.of("payments-service"), Set.of(), true).doFilter(request, response, chain);
 
     verifyNoInteractions(chain);
     assertDenied(response, "NO_IDENTITY");
@@ -137,7 +192,8 @@ class MtlsAuthFilterTest {
   void blankCn_denies() throws Exception {
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(identified("   "), response, mock(FilterChain.class));
+    filter(Set.of("payments-service"), Set.of(), true)
+        .doFilter(identified("   "), response, mock(FilterChain.class));
 
     assertDenied(response, "NO_IDENTITY");
   }
@@ -146,7 +202,7 @@ class MtlsAuthFilterTest {
   void malformedCn_denies() throws Exception {
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(identified("payments_service"),
+    filter(Set.of("payments-service"), Set.of(), true).doFilter(identified("payments_service"),
         response, mock(FilterChain.class));
 
     assertDenied(response, "NO_IDENTITY");
@@ -154,7 +210,7 @@ class MtlsAuthFilterTest {
 
   @Test
   void allowList_acceptsListedAndRejectsOthers() throws Exception {
-    MtlsAuthFilter filter = filter(Set.of("payments-service"), Set.of());
+    MtlsAuthFilter filter = filter(Set.of("payments-service"), Set.of(), true);
     FilterChain chain = mock(FilterChain.class);
 
     filter.doFilter(identified("payments-service"), response(), chain);
@@ -167,22 +223,14 @@ class MtlsAuthFilterTest {
   }
 
   @Test
-  void allowListOfBlanks_isIgnored() throws Exception {
-    FilterChain chain = mock(FilterChain.class);
-
-    filter(Set.of(" "), Set.of()).doFilter(identified("payments-service"), response(), chain);
-
-    verify(chain).doFilter(any(), any());
-  }
-
-  @Test
   void revokedService_deniesAndEchoesTrimmedCorrelationId() throws Exception {
     MockHttpServletRequest request = identified("payments-service");
     request.addHeader(CORR_HEADER, "  corr-123  ");
     FilterChain chain = mock(FilterChain.class);
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of("payments-service")).doFilter(request, response, chain);
+    filter(Set.of("payments-service"), Set.of("payments-service"), true)
+        .doFilter(request, response, chain);
 
     verifyNoInteractions(chain);
     assertDenied(response, "REVOKED_IDENTITY");
@@ -195,9 +243,37 @@ class MtlsAuthFilterTest {
     request.addHeader(CORR_HEADER, "   ");
     MockHttpServletResponse response = response();
 
-    filter(Set.of(), Set.of()).doFilter(request, response, mock(FilterChain.class));
+    filter(Set.of("payments-service"), Set.of(), true)
+        .doFilter(request, response, mock(FilterChain.class));
 
     assertDenied(response, "NO_IDENTITY");
     assertTrue(response.getContentAsString().matches("(?s).*" + UUID_PATTERN + ".*"));
+  }
+
+  @Test
+  void maliciousCorrelationHeader_isScrubbedToGeneratedId() throws Exception {
+    MockHttpServletRequest request = identified("payments-service");
+    request.addHeader(CORR_HEADER, "Bearer secret-token!!!");
+    MockHttpServletResponse response = response();
+
+    filter(Set.of("payments-service"), Set.of("payments-service"), true)
+        .doFilter(request, response, mock(FilterChain.class));
+
+    assertDenied(response, "REVOKED_IDENTITY");
+    assertTrue(response.getContentAsString().matches("(?s).*" + UUID_PATTERN + ".*"),
+        response.getContentAsString());
+  }
+
+  @Test
+  void denyBody_isStructuredJsonWithoutSecrets() throws Exception {
+    MockHttpServletResponse response = response();
+
+    filter(Set.of("payments-service"), Set.of(), false)
+        .doFilter(request("/contributions"), response, mock(FilterChain.class));
+
+    var body = new ObjectMapper().readTree(response.getContentAsString());
+    assertEquals("NO_IDENTITY", body.get("code").asString());
+    assertEquals("Caller identity is missing.", body.get("message").asString());
+    assertTrue(body.get("correlationId").asString().matches(UUID_PATTERN));
   }
 }

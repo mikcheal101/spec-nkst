@@ -1,5 +1,6 @@
 package contrib.security;
 
+import contrib.config.ExceptionScrubber;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -7,6 +8,7 @@ import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
 import java.security.cert.X509Certificate;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -26,21 +28,19 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
-/**
- * Verifies producer identity with mutual TLS.
- * Maps a verified certificate to a service name.
- * Denies each missing, invalid, or revoked identity with 401.
- * Certificates older than 90 days are rejected.
- */
+/** mTLS producer identity. Fail closed: header identity needs the
+ * trust-headers flag and an empty allow-list always denies with 401. */
 @Component
 public class MtlsAuthFilter extends OncePerRequestFilter {
 
     private static final Logger LOG = LoggerFactory.getLogger(MtlsAuthFilter.class);
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     static final String CERT_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
     static final String CN_HEADER = "X-Ssl-Client-CN";
@@ -53,14 +53,19 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
     private final Set<String> allowedServices;
     private final Set<String> revokedServices;
     private final int maxCertAgeDays;
+    private final boolean trustHeaders;
+
+    record DenyBody(String code, String message, String correlationId) {}
 
     public MtlsAuthFilter(
             @Value("#{'${contrib.mtls.allowed-services:}'.split(',')}") Set<String> allowedServices,
             @Value("#{'${contrib.mtls.revoked-services:}'.split(',')}") Set<String> revokedServices,
-            @Value("${contrib.mtls.max-cert-age-days:90}") int maxCertAgeDays) {
-        this.allowedServices = Set.copyOf(allowedServices);
-        this.revokedServices = Set.copyOf(revokedServices);
+            @Value("${contrib.mtls.max-cert-age-days:90}") int maxCertAgeDays,
+            @Value("${contrib.mtls.trust-headers:false}") boolean trustHeaders) {
+        this.allowedServices = clean(allowedServices);
+        this.revokedServices = clean(revokedServices);
         this.maxCertAgeDays = maxCertAgeDays;
+        this.trustHeaders = trustHeaders;
     }
 
     @Override
@@ -94,6 +99,9 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         if (chain != null && chain.length > 0) {
             return verifyChain(chain);
         }
+        if (!trustHeaders) {
+            return null;
+        }
         if (!"SUCCESS".equalsIgnoreCase(request.getHeader(VERIFIED_HEADER))) {
             return null;
         }
@@ -118,11 +126,8 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
 
     private boolean isStale(X509Certificate leaf) {
         Date notBefore = leaf.getNotBefore();
-        if (notBefore == null) {
-            return true;
-        }
-        long ageMillis = System.currentTimeMillis() - notBefore.getTime();
-        return ageMillis > TimeUnit.DAYS.toMillis(maxCertAgeDays);
+        return notBefore == null || System.currentTimeMillis() - notBefore.getTime()
+                > TimeUnit.DAYS.toMillis(maxCertAgeDays);
     }
 
     protected boolean isChainTrusted(X509Certificate[] chain) {
@@ -153,27 +158,33 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         if (!SERVICE_NAME.matcher(candidate).matches()) {
             return null;
         }
-        if (allowedServices != null && hasEntries(allowedServices)
-                && !allowedServices.contains(candidate)) {
+        // Empty allow-list denies everything: never skip the check.
+        if (!allowedServices.contains(candidate)) {
             return null;
         }
         return candidate;
     }
 
     boolean isRevoked(String serviceName) {
-        return revokedServices != null && revokedServices.contains(serviceName);
+        return revokedServices.contains(serviceName);
     }
 
-    private boolean hasEntries(Set<String> values) {
-        return values.stream().anyMatch(v -> v != null && !v.isBlank());
+    // Drops blanks so only explicit entries can ever authorize a service.
+    private static Set<String> clean(Set<String> values) {
+        Set<String> names = new HashSet<>();
+        if (values != null) {
+            for (String entry : values) {
+                if (entry != null && !entry.isBlank()) {
+                    names.add(entry.trim());
+                }
+            }
+        }
+        return Set.copyOf(names);
     }
 
     private String correlationId(HttpServletRequest request) {
-        String header = request.getHeader(CORRELATION_HEADER);
-        if (header != null && !header.isBlank()) {
-            return header.trim();
-        }
-        return UUID.randomUUID().toString();
+        String safe = ExceptionScrubber.safeCorrelationId(request.getHeader(CORRELATION_HEADER));
+        return "unknown".equals(safe) ? UUID.randomUUID().toString() : safe;
     }
 
     private void deny(HttpServletResponse response, String correlationId, String code)
@@ -182,12 +193,7 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         LOG.warn("mTLS deny code={} corr={}", code, correlationId);
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
-        response.getWriter().write("{\"code\":\"" + code
-                + "\",\"message\":\"Caller identity is missing.\",\"correlationId\":\""
-                + correlationId + "\"}");
-    }
-
-    int maxCertAgeDays() {
-        return maxCertAgeDays;
+        response.getWriter().write(MAPPER.writeValueAsString(
+                new DenyBody(code, "Caller identity is missing.", correlationId)));
     }
 }

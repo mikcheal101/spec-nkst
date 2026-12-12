@@ -42,7 +42,11 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-/** US2 category admin contract: create/list/activate/deactivate, 403 without the admin role, one audit event per change, canonical {@code custom-other}. */
+/** US2 category admin contract: create/list/activate/deactivate, 403 without the admin role, one audit event per change, canonical {@code custom-other}.
+ *
+ * <p>Controller-shape only: repositories are mocked, so church isolation is
+ * proven by CategoryGovernanceTest and exact denial splits live in
+ * CategoryDenialContractTest. */
 @SpringBootTest
 @AutoConfigureMockMvc(addFilters = false)
 @Testcontainers
@@ -140,7 +144,6 @@ class CategoryContractTest {
   void activateViaPut_returns200WithCanonicalType() throws Exception {
     when(categories.findByChurchIdAndId(any(), any()))
         .thenReturn(Optional.of(stored(7L, 1L, false)));
-    when(categories.findById(any())).thenReturn(Optional.of(stored(7L, 1L, false)));
     MvcResult result = mvc.perform(put("/admin/categories/7")
             .headers(headers(ADMIN_TOKEN))
             .contentType(MediaType.APPLICATION_JSON)
@@ -158,7 +161,6 @@ class CategoryContractTest {
   void deactivateViaDelete_returns200AndEmitsAudit() throws Exception {
     when(categories.findByChurchIdAndId(any(), any()))
         .thenReturn(Optional.of(stored(7L, 1L, true)));
-    when(categories.findById(any())).thenReturn(Optional.of(stored(7L, 1L, true)));
     MvcResult result = mvc.perform(delete("/admin/categories/7")
             .headers(headers(ADMIN_TOKEN)))
         .andExpect(status().isOk())
@@ -186,17 +188,6 @@ class CategoryContractTest {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").exists())
         .andExpect(jsonPath("$.correlationId").exists());
-  }
-
-  @Test
-  void crossChurchAdminWrite_deniedWithoutDisclosure() throws Exception {
-    int code = mvc.perform(put("/admin/categories/9")
-            .headers(headers(ADMIN_TOKEN))
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(categoryJson("Foreign Fund", "tithe", "NGN", true)))
-        .andReturn().getResponse().getStatus();
-    assertTrue(code == 403 || code == 404, "expected 403 or 404, got " + code);
-    verify(audits, never()).save(any(ContributionAuditEvent.class));
   }
 
   @Test

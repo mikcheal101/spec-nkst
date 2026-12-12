@@ -164,7 +164,7 @@ class CheckoutFlowTest {
     assertEquals("pending", pending.path("status").asText());
 
     MvcResult totals = mvc.perform(get("/admin/contributions/totals")
-        .principal(memberCaller())).andReturn();
+        .principal(adminCaller())).andReturn();
     assertEquals(200, totals.getResponse().getStatus());
     JsonNode body = mapper.readTree(totals.getResponse().getContentAsString());
     assertEquals(AMOUNT, body.path("NGN").asLong());
@@ -228,6 +228,13 @@ class CheckoutFlowTest {
   static TestingAuthenticationToken memberCaller() {
     TestingAuthenticationToken token = new TestingAuthenticationToken(
         "member-" + MEMBER, null, "ROLE_MEMBER_" + CHURCH);
+    token.setAuthenticated(true);
+    return token;
+  }
+
+  static TestingAuthenticationToken adminCaller() {
+    TestingAuthenticationToken token = new TestingAuthenticationToken(
+        "admin-" + CHURCH, null, "ROLE_CHURCH_" + CHURCH, "ROLE_CHURCH_ADMIN");
     token.setAuthenticated(true);
     return token;
   }

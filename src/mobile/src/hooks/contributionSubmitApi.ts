@@ -1,14 +1,22 @@
 // contributionSubmitApi — member contributions transport: submit/receipt
 // paths, category reads, and transfer parsing. Receipt/error mapping lives in
-// contributionSubmitState. One shared src/mobile/ codebase serves iOS and
-// Android. Strict TS: no `any`.
+// contributionSubmitState. Transport is the gated `ContributionRequest`
+// (`ApiClient.request`: Authorization bearer header, rotation gate,
+// authoritative 401 intercept). One shared src/mobile/ codebase serves iOS
+// and Android. Strict TS: no `any`.
 
-import type { ApiFetcher } from '../api/client';
-
-import { errorMessageOf, isSupportedCurrency, receiptOf } from './contributionSubmitState';
+import {
+  CONTRIBUTION_ROTATION_MESSAGE,
+  errorMessageOf,
+  fallbackWithStatus,
+  isNetworkFault,
+  isSupportedCurrency,
+  receiptOf,
+} from './contributionSubmitState';
 import type {
   ContributionChannel,
   ContributionReceipt,
+  ContributionRequest,
   ContributionSubmitInput,
   ContributionTransfer,
 } from './contributionSubmitState';
@@ -114,17 +122,15 @@ export function categoryOf(value: unknown): ContributionCategory | null {
 }
 
 /** Lists active categories; reads the `{data: [...]}` envelope (or a bare array). */
-export async function fetchCategories(fetcher: ApiFetcher, baseUrl: string): Promise<CategoriesOutcome> {
-  let response: Awaited<ReturnType<ApiFetcher>>;
+export async function fetchCategories(transport: ContributionRequest): Promise<CategoriesOutcome> {
+  let body: unknown;
   try {
-    response = await fetcher(`${baseUrl}${CONTRIBUTION_CATEGORIES_PATH}`, { method: 'GET' });
-  } catch {
-    return { kind: 'network' };
+    body = await transport.request<unknown>(CONTRIBUTION_CATEGORIES_PATH, { method: 'GET' });
+  } catch (error: unknown) {
+    if (isNetworkFault(error)) return { kind: 'network' };
+    return { kind: 'denial', message: errorMessageOf(error, fallbackWithStatus('Categories failed', error)) };
   }
-  if (response.status < 200 || response.status >= 300) {
-    return { kind: 'denial', message: errorMessageOf(response.body, `Categories failed (${response.status}).`) };
-  }
-  const body = response.body;
+  if (body === undefined) return { kind: 'denial', message: CONTRIBUTION_ROTATION_MESSAGE };
   const rows = isRecord(body) && Array.isArray(body.data) ? body.data : Array.isArray(body) ? body : null;
   if (rows === null) return { kind: 'denial', message: 'Unexpected response. Try again.' };
   const categories = rows
@@ -140,53 +146,48 @@ export type PostOutcome =
   | { readonly kind: 'network' };
 
 export async function postContribution(
-  fetcher: ApiFetcher,
-  baseUrl: string,
+  transport: ContributionRequest,
   path: string,
   key: string,
   input: ContributionSubmitInput,
 ): Promise<PostOutcome> {
-  const body: Record<string, unknown> = {
+  // Scope derives from the session claims: no church_id is ever sent.
+  const body = JSON.stringify({
     category_id: input.categoryId,
     amountMinor: input.amountMinor,
     currency: input.currency,
-  };
-  if (typeof input.churchId === 'string' && input.churchId.length > 0) {
-    body['church_id'] = input.churchId;
-  }
-  let response: Awaited<ReturnType<ApiFetcher>>;
+  });
+  let outcome: unknown;
   try {
-    response = await fetcher(`${baseUrl}${path}`, {
+    outcome = await transport.request<unknown>(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-      body: JSON.stringify(body),
+      body,
     });
-  } catch {
-    return { kind: 'network' };
+  } catch (error: unknown) {
+    if (isNetworkFault(error)) return { kind: 'network' };
+    return { kind: 'denial', message: errorMessageOf(error, fallbackWithStatus('Contribution failed', error)) };
   }
-  if (response.status < 200 || response.status >= 300) {
-    return { kind: 'denial', message: errorMessageOf(response.body, `Contribution failed (${response.status}).`) };
-  }
-  const receipt = receiptOf(response.body);
+  if (outcome === undefined) return { kind: 'denial', message: CONTRIBUTION_ROTATION_MESSAGE };
+  const receipt = receiptOf(outcome);
   if (receipt !== null) return { kind: 'receipt', receipt };
   if (path === CONTRIBUTION_BANK_TRANSFER_PATH) {
-    const transfer = transferOf(response.body);
+    const transfer = transferOf(outcome);
     if (transfer !== null) return { kind: 'transfer', transfer };
   }
   return { kind: 'denial', message: 'Unexpected response. Try again.' };
 }
 
-export async function readReceipt(fetcher: ApiFetcher, baseUrl: string, id: string): Promise<PostOutcome> {
-  let response: Awaited<ReturnType<ApiFetcher>>;
+export async function readReceipt(transport: ContributionRequest, id: string): Promise<PostOutcome> {
+  let outcome: unknown;
   try {
-    response = await fetcher(`${baseUrl}${receiptPathOf(id)}`, { method: 'GET' });
-  } catch {
-    return { kind: 'network' };
+    outcome = await transport.request<unknown>(receiptPathOf(id), { method: 'GET' });
+  } catch (error: unknown) {
+    if (isNetworkFault(error)) return { kind: 'network' };
+    return { kind: 'denial', message: errorMessageOf(error, fallbackWithStatus('Receipt failed', error)) };
   }
-  if (response.status < 200 || response.status >= 300) {
-    return { kind: 'denial', message: errorMessageOf(response.body, `Receipt failed (${response.status}).`) };
-  }
-  const receipt = receiptOf(response.body);
+  if (outcome === undefined) return { kind: 'denial', message: CONTRIBUTION_ROTATION_MESSAGE };
+  const receipt = receiptOf(outcome);
   if (receipt === null) return { kind: 'denial', message: 'Unexpected response. Try again.' };
   return { kind: 'receipt', receipt };
 }

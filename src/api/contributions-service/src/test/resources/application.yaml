@@ -5,6 +5,11 @@
 spring:
   datasource:
     password:
+# Contract-test token seam (T064). On here so Spring suites keep the
+# documented bearer tokens; production default stays false.
+contrib:
+  auth:
+    test-tokens-enabled: true
 server:
   ssl:
     enabled: false

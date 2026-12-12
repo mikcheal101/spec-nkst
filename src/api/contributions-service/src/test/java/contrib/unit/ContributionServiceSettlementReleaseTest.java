@@ -1,8 +1,10 @@
 package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -23,7 +25,6 @@ import contrib.service.IdempotencyService;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,7 @@ class ContributionServiceSettlementReleaseTest {
         .thenReturn(Optional.empty())
         .thenReturn(Optional.of(new PaymentReconciliation(CHURCH, 11L, REF, EVENT,
             PaymentReconciliation.MatchResult.MATCHED, null, Instant.now(), Instant.now())));
-    when(contributions.findByChurchId(CHURCH)).thenReturn(List.of(row));
+    when(contributions.findByChurchIdAndGatewayReference(CHURCH, REF)).thenReturn(Optional.of(row));
     when(contributions.findByChurchIdAndId(CHURCH, 11L)).thenReturn(Optional.of(row));
     when(gateway.verify(REF, CORR)).thenReturn(new PaystackClient.Verification(true, 5_000L, "NGN"));
 
@@ -137,9 +138,22 @@ class ContributionServiceSettlementReleaseTest {
         any(), eq(CORR));
   }
 
+  @Test
+  void settleLockRaceIsRetryable() {
+    Contribution row = persisted();
+    stubMatch(row);
+    when(gateway.verify(REF, CORR)).thenReturn(new PaystackClient.Verification(true, 5_000L, "NGN"));
+    doThrow(new org.springframework.orm.ObjectOptimisticLockingFailureException(
+        Contribution.class, 11L)).when(contributions).save(row);
+
+    assertThrows(contrib.config.ErrorHandler.RetryableFaultException.class,
+        () -> service.settle(settle(true)));
+    verify(outbox, never()).publishAfterCommit(any(), any(), any(), any());
+  }
+
   private void stubMatch(Contribution row) {
     when(reconciliations.findByChurchIdAndGatewayEventId(CHURCH, EVENT)).thenReturn(Optional.empty());
-    when(contributions.findByChurchId(CHURCH)).thenReturn(List.of(row));
+    when(contributions.findByChurchIdAndGatewayReference(CHURCH, REF)).thenReturn(Optional.of(row));
     when(audits.save(any(ContributionAuditEvent.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
   }

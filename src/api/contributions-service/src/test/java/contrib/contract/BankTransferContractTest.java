@@ -139,6 +139,33 @@ class BankTransferContractTest {
   }
 
   @Test
+  void sameEventIdWithNewAmount_keepsOriginalAmountWithSingleSave() {
+    Contribution pending = pendingContribution();
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-001"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
+    when(contributions.save(any())).thenAnswer(call -> call.getArgument(0));
+    consumer.applyTransfer(7L, "evt-001", "ref-001", 5000L, "NGN");
+    assertEquals(Contribution.Status.SETTLED, pending.getStatus());
+
+    PaymentReconciliation stored = new PaymentReconciliation(7L, 1L, "ref-001",
+        "evt-001", PaymentReconciliation.MatchResult.MATCHED, null,
+        Instant.now(), Instant.now());
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-001"))
+        .thenReturn(Optional.of(stored));
+    consumer.applyTransfer(7L, "evt-001", "ref-001", 9999L, "NGN");
+
+    assertEquals(5000L, pending.getAmountMinor());
+    assertEquals(Contribution.Status.SETTLED, pending.getStatus());
+    verify(contributions, times(1)).save(any());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations, times(1)).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.MATCHED,
+        saved.getValue().getMatchResult());
+  }
+
+  @Test
   void mismatchWebhook_staysPendingWithReviewSignal() {
     Contribution pending = pendingContribution();
     when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-002"))

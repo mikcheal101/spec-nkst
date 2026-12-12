@@ -1,27 +1,38 @@
 package contrib.controller;
 
-import contrib.config.ErrorHandler;
-import contrib.security.ScopeResolver;
+import contrib.security.SuperAdminGrantStore;
+import contrib.service.AdminRoleGuard;
 import contrib.service.AuditTrailService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-// Church-scoped audit trail reads. Delegates filtering to AuditTrailService.
+// Church-scoped audit trail reads. The guard denies members before the
+// service runs. Delegates filtering to AuditTrailService.
 // The /api/v1 form is the gateway path; the bare form is the service path,
 // matching every other controller in this service.
 @RestController
 public class AdminAuditController {
 
   private final AuditTrailService auditTrail;
+  private final AdminRoleGuard guard;
 
   public AdminAuditController(AuditTrailService auditTrail) {
+    this(auditTrail, new AdminRoleGuard(new SuperAdminGrantStore(Set.of())));
+  }
+
+  @Autowired
+  public AdminAuditController(AuditTrailService auditTrail, AdminRoleGuard guard) {
     this.auditTrail = Objects.requireNonNull(auditTrail, "auditTrail");
+    this.guard = Objects.requireNonNull(guard, "guard");
   }
 
   // Lists the caller church trail newest first with optional filters.
@@ -31,9 +42,11 @@ public class AdminAuditController {
       @RequestParam(value = "action", required = false) String action,
       @RequestParam(value = "from", required = false) String from,
       @RequestParam(value = "to", required = false) String to,
-      Authentication caller) {
-    ScopeResolver.VerifiedCaller verified = requireCaller(caller);
-    return auditTrail.trail(filtersOf(entityType, action, from, to), verified);
+      Authentication caller,
+      @RequestHeader(value = "Authorization", required = false) String authorization) {
+    AdminRoleGuard.CallerContext context = guard.resolve(caller, authorization);
+    guard.requireAdmin(context);
+    return auditTrail.trail(filtersOf(entityType, action, from, to), context.caller());
   }
 
   // Forwards every filter to the service, which validates and applies them.
@@ -52,15 +65,5 @@ public class AdminAuditController {
     if (value != null && !value.isBlank()) {
       filters.put(key, value);
     }
-  }
-
-  // Derives the caller scope from the verified authentication only.
-  private ScopeResolver.VerifiedCaller requireCaller(Authentication caller) {
-    if (caller == null || !caller.isAuthenticated() || caller.getName() == null
-        || caller.getName().isBlank()) {
-      throw new ErrorHandler.NoIdentityException();
-    }
-    return new ScopeResolver.VerifiedCaller(
-        caller.getName().trim(), CallerBinding.churchIdsOf(caller), true);
   }
 }

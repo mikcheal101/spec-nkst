@@ -19,8 +19,10 @@ const TYPES: AdminCategory['type'][] = ['tithe', 'offering', 'custom-other']
 const CURRENCIES: AdminCategory['currency'][] = ['NGN', 'USD']
 async function adminFetch(path: string, init?: RequestInit) {
   const token = localStorage.getItem('accessToken')
+  // No-token short-circuit: never issue a bare unauthenticated admin call.
+  if (!token) return { data: null as unknown, error: 'Sign in required.', status: 401 }
   const res = await fetch(`${BASE}/api/v1${path}`, { ...init,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) } })
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } })
   const body = res.status === 204 ? null : await res.json().catch(() => null)
   const data = (body as Record<string, unknown>)?.data ?? body
   if (res.ok) return { data: data as unknown, error: null as string | null, status: res.status }
@@ -87,8 +89,8 @@ export function CategoryGovernanceSection() {
     setActingId(cat.id)
     try {
       const res = active
-        ? await adminFetch(`/admin/categories/${cat.id}`, { method: 'PUT', body: JSON.stringify({ name: cat.name, type: cat.type, currency: cat.currency, active: true }) })
-        : await adminFetch(`/admin/categories/${cat.id}`, { method: 'DELETE' })
+        ? await adminFetch(`/admin/categories/${encodeURIComponent(cat.id)}`, { method: 'PUT', body: JSON.stringify({ name: cat.name, type: cat.type, currency: cat.currency, active: true }) })
+        : await adminFetch(`/admin/categories/${encodeURIComponent(cat.id)}`, { method: 'DELETE' })
       if (res.error) {
         if (res.status === 403) setDenied(true)
         else showErrorToast(res.error)

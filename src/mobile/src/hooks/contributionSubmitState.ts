@@ -5,7 +5,7 @@
 //
 // One shared src/mobile/ codebase serves iOS and Android. Strict TS: no `any`.
 
-import type { ApiFetcher } from '../api/client';
+import type { ApiClient } from '../api/client';
 
 /** Member channel. Checkout posts to contributions; bank transfer initiates. */
 export type ContributionChannel = 'checkout' | 'bank-transfer';
@@ -22,6 +22,7 @@ export type ContributionSubmitPhase = 'idle' | 'submitting' | 'pending' | 'settl
 /** Settled receipt shape shown on the member sheet (minor units, no convert). */
 export interface ContributionReceipt {
   readonly id: string;
+  /** Server-derived scope echo: display-only, never sent (claims own scope). */
   readonly churchId: string | null;
   readonly categoryId: string;
   readonly amountMinor: number;
@@ -46,15 +47,23 @@ export interface ContributionSubmitInput {
   readonly categoryId: string;
   readonly amountMinor: number;
   readonly currency: string;
-  readonly churchId?: string;
   readonly channel?: ContributionChannel;
   readonly idempotencyKey?: string;
 }
 
-/** Injectable transport plus poll bounds (tests inject a stub fetcher). */
+/**
+ * Gated transport: the shell-owned `ApiClient.request` (Authorization bearer
+ * header, rotation gate, authoritative 401 intercept). The client owns the
+ * session, so paths stay relative and no token ever appears in a URL; the
+ * E2E bridge overwrites Authorization on contributions paths, so Detox keeps
+ * working. Church scope is never sent: the server derives it from the
+ * session claims and echoes `church_id` back as display-only data.
+ */
+export type ContributionRequest = Pick<ApiClient, 'request'>;
+
+/** Injectable transport plus poll bounds (tests inject a stub request). */
 export interface UseContributionSubmitOptions {
-  readonly baseUrl?: string;
-  readonly fetcher?: ApiFetcher;
+  readonly client: ContributionRequest;
   readonly defaultChannel?: ContributionChannel;
   readonly pollIntervalMs?: number;
   readonly maxPollAttempts?: number;
@@ -71,6 +80,33 @@ export interface UseContributionSubmitResult {
   readonly transfer: ContributionTransfer | null;
   readonly submit: (input: ContributionSubmitInput) => Promise<ContributionReceipt | null>;
   readonly reset: () => void;
+}
+
+/**
+ * Shared denial helpers for the gated contributions transport. The client
+ * throws server denials (fail-closed) and rejects with an `Error` on
+ * transport loss, so callers map those two shapes without touching the URL.
+ */
+
+/** Shown when the gated client redirects without a network call. */
+export const CONTRIBUTION_ROTATION_MESSAGE =
+  'Password rotation is required before continuing. Complete rotation to proceed.';
+
+/** True for transport loss (the fetcher rejected); thrown bodies are denials. */
+export function isNetworkFault(error: unknown): boolean {
+  return error instanceof Error;
+}
+
+function statusOf(value: unknown): number | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const status = (value as Record<string, unknown>).status;
+  return typeof status === 'number' ? status : null;
+}
+
+/** Fallback copy naming the thrown status when the body carries no message. */
+export function fallbackWithStatus(prefix: string, error: unknown): string {
+  const status = statusOf(error);
+  return status === null ? `${prefix}. Try again.` : `${prefix} (${status}).`;
 }
 
 /** Default poll gap between receipt reads (ms). */

@@ -1,5 +1,7 @@
 package contrib.service;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -7,20 +9,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/**
- * Dedicated virtual-account issuance for bank-transfer giving (FR-008).
- *
- * <p>Requests one gateway virtual account per contribution. Supported
- * currencies are NGN and USD; GBP and crypto are rejected before any
- * gateway call. Each issuance records the gateway account with a 24-hour
- * expiry, and a replay of the same reference returns that account instead
- * of assigning a second one. The account is deactivated after settlement,
- * failure, or expiry so the gateway can recycle its account quota.
- */
+/** Dedicated virtual-account issuance for bank-transfer giving (FR-008). */
 @Service
 public class VirtualAccountService {
 
@@ -30,6 +25,9 @@ public class VirtualAccountService {
   public static final Duration ACCOUNT_TTL = Duration.ofHours(24);
 
   private static final Set<String> SUPPORTED_CURRENCIES = Set.of("NGN", "USD");
+
+  /** Deactivation attempts before release gives up and keeps the saved status. */
+  public static final int RELEASE_ATTEMPTS = 3;
 
   /** Gateway port. The default deactivate is a no-op for test doubles. */
   @FunctionalInterface
@@ -65,24 +63,56 @@ public class VirtualAccountService {
     }
   }
 
-  private final Gateway gateway;
-  private final ConcurrentMap<String, Issuance> issuances = new ConcurrentHashMap<>();
+  /** Issuance store keyed by gateway reference; shared across service instances. */
+  public interface IssuanceStore {
+    Optional<Issuance> find(String reference);
 
-  public VirtualAccountService(Gateway gateway) {
-    this.gateway = Objects.requireNonNull(gateway, "gateway");
+    Issuance claim(String reference, Supplier<Issuance> issued);
+
+    void remove(String reference);
   }
 
-  /**
-   * Issues one dedicated virtual account for one contribution.
-   *
-   * @param churchId owning church, never null
-   * @param contributionId contribution the account is dedicated to, never null
-   * @param amountMinor minor-unit amount, positive
-   * @param currency NGN or USD, never null
-   * @param reference gateway reference, never blank
-   * @return gateway-issued account echoing number, bank, amount, and reference
-   * @throws IllegalArgumentException for GBP, crypto, or any unsupported currency
-   */
+  /** In-memory store: one process, atomic claim-or-existing per reference. */
+  public static final class InMemoryIssuanceStore implements IssuanceStore {
+    private final ConcurrentMap<String, Issuance> issuances = new ConcurrentHashMap<>();
+
+    @Override
+    public Optional<Issuance> find(String reference) {
+      return Optional.ofNullable(issuances.get(reference));
+    }
+
+    @Override
+    public Issuance claim(String reference, Supplier<Issuance> issued) {
+      return issuances.computeIfAbsent(reference, key -> Objects.requireNonNull(issued.get()));
+    }
+
+    @Override
+    public void remove(String reference) {
+      issuances.remove(reference);
+    }
+  }
+
+  private final Gateway gateway;
+  private final IssuanceStore store;
+  private final Counter deactivateFailures;
+
+  public VirtualAccountService(Gateway gateway) {
+    this(gateway, new InMemoryIssuanceStore(), null);
+  }
+
+  public VirtualAccountService(Gateway gateway, IssuanceStore store) {
+    this(gateway, store, null);
+  }
+
+  @Autowired
+  public VirtualAccountService(Gateway gateway, IssuanceStore store, MeterRegistry registry) {
+    this.gateway = Objects.requireNonNull(gateway, "gateway");
+    this.store = Objects.requireNonNull(store, "store");
+    this.deactivateFailures = registry == null ? null
+        : registry.counter("contrib.virtual_account.deactivate_failures");
+  }
+
+  /** Issues one dedicated account; the store pre-check plus atomic claim dedupes instances. */
   public VirtualAccount issue(Long churchId, Long contributionId, long amountMinor,
       String currency, String reference) {
     Objects.requireNonNull(churchId, "churchId");
@@ -98,76 +128,61 @@ public class VirtualAccountService {
     if (!SUPPORTED_CURRENCIES.contains(currency)) {
       throw new IllegalArgumentException("currency is NGN or USD");
     }
-    Issuance prior = issuances.get(reference);
-    if (prior != null) {
-      return prior.account();
+    Optional<Issuance> prior = store.find(reference);
+    if (prior.isPresent()) {
+      return prior.get().account();
     }
-    VirtualAccount issued =
-        gateway.request(churchId, contributionId, amountMinor, currency, reference);
-    Objects.requireNonNull(issued, "issued");
-    issuances.put(reference, new Issuance(issued, Instant.now().plus(ACCOUNT_TTL)));
-    return issued;
+    return store.claim(reference, () -> new Issuance(
+        Objects.requireNonNull(
+            gateway.request(churchId, contributionId, amountMinor, currency, reference)),
+        Instant.now().plus(ACCOUNT_TTL))).account();
   }
 
-  /**
-   * Deactivates the account so the gateway recycles its quota.
-   * Called after settlement, failure, or 24-hour expiry.
-   * Repeating it is safe: the gateway treats an unknown reference
-   * as already deactivated and the local issuance is always dropped.
-   *
-   * @param reference gateway reference, never null
-   */
+  /** Deactivates the account so the gateway recycles its quota. */
   public void deactivate(String reference) {
     Objects.requireNonNull(reference, "reference");
     try {
       gateway.deactivate(reference);
+    } catch (RuntimeException ex) {
+      countFailure();
+      throw ex;
     } finally {
-      issuances.remove(reference);
+      store.remove(reference);
     }
   }
 
-  /**
-   * Best-effort deactivation for settlement, failure, and expiry paths.
-   * Blank or unknown references and gateway faults are absorbed, so the
-   * caller's saved status never rolls back and repeats stay idempotent.
-   *
-   * @param reference gateway reference, may be null
-   */
+  /** Best-effort release: retries deactivate, then counts and logs instead of rolling back. */
   public void release(String reference) {
     if (reference == null || reference.isBlank()) {
       return;
     }
-    try {
-      deactivate(reference);
-    } catch (RuntimeException ex) {
-      LOG.warn("code=VIRTUAL_ACCOUNT_DEACTIVATE_FAILED");
+    for (int attempt = 1; attempt <= RELEASE_ATTEMPTS; attempt++) {
+      try {
+        deactivate(reference);
+        return;
+      } catch (RuntimeException ex) {
+        LOG.warn("code=VIRTUAL_ACCOUNT_DEACTIVATE_FAILED attempt={}", attempt);
+      }
     }
   }
 
-  /**
-   * Reports the 24-hour expiry recorded at issuance.
-   *
-   * @param reference gateway reference, never null
-   * @return the expiry, or empty when never issued or already deactivated
-   */
-  public Optional<Instant> accountExpiresAt(String reference) {
-    Objects.requireNonNull(reference, "reference");
-    Issuance issuance = issuances.get(reference);
-    return issuance == null ? Optional.empty() : Optional.of(issuance.expiresAt());
+  private void countFailure() {
+    if (deactivateFailures != null) {
+      deactivateFailures.increment();
+    }
   }
 
-  /**
-   * Reports true when the issued account reached its 24-hour expiry.
-   * Unknown or deactivated references report false.
-   *
-   * @param reference gateway reference, never null
-   * @param now caller clock, never null
-   * @return true only for a known issuance at or past expiry
-   */
+  /** Reports the 24-hour expiry recorded at issuance. */
+  public Optional<Instant> accountExpiresAt(String reference) {
+    Objects.requireNonNull(reference, "reference");
+    return store.find(reference).map(Issuance::expiresAt);
+  }
+
+  /** Reports true when the issued account reached its 24-hour expiry. */
   public boolean isExpired(String reference, Instant now) {
     Objects.requireNonNull(reference, "reference");
     Objects.requireNonNull(now, "now");
-    Issuance issuance = issuances.get(reference);
-    return issuance != null && !now.isBefore(issuance.expiresAt());
+    Optional<Issuance> issuance = store.find(reference);
+    return issuance.isPresent() && !now.isBefore(issuance.get().expiresAt());
   }
 }

@@ -4,6 +4,7 @@ import { invalidateDashboardCounters } from './queryInvalidation'
 import { formatMinor, resolveAmountMinor } from './contributionMoney'
 import { isMismatchHold, normalizeBankTransfer } from './contributionPayloads'
 import type { ContributionSubmitInput } from './useContributions'
+import type { BankTransferInitiation } from './contributionPayloads'
 
 // ─── Shared contribution transport (T050 hardening) ───
 // Moved here from useContributions so both hooks stay under 200 lines.

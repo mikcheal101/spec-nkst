@@ -456,6 +456,11 @@ jobs:
           JWT_SECRET=${JWT_SECRET}
           INTERNAL_AUTH_TOKEN=$(openssl rand -hex 32)
           AUTH_BACKFILL_LEGACY_ROOT_PASSWORD=ci-not-a-production-secret
+          # Contributions-service Paystack gateway is fail-closed (:?) in the base
+          # compose file; the E2E merge points it at the WireMock stub. These
+          # TEST-ONLY stub values match docker-compose.e2e.yaml defaults.
+          PAYSTACK_SECRET_KEY=TEST-ONLY-sk_test_e2e_stub
+          PAYSTACK_WEBHOOK_SECRET=TEST-ONLY-whsec_test_e2e_stub
           EOF
           # The auth container runs as the non-root `app` user and writes the generated
           # one-time root credential into this bind mount. Make the CI-owned directory

@@ -305,3 +305,28 @@ Task: "Playwright journey for profile in src/web/e2e/"
 - [x] T063 Run full Playwright critical-journey suite on 4 browsers at 3 viewports, retain HTML and JUnit reports, per SC-004 and VG-005 (partial).
 - [x] T064 Run OWASP Dependency-Check and Wiz scans with credentials, or record time-bound risk acceptance with owner, rationale, and expiry, per SC-008 and Constitution VI (partial).
 - [x] T065 Run quickstart.md validation scenarios 1-5 and record results, per T050 (partial).
+
+---
+
+## Phase 11: Odin Review Findings (PR #21)
+
+**Purpose**: Fix all odin findings. No commits run without approval. No pushes run without approval.
+
+- [x] T066 Guard OnboardingRoute against rotation bypass, add route test plus E2E negative journey, per H1 (contradicts).
+- [x] T067 Remove title-text portal allow path, keep explicit role list, update gate tests, per H2 (contradicts).
+- [x] T068 Enforce announcement rolesAllowed on read paths, return roles in response, add roles contract test, per H3 (partial).
+- [x] T069 Authorize provisioning and role assignment server-side, reject self-elevation, add negative tests, per H4 (partial).
+- [x] T070 Verify sub-church assignee scope server-side, reject out-of-scope and self assignment, add negative tests, per H5 (partial).
+- [x] T071 Run SecurityGate before portal-role check, add rotation redirect test, per M1 (partial).
+- [x] T072 Overwrite tokens on login and refresh success, remove omitted keys, add session test, per M2 (partial).
+- [x] T073 Clear dead tokens and route to login on queued refresh failure, add client test, per M3 (partial).
+- [x] T074 Keep tokens on 429, honor Retry-After with backoff message, add client test, per M4 (partial).
+- [x] T075 Scope timeout reconcile search to form church, hide out-of-scope names, add scope test, per M5 (partial).
+- [x] T076 Send only touched baptism keys on member edit, add payload test, per M6 (partial).
+- [x] T077 Prove member create rejects foreign churchId with 403 and zero side effects, add scope contract test, per M7 (partial).
+- [x] T078 Guard announcement update roles overwrite on null, add preservation test, per M8 (partial).
+- [x] T079 Echo cleaned rolesAllowed in announcement responses, extend contract test, per M9 (partial).
+- [x] T080 Clear session at once on post-rotation login failure, add storage test, per L1 (partial).
+- [x] T081 Log only fallback status word, add leak test, per L2 (partial).
+- [x] T082 Clean hygiene notes: test stub comment, plain comment wording, drop redundant tabIndex, per L3-L5 (partial).
+- [x] T083 Log expiry coercion and respect rotation state on login landing, per L6-L7 (partial).

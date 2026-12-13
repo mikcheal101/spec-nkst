@@ -19,12 +19,12 @@
 - Per browser: 14 passed on each of the 4 browsers.
 - Artifacts: `/tmp/e2e-ci-junit.xml`, `/tmp/e2e-ci-report`.
 
-## Journey run
+## Journey run (final bundle)
 
-- Specs: refresh-failure-sign-in-again, ui-polish-church-detail, onboarding-stepper, profile-denial, dashboard-fallback.
-- Exit code: 0. Total 40. Passed 40. Failed 0. Errors 0. Skipped 0.
-- Per browser: 10 passed on each of the 4 browsers.
-- Artifacts: `/tmp/e2e-journey-junit.xml`, `/tmp/e2e-journey-report`.
+- Specs: refresh-failure-sign-in-again, ui-polish-church-detail, onboarding-stepper, profile-denial, dashboard-fallback, onboarding-rotation-guard.
+- Exit code: 0. Total 48. Passed 48. Failed 0. Errors 0. Skipped 0.
+- Per browser: 12 passed on each of the 4 browsers.
+- Artifacts: `/tmp/e2e-journey3-junit.xml`, `/tmp/e2e-journey3-report`.
 
 ## Scenario results
 

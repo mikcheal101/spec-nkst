@@ -6,7 +6,7 @@
 
 ## R-001: Post-password banner button
 
-- **Decision**: Build a small banner action component. The button clears stale session tokens first. The button then navigates to `/login`. The button handles empty token state safely. Double activation causes no error.
+- **Decision**: Build a small banner action component. The button clears stale session tokens first. The button then navigates to `/login`. The button handles empty token state safely. Double activation causes no error. The contract test for this behavior lives in `src/web/e2e/`.
 - **Rationale**: An explicit user action avoids silent redirect loops. Token clearing before navigation removes stale credentials. Safe empty-state handling covers edge cases.
 - **Alternatives considered**: Auto-redirect without a button. Rejected. The user needs time to read the message. Screen reader users need a clear action. Silent redirects hide security events.
 
@@ -24,8 +24,8 @@
 
 ## R-004: Profile and tier alignment
 
-- **Decision**: Both sides verify per test evidence first. The backend aligns route and authorization checks. The frontend aligns profile and tier hooks. True denial renders a dedicated "Access denied" panel. The panel has no Retry button and no data. Fail-closed codes stay exact.
-- **Rationale**: Evidence decides the fix location. The panel ends retry loops. Exact codes keep security regression tests stable.
+- **Decision**: Both sides verify per test evidence first. The backend aligns route and authorization checks. The frontend aligns profile and tier hooks. Client changes stay in `memberTierApi.ts` and tier hooks. `api.ts` stays read-only without proving test evidence. True denial renders a dedicated "Access denied" panel. The panel has no Retry button and no data. Fail-closed codes stay exact.
+- **Rationale**: Evidence decides the fix location. Backend wiring checks cover controller-to-service integration. The panel ends retry loops. Exact codes keep security regression tests stable.
 - **Alternatives considered**: Auto-refetch on denial. Rejected. Refetch repeats the reported defect. Loops hide authorization events.
 
 ## R-005: Sidebar glow treatment
@@ -42,7 +42,7 @@
 
 ## R-007: File splits for Article VIII ceilings
 
-- **Decision**: Split all over-ceiling files before task completion. Recon confirms `ChurchDetail.tsx` (902 lines), `Layout.tsx` (294 lines), and `Churches.tsx` (690 lines) breach 180 lines. `ChurchDetail.test.tsx` (1710 lines) breaches 300 lines. Splits follow layer separation: types and constants, pure logic and hooks, services, presentational components, styles. Each new file owns one responsibility. Update `vite.config.ts` per-file coverage gates when file names change.
+- **Decision**: Split all over-ceiling files that this feature modifies before task completion. Recon confirms `ChurchDetail.tsx` (902 lines), `Layout.tsx` (294 lines), `Profile.tsx`, `Onboarding.tsx`, `AuthContext.tsx`, and `FirstLogin.tsx` breach ceilings. `Churches.tsx` (690 lines) also breaches the ceiling but stays a read-only reference. No worker modifies it. No split is planned for it. Splits follow layer separation: types and constants, pure logic and hooks, services, presentational components, styles. Each new file owns one responsibility. Update `vite.config.ts` per-file coverage gates when file names change.
 - **Rationale**: Ceilings are non-negotiable. Splits isolate rendering, logic, and style faults. Coverage gates reference file names, so gates must follow renames.
 - **Alternatives considered**: Formal ceiling exception by Hirekaan Micheal Hemen. Not recommended. Splits are feasible. Exceptions weaken the gate without need.
 

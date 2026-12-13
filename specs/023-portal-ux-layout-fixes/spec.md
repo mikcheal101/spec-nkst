@@ -23,6 +23,8 @@
 
 ## User Scenarios & Testing *(mandatory)*
 
+Story numbers do not set run order. P1 stories (US1, US2, US4) run before P2 stories (US3, US5).
+
 ### User Story 1 - Sign in again after password change (Priority: P1)
 
 The user changes the password. The session refresh fails after the change. The portal shows a clear banner. The banner contains the text "Your password changed, but the session could not be refreshed. Sign in with the new password." The banner contains a button with the label "Sign in with new password". The user activates the button. The portal clears stale session tokens. The portal navigates directly to `/login`.
@@ -57,7 +59,7 @@ The user opens `/onboarding`. The portal shows a visual multi-step progress comp
 
 ### User Story 3 - Clean dashboard cards and fallback copy (Priority: P2)
 
-The user opens `/dashboard`. Widgets without data or without a provider show friendly text. The portal shows "Unable to load" as the default fallback. The portal shows short guidance: "Please contact your technical team if this persists." The portal never shows "Unavailable: No provider configured" to users. Full diagnostics stay in structured telemetry and console logs only. The four module cards (Members, Contributions, Churches, Projects) show clear hierarchy, subtle borders, hover states, and icon badges with WCAG 2.1 AA contrast.
+The user opens `/dashboard`. Widgets without data or without a provider show friendly text. The portal shows "Unable to load" as the default fallback. The portal shows short guidance: "Please contact your technical team if this persists." The portal never shows "Unavailable: No provider configured" to users. Full diagnostics stay in structured telemetry and console logs only. The four dashboard module cards (Members, Contributions, Churches, Projects) show clear hierarchy, `cardBase` borders with `shadow-card` elevation, hover states, and icon badges with WCAG 2.1 AA contrast.
 
 **Why this priority**: Technical error text confuses non-technical users. Flat cards hide the information hierarchy. This affects every dashboard user.
 
@@ -90,7 +92,7 @@ The user opens `/profile`. The portal loads the profile and tier cleanly. The po
 
 ### User Story 5 - Sidebar glow, clean church view, wide admin table (Priority: P2)
 
-The user opens the portal sidebar. Hover on a navigation link shows a text glow or luminance shift. Hover shows no underline. Active links show the same glow treatment. The user opens a church detail view (example: SABO CATHEDRAL). The workspace container shows no thick blue border. Keyboard `:focus-visible` indicators stay on interactive controls only. The "Sub-Church Administrators" card spans the full content width of the summary card above it. Table headers ("Assignee User ID", "Status", "Scope", "Assigned At", "Actions"), search and filter controls, and pagination have generous space. The table scrolls cleanly at 375 px width.
+The user opens the portal sidebar. Hover on a navigation link shows a text glow or luminance shift. Hover shows no underline. Active links show the same glow treatment. The user opens a church detail view (example: SABO CATHEDRAL). The workspace container shows no thick blue border. Keyboard `:focus-visible` indicators stay on interactive controls only. The "Sub-Church Administrators" card spans the full content width of the summary card above it. Table headers ("Assignee User ID", "Status", "Scope", "Assigned At", "Actions"), search and filter controls, and pagination use spacing from the shared spacing scale. The table scrolls cleanly at 375 px width.
 
 **Why this priority**: The border and cramped table degrade readability. Underline hover looks unpolished. These defects appear in live testing on a high-visibility view.
 
@@ -100,7 +102,7 @@ The user opens the portal sidebar. Hover on a navigation link shows a text glow 
 
 1. **Given** pointer hover on a sidebar link, **When** the style applies, **Then** the link shows a glow or luminance shift with no underline.
 2. **Given** the church detail view renders, **When** the workspace shows, **Then** no thick container border surrounds it, and `:focus-visible` outlines show on controls only.
-3. **Given** desktop and tablet viewports, **When** the admin section renders, **Then** its width matches the summary card width and columns do not wrap tightly.
+3. **Given** desktop and tablet viewports, **When** the admin section renders, **Then** its width matches the summary card width and columns use spacing from the shared spacing scale.
 4. **Given** a 375 px viewport, **When** the admin table renders, **Then** horizontal scroll keeps all columns reachable with no clipped controls.
 
 ---
@@ -123,7 +125,7 @@ The user opens the portal sidebar. Hover on a navigation link shows a text glow 
 - **FR-001**: The portal MUST show a "Sign in with new password" button in the post-password-change banner when session refresh fails.
 - **FR-002**: Activation of the button MUST clear stale session tokens and navigate directly to `/login`.
 - **FR-003**: The button MUST meet WCAG 2.1 AA contrast and show a visible keyboard focus indicator.
-- **FR-004**: The portal MUST render a visual multi-step progress component on `/onboarding` with a horizontal bar and completed/active/pending step states. The component MUST cover two steps now (Password, Profile) with an extensible design for future steps.
+- **FR-004**: The portal MUST render a visual multi-step progress component on `/onboarding` with a horizontal bar and completed/active/pending step states. The component MUST cover two steps now (Password, Profile) with an extensible design for future steps. Contract `component-props.md` governs the interface.
 - **FR-005**: The stepper MUST remain fully usable at 375 px width with zero horizontal overflow.
 - **FR-006**: The stepper MUST use approved UI icon primitives. Raw Unicode emojis are forbidden.
 - **FR-007**: Dashboard widgets MUST show "Unable to load" plus non-technical guidance ("Please contact your technical team if this persists.") when data or provider state is missing. Technical error strings MUST NOT appear in the UI.
@@ -131,11 +133,11 @@ The user opens the portal sidebar. Hover on a navigation link shows a text glow 
 - **FR-009**: The four dashboard module cards (Members, Contributions, Churches, Projects) MUST show hierarchy, borders/elevation, hover states, and icon badges with WCAG 2.1 AA contrast.
 - **FR-010**: An authorized in-scope user MUST load `/profile` (profile plus tier) with no false error banner.
 - **FR-011**: Backend and frontend checks MUST align so valid church-scoped requests succeed and unauthorized or cross-tenant requests receive fail-closed `403` or `404` with zero data leakage and zero side effects. Each side MUST verify its part per test evidence before change.
-- **FR-012**: Sidebar navigation links MUST show glow or luminance shift on hover and active states with no underline.
-- **FR-013**: The church detail workspace MUST NOT show a thick container border. `:focus-visible` indicators MUST stay on interactive controls only.
-- **FR-014**: The "Sub-Church Administrators" card MUST match the full content width of the summary card above it on desktop and tablet.
+- **FR-012**: Sidebar links MUST glow on hover and active states. The glow uses token `--text-glow-accent` (`0 0 8px rgba(2, 132, 199, 0.55)`). Hover text uses `#ffffff` against resting `#c2d2e2`. Underline MUST stay `none`. Scope is `.sidebar .sidebar-item:hover` and `.sidebar .sidebar-item.active`.
+- **FR-013**: Targets `.cd-page` and `.cd-summary` MUST carry no border. Inner cards keep their own borders. `:focus-visible` indicators MUST stay on interactive controls only.
+- **FR-014**: The `.cd-admin-card` MUST match the `.cd-summary` content width within 1 px on desktop and tablet. SC-007 governs the measurement.
 - **FR-015**: The admin table MUST support responsive scroll at 375 px with no clipped controls.
-- **FR-016**: All modified and split files MUST respect Constitution Article VIII ceilings: max 180 lines per `*.tsx`, max 200 lines per `*.ts` / `*.java`, max 35 lines per function or method, separation of types/constants, logic/hooks, services, and styles/views, zero task-ID comment diaries, zero raw Unicode emojis.
+- **FR-016**: All modified and split files MUST respect Constitution Article VIII ceilings: max 180 lines per `*.tsx` excluding imports and type declarations, max 200 lines per `*.ts` / `*.java`, max 35 lines per function or method, separation of types/constants, logic/hooks, services, styles/views, zero task-ID comment diaries, zero raw Unicode emojis.
 - **FR-017**: All text in specifications, plans, and audit outputs for this feature MUST use ASD-STE100.
 - **FR-018**: Hirekaan Micheal Hemen MUST remain the sole human decision-maker for scope and exceptions.
 
@@ -154,11 +156,11 @@ The user opens the portal sidebar. Hover on a navigation link shows a text glow 
 ### Measurable Outcomes
 
 - **SC-001**: Users reach `/login` through the banner button in under 10 seconds after a refresh failure, with stale tokens cleared on every attempt.
-- **SC-002**: 95% of test users identify the current onboarding step correctly on first view at desktop and 375 px widths.
+- **SC-002**: The automated Playwright check passes on first render at 1920 px, 768 px, and 375 px. The DOM shows one completed step. The DOM shows one active step. The DOM shows `aria-current="step"`. The DOM shows text "Step X of Y".
 - **SC-003**: Zero technical error strings (example: "No provider configured") appear in dashboard UI text during fallback states.
 - **SC-004**: 100% of authorized in-scope profile page loads complete with no false error banner across Chrome, Firefox, Safari, and Edge.
 - **SC-005**: 100% of unauthorized and cross-tenant profile/tier requests receive fail-closed denial with zero data leakage and zero side effects.
-- **SC-006**: Zero hover underlines remain on sidebar links. Zero thick container borders remain on the church detail workspace.
+- **SC-006**: Zero hover underlines remain on sidebar links. Targets `.cd-page` and `.cd-summary` carry no border.
 - **SC-007**: The admin card width matches the summary card width within 1 px on desktop and tablet. All table columns stay reachable at 375 px.
 - **SC-008**: All modified files pass Article VIII ceilings with zero violations. All gates pass: ESLint, TypeScript strict mode, Checkstyle, SpotBugs, Semgrep SAST, SCA scans, zero-secret scans, and >=95% coverage across unit, integration, contract, security regression, and Playwright E2E suites including 375 px viewports.
 

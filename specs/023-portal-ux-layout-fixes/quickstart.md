@@ -17,7 +17,7 @@
 - Force refresh failure after password change.
 - Confirm the banner shows "Sign in with new password".
 - Activate the button.
-- Expected: tokens cleared, portal shows `/login`.
+- Expected: tokens cleared, portal shows `/login` within 10 seconds.
 
 ### 2. Onboarding stepper
 
@@ -41,7 +41,7 @@
 - Hover sidebar links.
 - Expected: glow with no underline.
 - Open church detail view.
-- Expected: no container border. Admin card matches summary width. Table scrolls at 375 px.
+- Expected: no container border. Admin card matches summary width within 1 px on desktop and tablet. Table scrolls at 375 px.
 
 ## Gate commands
 
@@ -51,3 +51,4 @@
 - Run backend `mvn verify` in touched modules (JaCoCo, Checkstyle, SpotBugs).
 - Run Playwright critical journeys on 4 browsers at 1920 px, 768 px, and 375 px.
 - Confirm zero secret-scan findings.
+- Record defensive-security evidence in the PR body. Keep red-team notes in `contracts/threat-model-notes.md`.

@@ -1328,14 +1328,16 @@ export default function Members() {
                 </div>
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
                   <h4 className="text-base font-semibold text-ink"><PlusIcon size={14} /> Baptism</h4>
-                  <div className="flex items-start justify-between gap-4">
-                    <label className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill bg-line-strong">
-                      <input type="checkbox" aria-label={t('members.baptised')} checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
-                      <span className="mf-toggle-slider inline-block h-4 w-4 translate-x-1 rounded-full bg-white transition-transform" />
-                    </label>
-                    <span className="text-sm font-medium text-ink">Baptised</span>
-                    <span className="text-xs text-ink-muted">{form.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
-                  </div>
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
+                    <input type="checkbox" className="peer sr-only" aria-label={t('members.baptised')} checked={form.isBaptised} onChange={(e) => setForm({ ...form, isBaptised: e.target.checked })} />
+                    <span aria-hidden="true" className={`inline-flex h-6 w-11 shrink-0 items-center rounded-pill px-1 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 ${form.isBaptised ? 'bg-accent' : 'bg-line-strong'}`}>
+                      <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${form.isBaptised ? 'translate-x-5' : 'translate-x-0'}`} />
+                    </span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-sm font-medium text-ink">Baptised</span>
+                      <span className="text-xs text-ink-muted">{form.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
+                    </span>
+                  </label>
                   {form.isBaptised && (
                     <div className="mt-4">
                       <h4 className="text-base font-semibold text-ink text-caption!" >Baptism Details</h4>

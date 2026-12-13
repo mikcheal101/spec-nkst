@@ -58,3 +58,48 @@ describe('AnnouncementsDialogsHost', () => {
     expect(screen.getByRole('dialog', { name: 'Sunday Service' })).toBeInTheDocument()
   })
 })
+
+describe('Announcement dialog width', () => {
+  it('uses one wide card class without narrow limits', () => {
+    render(host({ showForm: true }))
+    const dialog = screen.getByRole('dialog', { name: 'New Announcement' })
+    expect(dialog).toHaveClass('w-full')
+    expect(dialog).toHaveClass('max-w-2xl')
+    expect(dialog).not.toHaveClass('max-w-lg')
+  })
+})
+
+describe('Announcement priority no-clip', () => {
+  it('wraps priority options and keeps labels on one line', () => {
+    render(host({ showForm: true, roles: [] }))
+    const group = screen.getByRole('radiogroup', { name: 'Priority' })
+    expect(group.className).toMatch(/flex-wrap/)
+    for (const name of ['LOW', 'MEDIUM', 'HIGH', 'URGENT']) {
+      const option = screen.getByRole('radio', { name })
+      expect(option.className).toMatch(/whitespace-nowrap/)
+      expect(option.className).toMatch(/shrink-0|min-w-0/)
+    }
+    expect(group.closest('div[class*="grid"]')?.className ?? group.parentElement?.className ?? '').toMatch(/min-w-0/)
+  })
+})
+
+describe('Announcement role option contrast', () => {
+  it('shows the selected role with one high-contrast pair only', () => {
+    render(host({ showForm: true, roles: ['ADMIN'], form: { ...FORM, rolesAllowed: ['ADMIN'] } }))
+    const active = screen.getByRole('button', { name: 'ADMIN' })
+    expect(active).toHaveAttribute('aria-pressed', 'true')
+    expect(active).toHaveClass('bg-accent')
+    expect(active).toHaveClass('text-on-accent')
+    expect(active).not.toHaveClass('bg-info-surface')
+    expect(active).not.toHaveClass('text-info')
+  })
+
+  it('keeps the idle role readable on its idle surface', () => {
+    render(host({ showForm: true, roles: ['ADMIN'], form: { ...FORM, rolesAllowed: [] } }))
+    const idle = screen.getByRole('button', { name: 'ADMIN' })
+    expect(idle).toHaveAttribute('aria-pressed', 'false')
+    expect(idle).toHaveClass('bg-info-surface')
+    expect(idle).toHaveClass('text-info')
+    expect(idle).not.toHaveClass('bg-accent')
+  })
+})

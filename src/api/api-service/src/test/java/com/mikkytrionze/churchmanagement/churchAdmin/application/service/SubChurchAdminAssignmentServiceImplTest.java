@@ -49,6 +49,8 @@ class SubChurchAdminAssignmentServiceImplTest {
         child = Church.builder().id(2L).name("Child").status("ACTIVE").parentChurch(parent).build();
         grandchild = Church.builder().id(3L).name("Grandchild").status("ACTIVE").parentChurch(child).build();
         assignee = Member.builder().id(10L).userId(100L).firstName("A").lastName("B").church(child).build();
+        lenient().when(securityUtils.getCurrentUserIdOrNull()).thenReturn(1L);
+        lenient().when(securityUtils.hasChurchScope(anyLong(), anyBoolean())).thenReturn(true);
     }
 
     @Test
@@ -226,11 +228,10 @@ class SubChurchAdminAssignmentServiceImplTest {
         when(churchRepository.findById(1L)).thenReturn(Optional.of(parent));
         when(memberRepository.findByUserId(102L)).thenReturn(Optional.of(ancestorMember));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(102L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 

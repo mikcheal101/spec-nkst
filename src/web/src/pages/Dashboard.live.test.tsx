@@ -64,8 +64,9 @@ describe('Dashboard live counters', () => {
     render(<Dashboard />)
     expect(screen.getByText('12')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
-    expect(screen.getAllByText('dashboard.unavailable: dashboard.unavailableReasons.NO_PROVIDER_CONFIGURED').length).toBe(2)
-    expect(screen.getByText('dashboard.unavailable: dashboard.unavailableReasons.PROVIDER_TIMEOUT')).toBeInTheDocument()
+    expect(screen.getAllByText('dashboard.fallbackUnavailable').length).toBe(3)
+    expect(screen.queryByText(/NO_PROVIDER_CONFIGURED/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/PROVIDER_TIMEOUT/)).not.toBeInTheDocument()
   })
 
   it('renders an unavailable counter without a reason', () => {
@@ -84,7 +85,7 @@ describe('Dashboard live counters', () => {
       },
     }
     render(<Dashboard />)
-    expect(screen.getByText('dashboard.unavailable')).toBeInTheDocument()
+    expect(screen.getByText('dashboard.fallbackUnavailable')).toBeInTheDocument()
     expect(screen.queryByText(/dashboard.unavailable:/)).not.toBeInTheDocument()
   })
 
@@ -93,7 +94,7 @@ describe('Dashboard live counters', () => {
     dashboardState.value = { isLoading: false, isError: true, data: undefined, refetch }
     render(<Dashboard />)
 
-    expect(screen.getByRole('alert')).toHaveTextContent('dashboard.unavailable')
+    expect(screen.getByText('dashboard.fallbackUnavailable')).toBeInTheDocument()
     expect(screen.queryByText('0')).not.toBeInTheDocument()
     fireEvent.click(screen.getByText('search.retry'))
     expect(refetch).toHaveBeenCalled()
@@ -115,7 +116,7 @@ describe('Dashboard live counters', () => {
       },
     }
     render(<Dashboard />)
-    expect(screen.getByText('dashboard.unavailable')).toBeInTheDocument()
+    expect(screen.getByText('dashboard.fallbackUnavailable')).toBeInTheDocument()
   })
 
   it('renders contribution values without misleading abbreviation', () => {
@@ -153,6 +154,7 @@ describe('Dashboard live counters', () => {
       },
     }
     render(<Dashboard />)
-    expect(screen.getByText('dashboard.unavailable: dashboard.unavailableReasons.PROVIDER_ERROR')).toBeInTheDocument()
+    expect(screen.getByText('dashboard.fallbackUnavailable')).toBeInTheDocument()
+    expect(screen.queryByText(/PROVIDER_ERROR/)).not.toBeInTheDocument()
   })
 })

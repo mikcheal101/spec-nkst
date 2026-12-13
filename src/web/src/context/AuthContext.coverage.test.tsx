@@ -39,11 +39,11 @@ describe('AuthContext coverage', () => {
     await act(async () => { await result.current.refreshPermissions() })
   })
 
-  it('login handles missing token in response', async () => {
+  it('login fails when response carries no token', async () => {
     mockMutateAsyncLogin.mockResolvedValue({})
     const { result } = renderHook(() => useAuth(), { wrapper })
     const err = await act(async () => result.current.login('u', 'p'))
-    expect(err).toBeNull()
+    expect(err).toBe('Login failed')
   })
 
   it('logout handles mutate failure and still clears', async () => {

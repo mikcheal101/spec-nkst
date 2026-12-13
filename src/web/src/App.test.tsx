@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
 }))
 
@@ -33,7 +33,6 @@ vi.mock('./pages/ChurchDetail', () => ({ default: () => <div /> }))
 vi.mock('./pages/Notifications', () => ({ default: () => <div /> }))
 vi.mock('./pages/Settings', () => ({ default: () => <div /> }))
 vi.mock('./pages/Profile', () => ({ default: () => <div /> }))
-vi.mock('./pages/Admins', () => ({ default: () => <div /> }))
 vi.mock('./pages/Login', () => ({ default: () => <div data-testid="login" /> }))
 vi.mock('./pages/ForgotPassword', () => ({ default: () => <div /> }))
 vi.mock('./pages/ResetPassword', () => ({ default: () => <div /> }))
@@ -65,7 +64,7 @@ describe('App', () => {
   })
 
   it('hides LanguageSwitcher when user is logged in', () => {
-    mockUser = { username: 'admin', permissions: [], churchId: '1' }
+    mockUser = { username: 'admin', permissions: [], churchId: '1', roles: ['ADMIN'] }
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
         <App />
@@ -112,12 +111,82 @@ describe('App', () => {
   })
 
   it('redirects logged-in users away from public routes', () => {
-    mockUser = { username: 'admin', permissions: [], churchId: '1' }
+    mockUser = { username: 'admin', permissions: [], churchId: '1', roles: ['ADMIN'] }
     render(
       <MemoryRouter initialEntries={['/login']}>
         <App />
       </MemoryRouter>
     )
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+  })
+})
+
+describe('App portal role gate', () => {
+  it('denies a plain member with no portal data', () => {
+    mockUser = { username: 'member', permissions: ['can_view_members'], churchId: '1', roles: ['MEMBER'] }
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument()
+  })
+
+  it('denies a role-less user fail-closed', () => {
+    mockUser = { username: 'plain', permissions: ['can_view_members'], churchId: '1', roles: [] }
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument()
+  })
+
+  it('admits each allowed staff role', () => {
+    for (const role of ['ELDER', 'ADMIN', 'SUPER_ADMIN', 'PASTOR', 'DEACON']) {
+      mockUser = { username: 'staff', permissions: [], churchId: '1', roles: [role] }
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <App />
+        </MemoryRouter>
+      )
+      expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('admits a ROLE_ prefixed staff role', () => {
+    mockUser = { username: 'elder', permissions: [], churchId: '1', roles: ['ROLE_ELDER'] }
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    )
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+  })
+
+  it('denies an assigned leadership title without a staff role', () => {
+    mockUser = { username: 'leader', permissions: [], churchId: '1', roles: ['MEMBER'], leadershipTitles: ['Choir Leader'] }
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument()
+  })
+
+  it('treats /admins as unknown and never shows admin content', () => {
+    mockUser = { username: 'admin', permissions: [], churchId: '1', roles: ['ADMIN'] }
+    render(
+      <MemoryRouter initialEntries={['/admins']}>
+        <App />
+      </MemoryRouter>
+    )
+    expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
     expect(screen.getByTestId('dashboard')).toBeInTheDocument()
   })
 })

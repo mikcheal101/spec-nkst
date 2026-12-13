@@ -51,9 +51,22 @@ class AnnouncementCountServiceTest {
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L, 2L));
         when(authentication.isAuthenticated()).thenReturn(true);
         when(authentication.getAuthorities()).thenAnswer(invocation -> List.of());
-        when(announcementRepository.countVisible(List.of(1L, 2L), false, false)).thenReturn(3L);
+        var page = new org.springframework.data.domain.PageImpl<>(
+                java.util.List.of(open(1L, 1L), open(2L, 1L), open(3L, 2L)));
+        when(announcementRepository.findVisible(
+                org.mockito.ArgumentMatchers.eq(java.util.List.of(1L, 2L)),
+                org.mockito.ArgumentMatchers.eq(false),
+                org.mockito.ArgumentMatchers.eq(false),
+                org.mockito.ArgumentMatchers.any())).thenReturn(page);
 
         assertThat(service.countVisible(authentication)).isEqualTo(3L);
+    }
+
+    private com.mikkytrionze.announcement.domain.model.Announcement open(Long id, Long churchId) {
+        return com.mikkytrionze.announcement.domain.model.Announcement.builder()
+                .id(id).churchId(churchId).churchName("C" + churchId).title("T" + id)
+                .content("c").priority(com.mikkytrionze.announcement.domain.model.Priority.LOW)
+                .expiresAt(java.time.LocalDateTime.now().plusDays(1)).deleted(false).build();
     }
 
     @Test

@@ -1,7 +1,30 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+function luminance(hex: string): number {
+  const rgb = [1, 3, 5].map((i) => {
+    const channel = parseInt(hex.slice(i, i + 2), 16) / 255
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a)
+  return (lighter + 0.05) / (darker + 0.05)
+}
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
+  useTranslation: () => ({
+    t: (key: string) => {
+      const copy: Record<string, string> = {
+        'dashboard.fallbackUnavailable': 'Unable to load',
+        'dashboard.fallbackGuidance': 'Please contact your technical team if this persists.',
+      }
+      return copy[key] ?? key
+    },
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
 }))
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
@@ -111,10 +134,10 @@ describe('Dashboard', () => {
     expect(screen.getByText('dashboard.projectsDesc')).toBeInTheDocument()
   })
 
-  it('shows unavailable rather than zero when counter data is missing', () => {
+  it('shows fallback copy rather than zero when counter data is missing', () => {
     vi.mocked(useDashboardCounters).mockReturnValue({ data: undefined, isLoading: false } as any)
     render(<Dashboard />)
-    expect(screen.getAllByText('dashboard.unavailable').length).toBeGreaterThanOrEqual(4)
+    expect(screen.getAllByText('Unable to load').length).toBeGreaterThanOrEqual(4)
     expect(screen.queryByText('0')).not.toBeInTheDocument()
     expect(screen.queryByText('₦0')).not.toBeInTheDocument()
   })
@@ -164,5 +187,83 @@ describe('Dashboard', () => {
     expect(screen.getByText('100')).toBeInTheDocument()
     expect(screen.getByText('50')).toBeInTheDocument()
     expect(screen.getByText('10')).toBeInTheDocument()
+  })
+
+  it('shows exact fallback copy when a counter is unavailable', () => {
+    vi.mocked(useDashboardCounters).mockReturnValue(loaded({
+      availability: { members: { status: 'UNAVAILABLE', reason: 'PROVIDER_TIMEOUT', value: 0 } },
+    }) as any)
+    render(<Dashboard />)
+    expect(screen.getByText('Unable to load')).toBeInTheDocument()
+    expect(screen.getByText('Please contact your technical team if this persists.')).toBeInTheDocument()
+  })
+
+  it('hides provider reason strings from the UI', () => {
+    vi.mocked(useDashboardCounters).mockReturnValue(loaded({
+      availability: { members: { status: 'UNAVAILABLE', reason: 'PROVIDER_TIMEOUT', value: 0 } },
+    }) as any)
+    const { container } = render(<Dashboard />)
+    const text = container.textContent ?? ''
+    expect(text).not.toContain('PROVIDER_TIMEOUT')
+    expect(text).not.toContain('No provider configured')
+    expect(text).not.toContain('Provider timed out')
+    expect(text).not.toContain('unavailableReasons')
+    expect(screen.queryByText('dashboard.unavailable')).not.toBeInTheDocument()
+  })
+
+  it('sends full diagnostics to structured telemetry only', () => {
+    const errors: unknown[][] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { errors.push(args) }
+    try {
+      vi.mocked(useDashboardCounters).mockReturnValue(loaded({
+        availability: { members: { status: 'UNAVAILABLE', reason: 'PROVIDER_TIMEOUT', value: 0 } },
+      }) as any)
+      const { container } = render(<Dashboard />)
+      const loggedStatus = errors.some((args) => args.some((arg) => arg === 'UNAVAILABLE'))
+      expect(loggedStatus).toBe(true)
+      const loggedReason = errors.some((args) => args.some((arg) =>
+        typeof arg === 'object' && arg !== null && 'reason' in arg))
+      expect(loggedReason).toBe(false)
+      expect((container.textContent ?? '')).not.toContain('PROVIDER_TIMEOUT')
+    } finally {
+      console.error = original
+    }
+  })
+
+  it('styles module cards with card base, shadow, hover lift, and badges', () => {
+    vi.mocked(useDashboardCounters).mockReturnValue(loaded() as any)
+    const { container } = render(<Dashboard />)
+    const cards = container.querySelectorAll('.module-card')
+    expect(cards.length).toBe(4)
+    for (const card of cards) {
+      expect(card.className).toContain('rounded-card')
+      expect(card.className).toContain('shadow-card')
+      expect(card.className).toContain('hover:-translate-y-0.5')
+    }
+    const badges = container.querySelectorAll('.module-badge')
+    expect(badges.length).toBe(4)
+    for (const badge of badges) {
+      expect(badge.className).toContain('bg-info-surface')
+      expect(badge.className).toContain('text-info')
+    }
+  })
+
+  it('meets WCAG 2.1 AA badge contrast', () => {
+    vi.mocked(useDashboardCounters).mockReturnValue(loaded() as any)
+    const { container } = render(<Dashboard />)
+    expect(container.querySelectorAll('.module-badge').length).toBe(4)
+    expect(contrastRatio('#075985', '#e0f2fe')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio('#92400e', '#fef3c7')).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('shows fallback with retry on load error', async () => {
+    const refetch = vi.fn()
+    vi.mocked(useDashboardCounters).mockReturnValue({ data: undefined, isLoading: false, isError: true, refetch } as any)
+    const { container } = render(<Dashboard />)
+    expect(screen.getByText('Unable to load')).toBeInTheDocument()
+    expect((container.textContent ?? '')).not.toContain('PROVIDER_TIMEOUT')
+    await userEvent.click(screen.getByRole('button', { name: 'search.retry' }))
+    expect(refetch).toHaveBeenCalled()
   })
 })

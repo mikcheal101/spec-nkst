@@ -1,6 +1,9 @@
 package com.mikkytrionze.announcement.domain.model;
 
+import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Converter;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
@@ -21,8 +24,11 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 
 @Entity
@@ -64,7 +70,8 @@ public class Announcement {
     @Column(name = "priority", nullable = false)
     private Priority priority;
 
-    @Column(name = "roles_allowed")
+    @Convert(converter = RolesAllowedConverter.class)
+    @Column(name = "roles_allowed", columnDefinition = "TEXT")
     private List<String> rolesAllowed;
 
     @Enumerated(EnumType.STRING)
@@ -96,4 +103,38 @@ public class Announcement {
 
     @Builder.Default
     private boolean deleted = false;
+
+    @Converter
+    public static class RolesAllowedConverter implements AttributeConverter<List<String>, String> {
+
+        private static final ObjectMapper MAPPER = new ObjectMapper();
+
+        @Override
+        public String convertToDatabaseColumn(List<String> attribute) {
+            if (attribute == null) {
+                return null;
+            }
+            try {
+                return MAPPER.writeValueAsString(attribute);
+            } catch (JacksonException e) {
+                throw new IllegalArgumentException("Roles cannot be stored", e);
+            }
+        }
+
+        @Override
+        public List<String> convertToEntityAttribute(String dbData) {
+            if (dbData == null) {
+                return null;
+            }
+            String value = dbData.trim();
+            if (value.isEmpty()) {
+                return List.of();
+            }
+            try {
+                return List.of(MAPPER.readValue(value, String[].class));
+            } catch (JacksonException e) {
+                return Arrays.stream(value.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+            }
+        }
+    }
 }

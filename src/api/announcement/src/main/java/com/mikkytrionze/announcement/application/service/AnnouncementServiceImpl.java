@@ -23,12 +23,15 @@ import org.springframework.security.core.Authentication;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.ResourceNotFoundException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -51,9 +54,12 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         if (allowed.isEmpty()) return Page.empty(pageable);
         TierContext context = tierResolver.resolve(authentication);
         if (context.revoked()) return Page.empty(pageable);
-        return announcementRepository.findVisible(allowed,
+        var page = announcementRepository.findVisible(allowed,
                 audienceFilter.includeTargeted(context),
-                audienceFilter.includeCommunicant(context), pageable).map(this::mapToResponse);
+                audienceFilter.includeCommunicant(context), pageable);
+        var kept = audienceFilter.filterByRole(page.getContent(), authentication);
+        long total = page.getTotalElements() - (page.getContent().size() - kept.size());
+        return new PageImpl<>(kept.stream().map(this::mapToResponse).toList(), pageable, total);
     }
 
     @Override
@@ -83,7 +89,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .title(request.getTitle())
                 .content(request.getContent())
                 .priority(request.getPriority())
-                .rolesAllowed(request.getRolesAllowed())
+                .rolesAllowed(normalizedRoles(request.getRolesAllowed()))
                 .expiresAt(request.getExpiresAt())
                 .audience(request.getAudience() == null ? Audience.ALL : request.getAudience())
                 .eligibleStandard(Boolean.TRUE.equals(request.getEligibleStandard()))
@@ -107,7 +113,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         announcement.setTitle(request.getTitle());
         announcement.setContent(request.getContent());
         announcement.setPriority(request.getPriority());
-        announcement.setRolesAllowed(request.getRolesAllowed());
+        if (request.getRolesAllowed() != null) announcement.setRolesAllowed(normalizedRoles(request.getRolesAllowed()));
         announcement.setExpiresAt(request.getExpiresAt());
         if (request.getAudience() != null) announcement.setAudience(request.getAudience());
         if (request.getEligibleStandard() != null) announcement.setEligibleStandard(request.getEligibleStandard());
@@ -141,11 +147,20 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .expiresAt(announcement.getExpiresAt())
                 .audience(announcement.getAudience() == null ? Audience.ALL.name() : announcement.getAudience().name())
                 .eligibleStandard(announcement.isEligibleStandard())
+                .rolesAllowed(announcement.getRolesAllowed())
                 .build();
     }
 
     private Page<AnnouncementResponse> pageAll(Pageable pageable) {
         return announcementRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    private List<String> normalizedRoles(List<String> roles) {
+        if (roles == null) return null;
+        List<String> cleaned = roles.stream().filter(Objects::nonNull)
+                .map(String::trim).filter(role -> !role.isEmpty()).toList();
+        if (cleaned.isEmpty()) throw new IllegalArgumentException("At least one role must be allowed");
+        return cleaned;
     }
 
     private String extractBearerToken() {
@@ -170,11 +185,10 @@ public class AnnouncementServiceImpl implements AnnouncementService {
             return 0L;
         }
         TierContext context = tierResolver.resolve(authentication);
-        if (context.revoked()) {
-            return 0L;
-        }
-        return announcementRepository.countVisible(allowed,
+        if (context.revoked()) return 0L;
+        var all = announcementRepository.findVisible(allowed,
                 audienceFilter.includeTargeted(context),
-                audienceFilter.includeCommunicant(context));
+                audienceFilter.includeCommunicant(context), Pageable.unpaged());
+        return all.getContent().stream().filter(a -> audienceFilter.hasRoleAccess(a, authentication)).count();
     }
 }

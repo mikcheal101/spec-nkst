@@ -338,8 +338,8 @@ test.describe('US3 - live dashboard counters', () => {
 
     await page.goto('/dashboard')
     expect(await counterValue(page, /^Churches$/i)).toBe(before + 1)
-    await expect(counterCard(page, /^Contributions$/i)).toContainText(/unavailable/i)
-    await expect(counterCard(page, /^Projects$/i)).toContainText(/unavailable/i)
+    await expect(counterCard(page, /^Contributions$/i)).toContainText(/Unable to load/i)
+    await expect(counterCard(page, /^Projects$/i)).toContainText(/Unable to load/i)
   })
 
   test('the churches list revalidates when the window regains focus', async ({ page }) => {

@@ -134,22 +134,25 @@ describe('services/api additional branch coverage', () => {
     expect(res.error).toBe('Session expired. Please login again.')
   })
 
-  it('resolves queued callers with an empty token when refresh fails', async () => {
+  it('clears tokens and routes to login when refresh fails for queued callers', async () => {
     vi.useFakeTimers()
     localStorage.setItem('accessToken', 'old')
+    localStorage.setItem('refreshToken', 'rt-old')
     const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>
     fetchMock
       .mockResolvedValueOnce(jsonResponse({}, 401))
       .mockResolvedValueOnce(jsonResponse({}, 401))
-      .mockResolvedValueOnce(jsonResponse({ data: [] }, 200))
 
     const { authApi } = await import('./api')
     const [first, second] = await Promise.all([authApi.listUsers(), authApi.getMyPermissions()])
 
     expect(fetchMock).toHaveBeenCalledTimes(3)
-    const retryHeaders = fetchMock.mock.calls[2][1].headers as Record<string, string>
-    expect(retryHeaders.Authorization).toBe('Bearer ')
-    expect([first, second].some((r) => r.error === 'Session expired. Please login again.')).toBe(true)
+    const authHeaders = fetchMock.mock.calls.map((c) => (c[1].headers as Record<string, string>).Authorization)
+    expect(authHeaders).not.toContain('Bearer ')
+    expect(localStorage.getItem('accessToken')).toBeNull()
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+    expect([first, second].every((r) => r.error === 'Session expired. Please login again.')).toBe(true)
+    vi.useRealTimers()
   })
 
   it('covers role step-up variants and user management wrappers', async () => {

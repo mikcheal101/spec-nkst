@@ -1,0 +1,1 @@
+{"expiry":"2027-01-31","owner":"DevSecOps","reason":"NVD_API_KEY not configured in local environment; the NVD API update cannot complete. CI records the same NOT_RUN exception when the secret is absent.","status":"NOT_RUN"}

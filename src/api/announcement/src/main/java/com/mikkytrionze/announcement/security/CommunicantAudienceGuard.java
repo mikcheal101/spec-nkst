@@ -23,5 +23,8 @@ public class CommunicantAudienceGuard {
         if (!audienceFilter.isVisible(announcement, context)) {
             throw new AccessDeniedException("Access denied");
         }
+        if (!audienceFilter.hasRoleAccess(announcement, authentication)) {
+            throw new AccessDeniedException("Access denied");
+        }
     }
 }

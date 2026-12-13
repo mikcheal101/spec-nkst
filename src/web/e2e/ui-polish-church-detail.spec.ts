@@ -137,3 +137,62 @@ for (const variant of [
     })
   })
 }
+
+async function assertAdminWidthMatch(page: Page, viewport: MatrixViewport): Promise<void> {
+  // Contract: admin card width equals summary content width within 1 px.
+  const widths = await page.locator('.cd-page').evaluate((root) => {
+    const summary = root.querySelector('.cd-summary') as HTMLElement | null
+    const admin = root.querySelector('.cd-admin-card') as HTMLElement | null
+    if (!summary || !admin) return null
+    return { summary: summary.getBoundingClientRect().width, admin: admin.getBoundingClientRect().width }
+  })
+  expect(widths, `admin card or summary block is missing at ${viewport.width}px`).not.toBeNull()
+  expect(
+    Math.abs(widths!.admin - widths!.summary),
+    `admin card width differs from summary content width at ${viewport.width}px`,
+  ).toBeLessThanOrEqual(1)
+}
+
+async function assertAdminScrollsAtMobile(page: Page, viewport: MatrixViewport): Promise<void> {
+  if (viewport.width > 600) return
+  const wrap = page.locator('.cd-admin-card .cd-admin-scroll')
+  await expect(wrap).toBeAttached()
+  const state = await wrap.evaluate((el) => ({
+    overflowX: window.getComputedStyle(el).overflowX,
+  }))
+  expect(
+    state.overflowX === 'auto' || state.overflowX === 'scroll',
+    `admin table wrapper does not scroll at ${viewport.width}px`,
+  ).toBe(true)
+}
+
+test('church detail sidebar glow plus admin width match @matrix', async ({ page }) => {
+  await loginAsSuperAdmin(page)
+  await page.goto(`/churches/${WITH_PARENT_ID()}`)
+  await expect(page.locator('.cd-page')).toBeVisible({ timeout: 15000 })
+  await runViewportMatrix(page, '.cd-page', async (viewport) => {
+    await assertAdminWidthMatch(page, viewport)
+    await assertAdminScrollsAtMobile(page, viewport)
+    await assertFramesIntact(page, viewport)
+  })
+  // Sidebar links carry the glow treatment with no underline.
+  const links = page.locator('#app-sidebar a.sidebar-item')
+  expect(await links.count()).toBeGreaterThan(0)
+  const glow = await links.evaluateAll((items) =>
+    items.map((item) => ({
+      glow: item.classList.contains('sidebar-glow'),
+      plain: item.classList.contains('no-underline'),
+      deco: window.getComputedStyle(item as HTMLElement).textDecorationLine,
+    })),
+  )
+  for (const entry of glow) {
+    expect(entry.glow, 'sidebar link misses the glow class').toBe(true)
+    expect(entry.plain, 'sidebar link misses the no-underline class').toBe(true)
+    expect(entry.deco, 'sidebar link shows an underline').not.toContain('underline')
+  }
+  // Desktop shows the sidebar; the phone tier shows the bottom bar.
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await expect(page.locator('#app-sidebar')).toBeVisible()
+  await page.setViewportSize({ width: 375, height: 667 })
+  await expect(page.locator('[data-testid="bottom-bar"]')).toBeVisible()
+})

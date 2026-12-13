@@ -55,6 +55,7 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
         assertManageTarget(church, "ASSIGN", null, null);
         Member assignee = resolveAssignee(churchId, request.getAssigneeUserId(), "ASSIGN");
         ensureEligibleAssignee(churchId, assignee, null, "ASSIGN");
+        assertAssigneeInCallerScope(churchId, assignee, null, "ASSIGN");
         if (assignmentRepository.existsByChurchIdAndAssigneeUserIdAndStatus(churchId, assignee.getUserId(), SubChurchAdminAssignment.Status.ACTIVE)) {
             audit(churchId, assignee.getUserId(), null, "ASSIGN", "FAILURE", "ASSIGNMENT_DUPLICATE", request.getReason());
             throw new ConflictException("ASSIGNMENT_DUPLICATE", "Administrator assignment already exists for this user and church scope.");
@@ -96,6 +97,7 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
         }
         Member newAssignee = resolveAssignee(churchId, request.getAssigneeUserId(), "REASSIGN");
         ensureEligibleAssignee(churchId, newAssignee, assignmentId, "REASSIGN");
+        assertAssigneeInCallerScope(churchId, newAssignee, assignmentId, "REASSIGN");
         if (newAssignee.getUserId().equals(existing.getAssigneeUserId())) {
             audit(churchId, newAssignee.getUserId(), existing.getId(), "REASSIGN", "FAILURE", "ASSIGNMENT_DUPLICATE", request.getReason());
             throw new ConflictException("ASSIGNMENT_DUPLICATE", "Administrator assignment already exists for this user and church scope.");
@@ -196,8 +198,27 @@ public class SubChurchAdminAssignmentServiceImpl implements SubChurchAdminAssign
         }
         Church target = churchRepository.findById(churchId).orElse(null);
         if (!isWithinTargetSubtree(assignee.getChurch(), target)) {
-            throw failure(churchId, assignee.getUserId(), assignmentId, action, "ASSIGNEE_INELIGIBLE",
-                    new IllegalArgumentException("Assignee must belong to the target church hierarchy/subtree"));
+            throw failure(churchId, assignee.getUserId(), assignmentId, action, "AUTHZ_FORBIDDEN",
+                    new AccessDeniedException("Assignee is outside the target church scope"));
+        }
+    }
+
+    // Self-assignment is denied: no policy permits it. Caller scope is
+    // re-checked for the assignee church. Runs before any write.
+    private void assertAssigneeInCallerScope(Long churchId, Member assignee,
+            Long assignmentId, String action) {
+        Long actorUserId = securityUtils.getCurrentUserIdOrNull();
+        if (actorUserId != null && actorUserId.equals(assignee.getUserId())) {
+            throw failure(churchId, assignee.getUserId(), assignmentId, action,
+                    "AUTHZ_FORBIDDEN",
+                    new AccessDeniedException("Self-assignment is not allowed"));
+        }
+        Long assigneeChurchId =
+                assignee.getChurch() == null ? null : assignee.getChurch().getId();
+        if (!securityUtils.hasChurchScope(assigneeChurchId, true)) {
+            throw failure(churchId, assignee.getUserId(), assignmentId, action,
+                    "AUTHZ_FORBIDDEN",
+                    new AccessDeniedException("Assignee is outside the caller scope"));
         }
     }
 

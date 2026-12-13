@@ -245,6 +245,8 @@
     "notFound": "Church not found"
   },
   "profile": {
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedBody": "Contact your church administrator for access.",
     "title": "Profile",
     "description": "Your account information",
     "tab": {
@@ -403,6 +405,7 @@
     "expiredGuidance": "Contact an administrator to issue a fresh one-time credential, then sign in again.",
     "notEligible": "This account is not eligible to sign in. Contact an administrator.",
     "signInAgain": "Your password changed, but the session could not be refreshed. Sign in with the new password.",
+    "signInAgainAction": "Sign in with new password",
     "genericError": "The password could not be updated. Please try again.",
     "submit": "Update password",
     "submitting": "Updating…",

@@ -187,6 +187,8 @@
     "saveConfig": "Enregistrer la configuration"
   },
   "profile": {
+    "accessDeniedTitle": "Accès refusé",
+    "accessDeniedBody": "Contactez l'administrateur de votre église pour obtenir l'accès.",
     "title": "Profil",
     "description": "Votre profil",
     "tab": {
@@ -331,6 +333,7 @@
     "expiredGuidance": "Demandez à un administrateur un nouvel identifiant à usage unique, puis reconnectez-vous.",
     "notEligible": "Ce compte ne peut pas se connecter. Contactez un administrateur.",
     "signInAgain": "Votre mot de passe a changé, mais la session n’a pas pu être actualisée. Reconnectez-vous avec le nouveau mot de passe.",
+ "signInAgainAction": "Se connecter avec le nouveau mot de passe",
     "genericError": "Le mot de passe n’a pas pu être mis à jour. Réessayez.",
     "submit": "Mettre à jour le mot de passe",
     "submitting": "Mise à jour…",

@@ -72,7 +72,6 @@ class AnnouncementTierContractTest {
                 .title("T" + id)
                 .content("c")
                 .priority(Priority.LOW)
-                .rolesAllowed(List.of("ROLE_MEMBER"))
                 .expiresAt(LocalDateTime.now().plusDays(1))
                 .audience(audience)
                 .eligibleStandard(eligible)

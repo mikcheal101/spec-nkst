@@ -66,6 +66,8 @@ class CovPushAdminScopeRound4SubAssignTest {
         child = Church.builder().id(2L).name("Child").status("ACTIVE").parentChurch(parent).build();
         grandchild = Church.builder().id(3L).name("Grandchild").status("ACTIVE").parentChurch(child).build();
         assignee = Member.builder().id(10L).userId(100L).firstName("A").lastName("B").church(child).build();
+        lenient().when(securityUtils.getCurrentUserIdOrNull()).thenReturn(1L);
+        lenient().when(securityUtils.hasChurchScope(anyLong(), anyBoolean())).thenReturn(true);
     }
 
     @Test
@@ -144,10 +146,11 @@ class CovPushAdminScopeRound4SubAssignTest {
         when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(drifter));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        org.springframework.security.access.AccessDeniedException ex = assertThrows(
+                org.springframework.security.access.AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
 
-        assertTrue(ex.getMessage().contains("hierarchy/subtree"));
+        assertTrue(ex.getMessage().contains("target church scope"));
     }
 
     @Test

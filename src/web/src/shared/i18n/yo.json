@@ -69,6 +69,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "A kọ lati wọle",
+    "accessDeniedBody": "Kan oludari ṣọọṣi rẹ fun iwọle.",
     "stepUpPassword": "Step-up confirmation",
     "stepUpPlaceholder": "Enter your password again for this sensitive action",
     "account": {
@@ -241,6 +243,7 @@
     "expiredGuidance": "Kan si alabojuto fun ọrọ igbaniwọle tuntun fun ẹẹkan, ki o tun wọle.",
     "notEligible": "Akaunti yii ko le wọle. Kan si alabojuto.",
     "signInAgain": "Ọrọ igbaniwọle rẹ yipada, ṣugbọn a ko le sọ di tuntun. Wọle pẹlu ọrọ tuntun naa.",
+ "signInAgainAction": "Wọle pẹlu ọrọ igbaniwọle tuntun",
     "genericError": "A ko le ṣe imudojuiwọn ọrọ igbaniwọle. Gbiyanju lẹẹkansi.",
     "submit": "Ṣe imudojuiwọn ọrọ igbaniwọle",
     "submitting": "N ṣe imudojuiwọn…",

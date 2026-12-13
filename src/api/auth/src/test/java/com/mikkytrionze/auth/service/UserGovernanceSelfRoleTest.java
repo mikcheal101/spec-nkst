@@ -138,6 +138,37 @@ class UserGovernanceSelfRoleTest {
     }
 
     @Test
+    void nonAdminSelfAssignChurchAdminDeniedWithNoRowWritten() {
+        Set<Role> before = new HashSet<>(actor.getRoles());
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.assignRole(1L, ERole.CHURCH_ADMIN, null));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals(before, actor.getRoles());
+        verify(roleRepository, never()).findByName(any());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void churchAdminAssignForeignUserDeniedWithNoRowWritten() {
+        actor.setRoles(new HashSet<>(Set.of(Role.builder().id(8L).name(ERole.CHURCH_ADMIN).build())));
+        User target = User.builder().id(2L).username("foreign").accountStatus(AccountStatus.ACTIVE)
+                .roles(new HashSet<>()).build();
+        when(userRepository.findById(2L)).thenReturn(java.util.Optional.of(target));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.assignRole(2L, ERole.DEACON, null));
+
+        assertEquals(403, ex.getStatus().value());
+        assertEquals("AUTH_FORBIDDEN", ex.getCode());
+        verify(roleRepository, never()).findByName(any());
+        verify(userRepository, never()).save(any());
+        verify(sessionCutoffService, never()).cutoffUser(any(), any(), any(), any());
+    }
+
+    @Test
     void independentSuperAdminCanStillAssignAndRevoke() {
         // The target-authorization guard is role-based: an independent (non-root) super admin
         // must still be able to govern another account.

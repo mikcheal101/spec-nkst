@@ -65,7 +65,8 @@ class TierEligibilityContractTest {
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
                 resolver, filter, guard);
         authentication = new UsernamePasswordAuthenticationToken("staff", "n",
-                List.of(new SimpleGrantedAuthority("TIER_STANDARD_MEMBER")));
+                List.of(new SimpleGrantedAuthority("TIER_STANDARD_MEMBER"),
+                        new SimpleGrantedAuthority("ROLE_MEMBER")));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -180,7 +181,8 @@ class TierEligibilityContractTest {
     @Test
     void standardListForChurch386IncludesEligibleTargetedWithoutServerError() {
         Authentication standard = new UsernamePasswordAuthenticationToken("member", "n",
-                List.of(new SimpleGrantedAuthority("TIER_STANDARD_MEMBER")));
+                List.of(new SimpleGrantedAuthority("TIER_STANDARD_MEMBER"),
+                        new SimpleGrantedAuthority("ROLE_MEMBER")));
         var pageable = PageRequest.of(0, 10);
         when(scopeService.isSuperAdmin(standard)).thenReturn(false);
         when(scopeService.scopedChurchIds(standard)).thenReturn(List.of(386L));
@@ -225,7 +227,8 @@ class TierEligibilityContractTest {
     @Test
     void communicantListForChurch386IncludesAllAudiencesWithoutServerError() {
         Authentication communicant = new UsernamePasswordAuthenticationToken("saint", "n",
-                List.of(new SimpleGrantedAuthority("TIER_VERIFIED_COMMUNICANT")));
+                List.of(new SimpleGrantedAuthority("TIER_VERIFIED_COMMUNICANT"),
+                        new SimpleGrantedAuthority("ROLE_MEMBER")));
         var pageable = PageRequest.of(0, 10);
         when(scopeService.isSuperAdmin(communicant)).thenReturn(false);
         when(scopeService.scopedChurchIds(communicant)).thenReturn(List.of(386L));

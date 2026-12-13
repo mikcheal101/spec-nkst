@@ -37,13 +37,8 @@ import { ApiError } from '../shared/utils/error'
 function status(overrides: Record<string, unknown> = {}) {
   return {
     data: {
-      onboardingRequired: true,
-      passwordChangeRequired: false,
-      profileRequired: true,
-      missing: ['PROFILE'],
-      fullName: 'Ada N. Operator',
-      email: '',
-      phoneNumber: '08012345678',
+      onboardingRequired: true, passwordChangeRequired: false, profileRequired: true,
+      missing: ['PROFILE'], fullName: 'Ada N. Operator', email: '', phoneNumber: '08012345678',
       ...overrides,
     },
     isLoading: false,
@@ -157,12 +152,13 @@ describe('Onboarding', () => {
     expect(await screen.findByText('onboarding.errors.clearNotAllowed')).toBeInTheDocument()
   })
 
-  it('shows the password step as pending and links to first-login', async () => {
+  it('shows the password step as active and links to first-login', async () => {
     mockStatus.mockReturnValue(status({ passwordChangeRequired: true, missing: ['PASSWORD', 'PROFILE'] }))
     const user = userEvent.setup()
     render(<Onboarding />)
 
-    expect(screen.getByTestId('onboarding-step-password')).toHaveTextContent('onboarding.steps.passwordPending')
+    expect(screen.getByTestId('onboarding-step-password')).toHaveAttribute('aria-current', 'step')
+    expect(screen.queryByText('onboarding.steps.passwordPending')).not.toBeInTheDocument()
     await user.click(screen.getByText('onboarding.goToPassword'))
     expect(mockNavigate).toHaveBeenCalledWith('/first-login', expect.objectContaining({ replace: true }))
   })

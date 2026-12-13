@@ -69,6 +69,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "Acceso denegado",
+    "accessDeniedBody": "Contacta con el administrador de tu iglesia para obtener acceso.",
     "stepUpPassword": "Confirmación adicional",
     "stepUpPlaceholder": "Vuelve a introducir tu contraseña para esta acción confidencial",
     "account": {
@@ -241,6 +243,7 @@
     "expiredGuidance": "Pide a un administrador una nueva credencial de un solo uso y vuelve a iniciar sesión.",
     "notEligible": "Esta cuenta no puede iniciar sesión. Contacta con un administrador.",
     "signInAgain": "Tu contraseña cambió, pero la sesión no se pudo refrescar. Inicia sesión con la nueva contraseña.",
+ "signInAgainAction": "Inicia sesión con la nueva contraseña",
     "genericError": "No se pudo actualizar la contraseña. Inténtalo de nuevo.",
     "submit": "Actualizar contraseña",
     "submitting": "Actualizando…",

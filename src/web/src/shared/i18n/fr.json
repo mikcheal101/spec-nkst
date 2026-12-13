@@ -187,6 +187,8 @@
     "saveConfig": "Enregistrer la configuration"
   },
   "profile": {
+    "accessDeniedTitle": "Accès refusé",
+    "accessDeniedBody": "Contactez l'administrateur de votre église pour obtenir l'accès.",
     "title": "Profil",
     "description": "Votre profil",
     "tab": {

@@ -69,6 +69,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "A jụrụ ịnweta",
+    "accessDeniedBody": "Kpọtụrụ onye nchịkwa ụka gị ka ị nweta ohere.",
     "stepUpPassword": "Step-up confirmation",
     "stepUpPlaceholder": "Enter your password again for this sensitive action",
     "account": {

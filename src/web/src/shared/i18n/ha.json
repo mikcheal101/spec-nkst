@@ -187,6 +187,8 @@
     "saveConfig": "Ajiye saituna"
   },
   "profile": {
+    "accessDeniedTitle": "An hana shiga",
+    "accessDeniedBody": "Tuntuɓi mai kula da cocinku don samun shiga.",
     "title": "Bayanan Kai",
     "description": "Bayanan kai",
     "tab": {

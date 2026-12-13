@@ -209,6 +209,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedBody": "Contact your church administrator for access.",
     "title": "Kaa aki ga or",
     "description": "Ager a akaa wa",
     "tab": {

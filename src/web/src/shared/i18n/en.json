@@ -245,6 +245,8 @@
     "notFound": "Church not found"
   },
   "profile": {
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedBody": "Contact your church administrator for access.",
     "title": "Profile",
     "description": "Your account information",
     "tab": {

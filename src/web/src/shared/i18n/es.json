@@ -69,6 +69,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "Acceso denegado",
+    "accessDeniedBody": "Contacta con el administrador de tu iglesia para obtener acceso.",
     "stepUpPassword": "Confirmación adicional",
     "stepUpPlaceholder": "Vuelve a introducir tu contraseña para esta acción confidencial",
     "account": {

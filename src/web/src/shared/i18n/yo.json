@@ -69,6 +69,8 @@
     }
   },
   "profile": {
+    "accessDeniedTitle": "A kọ lati wọle",
+    "accessDeniedBody": "Kan oludari ṣọọṣi rẹ fun iwọle.",
     "stepUpPassword": "Step-up confirmation",
     "stepUpPlaceholder": "Enter your password again for this sensitive action",
     "account": {

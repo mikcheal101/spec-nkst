@@ -30,7 +30,6 @@ vi.mock('./pages/ChurchDetail', () => ({ default: () => <div /> }))
 vi.mock('./pages/Notifications', () => ({ default: () => <div /> }))
 vi.mock('./pages/Settings', () => ({ default: () => <div /> }))
 vi.mock('./pages/Profile', () => ({ default: () => <div /> }))
-vi.mock('./pages/Admins', () => ({ default: () => <div /> }))
 vi.mock('./pages/Login', () => ({ default: () => <div data-testid="login" /> }))
 vi.mock('./pages/ForgotPassword', () => ({ default: () => <div /> }))
 vi.mock('./pages/ResetPassword', () => ({ default: () => <div /> }))
@@ -57,33 +56,62 @@ afterEach(() => {
 
 describe('013 route guards (/members)', () => {
   it('reaches /members with only the named MEMBERS:VIEW permission', () => {
-    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'] }
+    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
     renderAt('/members')
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
   it('reaches /members with only MEMBERS:READ and does not regress management users', () => {
-    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'] }
+    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'], roles: ['ADMIN'] }
     renderAt('/members')
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
   it('reaches /members with the legacy can_view_members alias alone', () => {
-    mockUser = { username: 'legacy', permissions: ['can_view_members'] }
+    mockUser = { username: 'legacy', permissions: ['can_view_members'], roles: ['ADMIN'] }
     renderAt('/members')
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
   it('keeps /members/:id on MEMBERS:VIEW and denies a READ-only user', () => {
-    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'] }
+    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'], roles: ['ADMIN'] }
     renderAt('/members/1')
     expect(screen.queryByTestId('person-detail')).not.toBeInTheDocument()
     expect(screen.getByTestId('dashboard')).toBeInTheDocument()
   })
 
   it('allows /members/:id for a MEMBERS:VIEW viewer', () => {
-    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'] }
+    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
     renderAt('/members/1')
     expect(screen.getByTestId('person-detail')).toBeInTheDocument()
+  })
+})
+
+describe('portal role gate and removed admins route', () => {
+  it('blocks a plain member before permission checks with no portal data', () => {
+    mockUser = { username: 'member', permissions: ['MEMBERS:VIEW'], roles: ['MEMBER'] }
+    renderAt('/members')
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('members')).not.toBeInTheDocument()
+  })
+
+  it('admits an elder with the same permission', () => {
+    mockUser = { username: 'elder', permissions: ['MEMBERS:VIEW'], roles: ['ELDER'] }
+    renderAt('/members')
+    expect(screen.getByTestId('members')).toBeInTheDocument()
+  })
+
+  it('admits a deacon through a leadership title alone', () => {
+    mockUser = { username: 'leader', permissions: ['MEMBERS:VIEW'], roles: [], leadershipTitles: ['Usher Lead'] }
+    renderAt('/members')
+    expect(screen.getByTestId('members')).toBeInTheDocument()
+  })
+
+  it('routes /admins to the unknown-route path with no invite feature', () => {
+    mockUser = { username: 'admin', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
+    renderAt('/admins')
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+    expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
   })
 })

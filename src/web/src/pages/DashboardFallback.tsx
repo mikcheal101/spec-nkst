@@ -7,7 +7,16 @@ interface DashboardFallbackProps {
   diagnostics?: unknown
 }
 
-// Shows plain fallback copy. Writes diagnostics to telemetry only.
+// Machine status values the stats UI contract accepts.
+const STATUSES = ['UNAVAILABLE', 'TIMEOUT', 'ERROR', 'DEGRADED']
+
+// Reads machine status from diagnostics. Defaults to UNAVAILABLE.
+function statusOf(diagnostics: unknown): string {
+  const status = (diagnostics as { status?: unknown } | null)?.status
+  return typeof status === 'string' && STATUSES.includes(status) ? status : 'UNAVAILABLE'
+}
+
+// Shows fallback copy. Uses English default until locales add keys. Writes diagnostics to telemetry only.
 export default function DashboardFallback(props: DashboardFallbackProps) {
   const { guidanceKey = 'dashboard.fallbackGuidance', diagnostics } = props
   const { t } = useTranslation()
@@ -15,9 +24,9 @@ export default function DashboardFallback(props: DashboardFallbackProps) {
     if (diagnostics !== undefined) console.error('[dashboard-fallback]', diagnostics)
   }, [diagnostics])
   return (
-    <div role="alert" className={`${alertBase} ${alertVariants.warning} dashboard-fallback stat-card-unavailable`}>
-      <p className="font-medium">{t('dashboard.fallbackUnavailable')}</p>
-      <p className="mt-1">{t(guidanceKey)}</p>
+    <div role="alert" data-status={statusOf(diagnostics)} className={`${alertBase} ${alertVariants.warning} dashboard-fallback stat-card-unavailable`}>
+      <p className="font-medium">{t('dashboard.fallbackUnavailable', { defaultValue: 'Unable to load' })}</p>
+      <p className="mt-1">{t(guidanceKey, { defaultValue: 'Please contact your technical team if this persists.' })}</p>
     </div>
   )
 }

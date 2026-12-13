@@ -44,4 +44,25 @@ describe('DashboardFallback', () => {
       spy.mockRestore()
     }
   })
+
+  it('marks unavailable cards with a machine status', () => {
+    const { container } = render(<DashboardFallback />)
+    expect(container.querySelector('.stat-card-unavailable')).toHaveAttribute('data-status', 'UNAVAILABLE')
+  })
+
+  it('passes the diagnostics status through when valid', () => {
+    for (const status of ['TIMEOUT', 'ERROR', 'DEGRADED']) {
+      const { container, unmount } = render(<DashboardFallback diagnostics={{ status }} />)
+      expect(container.querySelector('.stat-card-unavailable')).toHaveAttribute('data-status', status)
+      unmount()
+    }
+  })
+
+  it('defaults unknown or available states to unavailable', () => {
+    for (const diagnostics of [{ status: 'AVAILABLE' }, { status: 'BOGUS' }, null]) {
+      const { container, unmount } = render(<DashboardFallback diagnostics={diagnostics} />)
+      expect(container.querySelector('.stat-card-unavailable')).toHaveAttribute('data-status', 'UNAVAILABLE')
+      unmount()
+    }
+  })
 })

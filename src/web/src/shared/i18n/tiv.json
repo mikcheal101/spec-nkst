@@ -308,6 +308,7 @@
     "expiredGuidance": "Zan civir uor u nengen akaa hemen paswodi ipu u iyol uhar, man zenden a uhar.",
     "notEligible": "Akaunt ne ka zenden ga. Civi uor u nengen akaa.",
     "signInAgain": "Paswodi u ne gema, kpa uka zenden uhar ga. Zenden ken paswodi ipu.",
+ "signInAgainAction": "Zenden ken paswodi ipu",
     "genericError": "Uka gema paswodi ga. Nenge a uhar.",
     "submit": "Gema paswodi",
     "submitting": "A gema…",

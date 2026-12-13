@@ -308,6 +308,7 @@
     "expiredGuidance": "Tuntuɓi mai gudanarwa don sabuwar takardar shaidar amfani ɗaya, sannan sake shiga.",
     "notEligible": "Wannan asusu ba ya iya shiga. Tuntuɓi mai gudanarwa.",
     "signInAgain": "Kalmar sirrinka ta canza, amma ba a iya sabunta zaman ba. Sake shiga da sabuwar kalmar.",
+ "signInAgainAction": "Shiga da sabuwar kalmar sirri",
     "genericError": "Ba a iya sabunta kalmar sirri ba. Sake gwadawa.",
     "submit": "Sabunta kalmar sirri",
     "submitting": "Ana sabuntawa…",

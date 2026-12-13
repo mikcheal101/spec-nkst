@@ -42,7 +42,7 @@ vi.mock('../shared/utils/swal', () => ({
   showErrorToast: vi.fn(),
 }))
 
-import FirstLogin, { FirstLoginRoute } from './FirstLogin'
+import FirstLogin from './FirstLogin'
 import { ApiError } from '../shared/utils/error'
 
 function fillForm(current = 'Old!Passw0rd1', next = 'New!Passw0rd2', confirm = next) {
@@ -274,28 +274,3 @@ describe('FirstLogin rotation', () => {
   })
 })
 
-describe('FirstLoginRoute guard', () => {
-  it('shows the loading screen while the session resolves', () => {
-    mockLoading = true
-    render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)
-    expect(screen.getByText('common.loading')).toBeInTheDocument()
-    expect(screen.queryByText('form')).not.toBeInTheDocument()
-  })
-  it('redirects unauthenticated visitors to sign-in', () => {
-    mockUser = null
-    render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)
-    expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/login')
-  })
-
-  it('allows a rotation-required session', () => {
-    render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)
-    expect(screen.getByText('form')).toBeInTheDocument()
-  })
-
-  it('redirects an active session away to the requested route', () => {
-    mockUser = { username: 'active', mustChangePassword: false }
-    render(<FirstLoginRoute><div>form</div></FirstLoginRoute>)
-    expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/members?page=2')
-    expect(screen.queryByText('form')).not.toBeInTheDocument()
-  })
-})

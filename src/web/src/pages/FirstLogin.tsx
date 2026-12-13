@@ -1,45 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useFirstLoginChangePassword } from '../hooks/useSecurityState'
-import { ApiError } from '../shared/utils/error'
-import { showErrorToast } from '../shared/utils/swal'
 import AuthLayout from '../components/AuthLayout'
-import LoadingScreen from '../shared/components/LoadingScreen'
+import { requestedRoute, FirstLoginRoute } from './FirstLoginRoute'
+import { submitRotationForm } from './FirstLoginSubmit'
 
-interface FirstLoginLocationState {
-  from?: string
-}
+export { FirstLoginRoute }
 
-const VIOLATION_KEYS = [
-  'TOO_SHORT',
-  'MISSING_UPPER',
-  'MISSING_LOWER',
-  'MISSING_NUMBER',
-  'MISSING_SYMBOL',
-  'COMMON_PASSWORD',
-  'SAME_AS_CURRENT',
-  'CONTAINS_IDENTITY',
-  'MISMATCH',
-] as const
-
-function requestedRoute(state: unknown): string {
-  const from = (state as FirstLoginLocationState | null)?.from
-  return from && from !== '/first-login' ? from : '/dashboard'
-}
-
-/** Route guard: a rotation-required session can reach only this page. */
-export function FirstLoginRoute({ children }: { children: React.ReactNode }) {
-  const { t } = useTranslation()
-  const { user, loading } = useAuth()
-  const location = useLocation()
-  const target = requestedRoute(location.state)
-  if (loading) return <LoadingScreen message={t('common.loading')} />
-  if (!user) return <Navigate to="/login" replace />
-  if (!user.mustChangePassword) return <Navigate to={target} replace />
-  return <>{children}</>
-}
+const ALERT = 'rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger'
+const ACTION = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong w-full'
 
 export default function FirstLogin() {
   const { t } = useTranslation()
@@ -53,62 +24,39 @@ export default function FirstLogin() {
   const [violations, setViolations] = useState<string[]>([])
   const [error, setError] = useState('')
   const [expired, setExpired] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const target = requestedRoute(location.state)
 
+  /** Recovery is idempotent: empty tokens are safe and repeat taps no-op. */
+  function handleSignInAgain() {
+    localStorage.removeItem('accessToken')
+    localStorage.removeItem('refreshToken')
+    navigate('/login', { replace: true })
+  }
+
+  function handleSignOut() {
+    void logout()
+    navigate('/login', { replace: true })
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    setError('')
-    setViolations([])
-    setExpired(false)
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setError(t('firstLogin.requiredFields'))
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setViolations([t('firstLogin.violations.MISMATCH')])
-      return
-    }
-
     setSubmitting(true)
     try {
-      await mutation.mutateAsync({ currentPassword, newPassword, confirmPassword })
-      // Rotation revokes the temporary session. Sign in again with the new credential so
-      // the freshly minted claims reflect the active state, then resume the requested route.
-      const loginError = await login(user?.username || '', newPassword, { reload: false })
-      if (loginError) {
-        showErrorToast(loginError)
-        setError(t('firstLogin.signInAgain'))
-        return
-      }
-      navigate(target, { replace: true })
-    } catch (err) {
-      const apiError = err instanceof ApiError ? err : null
-      const code = apiError?.code
-      if (code === 'AUTH_TEMPORARY_CREDENTIAL_EXPIRED') {
-        setExpired(true)
-        setError(t('firstLogin.expired'))
-        return
-      }
-      if (code === 'AUTH_ACCOUNT_NOT_ELIGIBLE') {
-        setError(t('firstLogin.notEligible'))
-        return
-      }
-      const rawViolations = apiError?.details?.violations
-      if (Array.isArray(rawViolations) && rawViolations.length > 0) {
-        setViolations(rawViolations.map((item) => {
-          const violation = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
-          const violationCode = typeof violation.code === 'string' ? violation.code : ''
-          const key = VIOLATION_KEYS.includes(violationCode as typeof VIOLATION_KEYS[number])
-            ? `firstLogin.violations.${violationCode}`
-            : null
-          return key ? t(key) : (typeof violation.message === 'string' ? violation.message : t('firstLogin.violations.UNKNOWN'))
-        }))
-        return
-      }
-      setError(apiError?.message || t('firstLogin.genericError'))
+      const outcome = await submitRotationForm(currentPassword, newPassword, confirmPassword, {
+        username: user?.username || '',
+        target,
+        rotate: (data) => mutation.mutateAsync(data),
+        relogin: login,
+        navigate,
+        t,
+      })
+      setError(outcome.error)
+      setViolations(outcome.violations)
+      setExpired(outcome.expired)
+      setRefreshFailed(outcome.refreshFailed)
     } finally {
       setSubmitting(false)
     }
@@ -158,25 +106,34 @@ export default function FirstLogin() {
         <p className="text-xs text-ink-muted" id="password-policy">{t('firstLogin.policy')}</p>
 
         {expired && (
-          <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">
+          <div className={ALERT} role="alert">
             <strong>{t('firstLogin.expiredTitle')}</strong>
             <p>{t('firstLogin.expiredGuidance')}</p>
           </div>
         )}
-        {!expired && error && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">{error}</div>}
+        {!expired && error && (
+          <div className={ALERT} role="alert">
+            <p>{error}</p>
+            {refreshFailed && (
+              <button type="button" onClick={handleSignInAgain} className={`${ACTION} mt-3`}>
+                {t('firstLogin.signInAgainAction')}
+              </button>
+            )}
+          </div>
+        )}
         {violations.length > 0 && (
-          <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error" role="alert">
+          <div className={ALERT} role="alert">
             <ul className="space-y-2">
               {violations.map((violation, index) => <li key={`${violation}-${index}`}>{violation}</li>)}
             </ul>
           </div>
         )}
 
-        <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong w-full" disabled={submitting || mutation.isPending}>
+        <button type="submit" className={ACTION} disabled={submitting || mutation.isPending}>
           {submitting || mutation.isPending ? t('firstLogin.submitting') : t('firstLogin.submit')}
         </button>
         <div className="text-right text-sm">
-          <button type="button" className="border-transparent bg-transparent px-0 text-info underline-offset-2 hover:underline" onClick={() => void logout()}>
+          <button type="button" className="border-transparent bg-transparent px-0 text-info underline-offset-2 hover:underline" onClick={handleSignOut}>
             {t('firstLogin.signOut')}
           </button>
         </div>

@@ -48,17 +48,16 @@ export function MemberRowButtons(props: RowButtonProps) {
     : 'inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink btn-icon'
   return (
     <>
-      <button tabIndex={0} className={base} data-tooltip="View" aria-label="View" onClick={props.onView}>
+      <button className={base} data-tooltip="View" aria-label="View" onClick={props.onView}>
         <EyeIcon size={15} />
       </button>
       {props.canEditRow && (
-        <button tabIndex={0} className={base} data-tooltip="Edit" aria-label="Edit" onClick={props.onEdit}>
+        <button className={base} data-tooltip="Edit" aria-label="Edit" onClick={props.onEdit}>
           <EditIcon size={14} />
         </button>
       )}
       {props.canMakeAdminRow && (
         <button
-          tabIndex={0}
           className={base}
           data-tooltip={props.isAdmin ? 'Church admin' : 'Make admin'} aria-label={props.isAdmin ? 'Church admin' : 'Make admin'}
           style={{
@@ -76,7 +75,7 @@ export function MemberRowButtons(props: RowButtonProps) {
       )}
       {props.canDeleteRow && (
         <button
-          tabIndex={0} data-tooltip="Delete" aria-label="Delete"
+          data-tooltip="Delete" aria-label="Delete"
           className={`${base} border-danger/30 text-danger hover:bg-danger-surface`}
           onClick={props.onDelete}
         >

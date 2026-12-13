@@ -220,10 +220,11 @@ describe('Dashboard', () => {
         availability: { members: { status: 'UNAVAILABLE', reason: 'PROVIDER_TIMEOUT', value: 0 } },
       }) as any)
       const { container } = render(<Dashboard />)
-      const logged = errors.some((args) => args.some((arg) =>
-        typeof arg === 'object' && arg !== null && 'reason' in arg &&
-        (arg as { reason: unknown }).reason === 'PROVIDER_TIMEOUT'))
-      expect(logged).toBe(true)
+      const loggedStatus = errors.some((args) => args.some((arg) => arg === 'UNAVAILABLE'))
+      expect(loggedStatus).toBe(true)
+      const loggedReason = errors.some((args) => args.some((arg) =>
+        typeof arg === 'object' && arg !== null && 'reason' in arg))
+      expect(loggedReason).toBe(false)
       expect((container.textContent ?? '')).not.toContain('PROVIDER_TIMEOUT')
     } finally {
       console.error = original

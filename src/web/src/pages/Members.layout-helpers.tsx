@@ -24,6 +24,7 @@ export async function renderPopulated() {
   await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })
 }
 
+// TEST-ONLY stub: canned create response for layout tests.
 export function issuedResponse(overrides: Record<string, unknown> = {}) {
   return {
     id: 99, firstName: 'New', lastName: 'Member', tel: '08012345678', gender: 'MALE',

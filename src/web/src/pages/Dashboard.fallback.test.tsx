@@ -20,7 +20,7 @@ describe('DashboardFallback', () => {
     expect(screen.queryByText('dashboard.fallbackGuidance')).not.toBeInTheDocument()
   })
 
-  it('sends diagnostics to telemetry and hides them from text', () => {
+  it('sends only the status word to telemetry and hides details from text', () => {
     const errors: unknown[][] = []
     const original = console.error
     console.error = (...args: unknown[]) => { errors.push(args) }
@@ -28,8 +28,26 @@ describe('DashboardFallback', () => {
       const diagnostics = { name: 'members', reason: 'PROVIDER_TIMEOUT' }
       const { container } = render(<DashboardFallback diagnostics={diagnostics} />)
       expect(errors.length).toBeGreaterThan(0)
-      expect(errors[0]?.[1]).toEqual(diagnostics)
+      expect(errors[0]?.[1]).toBe('UNAVAILABLE')
       expect(container.textContent ?? '').not.toContain('PROVIDER_TIMEOUT')
+    } finally {
+      console.error = original
+    }
+  })
+
+  it('never leaks diagnostic secrets to telemetry or the DOM', () => {
+    const errors: unknown[][] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { errors.push(args) }
+    try {
+      const secret = 'sk-live-secret-token-9f31'
+      const { container } = render(
+        <DashboardFallback diagnostics={{ status: 'ERROR', token: secret, detail: secret }} />,
+      )
+      expect(errors[0]?.[1]).toBe('ERROR')
+      expect(JSON.stringify(errors)).not.toContain(secret)
+      expect(container.textContent ?? '').not.toContain(secret)
+      expect(container.querySelector('.stat-card-unavailable')).toHaveAttribute('data-status', 'ERROR')
     } finally {
       console.error = original
     }

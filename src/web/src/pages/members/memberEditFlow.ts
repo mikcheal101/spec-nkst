@@ -1,7 +1,7 @@
 import toast from 'react-hot-toast'
 import { getMemberApiErrorCode, getMemberChurchError, type Person } from '../../services/api'
 import type { MemberFormData } from './memberTypes'
-import { buildMemberPayload } from './memberUtils'
+import { buildMemberPayload, getBaptised } from './memberUtils'
 
 export interface EditFlowDeps {
   editing: Person | null
@@ -25,7 +25,8 @@ export async function submitMemberEdit(deps: EditFlowDeps): Promise<void> {
   deps.guard.current = true
   deps.setSubmitting(true)
   try {
-    await deps.update(deps.editing.id, buildMemberPayload(deps.form) as Partial<Person>)
+    const clearBaptism = getBaptised(deps.editing) && !deps.form.isBaptised
+    await deps.update(deps.editing.id, buildMemberPayload(deps.form, { clearBaptism }) as Partial<Person>)
     toast.success(deps.t('members.updateSuccess'))
     deps.setShowForm(false)
   } catch (err) {

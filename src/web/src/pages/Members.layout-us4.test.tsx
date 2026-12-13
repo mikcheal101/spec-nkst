@@ -214,7 +214,7 @@ describe('Members layout (US4)', () => {
     }
   })
 
-  it('aligns the active pagination button to the accent token (T014)', async () => {
+  it('shows the active page button in the accent color', async () => {
     await renderPopulated()
     const active = document.querySelector('.pagination .btn-primary') as HTMLElement
     expect(active).toBeInTheDocument()

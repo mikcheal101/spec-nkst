@@ -16,12 +16,12 @@ function statusOf(diagnostics: unknown): string {
   return typeof status === 'string' && STATUSES.includes(status) ? status : 'UNAVAILABLE'
 }
 
-// Shows fallback copy. Uses English default until locales add keys. Writes diagnostics to telemetry only.
+// Shows fallback copy. Uses English default until locales add keys. Logs only the status word.
 export default function DashboardFallback(props: DashboardFallbackProps) {
   const { guidanceKey = 'dashboard.fallbackGuidance', diagnostics } = props
   const { t } = useTranslation()
   useEffect(() => {
-    if (diagnostics !== undefined) console.error('[dashboard-fallback]', diagnostics)
+    if (diagnostics !== undefined) console.error('[dashboard-fallback]', statusOf(diagnostics))
   }, [diagnostics])
   return (
     <div role="alert" data-status={statusOf(diagnostics)} className={`${alertBase} ${alertVariants.warning} dashboard-fallback stat-card-unavailable`}>

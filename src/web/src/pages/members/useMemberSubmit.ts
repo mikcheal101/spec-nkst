@@ -87,7 +87,7 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
 
   async function submitCreate(): Promise<void> {
     if (reconcileBeforeRetryRef.current) {
-      const existing = await findExistingMemberByPhone(deps.form.tel)
+      const existing = await findExistingMemberByPhone(deps.form.tel, deps.form.churchId)
       reconcileBeforeRetryRef.current = false
       if (existing) {
         recoverTimedOutMember(existing)
@@ -136,7 +136,7 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
       await submitCreate()
     } catch (err) {
       if (looksLikeTimedOutCreate(err)) {
-        const existing = await findExistingMemberByPhone(deps.form.tel)
+        const existing = await findExistingMemberByPhone(deps.form.tel, deps.form.churchId)
         if (existing) {
           reconcileBeforeRetryRef.current = false
           recoverTimedOutMember(existing)

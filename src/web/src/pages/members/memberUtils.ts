@@ -47,7 +47,7 @@ export function validateCreateForm(form: MemberFormData, msg: CreateFormMessages
   return errors
 }
 
-export function buildMemberPayload(form: MemberFormData): Record<string, unknown> {
+export function buildMemberPayload(form: MemberFormData, opts?: { clearBaptism?: boolean }): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     firstName: form.firstName,
     lastName: form.lastName,
@@ -66,6 +66,13 @@ export function buildMemberPayload(form: MemberFormData): Record<string, unknown
     payload.bibleVerse = form.bibleVerse || null
     payload.baptisedBy = form.baptisedBy || null
     payload.remark = form.remark || null
+  } else if (opts?.clearBaptism) {
+    payload.serialNumber = null
+    payload.dateOfBaptism = null
+    payload.worshipCenter = null
+    payload.bibleVerse = null
+    payload.baptisedBy = null
+    payload.remark = null
   }
   return payload
 }

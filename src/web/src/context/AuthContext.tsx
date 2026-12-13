@@ -12,6 +12,8 @@ interface AuthContextType {
   hasPermission: (required: string | string[]) => boolean
   refreshPermissions: () => Promise<void>
   updateProfileContext: (profile: Partial<User>) => void
+  /** Drop stored tokens and in-memory user so guards settle on login. */
+  clearSession: () => void
   /** Re-mint the session after first-login rotation so the new claims take effect. */
   refreshSession: () => Promise<boolean>
 }
@@ -51,15 +53,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  /** Idempotent local sign-out; empty storage stays safe. */
+  const clearSession = useCallback(() => {
+    clearTokens()
+    setUser(null)
+  }, [])
+
   useEffect(() => {
     const handler = () => {
-      clearTokens()
-      setUser(null)
+      clearSession()
       window.location.href = '/login'
     }
     window.addEventListener('auth:unauthorized', handler)
     return () => window.removeEventListener('auth:unauthorized', handler)
-  }, [])
+  }, [clearSession])
 
   useEffect(() => {
     if (user) void refreshPermissions()
@@ -130,15 +137,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const accessToken = localStorage.getItem('accessToken') || ''
     const refreshToken = localStorage.getItem('refreshToken') || ''
     // Clear local state first so redirect never waits on the network.
-    clearTokens()
-    setUser(null)
+    clearSession()
     window.location.href = '/login'
     try {
       await logoutMut.mutateAsync({ accessToken, refreshToken })
     } catch {
       // Best-effort server logout: local tokens are already cleared.
     }
-  }, [logoutMut])
+  }, [logoutMut, clearSession])
 
   const hasPermission = useCallback((required: string | string[]) => hasPerm(user?.permissions, required), [user])
   const updateProfileContext = useCallback((profile: Partial<User>) => {
@@ -146,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission, refreshPermissions, updateProfileContext, refreshSession }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission, refreshPermissions, updateProfileContext, refreshSession, clearSession }}>
       {children}
     </AuthContext.Provider>
   )

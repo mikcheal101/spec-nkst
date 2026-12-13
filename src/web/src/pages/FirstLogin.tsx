@@ -14,7 +14,7 @@ const ACTION = 'inline-flex items-center justify-center gap-1.5 rounded-md borde
 
 export default function FirstLogin() {
   const { t } = useTranslation()
-  const { user, login, logout } = useAuth()
+  const { user, login, logout, clearSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const mutation = useFirstLoginChangePassword()
@@ -31,6 +31,7 @@ export default function FirstLogin() {
 
   /** Recovery is idempotent: empty tokens are safe and repeat taps no-op. */
   function handleSignInAgain() {
+    clearSession()
     localStorage.removeItem('accessToken')
     localStorage.removeItem('refreshToken')
     navigate('/login', { replace: true })

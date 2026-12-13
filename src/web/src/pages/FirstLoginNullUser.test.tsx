@@ -20,12 +20,14 @@ vi.mock('../hooks/useSecurityState', () => ({
 
 const mockLogin = vi.fn()
 const mockLogout = vi.fn()
+const mockClearSession = vi.fn()
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     user: null,
     loading: false,
     login: mockLogin,
     logout: mockLogout,
+    clearSession: mockClearSession,
     hasPermission: () => false,
     refreshPermissions: vi.fn(),
   }),

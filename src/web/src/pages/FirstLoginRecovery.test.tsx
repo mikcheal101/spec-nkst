@@ -20,12 +20,14 @@ vi.mock('../hooks/useSecurityState', () => ({
 
 const mockLogin = vi.fn()
 const mockLogout = vi.fn()
+const mockClearSession = vi.fn()
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({
     user: { username: 'temporary-user', mustChangePassword: true },
     loading: false,
     login: mockLogin,
     logout: mockLogout,
+    clearSession: mockClearSession,
     hasPermission: () => false,
     refreshPermissions: vi.fn(),
   }),
@@ -92,6 +94,7 @@ describe('FirstLogin refresh-failure recovery', () => {
     await user.click(action)
     expect(localStorage.getItem('accessToken')).toBeNull()
     expect(localStorage.getItem('refreshToken')).toBeNull()
+    expect(mockClearSession).toHaveBeenCalled()
     expect(mockNavigate).toHaveBeenCalledWith('/login', { replace: true })
   })
 

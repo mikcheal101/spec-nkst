@@ -53,6 +53,8 @@ public class UpdateAnnouncementRequest {
 
     public static class LenientLocalDateTime extends ValueDeserializer<LocalDateTime> {
 
+        private static final org.slf4j.Logger LOG =
+                org.slf4j.LoggerFactory.getLogger(LenientLocalDateTime.class);
         private static final DateTimeFormatter SPACE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         private static final long EPOCH_MILLIS_LIMIT = 1_000_000_000_000L;
 
@@ -92,7 +94,9 @@ public class UpdateAnnouncementRequest {
 
         private LocalDateTime parseSpace(String value) {
             try {
-                return LocalDateTime.parse(value, SPACE_FORMAT);
+                LocalDateTime parsed = LocalDateTime.parse(value, SPACE_FORMAT);
+                LOG.warn("Lenient date parse used space format for input: {}", value);
+                return parsed;
             } catch (DateTimeParseException notSpace) {
                 return null;
             }
@@ -104,6 +108,7 @@ public class UpdateAnnouncementRequest {
                 Instant instant = Math.abs(epoch) >= EPOCH_MILLIS_LIMIT
                         ? Instant.ofEpochMilli(epoch)
                         : Instant.ofEpochSecond(epoch);
+                LOG.warn("Lenient date parse used epoch format for input: {}", value);
                 return LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
             } catch (NumberFormatException notEpoch) {
                 return null;

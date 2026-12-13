@@ -19,4 +19,5 @@ public class AnnouncementResponse {
     private LocalDateTime expiresAt;
     private String audience;
     private boolean eligibleStandard;
+    private java.util.List<String> rolesAllowed;
 }

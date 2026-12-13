@@ -54,6 +54,7 @@ class AnnouncementCreateHttpContractTest {
                 .title("Portal launch")
                 .content("Doors open at nine")
                 .priority(Priority.HIGH.name())
+                .rolesAllowed(java.util.List.of("MEMBER", "ADMIN"))
                 .expiresAt(LocalDateTime.of(2027, 1, 31, 10, 0))
                 .build();
     }
@@ -71,7 +72,9 @@ class AnnouncementCreateHttpContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(11));
+                .andExpect(jsonPath("$.id").value(11))
+                .andExpect(jsonPath("$.rolesAllowed[0]").value("MEMBER"))
+                .andExpect(jsonPath("$.rolesAllowed[1]").value("ADMIN"));
 
         verify(announcementService).createAnnouncement(any(), any());
     }

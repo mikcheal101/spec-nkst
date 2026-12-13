@@ -80,7 +80,8 @@ class AnnouncementServiceScopeTest {
     @Test
     void fetchAnnouncements_filtersToScopedChurchesForNonSuperAdmin() {
         var auth = new UsernamePasswordAuthenticationToken("u", "n",
-                List.of(new SimpleGrantedAuthority("TIER_GUEST")));
+                List.of(new SimpleGrantedAuthority("TIER_GUEST"),
+                        new SimpleGrantedAuthority("ROLE_MEMBER")));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(scopeService.isSuperAdmin(auth)).thenReturn(false);
         when(scopeService.scopedChurchIds(auth)).thenReturn(List.of(1L));

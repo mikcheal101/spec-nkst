@@ -53,14 +53,14 @@ class CommunicantAudienceGuardTest {
     @Test
     void verifiedCommunicantPasses() {
         assertThatCode(() -> guard.requireVisible(
-                item(Audience.COMMUNICANT_ONLY), auth("TIER_VERIFIED_COMMUNICANT")))
+                item(Audience.COMMUNICANT_ONLY), auth("TIER_VERIFIED_COMMUNICANT", "ROLE_MEMBER")))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void standardMemberIsDenied() {
         assertThatThrownBy(() -> guard.requireVisible(
-                item(Audience.COMMUNICANT_ONLY), auth("TIER_STANDARD_MEMBER")))
+                item(Audience.COMMUNICANT_ONLY), auth("TIER_STANDARD_MEMBER", "ROLE_MEMBER")))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access denied");
     }
@@ -68,7 +68,7 @@ class CommunicantAudienceGuardTest {
     @Test
     void guestIsDenied() {
         assertThatThrownBy(() -> guard.requireVisible(
-                item(Audience.COMMUNICANT_ONLY), auth("TIER_GUEST")))
+                item(Audience.COMMUNICANT_ONLY), auth("TIER_GUEST", "ROLE_MEMBER")))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access denied");
     }
@@ -76,14 +76,22 @@ class CommunicantAudienceGuardTest {
     @Test
     void suspendedVerifiedIsDenied() {
         assertThatThrownBy(() -> guard.requireVisible(item(Audience.COMMUNICANT_ONLY),
-                auth("TIER_VERIFIED_COMMUNICANT", "SUSPENDED")))
+                auth("TIER_VERIFIED_COMMUNICANT", "SUSPENDED", "ROLE_MEMBER")))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access denied");
     }
 
     @Test
     void nullItemDeniesClosed() {
-        assertThatThrownBy(() -> guard.requireVisible(null, auth("TIER_VERIFIED_COMMUNICANT")))
+        assertThatThrownBy(() -> guard.requireVisible(null, auth("TIER_VERIFIED_COMMUNICANT", "ROLE_MEMBER")))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessage("Access denied");
+    }
+
+    @Test
+    void roleMismatchDeniesClosed() {
+        assertThatThrownBy(() -> guard.requireVisible(
+                item(Audience.ALL), auth("TIER_STANDARD_MEMBER", "ROLE_OTHER")))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessage("Access denied");
     }

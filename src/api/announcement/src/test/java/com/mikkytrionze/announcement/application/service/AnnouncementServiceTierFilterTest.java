@@ -70,9 +70,23 @@ class AnnouncementServiceTierFilterTest {
                 .build();
     }
 
+    private Announcement open(long id, long churchId) {
+        return Announcement.builder()
+                .id(id)
+                .churchId(churchId)
+                .churchName("C" + churchId + "-" + id)
+                .title("title-" + id)
+                .content("content")
+                .priority(Priority.LOW)
+                .expiresAt(LocalDateTime.of(2026, 12, 31, 10, 0))
+                .audience(Audience.ALL)
+                .eligibleStandard(false)
+                .build();
+    }
+
     @Test
     void fetchDelegatesScopeAndAudienceToTheDatabaseQuery() {
-        Authentication authentication = auth("TIER_STANDARD_MEMBER");
+        Authentication authentication = auth("TIER_STANDARD_MEMBER", "ROLE_MEMBER");
         var pageable = PageRequest.of(0, 20);
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
@@ -106,7 +120,9 @@ class AnnouncementServiceTierFilterTest {
         Authentication authentication = auth("TIER_GUEST");
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
-        when(repository.countVisible(eq(List.of(1L)), eq(false), eq(false))).thenReturn(4L);
+        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any()))
+                .thenReturn(new PageImpl<>(List.of(
+                        open(1L, 1L), open(2L, 1L), open(3L, 1L), open(4L, 1L))));
 
         assertThat(service.countVisible(authentication)).isEqualTo(4L);
         verify(repository, never()).countByChurchIdIn(any());
@@ -119,6 +135,6 @@ class AnnouncementServiceTierFilterTest {
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
 
         assertThat(service.countVisible(authentication)).isZero();
-        verify(repository, never()).countVisible(any(), any(Boolean.class), any(Boolean.class));
+        verify(repository, never()).findVisible(any(), any(Boolean.class), any(Boolean.class), any());
     }
 }

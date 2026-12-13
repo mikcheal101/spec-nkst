@@ -13,6 +13,7 @@ import com.mikkytrionze.announcement.api.request.UpdateAnnouncementRequest;
 import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
+import com.mikkytrionze.announcement.domain.model.Audience;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
@@ -56,7 +57,9 @@ class AnnouncementServiceImplTest {
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
                 resolver, filter, guard);
-        authentication = new UsernamePasswordAuthenticationToken("user", "n/a", List.of());
+        authentication = new UsernamePasswordAuthenticationToken("user", "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_MEMBER"),
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
@@ -212,6 +215,27 @@ class AnnouncementServiceImplTest {
     }
 
     @Test
+    void updateKeepsStoredOptionalsWhenRequestOmitsThem() {
+        Announcement existing = announcement(1L, 1L);
+        existing.setAudience(Audience.TARGETED);
+        existing.setEligibleStandard(true);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(scopeService.canAccessChurch(authentication, 1L)).thenReturn(true);
+        when(repository.save(any(Announcement.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        UpdateAnnouncementRequest request = UpdateAnnouncementRequest.builder()
+                .title("kept-title").content("kept-content").priority(Priority.LOW)
+                .expiresAt(LocalDateTime.of(2027, 1, 1, 10, 0))
+                .build();
+
+        var response = service.updateAnnouncement(1L, request, authentication);
+
+        assertThat(existing.getRolesAllowed()).containsExactly("MEMBER");
+        assertThat(existing.getAudience()).isEqualTo(Audience.TARGETED);
+        assertThat(existing.isEligibleStandard()).isTrue();
+        assertThat(response.getTitle()).isEqualTo("kept-title");
+    }
+
+    @Test
     void deleteSoftDeletesAndRejectsMissingOrOutOfScopeRecords() {
         Announcement existing = announcement(1L, 1L);
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
@@ -243,7 +267,8 @@ class AnnouncementServiceImplTest {
         assertThat(service.countVisible(authentication)).isZero();
 
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L, 2L));
-        when(repository.countVisible(any(), any(Boolean.class), any(Boolean.class))).thenReturn(2L);
+        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any()))
+                .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L), announcement(2L, 2L))));
         assertThat(service.countVisible(authentication)).isEqualTo(2L);
     }
 }

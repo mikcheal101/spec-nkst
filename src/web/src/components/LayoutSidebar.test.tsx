@@ -19,6 +19,9 @@ vi.mock('./GlobalSearch', () => ({
 }))
 
 import Layout from './Layout'
+import LayoutSidebar from './LayoutSidebar'
+import { navItems } from './LayoutNav'
+import { createRef } from 'react'
 
 function readCss(name: string): string {
   const cands = [
@@ -77,5 +80,28 @@ describe('Layout sidebar glow', () => {
     expect(link).toBeTruthy()
     expect(link!.classList.contains('sidebar-glow')).toBe(true)
     expect(link!.classList.contains('no-underline')).toBe(true)
+  })
+
+  it('hides the closed drawer from clipping checks below desktop', () => {
+    render(
+      <MemoryRouter>
+        <LayoutSidebar open={false} items={navItems} label={(k) => k} logoutLabel="auth.logout" sidebarRef={createRef<HTMLElement>()} onNavigate={() => {}} onLogout={() => {}} />
+      </MemoryRouter>,
+    )
+    const aside = document.getElementById('app-sidebar')
+    expect(aside).toHaveClass('invisible')
+    expect(aside).toHaveClass('-translate-x-full')
+    expect(aside).toHaveClass('lg:visible')
+  })
+
+  it('shows the open drawer above the page content', () => {
+    render(
+      <MemoryRouter>
+        <LayoutSidebar open={true} items={navItems} label={(k) => k} logoutLabel="auth.logout" sidebarRef={createRef<HTMLElement>()} onNavigate={() => {}} onLogout={() => {}} />
+      </MemoryRouter>,
+    )
+    const aside = document.getElementById('app-sidebar')
+    expect(aside).toHaveClass('visible')
+    expect(aside).toHaveClass('translate-x-0')
   })
 })

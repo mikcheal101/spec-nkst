@@ -15,7 +15,7 @@ export default function LayoutSidebar({ open, items, label, logoutLabel, sidebar
   onLogout: () => void
 }) {
   return (
-    <aside ref={sidebarRef} id="app-sidebar" tabIndex={-1} className={`sidebar fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-nav text-nav-text shadow-raised transition-transform focus:outline-none lg:static lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+    <aside ref={sidebarRef} id="app-sidebar" tabIndex={-1} className={`sidebar fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-nav text-nav-text shadow-raised transition-[transform,visibility] focus:outline-none lg:static lg:translate-x-0 lg:visible ${open ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}>
       <div className="sidebar-brand border-b border-white/10 px-5 py-6 text-center">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-white text-2xl text-nav shadow-raised">
           <BrandCrossIcon size={24} />

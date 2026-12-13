@@ -18,9 +18,9 @@ hooks:
   - extension: git
     command: speckit.git.feature
     enabled: true
-    optional: false
+    optional: true
     priority: 10
-    prompt: Create feature branch before specification
+    prompt: Execute speckit.git.feature?
     description: Create feature branch before specification
     condition: null
   before_clarify:

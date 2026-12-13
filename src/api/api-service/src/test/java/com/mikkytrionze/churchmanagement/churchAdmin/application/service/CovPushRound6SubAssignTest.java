@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * T081 Round 6: pins the two reachable {@code isWithinTargetSubtree} null-id
@@ -54,11 +55,11 @@ class CovPushRound6SubAssignTest {
                 .thenReturn(Optional.of(child), Optional.of(idLessTarget));
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(assignee));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 
@@ -70,11 +71,11 @@ class CovPushRound6SubAssignTest {
         when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(stray));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 

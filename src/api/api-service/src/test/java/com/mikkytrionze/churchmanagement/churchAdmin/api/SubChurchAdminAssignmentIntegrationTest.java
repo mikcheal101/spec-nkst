@@ -265,13 +265,13 @@ class SubChurchAdminAssignmentIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new SubChurchAdminAssignmentRequest(outsideMember.getUserId(), "outside subtree"))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Assignee must belong to the target church hierarchy/subtree"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AUTHZ_FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value("Access denied"));
 
         assertThat(assignmentRepository.findAll()).isEmpty();
         assertThat(assignmentAuditRepository.findAll()).hasSize(1);
-        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "ASSIGNEE_INELIGIBLE").hasSize(1);
+        auditsMatching(sub.getId(), "ASSIGN", "FAILURE", "AUTHZ_FORBIDDEN").hasSize(1);
         assertThat(outboxRowCount()).isZero();
         verifyNoInteractions(churchAdminEventPublisher);
     }

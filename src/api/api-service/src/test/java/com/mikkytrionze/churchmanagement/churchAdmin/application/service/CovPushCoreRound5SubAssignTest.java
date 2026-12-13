@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * T081 Round 5: reachable partials in {@link SubChurchAdminAssignmentServiceImpl}
@@ -67,11 +68,11 @@ class CovPushCoreRound5SubAssignTest {
         when(churchRepository.findById(2L)).thenReturn(Optional.of(child));
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(churchless));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 
@@ -87,11 +88,11 @@ class CovPushCoreRound5SubAssignTest {
         });
         when(memberRepository.findByUserId(100L)).thenReturn(Optional.of(assignee));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(100L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 
@@ -106,11 +107,11 @@ class CovPushCoreRound5SubAssignTest {
         when(churchRepository.findById(99L)).thenReturn(Optional.empty());
         when(memberRepository.findByUserId(102L)).thenReturn(Optional.of(looped));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(102L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 
@@ -124,11 +125,11 @@ class CovPushCoreRound5SubAssignTest {
         when(churchRepository.findById(10L)).thenReturn(Optional.of(sideA));
         when(memberRepository.findByUserId(102L)).thenReturn(Optional.of(stray));
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
                 () -> service.assign(2L, new SubChurchAdminAssignmentRequest(102L, "r")));
 
-        assertEquals("Assignee must belong to the target church hierarchy/subtree", ex.getMessage());
-        verifyFailure("ASSIGN", "ASSIGNEE_INELIGIBLE");
+        assertEquals("Assignee is outside the target church scope", ex.getMessage());
+        verifyFailure("ASSIGN", "AUTHZ_FORBIDDEN");
         verifyNoInteractions(assignmentRepository, churchAdminEventOutbox);
     }
 

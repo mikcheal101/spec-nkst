@@ -51,6 +51,7 @@ public class MemberUpdateSupport {
     }
 
     MemberResponse updateMember(Member savedMember, UpdateMemberRequest memberRequest) {
+        backfillBaptismKeys(savedMember, memberRequest);
         BaptismStateRules.assertValidState(memberRequest.getIsBaptised(), memberRequest);
         scopeGuard.assertMemberWritable(savedMember, "MEMBER_UPDATE");
         if (memberRequest.getChurchId() != null) {
@@ -144,12 +145,27 @@ public class MemberUpdateSupport {
     private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest,
             BaptismRecord baptismRecord) {
         BaptismRecord br = baptismRecord != null ? baptismRecord : new BaptismRecord();
-        br.setWorshipCenter(memberRequest.getWorshipCenter());
-        br.setDateOfBaptism(memberRequest.getDateOfBaptism());
-        br.setSerialNumber(memberRequest.getSerialNumber());
-        br.setBibleVerse(memberRequest.getBibleVerse());
-        br.setBaptizedBy(memberRequest.getBaptisedBy());
-        br.setRemark(memberRequest.getRemark());
+        // Null means no change: a first-name-only patch must keep stored columns.
+        if (memberRequest.getWorshipCenter() != null) br.setWorshipCenter(memberRequest.getWorshipCenter());
+        if (memberRequest.getDateOfBaptism() != null) br.setDateOfBaptism(memberRequest.getDateOfBaptism());
+        if (memberRequest.getSerialNumber() != null) br.setSerialNumber(memberRequest.getSerialNumber());
+        if (memberRequest.getBibleVerse() != null) br.setBibleVerse(memberRequest.getBibleVerse());
+        if (memberRequest.getBaptisedBy() != null) br.setBaptizedBy(memberRequest.getBaptisedBy());
+        if (memberRequest.getRemark() != null) br.setRemark(memberRequest.getRemark());
         return br;
+    }
+
+    // Backfills null baptism keys from the stored record so a partial
+    // update validates against the merged state, not against raw nulls.
+    private static void backfillBaptismKeys(Member savedMember, UpdateMemberRequest req) {
+        if (!BaptismStateRules.isBaptised(req.getIsBaptised())) return;
+        BaptismRecord existing = savedMember.getBaptismRecord();
+        if (existing == null) return;
+        if (req.getWorshipCenter() == null) req.setWorshipCenter(existing.getWorshipCenter());
+        if (req.getDateOfBaptism() == null) req.setDateOfBaptism(existing.getDateOfBaptism());
+        if (req.getSerialNumber() == null) req.setSerialNumber(existing.getSerialNumber());
+        if (req.getBibleVerse() == null) req.setBibleVerse(existing.getBibleVerse());
+        if (req.getBaptisedBy() == null) req.setBaptisedBy(existing.getBaptizedBy());
+        if (req.getRemark() == null) req.setRemark(existing.getRemark());
     }
 }

@@ -1,4 +1,5 @@
 import { showErrorToast } from '../shared/utils/swal'
+import { clearTokens } from '../context/AuthContextSession'
 import { classifyRotationError } from './FirstLoginViolations'
 
 export interface RotationContext {
@@ -7,6 +8,8 @@ export interface RotationContext {
   rotate: (data: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<unknown>
   relogin: (username: string, password: string, options: { reload: boolean }) => Promise<string | null>
   navigate: (to: string, options: { replace: boolean }) => void
+  /** Drop the dead temporary session before showing the sign-in-again state. */
+  clearSession?: () => void
   t: (key: string) => string
 }
 
@@ -35,6 +38,9 @@ export async function submitRotationForm(
     await ctx.rotate({ currentPassword, newPassword, confirmPassword })
     const loginError = await ctx.relogin(ctx.username, newPassword, { reload: false })
     if (loginError) {
+      // Clear stored tokens at once so no stale session persists, but keep the
+      // in-memory user: FirstLoginRoute needs it to render the sign-in-again banner.
+      clearTokens()
       showErrorToast(loginError)
       return { ...empty, refreshFailed: true, error: ctx.t('firstLogin.signInAgain') }
     }

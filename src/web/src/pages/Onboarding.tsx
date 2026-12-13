@@ -17,12 +17,17 @@ function requestedRoute(state: unknown): string {
   return from && from !== '/onboarding' && from !== '/first-login' ? from : '/dashboard'
 }
 
-// Guard for signed-in users; done users may still see the end state.
+// Guard for signed-in users; rotation-required users go back to first-login.
 export function OnboardingRoute({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
   const { user, loading } = useAuth()
+  const location = useLocation()
   if (loading) return <LoadingScreen message={t('common.loading')} />
   if (!user) return <Navigate to="/login" replace />
+  if (user.mustChangePassword) {
+    const from = `${location.pathname}${location.search}`
+    return <Navigate to="/first-login" replace state={{ from }} />
+  }
   return <>{children}</>
 }
 

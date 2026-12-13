@@ -82,17 +82,19 @@ describe('App portal gate role spellings', () => {
   })
 })
 
-describe('App portal gate leadership titles', () => {
-  it('admits titles array without leadershipTitles', () => {
+describe('App portal gate leadership titles denied', () => {
+  it('denies a titles array without a portal role', () => {
     mockUser = { username: 't', roles: ['MEMBER'], titles: ['Choir Member'] }
     renderAt('/members')
-    expect(screen.getByTestId('members')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('members')).not.toBeInTheDocument()
   })
 
-  it('admits singular leadershipTitle', () => {
-    mockUser = { username: 't', roles: [], leadershipTitle: 'Usher Lead' }
+  it('denies a singular leadershipTitle without a portal role', () => {
+    mockUser = { username: 't', roles: [], leadershipTitle: 'Usher' }
     renderAt('/members')
-    expect(screen.getByTestId('members')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('members')).not.toBeInTheDocument()
   })
 
   it('denies blank titles only', () => {

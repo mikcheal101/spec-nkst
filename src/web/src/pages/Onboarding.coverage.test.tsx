@@ -31,7 +31,7 @@ vi.mock('../components/AuthLayout', () => ({
   default: ({ children }: any) => <div>{children}</div>,
 }))
 
-import Onboarding from './Onboarding'
+import Onboarding, { OnboardingRoute } from './Onboarding'
 
 function fullStatus(overrides: Record<string, unknown> = {}) {
   return {
@@ -93,5 +93,14 @@ describe('Onboarding branches', () => {
     await screen.findByTestId('onboarding-success')
     await user.click(screen.getByText('onboarding.success.continue'))
     await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith('/dashboard', { replace: true }))
+  })
+})
+
+describe('OnboardingRoute rotation guard', () => {
+  it('sends a rotation-required user to first-login', () => {
+    mockUser = { username: 'temporary-user', mustChangePassword: true }
+    render(<OnboardingRoute><div>form</div></OnboardingRoute>)
+    expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/first-login')
+    expect(screen.queryByText('form')).not.toBeInTheDocument()
   })
 })

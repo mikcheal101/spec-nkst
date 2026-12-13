@@ -167,14 +167,15 @@ describe('App portal role gate', () => {
     expect(screen.getByTestId('dashboard')).toBeInTheDocument()
   })
 
-  it('admits an assigned leadership title without a staff role', () => {
+  it('denies an assigned leadership title without a staff role', () => {
     mockUser = { username: 'leader', permissions: [], churchId: '1', roles: ['MEMBER'], leadershipTitles: ['Choir Leader'] }
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
         <App />
       </MemoryRouter>
     )
-    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument()
   })
 
   it('treats /admins as unknown and never shows admin content', () => {

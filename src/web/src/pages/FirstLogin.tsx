@@ -51,6 +51,7 @@ export default function FirstLogin() {
         target,
         rotate: (data) => mutation.mutateAsync(data),
         relogin: login,
+        clearSession,
         navigate,
         t,
       })

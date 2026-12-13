@@ -37,21 +37,11 @@ function cleanRole(value: unknown) {
   return String(value ?? '').toUpperCase().replace(/^ROLE_/, '').trim()
 }
 
-function titlesOf(user: unknown) {
-  const record = user as { leadershipTitles?: unknown; titles?: unknown; leadershipTitle?: unknown }
-  const found: unknown[] = []
-  if (Array.isArray(record.leadershipTitles)) found.push(...record.leadershipTitles)
-  if (Array.isArray(record.titles)) found.push(...record.titles)
-  if (typeof record.leadershipTitle === 'string' && record.leadershipTitle.trim()) found.push(record.leadershipTitle)
-  return found.map((title) => String(title).trim()).filter((title) => title.length > 0)
-}
-
 function portalAllows(user: unknown) {
   const record = user as { roles?: unknown } | null
   if (!record) return false
   const roles = Array.isArray(record.roles) ? record.roles.map(cleanRole) : []
-  if (roles.some((role) => PORTAL_ROLES.includes(role))) return true
-  return titlesOf(user).length > 0
+  return roles.some((role) => PORTAL_ROLES.includes(role))
 }
 
 function PortalDenied() {
@@ -75,11 +65,11 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Outer guard for portal routes. Denied members see
- * a denial panel with no portal data. Allowed users
- * keep all existing security and permission checks.
+ * Outer guard for portal routes. SecurityGate runs first so rotation or
+ * onboarding redirects win; members without a portal role then see a
+ * denial panel with no portal data.
  */
-function Protected({ permission, anyPermission, children }: {
+function PortalGuard({ permission, anyPermission, children }: {
   permission?: string | string[]
   anyPermission?: string[]
   children: React.ReactNode
@@ -89,11 +79,19 @@ function Protected({ permission, anyPermission, children }: {
   if (loading) return <LoadingScreen message={t('common.loading')} />
   if (user && !portalAllows(user)) return <PortalDenied />
   const content = <Layout>{children}</Layout>
+  return permission || anyPermission
+    ? <PermissionRoute permission={permission} anyPermission={anyPermission}>{content}</PermissionRoute>
+    : content
+}
+
+function Protected({ permission, anyPermission, children }: {
+  permission?: string | string[]
+  anyPermission?: string[]
+  children: React.ReactNode
+}) {
   return (
     <SecurityGate>
-      {permission || anyPermission
-        ? <PermissionRoute permission={permission} anyPermission={anyPermission}>{content}</PermissionRoute>
-        : content}
+      <PortalGuard permission={permission} anyPermission={anyPermission}>{children}</PortalGuard>
     </SecurityGate>
   )
 }

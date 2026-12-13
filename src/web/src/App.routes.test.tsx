@@ -101,10 +101,11 @@ describe('portal role gate and removed admins route', () => {
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
-  it('admits a deacon through a leadership title alone', () => {
+  it('denies a leadership title alone with no portal role', () => {
     mockUser = { username: 'leader', permissions: ['MEMBERS:VIEW'], roles: [], leadershipTitles: ['Usher Lead'] }
     renderAt('/members')
-    expect(screen.getByTestId('members')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Access denied')
+    expect(screen.queryByTestId('members')).not.toBeInTheDocument()
   })
 
   it('routes /admins to the unknown-route path with no invite feature', () => {

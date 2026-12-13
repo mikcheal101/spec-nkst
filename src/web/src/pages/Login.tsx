@@ -5,6 +5,14 @@ import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
 import AuthLayout from '../components/AuthLayout'
 
+// Send resumed sessions straight to their pending step.
+function targetFor(candidate: { mustChangePassword?: boolean; securityState?: { onboardingMissing?: unknown } }) {
+  if (candidate.mustChangePassword) return '/first-login'
+  const missing = candidate.securityState?.onboardingMissing
+  if (Array.isArray(missing) && missing.includes('PROFILE')) return '/onboarding'
+  return '/dashboard'
+}
+
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -14,7 +22,7 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    if (user) navigate('/dashboard', { replace: true })
+    if (user) navigate(targetFor(user), { replace: true })
   }, [user, navigate])
 
   async function handleSubmit(e: FormEvent) {

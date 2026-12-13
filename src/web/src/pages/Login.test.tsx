@@ -56,6 +56,32 @@ describe('Login', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/dashboard', { replace: true })
   })
 
+  it('redirects a rotation-required user to first-login', () => {
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: { username: 'temp', mustChangePassword: true },
+      login: mockLogin,
+      logout: vi.fn(),
+      loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: vi.fn(() => true),
+    } as any)
+    render(<Login />)
+    expect(mockNavigate).toHaveBeenCalledWith('/first-login', { replace: true })
+  })
+
+  it('redirects a profile-missing user to onboarding', () => {
+    vi.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      user: { username: 'new', securityState: { onboardingMissing: ['PROFILE'] } },
+      login: mockLogin,
+      logout: vi.fn(),
+      loading: false,
+      refreshPermissions: vi.fn(),
+      hasPermission: vi.fn(() => true),
+    } as any)
+    render(<Login />)
+    expect(mockNavigate).toHaveBeenCalledWith('/onboarding', { replace: true })
+  })
+
   it('submits form with credentials', async () => {
     const user = userEvent.setup()
     mockLogin.mockResolvedValue(null)

@@ -135,33 +135,31 @@ export function SearchableTable<T extends Record<string, any>>({ data, columns, 
   )
 }
 // Admin card spans the summary content width. Its table scrolls inside a responsive wrapper at narrow widths.
+const adminColumns = [
+  { key: 'assigneeUserId', header: 'Assignee User ID' },
+  { key: 'status', header: 'Status' },
+  { key: 'scopeType', header: 'Scope', render: (a: any) => (a.scopeIncludesDescendants ? 'Sub-church + descendants' : String(a.scopeType)) },
+  { key: 'createdAt', header: 'Assigned At', render: (a: any) => (a.createdAt ? new Date(a.createdAt).toLocaleString() : '—') },
+]
 export function AdminAssignmentsCard({ assignments, loading, onAssign, onChange, onRemove }: { assignments: SubChurchAdminAssignmentResponse[]; loading: boolean; onAssign: () => void; onChange: (a: SubChurchAdminAssignmentResponse) => void; onRemove: (a: SubChurchAdminAssignmentResponse) => void }) {
   return (
-    <CollapsibleCard title="Sub-Church Administrators" count={assignments.length} cardClass="cd-admin-card w-full">
-      {loading ? <p role="status" className="p-8 text-center text-sm text-ink-muted">Loading...</p> : (
-        <>
-          <div className="flex justify-end mb-3">
-            <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={onAssign}><UserPlusIcon size={15} /> Assign Admin</button>
-          </div>
-          <SearchableTable
-            data={assignments as any[]}
-            columns={[
-              { key: 'assigneeUserId', header: 'Assignee User ID' },
-              { key: 'status', header: 'Status' },
-              { key: 'scopeType', header: 'Scope', render: (a) => ((a as { scopeIncludesDescendants?: boolean }).scopeIncludesDescendants ? 'Sub-church + descendants' : String((a as { scopeType?: string }).scopeType)) },
-              { key: 'createdAt', header: 'Assigned At', render: (a) => { const v = (a as { createdAt?: string }).createdAt; return v ? new Date(v).toLocaleString() : '—' } },
-            ]}
-            searchKeys={['assigneeUserId', 'status', 'scopeType']}
-            searchPlaceholder="Search assignments…"
-            emptyMessage="No admin assignments"
-            scrollClass="cd-admin-scroll"
-            actions={[
-              { label: 'Change', icon: <EditIcon size={15} />, onClick: (a: any) => onChange(a as SubChurchAdminAssignmentResponse) },
-              { label: 'Remove', icon: <TrashIcon size={15} />, onClick: (a: any) => onRemove(a as SubChurchAdminAssignmentResponse) },
-            ]}
-          />
-        </>
-      )}
+    <CollapsibleCard title="Sub-Church Administrators" count={assignments.length} cardClass="cd-admin-card w-full lg:col-span-2">
+      {loading && <p role="status" className="p-8 text-center text-sm text-ink-muted">Loading...</p>}
+      <div className="flex justify-end mb-3">
+        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={onAssign}><UserPlusIcon size={15} /> Assign Admin</button>
+      </div>
+      <SearchableTable
+        data={(loading ? [] : assignments) as any[]}
+        columns={adminColumns as any}
+        searchKeys={['assigneeUserId', 'status', 'scopeType']}
+        searchPlaceholder="Search assignments…"
+        emptyMessage={loading ? 'Loading...' : 'No admin assignments'}
+        scrollClass="cd-admin-scroll"
+        actions={[
+          { label: 'Change', icon: <EditIcon size={15} />, onClick: (a: any) => onChange(a as SubChurchAdminAssignmentResponse) },
+          { label: 'Remove', icon: <TrashIcon size={15} />, onClick: (a: any) => onRemove(a as SubChurchAdminAssignmentResponse) },
+        ]}
+      />
     </CollapsibleCard>
   )
 }

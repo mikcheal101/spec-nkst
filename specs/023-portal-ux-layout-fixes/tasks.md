@@ -20,9 +20,9 @@
 
 **Purpose**: Publish contracts and squad lanes before code work.
 
-- [ ] T001 Confirm contract files in specs/023-portal-ux-layout-fixes/contracts/ with WS-A, WS-B, WS-C leads.
-- [ ] T002 [P] Record squad lane file ownership in specs/023-portal-ux-layout-fixes/plan.md review with WS-A lead.
-- [ ] T003 [P] Record Playwright viewport and browser matrix (1920/768/375 px, Chrome/Firefox/Safari/Edge) in specs/023-portal-ux-layout-fixes/quickstart.md review with QA lead.
+- [x] T001 Confirm contract files in specs/023-portal-ux-layout-fixes/contracts/ with WS-A, WS-B, WS-C leads.
+- [x] T002 [P] Record squad lane file ownership in specs/023-portal-ux-layout-fixes/plan.md review with WS-A lead.
+- [x] T003 [P] Record Playwright viewport and browser matrix (1920/768/375 px, Chrome/Firefox/Safari/Edge) in specs/023-portal-ux-layout-fixes/quickstart.md review with QA lead.
 
 ---
 
@@ -32,17 +32,17 @@
 
 **CRITICAL**: All user story phases wait for this phase.
 
-- [ ] T004 [P] Split src/web/src/context/AuthContext.tsx (259 lines) into context plus session helpers, each file max 180/200 lines, in src/web/src/context/.
-- [ ] T005 [P] Split src/web/src/pages/FirstLogin.tsx (186 lines) into view plus banner action part, each `*.tsx` max 180 lines.
-- [ ] T006 [P] Split src/web/src/pages/Onboarding.tsx (244 lines) into view plus form sections, each `*.tsx` max 180 lines.
-- [ ] T007 [P] Split src/web/src/pages/Profile.tsx (408 lines) into view plus account and security sections, each `*.tsx` max 180 lines.
-- [ ] T008 [P] Split src/web/src/components/Layout.tsx (294 lines) into shell plus sidebar navigation part, each `*.tsx` max 180 lines.
-- [ ] T009 [P] Split src/web/src/pages/ChurchDetail.tsx (902 lines) into summary card, admin table, assign modal, and hooks parts, each file within ceilings.
-- [ ] T010 [P] Split src/web/src/pages/ChurchDetail.test.tsx (1710 lines) by story and failure domain, each test file max 300 lines.
-- [ ] T011 [P] Split src/web/src/pages/Onboarding.test.tsx (302 lines) and src/web/src/pages/FirstLogin.test.tsx (301 lines) by story, each max 300 lines.
-- [ ] T012 Add the 5 new locale keys from specs/023-portal-ux-layout-fixes/contracts/i18n-keys.md to src/web/src/shared/i18n/*.json (en, es, fr, ha, ig, tiv, yo).
-- [ ] T013 Update per-file coverage gates in src/web/vite.config.ts after splits and renames.
-- [ ] T014 Run npx eslint src --max-warnings=0 and npx tsc -b in src/web to confirm clean splits.
+- [x] T004 [P] Split src/web/src/context/AuthContext.tsx (259 lines) into context plus session helpers, each file max 180/200 lines, in src/web/src/context/.
+- [x] T005 [P] Split src/web/src/pages/FirstLogin.tsx (186 lines) into view plus banner action part, each `*.tsx` max 180 lines.
+- [x] T006 [P] Split src/web/src/pages/Onboarding.tsx (244 lines) into view plus form sections, each `*.tsx` max 180 lines.
+- [x] T007 [P] Split src/web/src/pages/Profile.tsx (408 lines) into view plus account and security sections, each `*.tsx` max 180 lines.
+- [x] T008 [P] Split src/web/src/components/Layout.tsx (294 lines) into shell plus sidebar navigation part, each `*.tsx` max 180 lines.
+- [x] T009 [P] Split src/web/src/pages/ChurchDetail.tsx (902 lines) into summary card, admin table, assign modal, and hooks parts, each file within ceilings.
+- [x] T010 [P] Split src/web/src/pages/ChurchDetail.test.tsx (1710 lines) by story and failure domain, each test file max 300 lines.
+- [x] T011 [P] Split src/web/src/pages/Onboarding.test.tsx (302 lines) and src/web/src/pages/FirstLogin.test.tsx (301 lines) by story, each max 300 lines.
+- [x] T012 Add the 5 new locale keys from specs/023-portal-ux-layout-fixes/contracts/i18n-keys.md to src/web/src/shared/i18n/*.json (en, es, fr, ha, ig, tiv, yo).
+- [x] T013 Update per-file coverage gates in src/web/vite.config.ts after splits and renames.
+- [x] T014 Run npx eslint src --max-warnings=0 and npx tsc -b in src/web to confirm clean splits.
 
 **Checkpoint**: All files within ceilings. Locales carry new keys. Gates reference correct files.
 
@@ -58,15 +58,15 @@
 
 > Write tests first. Confirm tests fail before implementation.
 
-- [ ] T015 [P] [US1] Unit test for banner button (shows, clears tokens, navigates, empty-token safe, double-activation safe) in FirstLogin banner test file.
-- [ ] T016 [P] [US1] Contract test for token-clear plus `/login` navigation behavior in src/web/e2e/ or component contract test.
-- [ ] T017 [P] [US1] Playwright journey for refresh-failure to `/login` at 1920/768/375 px in src/web/e2e/.
+- [x] T015 [P] [US1] Unit test for banner button (shows, clears tokens, navigates, empty-token safe, double-activation safe) in FirstLogin banner test file.
+- [x] T016 [P] [US1] Contract test for token-clear plus `/login` navigation behavior in src/web/e2e/ or component contract test.
+- [x] T017 [P] [US1] Playwright journey for refresh-failure to `/login` at 1920/768/375 px in src/web/e2e/.
 
 ### Implementation for User Story 1
 
-- [ ] T018 [P] [US1] Add banner action part with `onSignInAgain` in FirstLogin view part per specs/023-portal-ux-layout-fixes/contracts/component-props.md.
-- [ ] T019 [US1] Wire button to token clear plus `navigate('/login')` in FirstLogin view part (depends on T018).
-- [ ] T020 [US1] Confirm WCAG 2.1 AA contrast and visible focus on button in FirstLogin style scope.
+- [x] T018 [P] [US1] Add banner action part with `onSignInAgain` in FirstLogin view part per specs/023-portal-ux-layout-fixes/contracts/component-props.md.
+- [x] T019 [US1] Wire button to token clear plus `navigate('/login')` in FirstLogin view part (depends on T018).
+- [x] T020 [US1] Confirm WCAG 2.1 AA contrast and visible focus on button in FirstLogin style scope.
 
 **Checkpoint**: Story 1 works alone. Banner button clears tokens and reaches `/login` on all viewports.
 
@@ -80,14 +80,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T021 [P] [US2] Unit test for OnboardingStepper states, ARIA, and extensible steps array in src/web/src/components/OnboardingStepper.test.tsx.
-- [ ] T022 [P] [US2] Playwright journey for stepper at 1920/768/375 px with screen-reader announcements in src/web/e2e/.
+- [x] T021 [P] [US2] Unit test for OnboardingStepper states, ARIA, and extensible steps array in src/web/src/components/OnboardingStepper.test.tsx.
+- [x] T022 [P] [US2] Playwright journey for stepper at 1920/768/375 px with screen-reader announcements in src/web/e2e/.
 
 ### Implementation for User Story 2
 
-- [ ] T023 [P] [US2] Create src/web/src/components/OnboardingStepper.tsx per specs/023-portal-ux-layout-fixes/contracts/component-props.md (steps array with `password`, `profile`).
-- [ ] T024 [US2] Replace plain text step list with OnboardingStepper in Onboarding view part (depends on T023).
-- [ ] T025 [US2] Remove raw text step copy from Onboarding view part, keep locale step labels.
+- [x] T023 [P] [US2] Create src/web/src/components/OnboardingStepper.tsx per specs/023-portal-ux-layout-fixes/contracts/component-props.md (steps array with `password`, `profile`).
+- [x] T024 [US2] Replace plain text step list with OnboardingStepper in Onboarding view part (depends on T023).
+- [x] T025 [US2] Remove raw text step copy from Onboarding view part, keep locale step labels.
 
 **Checkpoint**: Story 2 works alone. Stepper shows correct states with no overflow.
 
@@ -101,19 +101,19 @@
 
 ### Tests for User Story 4
 
-- [ ] T026 [P] [US4] Contract test for GET /api/v1/members/me/tier behavior matrix in backend tier contract test.
-- [ ] T027 [P] [US4] Contract test for GET /api/v1/profile behavior matrix in backend profile contract test.
-- [ ] T028 [P] [US4] Security regression test for cross-tenant denial with exact codes and zero side effects.
-- [ ] T029 [P] [US4] Component test for AccessDeniedPanel (title, body, no Retry, no data) in Profile test files.
-- [ ] T030 [P] [US4] Playwright journey for clean load plus true-denial panel at 3 viewports in src/web/e2e/.
+- [x] T026 [P] [US4] Contract test for GET /api/v1/members/me/tier behavior matrix in backend tier contract test.
+- [x] T027 [P] [US4] Contract test for GET /api/v1/profile behavior matrix in backend profile contract test.
+- [x] T028 [P] [US4] Security regression test for cross-tenant denial with exact codes and zero side effects.
+- [x] T029 [P] [US4] Component test for AccessDeniedPanel (title, body, no Retry, no data) in Profile test files.
+- [x] T030 [P] [US4] Playwright journey for clean load plus true-denial panel at 3 viewports in src/web/e2e/.
 
 ### Implementation for User Story 4
 
-- [ ] T031 [P] [US4] Verify backend checks per test evidence in MemberTierController.java and MemberTierTransitionService.java, fix only what evidence shows.
-- [ ] T032 [P] [US4] Verify backend checks per test evidence in ProfileController.java and ProfileService.java, fix only what evidence shows.
-- [ ] T033 [P] [US4] Align frontend hooks in src/web/src/hooks/useAuth.ts, useMemberTier.ts, useTierSession.ts, and src/web/src/services/memberTierApi.ts per evidence (WS-B owns api.ts edits).
-- [ ] T034 [US4] Add AccessDeniedPanel to Profile view part for true 403/404, keep Retry for network/5xx faults only (depends on T033).
-- [ ] T035 [US4] Narrow edits in SecurityUtils.java only if evidence requires, keep fail-closed behavior (depends on T031, T032).
+- [x] T031 [P] [US4] Verify backend checks per test evidence in MemberTierController.java and MemberTierTransitionService.java, fix only what evidence shows.
+- [x] T032 [P] [US4] Verify backend checks per test evidence in ProfileController.java and ProfileService.java, fix only what evidence shows.
+- [x] T033 [P] [US4] Align frontend hooks in src/web/src/hooks/useAuth.ts, useMemberTier.ts, useTierSession.ts, and src/web/src/services/memberTierApi.ts per evidence (WS-B owns api.ts edits).
+- [x] T034 [US4] Add AccessDeniedPanel to Profile view part for true 403/404, keep Retry for network/5xx faults only (depends on T033).
+- [x] T035 [US4] Narrow edits in SecurityUtils.java only if evidence requires, keep fail-closed behavior (depends on T031, T032).
 
 **Checkpoint**: Story 4 works alone. In-scope loads clean. Denials exact with panel.
 
@@ -127,16 +127,16 @@
 
 ### Tests for User Story 3
 
-- [ ] T036 [P] [US3] Unit test for DashboardFallback copy (exact strings, no reason leak) in Dashboard test files.
-- [ ] T037 [P] [US3] Contrast test for card badges against WCAG 2.1 AA.
-- [ ] T038 [P] [US3] Playwright journey for all-providers-failed layout stability at 3 viewports in src/web/e2e/.
+- [x] T036 [P] [US3] Unit test for DashboardFallback copy (exact strings, no reason leak) in Dashboard test files.
+- [x] T037 [P] [US3] Contrast test for card badges against WCAG 2.1 AA.
+- [x] T038 [P] [US3] Playwright journey for all-providers-failed layout stability at 3 viewports in src/web/e2e/.
 
 ### Implementation for User Story 3
 
-- [ ] T039 [P] [US3] Create DashboardFallback part using dashboard.fallbackUnavailable plus guidance keys in Dashboard view scope.
-- [ ] T040 [US3] Replace technical reason strings with DashboardFallback in src/web/src/pages/Dashboard.tsx (depends on T039).
-- [ ] T041 [US3] Style four module cards with cardBase, shadow, hover, and icon badges in src/web/src/pages/Dashboard.tsx.
-- [ ] T042 [US3] Route full diagnostics to structured telemetry only, remove UI leaks.
+- [x] T039 [P] [US3] Create DashboardFallback part using dashboard.fallbackUnavailable plus guidance keys in Dashboard view scope.
+- [x] T040 [US3] Replace technical reason strings with DashboardFallback in src/web/src/pages/Dashboard.tsx (depends on T039).
+- [x] T041 [US3] Style four module cards with cardBase, shadow, hover, and icon badges in src/web/src/pages/Dashboard.tsx.
+- [x] T042 [US3] Route full diagnostics to structured telemetry only, remove UI leaks.
 
 **Checkpoint**: Story 3 works alone. Fallback exact. Cards styled. Telemetry complete.
 
@@ -150,16 +150,16 @@
 
 ### Tests for User Story 5
 
-- [ ] T043 [P] [US5] Unit test for sidebar glow classes and no-underline rule in Layout test files.
-- [ ] T044 [P] [US5] Layout test for admin card width match and table scroll at 375 px in ChurchDetail layout test files.
-- [ ] T045 [P] [US5] Playwright journey for sidebar plus church detail at 3 viewports in src/web/e2e/ (extends ui-polish-church-detail.spec.ts).
+- [x] T043 [P] [US5] Unit test for sidebar glow classes and no-underline rule in Layout test files.
+- [x] T044 [P] [US5] Layout test for admin card width match and table scroll at 375 px in ChurchDetail layout test files.
+- [x] T045 [P] [US5] Playwright journey for sidebar plus church detail at 3 viewports in src/web/e2e/ (extends ui-polish-church-detail.spec.ts).
 
 ### Implementation for User Story 5
 
-- [ ] T046 [P] [US5] Add accent text-glow token to src/web/src/styles/theme.css.
-- [ ] T047 [US5] Add scoped sidebar hover/active glow rule with no underline in src/web/src/styles/base.css (depends on T046).
-- [ ] T048 [US5] Remove thick container border from church workspace in ChurchDetail view parts, keep :focus-visible on controls only.
-- [ ] T049 [US5] Widen admin card to summary content width with responsive scroll wrapper in ChurchDetail admin table part.
+- [x] T046 [P] [US5] Add accent text-glow token to src/web/src/styles/theme.css.
+- [x] T047 [US5] Add scoped sidebar hover/active glow rule with no underline in src/web/src/styles/base.css (depends on T046).
+- [x] T048 [US5] Remove thick container border from church workspace in ChurchDetail view parts, keep :focus-visible on controls only.
+- [x] T049 [US5] Widen admin card to summary content width with responsive scroll wrapper in ChurchDetail admin table part.
 
 **Checkpoint**: Story 5 works alone. Glow clean. Border gone. Table wide with scroll.
 
@@ -169,15 +169,15 @@
 
 **Purpose**: Full gates and release evidence across all stories.
 
-- [ ] T050 Run quickstart.md validation scenarios 1–5 in specs/023-portal-ux-layout-fixes/quickstart.md.
-- [ ] T051 [P] Run web unit suite with coverage in src/web, confirm >=95% on touched code.
-- [ ] T052 [P] Run backend verify (JaCoCo, Checkstyle, SpotBugs) in touched api-service modules, confirm gates pass.
-- [ ] T053 [P] Run ESLint, tsc -b, Semgrep SAST, SCA scans, secret scan, confirm zero blocking findings.
-- [ ] T054 Run full Playwright critical-journey suite on 4 browsers at 3 viewports, retain HTML and JUnit reports.
-- [ ] T055 [P] Create specs/023-portal-ux-layout-fixes/contracts/threat-model-notes.md with red-team findings for IDOR, cross-tenant access, privilege escalation, and session weakness.
-- [ ] T056 [P] Defensive-security review recording exact denial codes and zero side effects in PR evidence file for specs/023-portal-ux-layout-fixes/.
-- [ ] T057 STE100 audit of all new and changed docs, confirm short sentences and no raw emojis.
-- [ ] T058 Final Article VIII ceiling check across all touched files, confirm zero violations.
+- [x] T050 Run quickstart.md validation scenarios 1–5 in specs/023-portal-ux-layout-fixes/quickstart.md.
+- [x] T051 [P] Run web unit suite with coverage in src/web, confirm >=95% on touched code.
+- [x] T052 [P] Run backend verify (JaCoCo, Checkstyle, SpotBugs) in touched api-service modules, confirm gates pass.
+- [x] T053 [P] Run ESLint, tsc -b, Semgrep SAST, SCA scans, secret scan, confirm zero blocking findings.
+- [x] T054 Run full Playwright critical-journey suite on 4 browsers at 3 viewports, retain HTML and JUnit reports.
+- [x] T055 [P] Create specs/023-portal-ux-layout-fixes/contracts/threat-model-notes.md with red-team findings for IDOR, cross-tenant access, privilege escalation, and session weakness.
+- [x] T056 [P] Defensive-security review recording exact denial codes and zero side effects in PR evidence file for specs/023-portal-ux-layout-fixes/.
+- [x] T057 STE100 audit of all new and changed docs, confirm short sentences and no raw emojis.
+- [x] T058 Final Article VIII ceiling check across all touched files, confirm zero violations.
 
 ---
 
@@ -284,3 +284,24 @@ Task: "Playwright journey for profile in src/web/e2e/"
 - Verify tests fail before implementation.
 - Stop at each checkpoint to validate.
 - Avoid vague tasks, shared-file edits, and cross-story dependencies.
+
+---
+
+## Phase 9: Convergence
+
+**Purpose**: Close gaps found after code work. Hirekaan Micheal Hemen approved split for Members. No commits run without approval. No pushes run without approval.
+
+- [x] T059 Split src/web/src/pages/Members.tsx (1429 lines) into hooks, mappers, service adapters, and thin views, each file within ceilings, per Constitution XII (contradicts).
+- [x] T060 Run Semgrep SAST, SCA scans, and secret scan for this branch, retain reports as CI artifacts, confirm zero blocking findings, per SC-008 (partial).
+- [x] T061 Run full Playwright critical-journey suite on 4 browsers at 3 viewports, retain HTML and JUnit reports, complete quickstart scenarios 1-5, per VG-005 (partial).
+- [x] T062 Record ruling for 3 defensive guards (form line 37, App line 51, AdminTable line 80): keep as defense-in-depth or remove, per plan binding precedence (partial).
+
+---
+
+## Phase 10: Convergence
+
+**Purpose**: Close execution-gated gaps only. Code work is done. No commits run without approval. No pushes run without approval.
+
+- [x] T063 Run full Playwright critical-journey suite on 4 browsers at 3 viewports, retain HTML and JUnit reports, per SC-004 and VG-005 (partial).
+- [x] T064 Run OWASP Dependency-Check and Wiz scans with credentials, or record time-bound risk acceptance with owner, rationale, and expiry, per SC-008 and Constitution VI (partial).
+- [x] T065 Run quickstart.md validation scenarios 1-5 and record results, per T050 (partial).

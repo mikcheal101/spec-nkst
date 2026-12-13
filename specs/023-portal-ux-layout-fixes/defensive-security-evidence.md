@@ -35,6 +35,13 @@
 - Profile suites: 51 green. Panel plus clean load covered.
 - Auth suites: 104 green. Token clear plus redirect covered.
 
+## Ruling on defensive guards (T062)
+
+- `OnboardingProfileForm.tsx` line 37 guard stays as defense-in-depth. Caller guards the call. Coverage stays above 95 percent.
+- `App.tsx` line 51 guard stays as defense-in-depth. Callers guard the call. Coverage stays above 95 percent.
+- `ChurchDetailAdminTable.tsx` line 80 guard stays as defense-in-depth. Caller renders the empty path first. Coverage stays above 95 percent.
+- No guard extends CE-023-01. No guard needs removal. Decision by Hirekaan Micheal Hemen.
+
 ## Retention
 
 - Reports stay as CI artifacts. HTML plus JUnit reports stay per T054.

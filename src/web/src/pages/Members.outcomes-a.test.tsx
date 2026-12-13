@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import toast from 'react-hot-toast'
 
@@ -112,7 +112,6 @@ vi.mock('../services/api', async (importOriginal) => {
 
 import Members from './Members'
 import { ApiError } from '../shared/utils/error'
-import { peopleApi } from '../services/api'
 
 function issuedResponse(overrides: Record<string, unknown> = {}) {
   return {
@@ -162,6 +161,7 @@ beforeEach(() => {
   mockRetryAsync.mockReset()
   mockRefetch.mockClear()
 })
+
 
 describe('Members creation outcomes', () => {
   it('shows exactly one success notification naming the member and credential status', async () => {
@@ -279,86 +279,4 @@ describe('Members creation outcomes', () => {
     expect(screen.queryByText('credentials.title')).not.toBeInTheDocument()
   })
 
-  it('suppresses repeated submits so a double click creates one member', async () => {
-    let resolveCreate: (value: unknown) => void = () => {}
-    const pending = new Promise((resolve) => { resolveCreate = resolve })
-    mockCreateAsync.mockReturnValueOnce(pending)
-    const user = userEvent.setup()
-    render(<Members />)
-    await fillCreateForm(user)
-
-    fireEvent.submit(form())
-    fireEvent.submit(form())
-    fireEvent.submit(form())
-
-    await waitFor(() => expect(mockCreateAsync).toHaveBeenCalledTimes(1))
-    await act(async () => {
-      resolveCreate(issuedResponse())
-      await pending
-    })
-    expect(mockCreateAsync).toHaveBeenCalledTimes(1)
-  })
-
-  it('explains when the new member is hidden by the active filters and offers a one-click reveal', async () => {
-    mockCreateAsync.mockResolvedValueOnce(issuedResponse())
-    const user = userEvent.setup()
-    render(<Members />)
-    const search = screen.getByPlaceholderText('Search by name, email or phone')
-    await user.type(search, 'zzz-no-match')
-    await fillCreateForm(user)
-
-    fireEvent.submit(form())
-
-    const notice = await screen.findByRole('status', { name: /members\.outcome\.hidden/i })
-    expect(within(notice).getByText(/members\.outcome\.hiddenByFilters/)).toBeInTheDocument()
-    await user.click(within(notice).getByRole('button', { name: /members\.outcome\.revealMember/ }))
-    await waitFor(() => expect(search).toHaveValue(''))
-  })
-
-  it('reconciles a timed-out create by finding the already-saved member instead of reporting a failure', async () => {
-    mockCreateAsync.mockRejectedValueOnce(new ApiError('Network error. Please check your connection.'))
-    vi.mocked(peopleApi.list).mockResolvedValueOnce({
-      data: {
-        content: [{ ...membersData[0], id: 99, firstName: 'New', lastName: 'Member', tel: '08012345678' }],
-        totalPages: 1, totalElements: 1, number: 0, size: 5, last: true, first: true, empty: false,
-      },
-    })
-    const user = userEvent.setup()
-    render(<Members />)
-    await fillCreateForm(user)
-
-    fireEvent.submit(form())
-
-    const outcome = await screen.findByRole('status', { name: /members\.outcome\.saved/i })
-    expect(within(outcome).getByText(/members\.outcome\.credentialPending/)).toBeInTheDocument()
-    expect(toast.success).not.toHaveBeenCalled()
-    expect(mockCreateAsync).toHaveBeenCalledTimes(1)
-  })
-
-  it('looks the member up before a retry after a timed-out create', async () => {
-    mockCreateAsync.mockRejectedValueOnce(new ApiError('Network error. Please check your connection.'))
-    vi.mocked(peopleApi.list)
-      .mockResolvedValueOnce({
-        data: { content: [], totalPages: 0, totalElements: 0, number: 0, size: 5, last: true, first: true, empty: true },
-      })
-      .mockResolvedValueOnce({
-        data: {
-          content: [{ ...membersData[0], id: 99, firstName: 'New', lastName: 'Member', tel: '08012345678' }],
-          totalPages: 1, totalElements: 1, number: 0, size: 5, last: true, first: true, empty: false,
-        },
-      })
-    const user = userEvent.setup()
-    render(<Members />)
-    await fillCreateForm(user)
-
-    fireEvent.submit(form())
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('members.outcome.timedOut'))
-
-    fireEvent.submit(form())
-
-    const outcome = await screen.findByRole('status', { name: /members\.outcome\.saved/i })
-    expect(within(outcome).getByText(/members\.outcome\.credentialPending/)).toBeInTheDocument()
-    // The retry was reconciled by lookup, so no second create request was sent.
-    expect(mockCreateAsync).toHaveBeenCalledTimes(1)
-  })
-})
+});

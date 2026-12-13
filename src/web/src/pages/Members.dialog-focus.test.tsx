@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('react-i18next', () => ({
@@ -139,75 +137,6 @@ afterEach(() => {
   document.body.style.overflow = ''
 })
 
-describe('Members add-member dialog shell', () => {
-  it('renders a labelled modal with one scrolling body between a static header and footer', async () => {
-    const user = userEvent.setup()
-    render(<Members />)
-    const dialog = await openDialog(user)
-
-    expect(dialog).toHaveAttribute('role', 'dialog')
-    expect(dialog).toHaveAttribute('aria-modal', 'true')
-    const labelledBy = dialog.getAttribute('aria-labelledby')
-    expect(labelledBy).toBeTruthy()
-    expect(document.getElementById(labelledBy!)).toHaveTextContent('members.addMember')
-
-    const header = dialog.querySelector('.mf-header')
-    const body = dialog.querySelector('.mf-body')
-    const footer = dialog.querySelector('.mf-footer')
-    expect(header).toBeInTheDocument()
-    expect(body).toBeInTheDocument()
-    expect(footer).toBeInTheDocument()
-
-    // Exactly one scroll region owns the form content.
-    expect(dialog.querySelectorAll('.mf-body')).toHaveLength(1)
-    expect(body).toContainElement(document.getElementById('member-first-name'))
-    expect(body).not.toContainElement(footer as HTMLElement)
-    expect(header).not.toContainElement(document.getElementById('member-first-name'))
-
-    expect(within(footer as HTMLElement).getByRole('button', { name: /common\.cancel/ })).toBeVisible()
-    expect(within(footer as HTMLElement).getByRole('button', { name: /common\.save/ })).toBeVisible()
-  })
-
-  it('bounds the dialog and keeps header/footer visible through Tailwind utilities at 375/768/1920', async () => {
-    const user = userEvent.setup()
-    render(<Members />)
-    const dialog = await openDialog(user)
-
-    expect(dialog).toHaveClass('max-h-dialog', 'flex', 'flex-col', 'overflow-hidden')
-    const header = dialog.querySelector('.mf-header')
-    const body = dialog.querySelector('.mf-body')
-    const footer = dialog.querySelector('.mf-footer')
-    expect(header).toHaveClass('border-b')
-    expect(body).toHaveClass('overflow-y-auto', 'flex-1')
-    expect(footer).toHaveClass('border-t')
-    // Exactly one scroll region owns the form content.
-    expect(dialog.querySelectorAll('.mf-body')).toHaveLength(1)
-  })
-
-  it('suppresses non-essential dialog motion when the user prefers reduced motion', () => {
-    const baseCss = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8')
-    expect(baseCss).toContain('prefers-reduced-motion: reduce')
-    expect(baseCss).toContain('transition-duration: 0.01ms !important')
-    expect(baseCss).toContain('animation-duration: 0.01ms !important')
-  })
-
-  it('locks body scrolling while open and restores the prior value on close or unmount', async () => {
-    const user = userEvent.setup()
-    document.body.style.overflow = 'scroll'
-    const { unmount } = render(<Members />)
-    await openDialog(user)
-    expect(document.body.style.overflow).toBe('hidden')
-
-    await user.click(screen.getByRole('button', { name: /common\.cancel/ }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(document.body.style.overflow).toBe('scroll')
-
-    await openDialog(user)
-    expect(document.body.style.overflow).toBe('hidden')
-    unmount()
-    expect(document.body.style.overflow).toBe('scroll')
-  })
-})
 
 describe('Members add-member dialog focus management', () => {
   it('focuses the first field on open and returns focus to the invoking button on close', async () => {

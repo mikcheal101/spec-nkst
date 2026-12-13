@@ -87,8 +87,11 @@ export function persistTokens(raw: unknown) {
   const d = raw as Record<string, string> | undefined
   const accessToken = d?.accessToken ?? d?.token ?? ''
   const refreshToken = d?.refreshToken ?? ''
+  if (!accessToken && !refreshToken) throw new Error('Login failed')
   if (accessToken) localStorage.setItem('accessToken', accessToken)
+  else localStorage.removeItem('accessToken')
   if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
+  else localStorage.removeItem('refreshToken')
 }
 
 export function clearTokens() {

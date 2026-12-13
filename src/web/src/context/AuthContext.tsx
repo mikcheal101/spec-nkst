@@ -29,6 +29,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(boot.loading)
   /** One-shot latch so StrictMode's double effect cannot refresh twice. */
   const bootRefreshStarted = useRef(false)
+  /** Set when refresh hits a rate limit: tokens stay, sign-out is skipped. */
+  const rateLimitedRef = useRef(false)
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -100,6 +102,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!refreshToken) return null
     try {
       const res = await authApi.refreshToken({ refreshToken })
+      if (res.errorMeta?.status === 429) {
+        // Rate limit is not an auth failure: keep stored tokens, skip sign-out.
+        rateLimitedRef.current = true
+        return null
+      }
       if (res.error || !res.data) return null
       persistTokens(res.data)
       const parsed = parseToken(localStorage.getItem('accessToken') || '')
@@ -123,12 +130,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const refreshed = await performRefresh()
       if (refreshed) {
         void refreshPermissions()
-      } else {
+      } else if (!rateLimitedRef.current) {
         // Fail closed: the untrusted access token and its refresh token are discarded,
         // leaving `user` null so the route guards send the browser to /login.
         clearTokens()
         setUser(null)
       }
+      rateLimitedRef.current = false
       setLoading(false)
     })()
   }, [boot.loading, performRefresh, refreshPermissions])

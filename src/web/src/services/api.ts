@@ -104,22 +104,36 @@ async function retryResponse<T>(res: Response, initialMeta?: ApiErrorMeta): Prom
 let isRefreshing = false
 let refreshQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = []
 
+export function refreshBackoffMs(retryAfter: string | null | undefined): number {
+  if (retryAfter == null || retryAfter === '') return 1000
+  const secs = Number(retryAfter)
+  if (!Number.isFinite(secs) || secs < 0) return 1000
+  return Math.min(secs, 120) * 1000
+}
+
 async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = localStorage.getItem('refreshToken')
   if (!refreshToken) return null
-
+  const rotate = () => fetch(`${AUTH_API_BASE}/api/v1/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  })
   try {
-    const res = await fetch(`${AUTH_API_BASE}/api/v1/auth/refresh`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    })
+    let res = await rotate()
+    if (res.status === 429) {
+      // Rate limit is not an auth failure: keep stored tokens and retry
+      // once after the advertised delay instead of signing the user out.
+      await new Promise((r) => setTimeout(r, refreshBackoffMs(res.headers?.get?.('Retry-After'))))
+      res = await rotate()
+    }
     if (!res.ok) return null
     const body = await res.json()
     const authData = body?.data as { accessToken: string; refreshToken: string } | undefined
     if (!authData?.accessToken) return null
     localStorage.setItem('accessToken', authData.accessToken)
-    localStorage.setItem('refreshToken', authData.refreshToken)
+    if (authData.refreshToken) localStorage.setItem('refreshToken', authData.refreshToken)
+    else localStorage.removeItem('refreshToken')
     return authData.accessToken
   } catch {
     return null
@@ -214,6 +228,23 @@ async function request<T>(
       return new Promise((resolve, reject) => {
         refreshQueue.push({ resolve, reject })
       }).then(async (newToken: unknown) => {
+        if (!newToken) {
+          // Refresh failed: mirror the primary branch, never retry empty.
+          localStorage.removeItem('accessToken')
+          localStorage.removeItem('refreshToken')
+          const hadToken = !!token
+          if (typeof window !== 'undefined') {
+            if (hadToken) {
+              toast.error('Session expired. Please login again.')
+              setTimeout(() => {
+                if (typeof window !== 'undefined') window.location.href = '/login'
+              }, 100)
+            } else {
+              window.location.href = '/login'
+            }
+          }
+          return { error: 'Session expired. Please login again.', errorMeta: initialMeta }
+        }
         headers['Authorization'] = `Bearer ${newToken}`
         const retryRes = await fetch(`${baseUrl}${endpoint}`, { ...options, headers })
         return retryResponse<T>(retryRes, initialMeta)

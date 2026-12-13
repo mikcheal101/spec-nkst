@@ -90,4 +90,11 @@ describe('useAuth hooks', () => {
     await act(async () => { await result.current.mutateAsync({ currentPassword: 'a', newPassword: 'b' } as any) })
     expect(mock.changePassword).toHaveBeenCalled()
   })
+  it('useRegister forwards roles to admin provisioning', async () => {
+    const { result } = renderHook(() => hooks.useRegister(), { wrapper: wrapper() })
+    await act(async () => {
+      await result.current.mutateAsync({ username: 'new-user', roles: ['MEMBER'], status: 'ACTIVE' } as any)
+    })
+    expect(mock.provisionUser).toHaveBeenCalledWith({ username: 'new-user', roles: ['MEMBER'], status: 'ACTIVE' })
+  })
 })

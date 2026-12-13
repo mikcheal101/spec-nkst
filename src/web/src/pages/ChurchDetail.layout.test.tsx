@@ -222,3 +222,51 @@ describe('ChurchDetail layout — US3 full-width tables (contracts/screen-layout
     expect(status.closest('.cd-card-body')).toBeTruthy()
   })
 })
+
+describe('ChurchDetail layout — admin width match and 375px scroll', () => {
+  it('admin card width equals summary content width', () => {
+    render(<ChurchDetail />)
+    const summary = document.querySelector('.cd-summary')
+    const admin = document.querySelector('.cd-admin-card')
+    expect(summary, 'summary block is missing').toBeTruthy()
+    expect(admin, 'admin card is missing').toBeTruthy()
+    expect(summary!.classList.contains('w-full')).toBe(true)
+    expect(admin!.classList.contains('w-full')).toBe(true)
+  })
+
+  it('admin table wrapper scrolls at 375px', () => {
+    render(<ChurchDetail />)
+    const wrap = document.querySelector('.cd-admin-card .cd-admin-scroll')
+    expect(wrap, 'admin scroll wrapper is missing').toBeTruthy()
+    expect(wrap!.classList.contains('overflow-x-auto')).toBe(true)
+    expect(wrap!.classList.contains('max-w-full')).toBe(true)
+  })
+
+  it('search, filter, and pagination use shared spacing', () => {
+    render(<ChurchDetail />)
+    const search = document.querySelector('.cd-admin-card .st-search')
+    const pages = document.querySelector('.cd-admin-card .st-pages')
+    expect(search, 'admin search block is missing').toBeTruthy()
+    expect(pages, 'admin pagination block is missing').toBeTruthy()
+    expect(search!.classList.contains('mb-4')).toBe(true)
+    expect(pages!.classList.contains('mt-4') || pages!.classList.contains('pt-4')).toBe(true)
+  })
+
+  it('workspace header has no thick container border', () => {
+    render(<ChurchDetail />)
+    const hero = document.querySelector('.cd-hero')
+    expect(hero, 'workspace header is missing').toBeTruthy()
+    expect(hero!.classList.contains('border')).toBe(false)
+    expect(hero!.classList.contains('border-2')).toBe(false)
+  })
+
+  it('keeps focus-visible outlines on controls only', () => {
+    render(<ChurchDetail />)
+    const focusables = Array.from(document.querySelectorAll('.cd-page button, .cd-page input, .cd-page select'))
+    expect(focusables.length).toBeGreaterThan(0)
+    const withRing = focusables.filter((el) => /focus-visible:/.test((el as HTMLElement).className))
+    expect(withRing.length).toBeGreaterThan(0)
+    const page = document.querySelector('.cd-page')!
+    expect(page.classList.contains('outline-none')).toBe(false)
+  })
+})

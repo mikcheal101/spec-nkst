@@ -43,6 +43,15 @@
     text-decoration: underline;
   }
 
+  /* Sidebar link glow. Scoped to sidebar links only: hover and
+     active states lift the text with the accent glow token and
+     never underline, while global link rules stay unchanged. */
+  .sidebar .sidebar-item:hover,
+  .sidebar .sidebar-item.active {
+    text-shadow: var(--text-glow-accent);
+    text-decoration: none;
+  }
+
   button {
     cursor: pointer;
     font-family: inherit;

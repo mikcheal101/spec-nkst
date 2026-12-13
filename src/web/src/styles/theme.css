@@ -17,6 +17,9 @@
   --color-accent-strong: #0369a1;
   --color-on-accent: #ffffff;
 
+  /* Accent text glow for sidebar hover and active states. */
+  --text-glow-accent: 0 0 8px rgba(2, 132, 199, 0.55);
+
   --color-brand-panel-from: #0b2545;
   --color-brand-panel-to: #0ea5e9;
 

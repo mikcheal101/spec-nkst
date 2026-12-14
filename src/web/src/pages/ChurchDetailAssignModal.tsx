@@ -6,14 +6,14 @@ import type { Person } from '../services/api'
 import { ArrowLeftIcon, SearchIcon, UserPlusIcon } from '../components/icons'
 import Skeleton from '../shared/components/Skeleton'
 
-export const inputCls = 'flex flex-col gap-1.5'
+export const inputCls = 'flex min-w-0 flex-1 flex-col gap-1.5'
 export const primaryBtn = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong'
 export const ghostBtn = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted'
 
 function ModalFilters({ filters, onFilter, onSearch, searching }: { filters: { name: string; email: string; phone: string }; onFilter: (field: string, value: string) => void; onSearch: (e?: React.FormEvent) => void; searching: boolean }) {
   return (
     <form onSubmit={onSearch} className="mb-4 space-y-3">
-      <div className="flex flex-wrap gap-3 st-filters mb-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap st-filters mb-4">
         <div className={inputCls}>
           <label>Name</label>
           <input type="text" value={filters.name} onChange={(e) => onFilter('name', e.target.value)} placeholder="Filter by name" />
@@ -126,7 +126,7 @@ export function AssignPersonModal({ title, excludeIds, onAssign, onClose, requir
   }
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay max-w-3xl dialog dialog-lg" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-dialog w-full max-w-2xl min-w-0 overflow-y-auto rounded-card border border-line bg-surface p-6 shadow-overlay dialog dialog-lg sm:p-8" role="dialog" aria-modal="true" aria-label={`Assign ${title}`} tabIndex={-1} ref={dialogRef} onClick={(e) => e.stopPropagation()}>
         <h3>Assign {title}</h3>
         <ModalFilters filters={search.filters} onFilter={(f, v) => search.setFilters((prev) => ({ ...prev, [f]: v }))} onSearch={search.search} searching={search.searching} />
         <ModalResults searched={search.searched} results={search.results} assigning={assigning} requireLinkedUser={requireLinkedUser} onAssign={(p) => runAssign(p, requireLinkedUser, toastOnAssign, onAssign, onClose, setAssigning)} />
@@ -138,17 +138,6 @@ export function AssignPersonModal({ title, excludeIds, onAssign, onClose, requir
         </div>
       </div>
     </div>
-  )
-}
-export function Breadcrumb({ name, onBack }: { name: string; onBack: () => void }) {
-  return (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-ink-muted cd-breadcrumb">
-      <button className="text-info hover:underline cd-breadcrumb-link" onClick={onBack}>
-        <ArrowLeftIcon size={14} /> Churches
-      </button>
-      <span className="text-line-strong cd-breadcrumb-sep">/</span>
-      <span className="font-medium text-ink cd-breadcrumb-current">{name}</span>
-    </nav>
   )
 }
 export function LoadingView() {

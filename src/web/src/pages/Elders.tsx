@@ -7,6 +7,7 @@ import { peopleApi, type Person } from '../services/api'
 import { unwrap } from '../hooks/useApi'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
+import { ASSIGNMENT_ONLY_NOTE, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
 import {
   SearchIcon,
   XIcon,
@@ -52,7 +53,7 @@ export default function Elders() {
     if (!deleteTarget) return
     try {
       await deleteMut.mutateAsync(String(deleteTarget.id))
-      toast.success('Elder removed')
+      toast.success(removalKeptToast('Elder'))
       setDeleteTarget(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed')
@@ -206,8 +207,8 @@ export default function Elders() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Remove Elder"
-        message={deleteTarget ? `Are you sure you want to remove ${deleteTarget.firstName} ${deleteTarget.lastName} as elder?` : ''}
+        title={removalTitle('Elder')}
+        message={deleteTarget ? removalMessage(deleteTarget.firstName, deleteTarget.lastName, 'elder') : ''}
         confirmLabel="Remove"
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -269,7 +270,7 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
           </div>
           <div className="text-sm text-ink-secondary">
             <h3 className="text-lg font-semibold text-ink">Add Elder</h3>
-            <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder</p>
+            <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder. {ASSIGNMENT_ONLY_NOTE}</p>
           </div>
           <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><XIcon size={16} /></button>
         </div>

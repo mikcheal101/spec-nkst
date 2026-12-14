@@ -205,7 +205,7 @@ export default function ChurchCombobox({
           id={listboxId}
           role={hasOptions ? 'listbox' : undefined}
           aria-label={hasOptions ? t('members.churchSearch.listLabel') : undefined}
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface shadow-overlay absolute! z-30! left-0! right-0! mt-1! max-h-menu! overflow-y-auto! bg-surface! border! border-line! rounded-control! shadow-overlay!"
+          className="parent-church-menu absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-line bg-surface text-ink shadow-overlay absolute! z-50! left-0! right-0! mt-1! max-h-menu! overflow-y-auto! bg-surface! border! border-line! rounded-control! shadow-overlay! text-ink!"
           
         >
           {showTotal && (
@@ -215,7 +215,7 @@ export default function ChurchCombobox({
           )}
 
           {isLoading && (
-            <div role="status" aria-live="polite" className="px-3 py-2">
+            <div role="status" aria-live="polite" className="px-3 py-2 text-ink">
               {t('members.churchSearch.loading')}
             </div>
           )}
@@ -252,7 +252,7 @@ export default function ChurchCombobox({
               id={optionId(church.id)}
               role="option"
               aria-selected={church.id === value}
-              className={`cursor-pointer px-3 py-2 text-sm text-ink hover:bg-surface-muted${church.id === value ? ' selected' : ''}${index === activeIndex ? ' active' : ''}`}
+              className={`cursor-pointer px-3 py-2 text-sm text-ink hover:bg-surface-muted${church.id === value ? ' bg-accent/10 selected' : ''}${index === activeIndex ? ' active' : ''}`}
               style={{
                 background: index === activeIndex ? 'color-mix(in srgb, var(--color-accent-strong) 12%, transparent)' : 'transparent',
               }}

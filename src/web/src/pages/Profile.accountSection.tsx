@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { showSuccessToast } from '../shared/utils/swal'
+import LoadingSpinner from '../shared/components/LoadingSpinner'
 import { useUpdateOnboardingProfile, useOnboardingStatus } from '../hooks/useSecurityState'
 import { ApiError } from '../shared/utils/error'
+import { ClearFieldButton } from './Profile.fields'
 
 type AccountForm = { fullName: string; email: string; phoneNumber: string }
 type AccountStatus = { fullName?: string | null; email?: string | null; phoneNumber?: string | null; profileRequired: boolean; missing: string[] }
@@ -29,22 +31,19 @@ function toAccountError(err: unknown, t: (key: string) => string): string {
   return apiError?.message || t('profile.account.saveFailed')
 }
 
-// Single account field row with optional explicit-clear control.
+// Single account field row with a trailing clear button inside the input.
 function AccountField({ field, value, incomplete, onChange, onClear, label }: {
   field: keyof AccountForm; value: string; incomplete: boolean;
   onChange: (field: keyof AccountForm, value: string) => void;
   onClear: (field: keyof AccountForm) => void; label: string;
 }) {
-  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`account-${field}`}>{label}</label>
-      <input id={`account-${field}`} name={field} type={field === 'email' ? 'email' : 'text'} value={value} onChange={(e) => onChange(field, e.target.value)} />
-      {value && (
-        <button type="button" className="border-transparent bg-transparent px-0 text-info underline-offset-2 hover:underline" disabled={incomplete} onClick={() => onClear(field)}>
-          {t('profile.account.clear')}
-        </button>
-      )}
+      <div className="relative flex items-center">
+        <input id={`account-${field}`} name={field} type={field === 'email' ? 'email' : 'text'} value={value} onChange={(e) => onChange(field, e.target.value)} className="w-full pr-9" />
+        <ClearFieldButton fieldName={label} hasValue={Boolean(value)} onClear={() => onClear(field)} disabled={incomplete} />
+      </div>
     </div>
   )
 }
@@ -111,13 +110,35 @@ function AccountFormView({ form, incomplete, hasClear, confirmClear, setField, s
   )
 }
 
+// Neutral fallback for denied or missing secondary data. Main form stays usable.
+function AccountUnavailable() {
+  const { t } = useTranslation()
+  return (
+    <section className="space-y-2" data-testid="account-profile-unavailable">
+      <h2>{t('profile.account.unavailableTitle')}</h2>
+      <p className="text-xs text-ink-muted">{t('profile.account.unavailableBody')}</p>
+    </section>
+  )
+}
+
 // Post-onboarding account profile. Renders only for valid ungated sessions.
 export default function AccountProfileSection() {
   const { t } = useTranslation()
   const statusQuery = useOnboardingStatus()
   const status = statusQuery.data as AccountStatus | undefined
   const { form, setForm, confirmClear, setConfirmClear } = useAccountForm(status)
-  if (statusQuery.isLoading || !status) return null
+  // Secondary loader binds to the status request only. It never blocks the main form.
+  if (statusQuery.isLoading) {
+    return (
+      <div data-testid="account-profile-loader" role="status">
+        <LoadingSpinner size={24} />
+      </div>
+    )
+  }
+  // Settled secondary error shows neutral state. It never raises a global denial.
+  if (statusQuery.isError) return <AccountUnavailable />
+  // Settled without data means no secondary record yet. Render nothing, keep main usable.
+  if (!status) return null
   const incomplete = status.profileRequired || status.missing.includes('PROFILE')
   const setField = (field: keyof AccountForm, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))

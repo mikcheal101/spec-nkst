@@ -9,7 +9,8 @@ import ConfirmDialog from '../shared/components/ConfirmDialog'
 import { useChurchActions, type PositionKey } from './useChurchDetail'
 import { AdminAssignmentsCard } from './ChurchDetailAdminTable'
 import ChurchDetailSummary, { PositionTables, SubChurchesCard, MembersCard, EditPositionModal } from './ChurchDetailSummary'
-import { AssignPersonModal, Breadcrumb, LoadingView, NotFoundView } from './ChurchDetailAssignModal'
+import { AssignPersonModal, LoadingView, NotFoundView } from './ChurchDetailAssignModal'
+import { ArrowLeftIcon } from '../components/icons'
 
 const POSITIONS = ['pastors', 'elders', 'deacons'] as const
 const positionPerms: Record<PositionKey, string> = { pastors: 'can_read_pastor', elders: 'can_read_elders', deacons: 'can_read_deacons' }
@@ -104,6 +105,17 @@ function AdminDialogs({ showAssign, adminExclude, changeTarget, changeExclude, r
     </>
   )
 }
+function DetailBreadcrumb({ name, onBack }: { name: string; onBack: () => void }) {
+  return (
+    <nav aria-label="Breadcrumb" className="cd-breadcrumb flex min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-x-clip text-xs text-ink-muted">
+      <button className="cd-breadcrumb-link inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-info hover:underline" onClick={onBack}>
+        <ArrowLeftIcon size={14} /> Churches
+      </button>
+      <span className="cd-breadcrumb-sep shrink-0 text-line-strong">/</span>
+      <span className="cd-breadcrumb-current truncate font-medium text-ink">{name}</span>
+    </nav>
+  )
+}
 function DetailBody({ church, membersList, subChurches, canManage, adminAssignments, assignmentsLoading, setters }: { church: Church; membersList: Person[]; subChurches: Church[]; canManage: boolean; adminAssignments: SubChurchAdminAssignmentResponse[]; assignmentsLoading: boolean; setters: { assign: (k: PositionKey) => void; edit: (key: PositionKey, holder: PositionHolder) => void; remove: (key: PositionKey, holder: PositionHolder) => void; viewChurch: (c: Church) => void; viewMember: (p: Person) => void; showAdmin: () => void; change: (a: SubChurchAdminAssignmentResponse) => void; removeAdmin: (a: SubChurchAdminAssignmentResponse) => void } }) {
   const { user } = useAuth()
   const churchAdmin = useMemo(() => membersList.find((m) => m.admin), [membersList])
@@ -147,7 +159,7 @@ export default function ChurchDetail() {
   if (!church) return <NotFoundView onBack={() => navigate('/churches')} title={t('churches.notFound')} label={t('common.back')} />
   return (
     <div className="tier-container min-w-0 max-w-full space-y-6 overflow-x-clip cd-page">
-      <Breadcrumb name={church.name} onBack={() => navigate('/churches')} />
+      <DetailBreadcrumb name={church.name} onBack={() => navigate('/churches')} />
       <DetailBody church={church} membersList={membersList} subChurches={subChurches} canManage={canManage} adminAssignments={adminAssignments} assignmentsLoading={assignmentsLoading} setters={{ assign: setAssignTarget, edit: (key, h) => setEditHolder({ holder: h, key }), remove: (key, h) => actions.removePosition(key, h), viewChurch: (c) => navigate(`/churches/${c.id}`), viewMember: (p) => navigate(`/members/${p.id}`), showAdmin: () => setShowAssignAdmin(true), change: setChangeTarget, removeAdmin: setRemoveTarget }} />
       <PositionDialogs target={assignTarget} excludeIds={excludeIds} holder={editHolder} actions={actions} onCloseTarget={() => setAssignTarget(null)} onCloseHolder={() => setEditHolder(null)} />
       <AdminDialogs showAssign={showAssignAdmin} adminExclude={new Set(adminAssignments.filter((a) => a.status === 'ACTIVE').map((a) => Number(a.assigneeUserId)).filter(Boolean))} changeTarget={changeTarget} changeExclude={new Set([Number(changeTarget?.assigneeUserId)].filter(Boolean))} removeTarget={removeTarget} actions={actions} onCloseAssign={() => setShowAssignAdmin(false)} onCloseChange={() => setChangeTarget(null)} onCloseRemove={() => setRemoveTarget(null)} onConfirmRemove={() => actions.removeAdmin(removeTarget!, () => setRemoveTarget(null))} />

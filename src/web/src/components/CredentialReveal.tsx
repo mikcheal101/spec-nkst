@@ -16,7 +16,9 @@ function formatExpiry(value: string | Date): string {
 
 /**
  * One-time credential panel. The plaintext is received as a prop for the single render that
- * needs it and is never written to storage, logs, or a URL.
+ * needs it and is never written to storage, logs, or a URL. Copy uses the clipboard only.
+ * When the clipboard is missing, the panel shows a manual-copy instruction.
+ * Copy and close never touch the creator session.
  */
 export default function CredentialReveal({
   open,
@@ -42,7 +44,9 @@ export default function CredentialReveal({
   async function copyPassword() {
     setCopyFailed(false)
     try {
-      await navigator.clipboard.writeText(temporaryPassword)
+      const clipboard = navigator.clipboard
+      if (!clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await clipboard.writeText(temporaryPassword)
       setCopied(true)
     } catch {
       setCopyFailed(true)
@@ -57,7 +61,7 @@ export default function CredentialReveal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
       <section
-        className="credential-reveal w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay border-warning/30 bg-warning-surface/50 p-4"
+        className="credential-reveal w-full max-w-lg rounded-card border border-line bg-surface p-6 text-ink shadow-overlay"
         role="dialog"
         aria-modal="true"
         aria-labelledby="credential-reveal-title"
@@ -69,8 +73,8 @@ export default function CredentialReveal({
           <dt>{t('credentials.username')}</dt>
           <dd>{username}</dd>
           <dt>{t('credentials.temporaryPassword')}</dt>
-          <dd>
-            <code className="font-mono text-sm text-ink">{temporaryPassword}</code>
+          <dd data-testid="credential-password-row" className="flex flex-wrap items-center gap-4">
+            <code className="min-w-0 flex-1 break-all font-mono text-sm text-ink">{temporaryPassword}</code>
             <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted px-3 py-1.5 text-xs" onClick={copyPassword}>
               {copied ? t('credentials.copied') : t('credentials.copy')}
             </button>

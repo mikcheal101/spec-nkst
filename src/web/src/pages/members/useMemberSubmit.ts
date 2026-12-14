@@ -7,9 +7,9 @@ import type { CreationOutcome, CreationOutcomeKind, MemberFieldErrors, MemberFor
 import { findExistingMemberByPhone } from './memberLookup'
 import { reportCreateError, submitMemberEdit } from './memberEditFlow'
 import {
-  buildMemberPayload, creationKindFromStatus, focusFirstInvalid, hasHiddenByActiveFilters,
-  looksLikeTimedOutCreate, validateCreateForm,
+  creationKindFromStatus, focusFirstInvalid, hasHiddenByActiveFilters, looksLikeTimedOutCreate,
 } from './memberUtils'
+import { buildContactPayload, validateCreateWithContact } from './memberContactSubmit'
 
 export interface SubmitDeps {
   form: MemberFormData
@@ -81,10 +81,6 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
     })
   }
 
-  function handleCreateError(err: unknown): void {
-    reportCreateError(err, { setChurchError: deps.setChurchError, t: (key: string) => t(key) })
-  }
-
   async function submitCreate(): Promise<void> {
     if (reconcileBeforeRetryRef.current) {
       const existing = await findExistingMemberByPhone(deps.form.tel, deps.form.churchId)
@@ -94,7 +90,7 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
         return
       }
     }
-    const created = await createMut.mutateAsync(buildMemberPayload(deps.form) as Partial<Person>)
+    const created = await createMut.mutateAsync(buildContactPayload(deps.form) as Partial<Person>)
     const name = [created.firstName, created.lastName].filter(Boolean).join(' ')
       || t('members.outcome.unnamedMember')
     const kind = creationKindFromStatus(created.credentialStatus)
@@ -116,10 +112,11 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
   }
 
   function validateForCreate(): boolean {
-    const errors = validateCreateForm(deps.form, {
+    const errors = validateCreateWithContact(deps.form, {
       firstNameRequired: t('members.outcome.firstNameRequired'),
       lastNameRequired: t('members.outcome.lastNameRequired'),
       phoneRequired: t('members.outcome.phoneRequired'),
+      phoneInvalid: t('members.outcome.phoneInvalid'),
       churchRequired: t('members.churchRequired'),
     })
     deps.setFieldErrors(errors)
@@ -146,7 +143,7 @@ export function useMemberSubmit(deps: SubmitDeps): MemberSubmit {
         toast.error(t('members.outcome.timedOut'))
         return
       }
-      handleCreateError(err)
+      reportCreateError(err, { setChurchError: deps.setChurchError, t: (key: string) => t(key) })
     } finally {
       deps.submitGuardRef.current = false
       deps.setSubmitting(false)

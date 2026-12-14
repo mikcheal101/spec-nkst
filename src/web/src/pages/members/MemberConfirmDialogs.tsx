@@ -33,10 +33,12 @@ function adminMessage(adminTarget: Person, churchHasAdmin: (churchId: number) =>
   return `Are you sure you want to make ${name} the admin of ${adminTarget.church?.name ?? 'their church'}?`
 }
 
-/** Discard, delete, and make-admin confirmations for the directory. */
+/** Discard, delete, and make-admin confirmations for the directory.
+ * Each dialog renders on a light high-contrast surface. The stack keeps
+ * a 16px gap between dialogs. */
 export function MemberConfirmDialogs(props: MemberConfirmDialogsProps) {
   return (
-    <>
+    <div className="member-confirm-stack flex flex-col gap-4">
       <ConfirmDialog
         open={props.discardOpen}
         title={props.discardTitle}
@@ -65,6 +67,6 @@ export function MemberConfirmDialogs(props: MemberConfirmDialogsProps) {
         onCancel={props.onCancelAdmin}
         loading={props.adminPending}
       />
-    </>
+    </div>
   )
 }

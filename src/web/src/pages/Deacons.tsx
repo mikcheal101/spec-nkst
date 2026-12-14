@@ -7,6 +7,7 @@ import { deaconsApi, mapDeaconToPerson, type DeaconResponse, type Person } from 
 import { unwrap } from '../hooks/useApi'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
+import { ASSIGNMENT_ONLY_NOTE, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
 import {
   SearchIcon,
   XIcon,
@@ -50,7 +51,7 @@ export default function Deacons() {
     if (!deleteTarget) return
     try {
       await deleteMut.mutateAsync(String(deleteTarget.id))
-      toast.success('Deacon removed')
+      toast.success(removalKeptToast('Deacon'))
       setDeleteTarget(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed')
@@ -201,8 +202,8 @@ export default function Deacons() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Remove Deacon"
-        message={deleteTarget ? `Are you sure you want to remove ${deleteTarget.firstName} ${deleteTarget.lastName} as deacon?` : ''}
+        title={removalTitle('Deacon')}
+        message={deleteTarget ? removalMessage(deleteTarget.firstName, deleteTarget.lastName, 'deacon') : ''}
         confirmLabel="Remove"
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -264,7 +265,7 @@ function AddDeaconModal({ onClose, onAdded }: { onClose: () => void; onAdded: ()
           </div>
           <div className="text-sm text-ink-secondary">
             <h3 className="text-lg font-semibold text-ink">Add Deacon</h3>
-            <p className="text-xs text-ink-muted">Search for a member to assign as deacon</p>
+            <p className="text-xs text-ink-muted">Search for a member to assign as deacon. {ASSIGNMENT_ONLY_NOTE}</p>
           </div>
           <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><XIcon size={16} /></button>
         </div>

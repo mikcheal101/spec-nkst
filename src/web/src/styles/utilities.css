@@ -237,3 +237,20 @@
 @utility tier-measure {
   max-width: 66ch;
 }
+
+/* US6 (FR-004, SC-002): card containers never render outer focus rings.
+   Cards are not focusable; this guard suppresses container noise from
+   pointer and programmatic focus while inputs and buttons keep their own
+   `:focus-visible` rings from the base layer. Apply beside `cardBase`. */
+.card-no-ring:focus,
+.card-no-ring:focus-within,
+.card-no-ring:active {
+  outline: none;
+}
+
+/* US6 (FR-005, SC-003): keep 24px between the profile tab pill bar and the
+   Account profile heading. The tab markup lives in Profile.tsx (US1), so
+   this rule keys on the account section hook and needs no cross-story edit. */
+[data-testid='account-profile-section'] {
+  margin-top: 1.5rem;
+}

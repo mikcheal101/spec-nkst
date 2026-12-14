@@ -4,6 +4,10 @@ import { labelWrap } from '../shared/ui/primitives'
 import { BrandCrossIcon } from './LayoutNav'
 import { NavIcon, type NavItem } from './LayoutNav'
 
+// Removed legacy routes (FR-021). The sidebar never renders them. Legacy
+// bookmarks redirect through the App catch-all to a valid management view.
+const REMOVED_ROUTES = new Set(['/admins', '/invite-admin'])
+
 // Sidebar navigation with the accent glow treatment.
 export default function LayoutSidebar({ open, items, label, logoutLabel, sidebarRef, onNavigate, onLogout }: {
   open: boolean
@@ -24,7 +28,7 @@ export default function LayoutSidebar({ open, items, label, logoutLabel, sidebar
         <div className={`${labelWrap} mt-0.5 text-micro uppercase tracking-label text-nav-muted`}>{label('app.subtitle')}</div>
       </div>
       <nav aria-label="Primary" className="sidebar-nav flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {items.map((item) => (
+        {items.filter((item) => !REMOVED_ROUTES.has(item.to)).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

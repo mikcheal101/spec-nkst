@@ -116,6 +116,7 @@
       "firstNameRequired": "First name is required.",
       "lastNameRequired": "Last name is required.",
       "phoneRequired": "Phone number is required.",
+      "phoneInvalid": "Enter a valid phone number: 7 to 15 digits with optional leading plus.",
       "successIssued": "{{name}} was added. Temporary credentials were issued.",
       "credentialPending": "{{name}} was added, but credentials are still being provisioned.",
       "credentialFailed": "{{name}} was added, but credentials could not be issued.",
@@ -274,6 +275,8 @@
       "clear": "Clear",
       "clearWarning": "Clearing this field will re-arm onboarding. Save again to confirm.",
       "confirmClear": "Confirm clear",
+      "unavailableTitle": "Account details unavailable",
+      "unavailableBody": "Account details are not available for this account. The main profile stays usable.",
       "fields": {
         "fullName": "Full name",
         "email": "Email",

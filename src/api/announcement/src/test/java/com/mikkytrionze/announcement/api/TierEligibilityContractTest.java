@@ -2,9 +2,11 @@ package com.mikkytrionze.announcement.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.mikkytrionze.announcement.application.service.AnnouncementIdempotencyGuard;
 import com.mikkytrionze.announcement.application.service.AnnouncementServiceImpl;
 import com.mikkytrionze.announcement.api.request.CreateAnnouncementRequest;
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
@@ -12,6 +14,7 @@ import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Audience;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTier;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
@@ -62,11 +65,10 @@ class TierEligibilityContractTest {
         MemberTierResolver resolver = new MemberTierResolver();
         filter = new TierAudienceFilter();
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
-        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
-                resolver, filter, guard);
-        authentication = new UsernamePasswordAuthenticationToken("staff", "n",
-                List.of(new SimpleGrantedAuthority("TIER_STANDARD_MEMBER"),
-                        new SimpleGrantedAuthority("ROLE_MEMBER")));
+        service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient, resolver,
+                filter, guard, new AnnouncementIdempotencyGuard(repository), mock(AnnouncementAuditWriter.class));
+        authentication = new UsernamePasswordAuthenticationToken("staff", "n", List.of(
+                new SimpleGrantedAuthority("TIER_STANDARD_MEMBER"), new SimpleGrantedAuthority("ROLE_MEMBER")));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));

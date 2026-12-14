@@ -17,6 +17,9 @@ export interface User {
   middleName?: string
   permissions?: string[]
   roles?: string[]
+  leadershipTitles?: string[]
+  leadershipTitle?: string
+  hasAuthority?: boolean
   securityState?: SecurityState
   mustChangePassword?: boolean
   onboardingRequired?: boolean
@@ -50,6 +53,11 @@ export function parseToken(token: string): User | null {
       phoneNumber: payload.phoneNumber,
       permissions,
       roles,
+      leadershipTitles: Array.isArray(payload.leadership_titles)
+        ? payload.leadership_titles
+        : Array.isArray(payload.leadershipTitles) ? payload.leadershipTitles : undefined,
+      leadershipTitle: typeof payload.leadershipTitle === 'string' ? payload.leadershipTitle : undefined,
+      hasAuthority: payload.hasAuthority === true,
       securityState: security.state ?? undefined,
       mustChangePassword: security.state?.mustChangePassword === true,
       onboardingRequired: security.state?.onboardingRequired === true,

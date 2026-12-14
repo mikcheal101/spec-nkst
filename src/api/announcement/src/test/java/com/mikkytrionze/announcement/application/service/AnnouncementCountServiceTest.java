@@ -1,10 +1,12 @@
 package com.mikkytrionze.announcement.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
@@ -34,7 +36,8 @@ class AnnouncementCountServiceTest {
         TierAudienceFilter filter = new TierAudienceFilter();
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
         service = new AnnouncementServiceImpl(announcementRepository, scopeService,
-                churchGrpcClient, resolver, filter, guard);
+                churchGrpcClient, resolver, filter, guard, new AnnouncementIdempotencyGuard(announcementRepository),
+                mock(AnnouncementAuditWriter.class));
     }
 
     @Test

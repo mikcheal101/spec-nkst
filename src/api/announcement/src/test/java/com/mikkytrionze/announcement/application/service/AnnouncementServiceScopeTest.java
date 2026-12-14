@@ -5,6 +5,7 @@ import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
 import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
@@ -35,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -53,7 +55,8 @@ class AnnouncementServiceScopeTest {
         TierAudienceFilter filter = new TierAudienceFilter();
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
-                resolver, filter, guard);
+                resolver, filter, guard, new AnnouncementIdempotencyGuard(repository),
+                mock(AnnouncementAuditWriter.class));
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("Authorization", "Bearer tok");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(req));

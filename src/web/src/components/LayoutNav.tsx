@@ -64,7 +64,6 @@ export const navItems: NavItem[] = [
   { to: '/elders', icon: 'user', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: 'handshake', labelKey: 'nav.deacons', permission: 'can_read_deacons' },
   { to: '/members', icon: 'users', labelKey: 'nav.members', permission: 'can_read_members' },
-  { to: '/admins', icon: 'shield', labelKey: 'nav.admins', permission: ['MEMBERS:UPDATE', 'CHURCH:UPDATE', 'CHURCHES:UPDATE', 'can_update_members', 'can_update_church'] },
   { to: '/projects', icon: 'clipboard', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: 'megaphone', labelKey: 'nav.announcements', permission: 'can_read_announcements' },

@@ -1,5 +1,5 @@
 // Single baptism control test for the add-member form.
-// One checkbox only, hit target >= 44 px, same boolean value.
+// One switch only, hit target >= 44 px, same boolean value.
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -67,20 +67,21 @@ async function openForm(user: ReturnType<typeof userEvent.setup>) {
 }
 
 function baptismBoxes(): HTMLElement[] {
-  return screen.getAllByRole('checkbox', { name: /baptis/i })
+  return screen.getAllByRole('switch', { name: /baptis/i })
 }
 
 describe('Add-member baptism control', () => {
-  it('exposes one single baptism checkbox', async () => {
+  it('exposes one single baptism switch', async () => {
     const user = userEvent.setup()
     await openForm(user)
     expect(baptismBoxes()).toHaveLength(1)
   })
 
-  it('hides the native box so no double control shows', async () => {
+  it('shows one visible switch with no layered checkbox', async () => {
     const user = userEvent.setup()
     await openForm(user)
-    expect(baptismBoxes()[0]).toHaveClass('sr-only')
+    expect(baptismBoxes()[0]).not.toHaveClass('sr-only')
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
   })
 
   it('offers a hit target of at least 44 px', async () => {
@@ -98,14 +99,14 @@ describe('Add-member baptism control', () => {
   it('keeps the stored boolean value on toggle', async () => {
     const user = userEvent.setup()
     await openForm(user)
-    const box = baptismBoxes()[0] as HTMLInputElement
-    expect(box.checked).toBe(false)
+    const box = baptismBoxes()[0]
+    expect(box).toHaveAttribute('aria-checked', 'false')
     expect(screen.queryByText('Baptism Details')).not.toBeInTheDocument()
-    await user.click(box.closest('label') as HTMLElement)
-    expect(box.checked).toBe(true)
+    await user.click(box)
+    expect(box).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('Baptism Details')).toBeInTheDocument()
-    await user.click(box.closest('label') as HTMLElement)
-    expect(box.checked).toBe(false)
+    await user.click(box)
+    expect(box).toHaveAttribute('aria-checked', 'false')
     expect(screen.queryByText('Baptism Details')).not.toBeInTheDocument()
   })
 })

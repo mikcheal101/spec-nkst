@@ -141,13 +141,12 @@ class AnnouncementCreateHttpContractTest {
 
     @Test
     void blankOnlyRolesReachServiceForBadRequest() throws Exception {
-        when(announcementService.createAnnouncement(any(), any()))
-                .thenThrow(new IllegalArgumentException("At least one role must be allowed"));
-
         mockMvc.perform(post("/api/v1/announcements")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VALID_BODY.replace("[\"MEMBER\",\"ADMIN\"]", "[\"  \"]")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verify(announcementService, never()).createAnnouncement(any(), any());
     }
 }

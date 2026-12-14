@@ -100,7 +100,7 @@ describe('Members create form and validation', () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
-    const toggle = screen.getByRole('checkbox')
+    const toggle = screen.getByRole('switch')
     await user.click(toggle)
     expect(screen.getByText('Serial Number')).toBeInTheDocument()
   })

@@ -9,6 +9,9 @@ import com.mikkytrionze.announcement.domain.model.Audience;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
 import com.mikkytrionze.announcement.domain.service.AnnouncementService;
+import com.mikkytrionze.announcement.domain.validation.AnnouncementExpiryNormalizer;
+import com.mikkytrionze.announcement.domain.validation.AnnouncementRolesValidator;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.proto.church.GetChurchResponse;
 
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
@@ -31,7 +34,6 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.List;
-import java.util.Objects;
 
 @Slf4j
 @Service
@@ -44,6 +46,8 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private final MemberTierResolver tierResolver;
     private final TierAudienceFilter audienceFilter;
     private final CommunicantAudienceGuard audienceGuard;
+    private final AnnouncementIdempotencyGuard idempotencyGuard;
+    private final AnnouncementAuditWriter auditWriter;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,28 +82,26 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     public AnnouncementResponse createAnnouncement(CreateAnnouncementRequest request, Authentication authentication) {
         String token = extractBearerToken();
         GetChurchResponse churchResponse = churchGrpcClient.getChurchByToken(token);
-
         Long churchId = churchResponse.getChurchId();
         String churchName = churchResponse.getChurchName();
-
         if (!scopeService.canAccessChurch(authentication, churchId)) throw new AccessDeniedException("Access denied");
-        Announcement announcement = Announcement.builder()
-                .churchId(churchId)
-                .churchName(churchName)
-                .title(request.getTitle())
-                .content(request.getContent())
-                .priority(request.getPriority())
-                .rolesAllowed(normalizedRoles(request.getRolesAllowed()))
-                .expiresAt(request.getExpiresAt())
-                .audience(request.getAudience() == null ? Audience.ALL : request.getAudience())
-                .eligibleStandard(Boolean.TRUE.equals(request.getEligibleStandard()))
-                .deleted(false)
-                .build();
-
-        Announcement savedAnnouncement = announcementRepository.save(announcement);
-        log.info("Successfully created announcement with ID: {} for church: {}", savedAnnouncement.getId(), churchId);
-
-        return mapToResponse(savedAnnouncement);
+        List<String> roles = AnnouncementRolesValidator.validate(request.getRolesAllowed());
+        var expiresAt = AnnouncementExpiryNormalizer.normalize(request.getExpiresAt());
+        String key = requestHeader("Idempotency-Key");
+        if (key == null) key = "announcement:" + churchId + ":" + String.valueOf(request.getTitle()).trim();
+        boolean[] created = {false};
+        AnnouncementResponse response = idempotencyGuard.create(key, () -> {
+            created[0] = true;
+            Announcement saved = announcementRepository.save(Announcement.builder().churchId(churchId).churchName(churchName)
+                    .title(request.getTitle()).content(request.getContent()).priority(request.getPriority()).rolesAllowed(roles)
+                    .expiresAt(expiresAt).audience(request.getAudience() == null ? Audience.ALL : request.getAudience())
+                    .eligibleStandard(Boolean.TRUE.equals(request.getEligibleStandard())).deleted(false).build());
+            log.info("Successfully created announcement with ID: {} for church: {}", saved.getId(), churchId);
+            return mapToResponse(saved);
+        });
+        auditWriter.write(new AnnouncementAuditWriter.AuditCommand(created[0] ? AnnouncementAuditWriter.Outcome.CREATED : AnnouncementAuditWriter.Outcome.DUPLICATE,
+                response.getId(), churchId, authentication.getName(), authentication.getAuthorities().stream().map(a -> a.getAuthority()).toList(), null, requestHeader("X-Correlation-ID")));
+        return response;
     }
 
     @Override
@@ -113,7 +115,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         announcement.setTitle(request.getTitle());
         announcement.setContent(request.getContent());
         announcement.setPriority(request.getPriority());
-        if (request.getRolesAllowed() != null) announcement.setRolesAllowed(normalizedRoles(request.getRolesAllowed()));
+        if (request.getRolesAllowed() != null) announcement.setRolesAllowed(AnnouncementRolesValidator.validate(request.getRolesAllowed()));
         announcement.setExpiresAt(request.getExpiresAt());
         if (request.getAudience() != null) announcement.setAudience(request.getAudience());
         if (request.getEligibleStandard() != null) announcement.setEligibleStandard(request.getEligibleStandard());
@@ -155,12 +157,12 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         return announcementRepository.findAll(pageable).map(this::mapToResponse);
     }
 
-    private List<String> normalizedRoles(List<String> roles) {
-        if (roles == null) return null;
-        List<String> cleaned = roles.stream().filter(Objects::nonNull)
-                .map(String::trim).filter(role -> !role.isEmpty()).toList();
-        if (cleaned.isEmpty()) throw new IllegalArgumentException("At least one role must be allowed");
-        return cleaned;
+    private String requestHeader(String name) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            String header = attributes.getRequest().getHeader(name);
+            if (header != null && !header.isBlank()) return header.trim();
+        }
+        return null;
     }
 
     private String extractBearerToken() {

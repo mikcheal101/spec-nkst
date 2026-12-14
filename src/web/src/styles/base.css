@@ -77,6 +77,16 @@
     line-height: 1.4;
   }
 
+  /* WebKit's native menulist rendering ignores vertical padding and
+     min-height on <select>, collapsing it to its text height (~21px) while
+     sibling text inputs size from padding (~42px). A fixed height restores
+     parity (border-box: 19.6px text + 20px padding + 2px border) and keeps
+     the 24px target-size guard green. Scoped to .mf-input so compact
+     selects (e.g. role pickers) are untouched. */
+  select.mf-input {
+    height: 2.625rem;
+  }
+
   input[type='checkbox'],
   input[type='radio'] {
     accent-color: var(--color-accent);

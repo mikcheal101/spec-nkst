@@ -2,6 +2,7 @@ package com.mikkytrionze.announcement.api.request;
 
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.model.Audience;
+import com.mikkytrionze.announcement.api.validation.KnownRoles;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -40,6 +41,7 @@ public class UpdateAnnouncementRequest {
     private Priority priority;
 
     @NotEmpty(message = "At least one role must be allowed")
+    @KnownRoles
     private List<String> rolesAllowed;
 
     @NotNull(message = "Expiration date is required")

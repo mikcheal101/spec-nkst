@@ -78,11 +78,11 @@ describe('Layout', () => {
     expect(screen.queryByText('nav.settings')).not.toBeInTheDocument()
   })
 
-  it('shows the admins nav when any governance permission is granted', () => {
+  it('shows no admins nav even when any governance permission is granted', () => {
     const saved = { ...mockAuthData.user }
     mockAuthData.user = { ...saved, permissions: ['CHURCH:UPDATE'] }
     renderLayout()
-    expect(screen.getAllByText('nav.admins').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('nav.admins')).not.toBeInTheDocument()
     mockAuthData.user = saved
   })
 

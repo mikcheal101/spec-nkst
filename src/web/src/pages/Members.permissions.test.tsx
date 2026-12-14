@@ -124,7 +124,7 @@ describe('Members permissions and admin messaging', () => {
       return label?.textContent?.includes('members.phone')
     })!
     await user.type(phoneInput, '5551234')
-    const toggle = screen.getByRole('checkbox')
+    const toggle = screen.getByRole('switch')
     await user.click(toggle)
     await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)

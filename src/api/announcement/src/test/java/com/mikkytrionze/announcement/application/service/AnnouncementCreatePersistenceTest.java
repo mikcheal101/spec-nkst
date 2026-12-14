@@ -2,6 +2,7 @@ package com.mikkytrionze.announcement.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.announcement.TestInfraConfig;
@@ -11,6 +12,7 @@ import com.mikkytrionze.announcement.domain.grpc.ChurchGrpcClient;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -42,6 +45,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
                 + "org.springframework.boot.actuate.autoconfigure.observation.web.servlet.WebMvcObservationAutoConfiguration"
 })
 @Import(TestInfraConfig.class)
+@Transactional
 class AnnouncementCreatePersistenceTest {
 
     @Autowired
@@ -61,7 +65,8 @@ class AnnouncementCreatePersistenceTest {
         MemberTierResolver resolver = new MemberTierResolver();
         TierAudienceFilter filter = new TierAudienceFilter();
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
-                resolver, filter, new CommunicantAudienceGuard(resolver, filter));
+                resolver, filter, new CommunicantAudienceGuard(resolver, filter),
+                new AnnouncementIdempotencyGuard(repository), mock(AnnouncementAuditWriter.class));
         authentication = new UsernamePasswordAuthenticationToken("user", "n/a", List.of());
         bearerHeader("Bearer token-123");
     }

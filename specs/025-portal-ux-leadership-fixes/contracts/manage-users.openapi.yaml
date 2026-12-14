@@ -1,0 +1,75 @@
+openapi: 3.0.3
+info:
+  title: Manage Users Contract
+  version: 1.0.0
+  description: Role, status, and credential control on Settings Manage Users. Direct Permissions absent. ASD-STE100.
+paths:
+  /users/{id}/role:
+    put:
+      summary: Assign role from dropdown
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - role
+              properties:
+                role:
+                  type: string
+      responses:
+        '200':
+          description: Role saved with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
+  /users/{id}/status:
+    put:
+      summary: Disable or enable account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ACTIVE
+                    - DISABLED
+      responses:
+        '200':
+          description: Status changed with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
+  /users/{id}/credentials/reset:
+    post:
+      summary: Reset credentials with rate limit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reset done. Non-disclosing result. Admin session preserved.
+        '429':
+          description: Rate limited. Retry-After set. No state change.
+        '403':
+          description: No authority. Exact error. Zero side effects.

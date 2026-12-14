@@ -1,0 +1,69 @@
+openapi: 3.0.3
+info:
+  title: Member Contact Contract
+  version: 1.0.0
+  description: Phone-required and email-optional rules for member create and update. ASD-STE100.
+paths:
+  /members:
+    post:
+      summary: Create member with phone and optional email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fullName
+                - phoneNumber
+                - churchId
+              properties:
+                fullName:
+                  type: string
+                phoneNumber:
+                  type: string
+                  description: 7 to 15 digits with optional leading plus after strip.
+                email:
+                  type: string
+                  nullable: true
+                  description: Optional. Blank becomes null. Format check only when non-empty.
+                churchId:
+                  type: string
+      responses:
+        '201':
+          description: Member created. New members without email persist with null.
+        '422':
+          description: Missing or bad phone. Field error. Zero side effects.
+        '403':
+          description: Cross-tenant church. Exact error. Zero side effects.
+  /members/{id}:
+    patch:
+      summary: Update member contact fields
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                phoneNumber:
+                  type: string
+                email:
+                  type: string
+                  nullable: true
+              description: Omitted fields mean no change. Blank email becomes null.
+      responses:
+        '200':
+          description: Member updated.
+        '422':
+          description: Bad phone or bad non-empty email. Field error.
+        '403':
+          description: Out of scope. Exact error. Zero side effects.

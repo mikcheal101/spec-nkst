@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info:
+  title: Leadership Assignment Contract
+  version: 1.0.0
+  description: Assign titles to existing members only. Removal keeps member and marks title inactive. ASD-STE100.
+paths:
+  /leadership-assignments:
+    post:
+      summary: Assign title to an existing member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - memberId
+                - title
+                - churchId
+              properties:
+                memberId:
+                  type: string
+                  description: Existing member only. No member creation in this call.
+                title:
+                  type: string
+                  enum:
+                    - PASTOR
+                    - ELDER
+                    - DEACON
+                    - OTHER
+                churchId:
+                  type: string
+      responses:
+        '201':
+          description: Title ACTIVE. Member and church views reflect the change.
+        '403':
+          description: No authority or self-assignment or out of scope. Zero side effects.
+        '404':
+          description: Member or church not found in scope.
+  /leadership-assignments/{id}:
+    delete:
+      summary: Remove title. Member stays. Title becomes inactive.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Title INACTIVE. Member record kept. Views updated.
+        '403':
+          description: No authority or out of scope. Zero side effects.

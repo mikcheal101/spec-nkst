@@ -77,3 +77,21 @@ Verdict: PASS.
 | Diff grep secret check | PASS, no hardcoded credentials |
 
 Overall: no blocking security finding touches this branch. Two scanners record NOT RUN with reasons. No risk acceptance is required for the in-scope results.
+
+## Addendum 2026-12-14 — Convergence F3 (T071) and F4 (T072)
+
+### F3 — Dependency-Check live attempt: NOT RUN with exact blocker
+
+A real run executed from `src/api/api-service/`: `./mvnw -B org.owasp:dependency-check-maven:12.1.3:check -DfailBuildOnCVSS=7`.
+Result: BUILD FAILURE in 2m58s, exit 1. Chain: `NvdApiException: NVD Returned Status Code: 524` → `UpdateException: Error updating the NVD Data` → `NoDataException: No documents exist`.
+Cause: no `NVD_API_KEY` exists in this environment and no cached NVD mirror exists. No findings were produced.
+Full detail lives in `specs/025-portal-ux-leadership-fixes/evidence/convergence-f3f4.md`.
+CI remediation (key exists there): loop `api-service announcement auth` with `(cd "src/api/$module" && ./mvnw -B org.owasp:dependency-check-maven:check -DfailBuildOnCVSS=7)`; exit 0 required; CVSS >= 7 blocks merge. Run it before merge.
+Risk-acceptance note is DRAFT ONLY (owner Hirekaan Micheal Hemen, expiry 2026-12-21, rationale: zero 025-scope manifest changes, npm audit 0 vulns, Semgrep 0 findings). No approval is claimed.
+
+### F4 — Playwright multi-browser: mocked specs pass on Firefox, WebKit, Edge
+
+`portal-ux-profile-access`, `portal-ux-member-contact`, `portal-ux-temp-password`, `portal-ux-leadership` (3 tests each) plus `portal-ux-layout-polish` (8 tests) ran against Vite on port 3151.
+Result: 20 of 20 pass on each of Firefox, WebKit, and Edge. Combined run: 51 passed, 0 failed.
+`portal-ux-manage-users.spec.ts` (live stack) stays Chromium-only. Native Safari was not tested. CI owns both limits.
+Full detail lives in `specs/025-portal-ux-leadership-fixes/evidence/convergence-f3f4.md`.

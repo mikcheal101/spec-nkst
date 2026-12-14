@@ -109,3 +109,5 @@ Note: `portal-ux-leadership.spec.ts` line 167 called `page.getByPlaceholderText`
 ## Overall
 
 Steps 1 through 10 pass. One test-code typo was fixed (one word, spec file only, no app change). No dev servers remain running from this task. The shared docker stack was left up.
+
+Honesty note (appended post-review): the PASS above is Chromium-led for live runs. The Firefox, WebKit, and Edge matrix lives in `convergence-f3f4.md` (F4: 20 of 20 mocked specs each, plus Chromium 25 of 25 here). Open limits stay: manage-users is Chromium-only, native Safari was not tested, and no manual walk at 768px width ran.

@@ -319,3 +319,28 @@ With multiple workers (max 10, disjoint files only):
 - Stop at each checkpoint and validate the story on its own.
 - Respect size ceilings: 180 lines per `*.tsx`, 200 lines per `*.ts`/`*.java`, 35 lines per function.
 - Avoid vague tasks, same-file conflicts, and cross-story coupling.
+
+---
+
+## Phase 11: Convergence
+
+- [X] T069 Record a time-bound size-ceiling exception or split over-ceiling files per Constitution XII (contradicts)
+- [X] T070 Reorder createPastor null guard before log dereference per FR-022 (partial)
+- [X] T071 Run OWASP Dependency-Check or record risk acceptance per Constitution VI (missing)
+- [X] T072 Run full four-browser Playwright matrix per Constitution VII (partial)
+- [X] T073 Fix order-dependent auth test and TierAuditLedgerIT failure or record exception per Constitution IV (partial)
+- [X] T074 Raise churchAdmin.application.service branch cover to 95 percent or record exception per Constitution IV (partial)
+
+---
+
+## Phase 12: Odin Review Fixes (PR 23)
+
+- [X] T075 Fix CI breaker: revert mandatory `before_specify` hook and verify `GitAutomationSafetyTest` green
+- [X] T076 Fix web privilege widening: per-action role/account gates in Manage Users
+- [X] T077 Fix member edit bypass: share create trim/phone/email-null rules
+- [X] T078 Fix web smalls: revoke confirm, legacy routes, dead client, trim lookup, search keyboard access
+- [X] T079 Fix pastor null-church write and refuse silent member move
+- [X] T080 Fix service phone backstop, guest phone rule, unified 422 shape
+- [X] T081 Fix migration 005 precheck/rollback and CORS review comment
+- [X] T082 Fix contract method mismatch, honesty notes, traceability pointers
+- [X] T083 File odin report in `specs/025-portal-ux-leadership-fixes/evidence/odin-review.md`

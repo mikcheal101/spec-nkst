@@ -6,6 +6,14 @@
 
 This folder holds UI and API contracts for the fix. No full code. No migrations. Field rules only.
 
+> Contract honesty note: these YAML files are behavior notes, not executable
+> OpenAPI. Do not code-generate from them. Only `manage-users.openapi.yaml`
+> carries verified real routes and methods (auth-service
+> `UserGovernanceController` under `/api/v1/users/...`). The member-contact and
+> leadership-assignment files use illustrative paths: no `/api/v1` prefix, and
+> leadership uses `/leadership-assignments` instead of the real
+> `/api/v1/pastors`, `/api/v1/elders`, and `/api/v1/deacons` routes.
+
 ## C-01: Member contact contract
 
 See `contracts/member-contact.openapi.yaml`. It defines:

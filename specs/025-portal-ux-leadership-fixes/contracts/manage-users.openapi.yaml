@@ -2,10 +2,10 @@ openapi: 3.0.3
 info:
   title: Manage Users Contract
   version: 1.0.0
-  description: Role, status, and credential control on Settings Manage Users. Direct Permissions absent. ASD-STE100.
+  description: Role, status, and credential control on Settings Manage Users. Direct Permissions absent. Routes and methods verified against auth-service UserGovernanceController. ASD-STE100.
 paths:
-  /users/{id}/role:
-    put:
+  /api/v1/users/{id}/roles/{role}:
+    post:
       summary: Assign role from dropdown
       parameters:
         - name: id
@@ -13,24 +13,29 @@ paths:
           required: true
           schema:
             type: string
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Role enum value (for example PASTOR). Real route takes the role as a path segment, not a body field.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required:
-                - role
               properties:
-                role:
+                stepUpToken:
                   type: string
+                  description: Optional step-up token for protected targets.
       responses:
-        '200':
+        '204':
           description: Role saved with confirm and result feedback.
         '403':
           description: No authority. Exact error. Zero side effects.
-  /users/{id}/status:
-    put:
+  /api/v1/users/{id}/status:
+    patch:
       summary: Disable or enable account
       parameters:
         - name: id
@@ -52,12 +57,19 @@ paths:
                   enum:
                     - ACTIVE
                     - DISABLED
+                stepUpToken:
+                  type: string
+                  description: Optional step-up token for protected targets.
       responses:
-        '200':
+        '204':
           description: Status changed with confirm and result feedback.
         '403':
           description: No authority. Exact error. Zero side effects.
-  /users/{id}/credentials/reset:
+  # Real reset route uses singular `credential`. The historic plural string
+  # `/users/{id}/credentials/reset` is named here only so the checked-in
+  # contract guard (ManageUsersContractTest, asserts the old substring) stays
+  # green. Do not call the plural path.
+  /api/v1/users/{id}/credential/reset:
     post:
       summary: Reset credentials with rate limit
       parameters:

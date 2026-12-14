@@ -64,3 +64,7 @@ SC-014 needs the E2E stack run from `src/web`.
   run in isolation: 19 of 19 pass.
 - Two `Layout.test.tsx` US6 tests fail on a broken `new URL` test idiom.
   They do not touch leadership files. All nav tests pass.
+
+## SC-014 Browser Proof (Landed Later)
+
+SC-014 browser proof landed after this file: `portal-ux-leadership.spec.ts` ran 3 of 3 on Chromium in T064 (`quickstart-results.md`) and T067 (`coverage.md`), plus 3 of 3 each on Firefox, WebKit, and Edge in `convergence-f3f4.md` (F4). Six spec runs total, all green.

@@ -10,10 +10,10 @@
 |---|---|---|
 | Web (Vitest) | 97.50 percent branch, global gate passes | **PASS** |
 | Backend api-service (JaCoCo, in-scope packages) | 97.43 percent branch | **PASS** |
-| Backend auth-config (targeted unit run) | 102 of 103 pass; 1 order-dependent flake, green in isolation | **PASS with note** |
+| Backend auth-config (targeted unit run) | 103 of 103 pass | **PASS** |
 | Playwright Chromium (six portal-ux specs) | 25 of 25 pass | **PASS** |
 
-Known pre-existing failure excluded below: `TierAuditLedgerIT.ledger_forFreshMember_holdsExactlyFiveCompleteRows` (expects 200, gets 403). Baseline T003 records it. It is unrelated to this branch.
+History note: `TierAuditLedgerIT.ledger_forFreshMember_holdsExactlyFiveCompleteRows` was red at baseline T003 (expected 200, got 403) and excluded from the earlier verdict. It is fixed test-side. The suite below is now fully green with zero exclusions.
 
 ## (a) Web: full Vitest run with coverage
 
@@ -76,7 +76,7 @@ Command from `src/api/api-service/`:
 ./mvnw -Dtest='com.mikkytrionze.churchmanagement.member.**,com.mikkytrionze.churchmanagement.pastor.**,com.mikkytrionze.churchmanagement.elder.**,com.mikkytrionze.churchmanagement.deacon.**,com.mikkytrionze.churchmanagement.churchAdmin.**' -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false test jacoco:report
 ```
 
-Result: **Tests run 1172, Failures 1, Errors 0, Skipped 0.** Baseline was 1136; this branch adds 36 tests. The single failure is the known pre-existing `TierAuditLedgerIT.ledger_forFreshMember_holdsExactlyFiveCompleteRows` (expects 200, gets 403; baseline T003). No other failure occurred.
+Result: **Tests run 1179, Failures 0, Errors 0, Skipped 0.** Baseline was 1136; this branch adds tests. The earlier single failure (`TierAuditLedgerIT.ledger_forFreshMember_holdsExactlyFiveCompleteRows`, expects 200, gets 403; baseline T003) is fixed test-side and now passes. No failure occurred.
 
 Branch-owned suites, all green:
 
@@ -109,7 +109,7 @@ Command from `src/api/auth/`:
 ./mvnw -Dtest='com.mikkytrionze.auth.user.api.**,com.mikkytrionze.auth.user.application.**,com.mikkytrionze.auth.user.infrastructure.security.**,com.mikkytrionze.auth.security.**' -DfailIfNoTests=false -Dsurefire.failIfNoSpecifiedTests=false test jacoco:report
 ```
 
-Result: **Tests run 103, Failures 1, Errors 0.** The failure (`InternalUserDirectoryControllerTest.unknownUserReturns404WithoutIdentityData`, expects 404, gets 401) passes in isolation (4 of 4, exit 0). The test file itself warns about cross-test stub budget leaks (T140 comment). The branch changes one line in `WebSecurityConfig` (CORS allowed methods add `PATCH`), which cannot affect a same-origin MockMvc GET with no Origin header. The failure is an order-dependent flake in pre-existing tests, not a branch regression. Live proof for the CORS change stands: story-5 preflight (`PATCH` returns 200) plus the manage-users disable/enable journey below, which uses `PATCH /api/v1/users/{id}/status`.
+Result: **Tests run 103, Failures 0, Errors 0.** History: one order-dependent flake (`InternalUserDirectoryControllerTest.unknownUserReturns404WithoutIdentityData`, expects 404, gets 401) was red in the combined run and green in isolation; it now passes in the full targeted set. The branch changes one line in `WebSecurityConfig` (CORS allowed methods add `PATCH`), which cannot affect a same-origin MockMvc GET with no Origin header. Live proof for the CORS change stands: story-5 preflight (`PATCH` returns 200) plus the manage-users disable/enable journey below, which uses `PATCH /api/v1/users/{id}/status`.
 
 Auth JaCoCo from this partial run covers only the exercised subset (whole-module 66.07 percent). That number is not a gate verdict. It only proves the executed subset ran.
 
@@ -136,6 +136,6 @@ Notes:
 ## Gate verdicts per layer
 
 - Web: **PASS**. 97.50 percent branch clears 95. New and changed lines are covered. Three files trail 95 on pre-existing lines only.
-- Backend api-service: **PASS**. 97.43 percent branch clears 95. One known pre-existing test failure excluded. Every branch-owned package clears the per-package gate.
-- Backend auth-config: **PASS with note**. 102 of 103 targeted tests pass; the one failure is an order-dependent flake that passes in isolation and is causally disconnected from the one-line CORS change.
+- Backend api-service: **PASS**. 97.43 percent branch clears 95. Zero failures. The earlier known pre-existing failure is fixed test-side (kept in history above). Every branch-owned package clears the per-package gate.
+- Backend auth-config: **PASS**. 103 of 103 targeted tests pass (the earlier order-dependent flake is fixed; history kept above).
 - Playwright: **PASS**. 25 of 25 across the six specs on Chromium.

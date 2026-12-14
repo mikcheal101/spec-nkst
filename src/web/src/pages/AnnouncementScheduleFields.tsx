@@ -10,7 +10,7 @@ interface AnnouncementScheduleFieldsProps {
 
 export default function AnnouncementScheduleFields({ form, setForm }: AnnouncementScheduleFieldsProps) {
   return (
-    <div className="grid min-w-0 gap-4 sm:grid-cols-5">
+    <div className="grid min-w-0 gap-6 sm:grid-cols-5">
       <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-3">
         <span className="text-sm font-medium text-ink">Priority</span>
         <div className="flex min-w-0 flex-wrap gap-1 rounded-md border border-line bg-surface-muted p-0.5" role="radiogroup" aria-label="Priority">
@@ -20,7 +20,7 @@ export default function AnnouncementScheduleFields({ form, setForm }: Announceme
               key={p}
               role="radio"
               aria-checked={form.priority === p}
-              className={`min-w-0 shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium seg-btn ${p === 'URGENT' ? 'text-danger' : p === 'HIGH' ? 'text-warning' : 'text-ink-secondary'} ${form.priority === p ? 'bg-accent text-on-accent active' : ''}`}
+              className={`min-w-0 break-words rounded px-2.5 py-1 text-xs font-medium seg-btn ${p === 'URGENT' ? 'text-danger' : p === 'HIGH' ? 'text-warning' : 'text-ink-secondary'} ${form.priority === p ? 'bg-accent text-on-accent active' : ''}`}
               onClick={() => setForm({ ...form, priority: p })}
             >
               {p}

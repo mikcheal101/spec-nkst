@@ -22,7 +22,7 @@ export default function AnnouncementRolesField({ form, roles, onToggleRole }: An
                 type="button"
                 key={role}
                 aria-pressed={active}
-                className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-xs font-medium role-chip ${active ? 'bg-accent text-on-accent active' : 'bg-info-surface text-info'}`}
+                className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-xs font-medium role-chip border ${active ? 'bg-accent-strong text-on-accent border-accent-strong active' : 'bg-info-surface text-info border-transparent'}`}
                 onClick={() => onToggleRole(role)}
               >
                 {role}

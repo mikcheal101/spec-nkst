@@ -112,7 +112,7 @@ describe('Members baptism details and empty states', () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
-    const toggle = screen.getByRole('checkbox')
+    const toggle = screen.getByRole('switch')
     await user.click(toggle)
     const allInputs = document.querySelectorAll('.mf-input')
     const dateInput = Array.from(allInputs).find(el => el.getAttribute('type') === 'date') as HTMLInputElement

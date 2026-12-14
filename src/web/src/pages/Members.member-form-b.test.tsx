@@ -227,7 +227,7 @@ describe('Members add/edit form (fields, church, baptism)', () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(addButton())
-    const toggle = screen.getByRole('checkbox')
+    const toggle = screen.getByRole('switch')
     expect(toggle).not.toBeChecked()
     await user.click(toggle)
     expect(toggle).toBeChecked()
@@ -241,7 +241,7 @@ describe('Members add/edit form (fields, church, baptism)', () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(addButton())
-    await user.click(screen.getByRole('checkbox'))
+    await user.click(screen.getByRole('switch'))
     const allInputs = Array.from(document.querySelectorAll('.mf-input')) as HTMLElement[]
     const byText = (needle: string) => allInputs.find((el) => el.closest('.mf-field')?.querySelector('.mf-label')?.textContent?.includes(needle)) as HTMLInputElement
     fireEvent.change(document.querySelector('input[type="number"]')!, { target: { value: '999' } })

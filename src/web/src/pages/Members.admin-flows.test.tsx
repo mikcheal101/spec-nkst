@@ -132,7 +132,7 @@ describe('Members admin flows and delete states', () => {
       return label?.textContent?.includes('members.phone')
     })!
     await user.type(phoneInput, '5551234')
-    const toggle = screen.getByRole('checkbox')
+    const toggle = screen.getByRole('switch')
     await user.click(toggle)
     const serialInput = document.querySelector('input[type="number"]')!
     fireEvent.change(serialInput, { target: { value: '999' } })

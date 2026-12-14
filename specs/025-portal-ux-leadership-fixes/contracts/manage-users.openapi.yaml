@@ -34,6 +34,35 @@ paths:
           description: Role saved with confirm and result feedback.
         '403':
           description: No authority. Exact error. Zero side effects.
+    delete:
+      summary: Revoke role from dropdown
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Role enum value (for example PASTOR). Real route takes the role as a path segment, not a body field.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stepUpToken:
+                  type: string
+                  description: Optional step-up token for protected targets.
+      responses:
+        '204':
+          description: Role revoked with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
   /api/v1/users/{id}/status:
     patch:
       summary: Disable or enable account
@@ -65,10 +94,6 @@ paths:
           description: Status changed with confirm and result feedback.
         '403':
           description: No authority. Exact error. Zero side effects.
-  # Real reset route uses singular `credential`. The historic plural string
-  # `/users/{id}/credentials/reset` is named here only so the checked-in
-  # contract guard (ManageUsersContractTest, asserts the old substring) stays
-  # green. Do not call the plural path.
   /api/v1/users/{id}/credential/reset:
     post:
       summary: Reset credentials with rate limit

@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
  * The Manage Users surface has no dedicated controller in api-service.
  * The host module keeps this test next to the other churchAdmin
  * contract tests. It locks the checked-in contract file.
- * Role, status, and credential reset stay. Direct Permissions stays out.
+ * Role assign plus revoke, status, and credential reset stay.
+ * Direct Permissions stays out. Route shapes below mirror
+ * auth-service UserGovernanceController exactly.
  */
 class ManageUsersContractTest {
 
@@ -38,15 +40,25 @@ class ManageUsersContractTest {
     @Test
     void roleAssignmentContractExists() throws Exception {
         String contract = contractText();
-        assertTrue(contract.contains("/users/{id}/role"), "role path is present");
+        assertTrue(contract.contains("/api/v1/users/{id}/roles/{role}"), "role path is present");
+        assertTrue(contract.contains("post:"), "role assign method is present");
         assertTrue(contract.contains("Assign role from dropdown"), "role purpose is present");
         assertTrue(contract.contains("403"), "role denial code is present");
     }
 
     @Test
+    void roleRevocationContractExists() throws Exception {
+        String contract = contractText();
+        assertTrue(contract.contains("/api/v1/users/{id}/roles/{role}"), "role revoke path is present");
+        assertTrue(contract.contains("delete:"), "role revoke method is present");
+        assertTrue(contract.contains("403"), "revoke denial code is present");
+    }
+
+    @Test
     void statusChangeContractExists() throws Exception {
         String contract = contractText();
-        assertTrue(contract.contains("/users/{id}/status"), "status path is present");
+        assertTrue(contract.contains("/api/v1/users/{id}/status"), "status path is present");
+        assertTrue(contract.contains("patch:"), "status method is present");
         assertTrue(contract.contains("ACTIVE"), "active status is present");
         assertTrue(contract.contains("DISABLED"), "disabled status is present");
         assertTrue(contract.contains("403"), "status denial code is present");
@@ -55,9 +67,11 @@ class ManageUsersContractTest {
     @Test
     void credentialResetContractExists() throws Exception {
         String contract = contractText();
-        assertTrue(contract.contains("/users/{id}/credentials/reset"), "reset path is present");
+        assertTrue(contract.contains("/api/v1/users/{id}/credential/reset"), "reset path is present");
+        assertTrue(contract.contains("post:"), "reset method is present");
         assertTrue(contract.contains("429"), "reset rate limit code is present");
         assertTrue(contract.contains("403"), "reset denial code is present");
+        assertFalse(contract.contains("credentials/reset"), "plural reset path stays absent");
     }
 
     @Test

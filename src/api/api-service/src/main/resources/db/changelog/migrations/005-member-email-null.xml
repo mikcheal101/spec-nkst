@@ -76,6 +76,9 @@
         </preConditions>
         <comment>Duplicate canonical_email precheck passed; no duplicate non-null values remain.</comment>
         <sql>SELECT 1</sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
     </changeSet>
 
     <!-- Step 3: email-null uniqueness guard. Nulls never collide, so repeated

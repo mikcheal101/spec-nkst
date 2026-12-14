@@ -20,10 +20,10 @@
 
 **Purpose**: Baseline, inventory, and guardrails before any fix.
 
-- [ ] T001 Verify branch `025-portal-ux-leadership-fixes` and list touched files in `specs/025-portal-ux-leadership-fixes/evidence/inventory.md`
-- [ ] T002 [P] Record baseline Vitest run for touched web modules in `specs/025-portal-ux-leadership-fixes/evidence/baseline-web.md`
-- [ ] T003 [P] Record baseline backend test run for member/pastor/elder/deacon/user modules in `specs/025-portal-ux-leadership-fixes/evidence/baseline-api.md`
-- [ ] T004 [P] Confirm ESLint size gates (`max-lines`, `max-lines-per-function`) pass on touched files and record in `specs/025-portal-ux-leadership-fixes/evidence/size-conformance.md`
+- [X] T001 Verify branch `025-portal-ux-leadership-fixes` and list touched files in `specs/025-portal-ux-leadership-fixes/evidence/inventory.md`
+- [X] T002 [P] Record baseline Vitest run for touched web modules in `specs/025-portal-ux-leadership-fixes/evidence/baseline-web.md`
+- [X] T003 [P] Record baseline backend test run for member/pastor/elder/deacon/user modules in `specs/025-portal-ux-leadership-fixes/evidence/baseline-api.md`
+- [X] T004 [P] Confirm ESLint size gates (`max-lines`, `max-lines-per-function`) pass on touched files and record in `specs/025-portal-ux-leadership-fixes/evidence/size-conformance.md`
 
 ---
 
@@ -33,10 +33,10 @@
 
 **CRITICAL**: No user story work starts until this phase completes.
 
-- [ ] T005 Create shared phone rule `isValidPhone` (7 to 15 digits, optional leading plus, strip spaces/dashes/parentheses) in `src/web/src/shared/phoneValidation.ts`
-- [ ] T006 [P] Create shared email-null normalizer `normalizeEmailToNull` (blank/whitespace-only becomes null) in `src/web/src/shared/emailNormalize.ts`
-- [ ] T007 [P] Create shared backend phone validator and email normalizer unit tests first in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/application/validation/MemberContactValidatorTest.java`
-- [ ] T008 Verify shared helpers meet 95 percent coverage before story work in `src/web/src/shared/phoneValidation.test.ts`
+- [X] T005 Create shared phone rule `isValidPhone` (7 to 15 digits, optional leading plus, strip spaces/dashes/parentheses) in `src/web/src/shared/phoneValidation.ts`
+- [X] T006 [P] Create shared email-null normalizer `normalizeEmailToNull` (blank/whitespace-only becomes null) in `src/web/src/shared/emailNormalize.ts`
+- [X] T007 [P] Create shared backend phone validator and email normalizer unit tests first in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/application/validation/MemberContactValidatorTest.java`
+- [X] T008 Verify shared helpers meet 95 percent coverage before story work in `src/web/src/shared/phoneValidation.test.ts`
 
 **Checkpoint**: Foundation ready. Story work can start.
 
@@ -50,17 +50,17 @@
 
 ### Tests for User Story 1
 
-- [ ] T009 [P] [US1] Write failing Vitest for isolated secondary failure in `src/web/src/pages/Profile.accessDenied.test.tsx`
-- [ ] T010 [P] [US1] Write failing Vitest for loader settle states in `src/web/src/pages/Profile.coverage.test.tsx`
-- [ ] T011 [P] [US1] Write failing Playwright journey for profile access in `src/web/e2e/portal-ux-profile-access.spec.ts`
+- [X] T009 [P] [US1] Write failing Vitest for isolated secondary failure in `src/web/src/pages/Profile.accessDenied.test.tsx`
+- [X] T010 [P] [US1] Write failing Vitest for loader settle states in `src/web/src/pages/Profile.coverage.test.tsx`
+- [X] T011 [P] [US1] Write failing Playwright journey for profile access in `src/web/e2e/portal-ux-profile-access.spec.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] Isolate main account load from secondary section requests in `src/web/src/pages/Profile.tsx`
-- [ ] T013 [US1] Render neutral/not-applicable fallback for missing member record in `src/web/src/pages/Profile.accountSection.tsx`
-- [ ] T014 [US1] Bind each loader to one request with settled states in `src/web/src/pages/Profile.personalForm.tsx`
-- [ ] T015 [US1] Keep server-side fail-closed denial and exact error copy in `src/web/src/pages/Profile.accessDenied.tsx`
-- [ ] T016 [US1] Run targeted Vitest + Playwright for US1 and confirm SC-001 in `specs/025-portal-ux-leadership-fixes/evidence/story-1-results.md`
+- [X] T012 [US1] Isolate main account load from secondary section requests in `src/web/src/pages/Profile.tsx`
+- [X] T013 [US1] Render neutral/not-applicable fallback for missing member record in `src/web/src/pages/Profile.accountSection.tsx`
+- [X] T014 [US1] Bind each loader to one request with settled states in `src/web/src/pages/Profile.personalForm.tsx`
+- [X] T015 [US1] Keep server-side fail-closed denial and exact error copy in `src/web/src/pages/Profile.accessDenied.tsx`
+- [X] T016 [US1] Run targeted Vitest + Playwright for US1 and confirm SC-001 in `specs/025-portal-ux-leadership-fixes/evidence/story-1-results.md`
 
 **Checkpoint**: US1 fully functional and testable independently.
 
@@ -74,18 +74,18 @@
 
 ### Tests for User Story 2
 
-- [ ] T017 [P] [US2] Write failing Vitest for phone-required and email-optional labels in `src/web/src/pages/Members.create-validation.test.tsx`
-- [ ] T018 [P] [US2] Write failing backend contract tests for member-contact contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/MemberContactContractTest.java`
-- [ ] T019 [P] [US2] Write failing Playwright journey for phone-first create in `src/web/e2e/portal-ux-member-contact.spec.ts`
+- [X] T017 [P] [US2] Write failing Vitest for phone-required and email-optional labels in `src/web/src/pages/Members.create-validation.test.tsx`
+- [X] T018 [P] [US2] Write failing backend contract tests for member-contact contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/MemberContactContractTest.java`
+- [X] T019 [P] [US2] Write failing Playwright journey for phone-first create in `src/web/e2e/portal-ux-member-contact.spec.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] Apply phone-required and email-optional labels and inline errors in `src/web/src/pages/members/MemberIdentityFields.tsx`
-- [ ] T021 [US2] Wire shared phone and email normalizers into submit payload in `src/web/src/pages/members/useMemberSubmit.ts`
-- [ ] T022 [US2] Normalize blank email to null before validation and uniqueness in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberServiceImpl.java`
-- [ ] T023 [US2] Enforce phone rule (7 to 15 digits, optional plus, strip separators) with 422 field errors in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberController.java`
-- [ ] T024 [US2] Add deterministic Liquibase migration with fail-closed preconditions for email-null uniqueness in `src/api/api-service/src/main/resources/db/changelog/migrations/005-member-email-null.xml` and register the include in `src/api/api-service/src/main/resources/db/changelog/db.changelog-master.xml`
-- [ ] T025 [US2] Run targeted web + API + Playwright for US2 and confirm SC-011 in `specs/025-portal-ux-leadership-fixes/evidence/story-2-results.md`
+- [X] T020 [US2] Apply phone-required and email-optional labels and inline errors in `src/web/src/pages/members/MemberIdentityFields.tsx`
+- [X] T021 [US2] Wire shared phone and email normalizers into submit payload in `src/web/src/pages/members/useMemberSubmit.ts`
+- [X] T022 [US2] Normalize blank email to null before validation and uniqueness in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberServiceImpl.java`
+- [X] T023 [US2] Enforce phone rule (7 to 15 digits, optional plus, strip separators) with 422 field errors in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberController.java`
+- [X] T024 [US2] Add deterministic Liquibase migration with fail-closed preconditions for email-null uniqueness in `src/api/api-service/src/main/resources/db/changelog/migrations/005-member-email-null.xml` and register the include in `src/api/api-service/src/main/resources/db/changelog/db.changelog-master.xml`
+- [X] T025 [US2] Run targeted web + API + Playwright for US2 and confirm SC-011 in `specs/025-portal-ux-leadership-fixes/evidence/story-2-results.md`
 
 **Checkpoint**: US1 and US2 both work independently.
 
@@ -99,15 +99,15 @@
 
 ### Tests for User Story 3
 
-- [ ] T026 [P] [US3] Write failing Vitest for session preservation on copy/close in `src/web/src/pages/Members.create-outcomes-a.test.tsx`
-- [ ] T027 [P] [US3] Write failing Playwright journey for temp-password session in `src/web/e2e/portal-ux-temp-password.spec.ts`
+- [X] T026 [P] [US3] Write failing Vitest for session preservation on copy/close in `src/web/src/pages/Members.create-outcomes-a.test.tsx`
+- [X] T027 [P] [US3] Write failing Playwright journey for temp-password session in `src/web/e2e/portal-ux-temp-password.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T028 [US3] Isolate creator session from new member credentials in `src/web/src/hooks/useAuth.ts`
-- [ ] T029 [US3] Use clipboard-only copy with fallback instruction in `src/web/src/components/CredentialReveal.tsx`
-- [ ] T030 [US3] Apply light high-contrast surface and 12-16px password-to-button gap in `src/web/src/pages/members/MemberConfirmDialogs.tsx`
-- [ ] T031 [US3] Run targeted tests for US3 and confirm SC-010 in `specs/025-portal-ux-leadership-fixes/evidence/story-3-results.md`
+- [X] T028 [US3] Isolate creator session from new member credentials in `src/web/src/hooks/useAuth.ts`
+- [X] T029 [US3] Use clipboard-only copy with fallback instruction in `src/web/src/components/CredentialReveal.tsx`
+- [X] T030 [US3] Apply light high-contrast surface and 12-16px password-to-button gap in `src/web/src/pages/members/MemberConfirmDialogs.tsx`
+- [X] T031 [US3] Run targeted tests for US3 and confirm SC-010 in `specs/025-portal-ux-leadership-fixes/evidence/story-3-results.md`
 
 **Checkpoint**: US1-US3 all work independently.
 
@@ -121,18 +121,18 @@
 
 ### Tests for User Story 4
 
-- [ ] T032 [P] [US4] Write failing Vitest for assignment-only flow in `src/web/src/pages/Pastors.test.tsx`
-- [ ] T033 [P] [US4] Write failing backend contract tests for leadership-assignment contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/pastor/api/PastorAssignmentContractTest.java`
-- [ ] T034 [P] [US4] Write failing Playwright journey for leadership assign/remove in `src/web/e2e/portal-ux-leadership.spec.ts`
+- [X] T032 [P] [US4] Write failing Vitest for assignment-only flow in `src/web/src/pages/Pastors.test.tsx`
+- [X] T033 [P] [US4] Write failing backend contract tests for leadership-assignment contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/pastor/api/PastorAssignmentContractTest.java`
+- [X] T034 [P] [US4] Write failing Playwright journey for leadership assign/remove in `src/web/e2e/portal-ux-leadership.spec.ts`
 
 ### Implementation for User Story 4
 
-- [ ] T035 [US4] Expose assignment-only entry points with no dead links in `src/web/src/components/LayoutNav.tsx`
-- [ ] T036 [US4] Implement title assign/update/remove on existing members in `src/web/src/pages/Pastors.tsx`
-- [ ] T037 [US4] Mirror elder and deacon flows on existing members in `src/web/src/pages/Elders.tsx`
-- [ ] T038 [US4] Mirror deacon flow and reflect titles in member views in `src/web/src/pages/Deacons.tsx`
-- [ ] T039 [US4] Enforce assign authority and title-inactive removal server-side in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/pastor/application/service/PastorServiceImpl.java`
-- [ ] T040 [US4] Run targeted tests for US4 and confirm SC-014 in `specs/025-portal-ux-leadership-fixes/evidence/story-4-results.md`
+- [X] T035 [US4] Expose assignment-only entry points with no dead links in `src/web/src/components/LayoutNav.tsx`
+- [X] T036 [US4] Implement title assign/update/remove on existing members in `src/web/src/pages/Pastors.tsx`
+- [X] T037 [US4] Mirror elder and deacon flows on existing members in `src/web/src/pages/Elders.tsx`
+- [X] T038 [US4] Mirror deacon flow and reflect titles in member views in `src/web/src/pages/Deacons.tsx`
+- [X] T039 [US4] Enforce assign authority and title-inactive removal server-side in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/pastor/application/service/PastorServiceImpl.java`
+- [X] T040 [US4] Run targeted tests for US4 and confirm SC-014 in `specs/025-portal-ux-leadership-fixes/evidence/story-4-results.md`
 
 **Checkpoint**: US1-US4 all work independently.
 
@@ -146,16 +146,16 @@
 
 ### Tests for User Story 5
 
-- [ ] T041 [P] [US5] Write failing Vitest for role dropdown and row actions in `src/web/src/pages/Settings.test.tsx`
-- [ ] T042 [P] [US5] Write failing backend contract tests for manage-users contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ManageUsersContractTest.java`
-- [ ] T043 [P] [US5] Write failing Playwright journey for Manage Users in `src/web/e2e/portal-ux-manage-users.spec.ts`
+- [X] T041 [P] [US5] Write failing Vitest for role dropdown and row actions in `src/web/src/pages/Settings.test.tsx`
+- [X] T042 [P] [US5] Write failing backend contract tests for manage-users contract in `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/churchAdmin/api/ManageUsersContractTest.java`
+- [X] T043 [P] [US5] Write failing Playwright journey for Manage Users in `src/web/e2e/portal-ux-manage-users.spec.ts`
 
 ### Implementation for User Story 5
 
-- [ ] T044 [US5] Add STE100 helper text and fix role dropdown open/save in `src/web/src/pages/Settings.tsx`
-- [ ] T045 [US5] Fix Disable/Enable and Reset Credentials confirm and feedback in `src/web/src/pages/Settings.tsx`
-- [ ] T046 [US5] Remove Direct Permissions control from row in `src/web/src/pages/Settings.tsx`
-- [ ] T047 [US5] Run targeted tests for US5 and confirm SC-015 in `specs/025-portal-ux-leadership-fixes/evidence/story-5-results.md`
+- [X] T044 [US5] Add STE100 helper text and fix role dropdown open/save in `src/web/src/pages/Settings.tsx`
+- [X] T045 [US5] Fix Disable/Enable and Reset Credentials confirm and feedback in `src/web/src/pages/Settings.tsx` (plus one-line auth CORS PATCH allow in `src/api/auth/.../config/WebSecurityConfig.java`, documented in story-5 evidence)
+- [X] T046 [US5] Remove Direct Permissions control from row in `src/web/src/pages/Settings.tsx`
+- [X] T047 [US5] Run targeted tests for US5 and confirm SC-015 in `specs/025-portal-ux-leadership-fixes/evidence/story-5-results.md`
 
 **Checkpoint**: US1-US5 all work independently.
 
@@ -169,21 +169,21 @@
 
 ### Tests for User Story 6
 
-- [ ] T048 [P] [US6] Write failing Vitest for card focus and clear-button rules in `src/web/src/components/Layout.test.tsx`
-- [ ] T049 [P] [US6] Write failing Playwright layout sweep in `src/web/e2e/portal-ux-layout-polish.spec.ts`
+- [X] T048 [P] [US6] Write failing Vitest for card focus and clear-button rules in `src/web/src/components/Layout.test.tsx`
+- [X] T049 [P] [US6] Write failing Playwright layout sweep in `src/web/e2e/portal-ux-layout-polish.spec.ts`
 
 ### Implementation for User Story 6
 
-- [ ] T050 [US6] Remove card outer focus rings and set 24px tab gap in `src/web/src/styles/utilities.css`
-- [ ] T051 [US6] Replace centered Clear links with inline trailing clear buttons in `src/web/src/pages/Profile.fields.tsx`
-- [ ] T052 [US6] Replace Facebook icon with Church/Building2 inline header in `src/web/src/pages/Churches.tsx`
-- [ ] T053 [US6] Fix opaque Parent Church menu above footer in `src/web/src/components/ChurchCombobox.tsx`
-- [ ] T054 [US6] Fix one-line breadcrumb row in `src/web/src/pages/ChurchDetail.tsx`
-- [ ] T055 [US6] Fix inside-input search icon in `src/web/src/pages/ChurchDetail.tsx`
-- [ ] T056 [US6] Widen Assign Sub-Church Administrator modal in `src/web/src/pages/ChurchDetailAssignModal.tsx`
-- [ ] T057 [US6] Align ACTIONS header and row buttons in `src/web/src/pages/ChurchDetailAdminTable.tsx`
-- [ ] T058 [US6] Remove Admins entry and redirect legacy routes in `src/web/src/components/LayoutSidebar.tsx`
-- [ ] T059 [US6] Run targeted tests for US6 and confirm SC-002 to SC-009 plus SC-012 and SC-013 in `specs/025-portal-ux-leadership-fixes/evidence/story-6-results.md`
+- [X] T050 [US6] Remove card outer focus rings and set 24px tab gap in `src/web/src/styles/utilities.css`
+- [X] T051 [US6] Replace centered Clear links with inline trailing clear buttons in `src/web/src/pages/Profile.fields.tsx`
+- [X] T052 [US6] Replace Facebook icon with Church/Building2 inline header in `src/web/src/pages/Churches.tsx`
+- [X] T053 [US6] Fix opaque Parent Church menu above footer in `src/web/src/components/ChurchCombobox.tsx`
+- [X] T054 [US6] Fix one-line breadcrumb row in `src/web/src/pages/ChurchDetail.tsx`
+- [X] T055 [US6] Fix inside-input search icon in `src/web/src/pages/ChurchDetail.tsx` (landed at real host `ChurchDetailAdminTable.tsx` `SearchField`, documented in story-6 evidence)
+- [X] T056 [US6] Widen Assign Sub-Church Administrator modal in `src/web/src/pages/ChurchDetailAssignModal.tsx`
+- [X] T057 [US6] Align ACTIONS header and row buttons in `src/web/src/pages/ChurchDetailAdminTable.tsx`
+- [X] T058 [US6] Remove Admins entry and redirect legacy routes in `src/web/src/components/LayoutSidebar.tsx`
+- [X] T059 [US6] Run targeted tests for US6 and confirm SC-002 to SC-009 plus SC-012 and SC-013 in `specs/025-portal-ux-leadership-fixes/evidence/story-6-results.md`
 
 **Checkpoint**: US1-US6 all work independently.
 
@@ -195,10 +195,10 @@
 
 **Independent Test**: Search touched files for removed labels and dead symbols. Lint, build, tests pass.
 
-- [ ] T060 [US7] Remove unrequested governance copy and placeholder controls in `src/web/src/pages/Settings.tsx`
-- [ ] T061 [US7] Remove dead imports, routes, branches, and commented blocks across touched web files listed in `specs/025-portal-ux-leadership-fixes/evidence/inventory.md`
-- [ ] T062 [US7] Remove dead backend branches and unused helpers in touched member/pastor/user services under `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/`
-- [ ] T063 [US7] Confirm zero regressions and record SC-016 in `specs/025-portal-ux-leadership-fixes/evidence/story-7-results.md`
+- [X] T060 [US7] Remove unrequested governance copy and placeholder controls in `src/web/src/pages/Settings.tsx`
+- [X] T061 [US7] Remove dead imports, routes, branches, and commented blocks across touched web files listed in `specs/025-portal-ux-leadership-fixes/evidence/inventory.md`
+- [X] T062 [US7] Remove dead backend branches and unused helpers in touched member/pastor/user services under `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/`
+- [X] T063 [US7] Confirm zero regressions and record SC-016 in `specs/025-portal-ux-leadership-fixes/evidence/story-7-results.md`
 
 **Checkpoint**: All user stories independently functional.
 
@@ -208,11 +208,11 @@
 
 **Purpose**: Full gates and release evidence.
 
-- [ ] T064 Run full quickstart validation per `specs/025-portal-ux-leadership-fixes/quickstart.md` and record in `specs/025-portal-ux-leadership-fixes/evidence/quickstart-results.md`
-- [ ] T065 [P] Run ESLint + Checkstyle + type checks with size gates on all touched files and record in `specs/025-portal-ux-leadership-fixes/evidence/static-analysis.md`
-- [ ] T066 [P] Run Semgrep + SCA + secret scan and record in `specs/025-portal-ux-leadership-fixes/evidence/security-scans.md`
-- [ ] T067 [P] Run full in-scope Vitest + backend + Playwright suites with 95 percent coverage evidence in `specs/025-portal-ux-leadership-fixes/evidence/coverage.md`
-- [ ] T068 Run threat-model review with exact denial codes and zero side-effect proof in `specs/025-portal-ux-leadership-fixes/evidence/threat-model.md`
+- [X] T064 Run full quickstart validation per `specs/025-portal-ux-leadership-fixes/quickstart.md` and record in `specs/025-portal-ux-leadership-fixes/evidence/quickstart-results.md`
+- [X] T065 [P] Run ESLint + Checkstyle + type checks with size gates on all touched files and record in `specs/025-portal-ux-leadership-fixes/evidence/static-analysis.md`
+- [X] T066 [P] Run Semgrep + SCA + secret scan and record in `specs/025-portal-ux-leadership-fixes/evidence/security-scans.md`
+- [X] T067 [P] Run full in-scope Vitest + backend + Playwright suites with 95 percent coverage evidence in `specs/025-portal-ux-leadership-fixes/evidence/coverage.md`
+- [X] T068 Run threat-model review with exact denial codes and zero side-effect proof in `specs/025-portal-ux-leadership-fixes/evidence/threat-model.md`
 
 ---
 

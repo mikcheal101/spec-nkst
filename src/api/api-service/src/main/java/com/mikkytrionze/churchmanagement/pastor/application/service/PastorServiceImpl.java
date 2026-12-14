@@ -63,6 +63,9 @@ public class PastorServiceImpl implements PastorService {
                 pastorRequest.getChurchId(),
                 pastorRequest.getPastorRoleId());
 
+        // Assignment-only: the title links an existing member. No member is created here.
+        requireAssignmentTarget(pastorRequest);
+
         // get the church
         Church church = churchService.findChurchById(pastorRequest.getChurchId());
 
@@ -92,6 +95,9 @@ public class PastorServiceImpl implements PastorService {
         // fetch the pastor
         Pastor pastor = findPastorById(id);
 
+        // Assignment-only: the title stays on the same existing member. The link never moves here.
+        requireAssignmentTarget(pastorRequest);
+
         // update the role
         PastorRole pastorRole = pastorRoleService.findPastorRole(pastorRequest.getPastorRoleId());
         pastor.setPastorRole(pastorRole);
@@ -109,14 +115,30 @@ public class PastorServiceImpl implements PastorService {
     @Transactional
     @CacheEvict(value = "pastors", allEntries = true, beforeInvocation = true)
     public void deletePastorById(Long id) throws IllegalArgumentException {
-        log.info("Deleting a pastor entity with id: {}", id);
+        log.info("Removing pastor title (INACTIVE) for pastor id: {}. Member record stays.", id);
 
         Pastor pastor = findPastorById(id);
 
+        // Title becomes inactive. The linked member record is never deleted here.
         pastor.setDeleted(true);
 
         Pastor saved = pastorRepository.save(pastor);
         enqueueMember(saved);
+    }
+
+    private void requireAssignmentTarget(PastorRequest pastorRequest) {
+        if (pastorRequest == null) {
+            throw new IllegalArgumentException("Assignment data is required!");
+        }
+        if (pastorRequest.getMemberId() == null) {
+            throw new IllegalArgumentException("Member id is required! Assign the title to an existing member.");
+        }
+        if (pastorRequest.getChurchId() == null) {
+            throw new IllegalArgumentException("Church Id is required!");
+        }
+        if (pastorRequest.getPastorRoleId() == null) {
+            throw new IllegalArgumentException("Pastor Role is required!");
+        }
     }
 
     private void enqueueMember(Pastor pastor) {

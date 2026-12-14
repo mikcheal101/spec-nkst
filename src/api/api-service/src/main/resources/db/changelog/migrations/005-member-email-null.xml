@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 005 (025-portal-ux-leadership-fixes, US2): email-optional persistence.
+          Additive only; never modifies 003-member-onboarding.xml (may have run).
+          Blank or whitespace-only email_address becomes NULL so repeated
+          no-email members never collide; canonical_email is repaired to match.
+          The unique guard below fails loudly on real duplicates instead of
+          silently keeping them — dedupe those rows first, then re-run. -->
+
+    <!-- Step 1: normalize blank email to null. No honest rollback exists:
+         empty strings carry no information to restore. -->
+    <changeSet id="005-normalize-blank-email-to-null" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="email_address"/>
+            </and>
+        </preConditions>
+        <sql>
+            UPDATE members SET email_address = NULL
+            WHERE email_address IS NOT NULL AND TRIM(email_address) = ''
+        </sql>
+    </changeSet>
+
+    <!-- Step 2: clear stale canonical email where no email remains.
+         JPA repopulates these columns on the next write (Member callback). -->
+    <changeSet id="005-backfill-member-canonical-email-null" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_email"/>
+            </and>
+        </preConditions>
+        <sql>
+            UPDATE members SET canonical_email = NULL
+            WHERE canonical_email IS NOT NULL AND email_address IS NULL
+        </sql>
+        <sql>
+            UPDATE members SET canonical_email = LOWER(TRIM(email_address))
+            WHERE email_address IS NOT NULL
+              AND (canonical_email IS NULL OR canonical_email = '')
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE members SET canonical_email = NULL
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <!-- Step 3: email-null uniqueness guard. Nulls never collide, so repeated
+         no-email members stay free; non-null duplicates still fail closed.
+         MARK_RAN when 003 already created the constraint. -->
+    <changeSet id="005-uq-members-canonical-email" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_email"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'members' AND index_name = 'uq_members_canonical_email'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="members" columnNames="canonical_email"
+                             constraintName="uq_members_canonical_email"/>
+        <rollback>
+            <dropUniqueConstraint tableName="members"
+                                   constraintName="uq_members_canonical_email"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

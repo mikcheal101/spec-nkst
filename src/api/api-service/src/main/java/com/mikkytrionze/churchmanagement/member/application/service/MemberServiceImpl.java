@@ -11,6 +11,7 @@ import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateRespons
 import com.mikkytrionze.churchmanagement.member.api.response.MemberDirectoryResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.application.mapper.MemberMapper;
+import com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismRecordService;
@@ -95,6 +96,10 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public MemberCreateResponse saveMember(MemberRequest memberRequest) {
+        if (memberRequest != null) {
+            memberRequest.setEmailAddress(
+                    MemberContactValidator.normalizeEmailToNull(memberRequest.getEmailAddress()));
+        }
         return supports.create.saveMember(memberRequest);
     }
 

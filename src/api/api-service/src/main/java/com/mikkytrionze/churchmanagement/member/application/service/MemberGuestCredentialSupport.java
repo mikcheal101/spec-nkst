@@ -18,9 +18,11 @@ import com.mikkytrionze.churchmanagement.shared.audit.MemberTierAuditPayload;
 import com.mikkytrionze.churchmanagement.shared.exception.ConflictException;
 import com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem;
 import com.mikkytrionze.churchmanagement.shared.security.TierScopeResolver;
+import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import com.mikkytrionze.role.application.dto.ERole;
 
 import java.util.List;
+import java.util.Map;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,12 +41,14 @@ public class MemberGuestCredentialSupport {
     private final TierScopeResolver tierScopeResolver;
     private final TierAuditEmitter tierAuditEmitter;
     private final MemberSearchOutboxSupport outboxSupport;
+    private final PhoneNumberNormalizer phoneNumberNormalizer;
 
     public MemberGuestCredentialSupport(MemberRepository memberRepository,
             ChurchRepository churchRepository, MemberEventOutbox memberEventOutbox,
             CredentialProvisioningClient credentialProvisioningClient,
             PlatformTransactionManager transactionManager, TierScopeResolver tierScopeResolver,
-            TierAuditEmitter tierAuditEmitter, MemberSearchOutboxSupport outboxSupport) {
+            TierAuditEmitter tierAuditEmitter, MemberSearchOutboxSupport outboxSupport,
+            PhoneNumberNormalizer phoneNumberNormalizer) {
         this.memberRepository = memberRepository;
         this.churchRepository = churchRepository;
         this.memberEventOutbox = memberEventOutbox;
@@ -53,6 +57,7 @@ public class MemberGuestCredentialSupport {
         this.tierScopeResolver = tierScopeResolver;
         this.tierAuditEmitter = tierAuditEmitter;
         this.outboxSupport = outboxSupport;
+        this.phoneNumberNormalizer = phoneNumberNormalizer;
     }
 
     public MemberCreateResponse createGuest(Long churchId, String tel,
@@ -70,9 +75,9 @@ public class MemberGuestCredentialSupport {
             String firstName, String lastName, TierScopeResolver.Actor actor) {
         tierScopeResolver.requireTierActor(churchId);
         Church church = loadActiveChurch(churchId);
-        requireUsableTel(tel);
-        CommittedGuest committed = commitGuest(church, tel, firstName, lastName, actor);
-        return provisionGuest(committed, tel);
+        String canonicalTel = requireUsableTel(tel);
+        CommittedGuest committed = commitGuest(church, canonicalTel, firstName, lastName, actor);
+        return provisionGuest(committed, canonicalTel);
     }
 
     private Church loadActiveChurch(Long churchId) {
@@ -84,15 +89,23 @@ public class MemberGuestCredentialSupport {
         return church;
     }
 
-    private void requireUsableTel(String tel) {
-        if (!MemberContactValidator.isValidPhone(tel)) {
-            throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
-                    "VALIDATION_ERROR");
+    private String requireUsableTel(String tel) {
+        Map<String, String> contactErrors = MemberContactValidator.validateForCreate(tel, null);
+        if (!contactErrors.isEmpty()) {
+            throw new MemberContactValidator.ValidationException(contactErrors);
         }
-        if (memberRepository.existsByTel(tel)) {
+        final String canonicalTel;
+        try {
+            canonicalTel = phoneNumberNormalizer.normalize(tel);
+        } catch (IllegalArgumentException invalid) {
+            throw new MemberContactValidator.ValidationException(
+                    Map.of("tel", "MEMBER_PHONE_INVALID"));
+        }
+        if (memberRepository.existsByTel(canonicalTel)) {
             throw new ConflictException("MEMBER_PHONE_CONFLICT",
                     "A member with this phone number already exists");
         }
+        return canonicalTel;
     }
 
     private CommittedGuest commitGuest(Church church, String tel,

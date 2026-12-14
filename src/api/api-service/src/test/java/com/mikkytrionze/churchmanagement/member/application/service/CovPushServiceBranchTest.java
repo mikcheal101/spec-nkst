@@ -1307,8 +1307,11 @@ class CovPushServiceBranchTest {
         verify(tierAuditEmitter).recordBlocked(ACTOR, 7L, null, "GUEST_CREATE_DENIED");
 
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
-        assertThrows(BadRequestException.class,
+        MemberContactValidator.ValidationException blankTel = assertThrows(
+                MemberContactValidator.ValidationException.class,
                 () -> memberService().createGuest(7L, "  ", "Ada", "Obi"));
+        assertEquals(Map.of("tel", "MEMBER_PHONE_REQUIRED"), blankTel.getFieldErrors());
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(true);
         assertThrows(ConflictException.class,
                 () -> memberService().createGuest(7L, "08030000000", "Ada", "Obi"));
@@ -1856,8 +1859,10 @@ class CovPushServiceBranchTest {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
 
-        assertThrows(BadRequestException.class,
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
                 () -> memberService().createGuest(7L, null, "Ada", "Obi"));
+        assertEquals(Map.of("tel", "MEMBER_PHONE_REQUIRED"), thrown.getFieldErrors());
         verify(tierAuditEmitter, never()).recordBlocked(any(), any(), any(), any());
     }
 
@@ -1865,6 +1870,7 @@ class CovPushServiceBranchTest {
     void createGuestAttributesFlushRace() {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(mock(org.springframework.transaction.TransactionStatus.class));
@@ -1881,6 +1887,7 @@ class CovPushServiceBranchTest {
     void createGuestProvisionsAndResponds() {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(mock(org.springframework.transaction.TransactionStatus.class));
@@ -1913,6 +1920,7 @@ class CovPushServiceBranchTest {
     void createGuestReportsFailedCredential() {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(mock(org.springframework.transaction.TransactionStatus.class));
@@ -1942,6 +1950,7 @@ class CovPushServiceBranchTest {
     void createGuestDefersPublishOnBrokerFailure() {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(mock(org.springframework.transaction.TransactionStatus.class));

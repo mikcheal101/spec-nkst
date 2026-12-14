@@ -53,7 +53,7 @@ final class MemberServiceCollaborators {
                 transactionManager, contacts, outbox);
         this.guest = new MemberGuestCredentialSupport(memberRepository, churchRepository,
                 memberEventOutbox, credentialProvisioningClient, transactionManager,
-                tierScopeResolver, tierAuditEmitter, outbox);
+                tierScopeResolver, tierAuditEmitter, outbox, phoneNumberNormalizer);
         this.retry = new MemberCredentialRetrySupport(memberRepository, securityUtils,
                 credentialProvisioningClient, contacts);
         this.query = new MemberQuerySupport(memberRepository, securityUtils, guard);

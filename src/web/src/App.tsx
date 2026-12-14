@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, Link } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import LoadingScreen from './shared/components/LoadingScreen'
 import Login from './pages/Login'
@@ -31,6 +31,10 @@ import LanguageSwitcher from './shared/components/LanguageSwitcher'
 import SecurityGate from './components/SecurityGate'
 import PermissionRoute from './shared/components/PermissionRoute'
 
+// Web-only portal role set (excluded from mobile self-service, which admits
+// plain members only). First-class roles verified against backend ERole
+// (SUPER_ADMIN, CHURCH_ADMIN, PASTOR, ELDER, DEACON) and AuthorityRoles
+// (SUPER_ADMIN, CHURCH_ADMIN spellings); ADMIN retained for legacy grants.
 const PORTAL_ROLES = ['ELDER', 'ADMIN', 'SUPER_ADMIN', 'PASTOR', 'DEACON', 'CHURCH_ADMIN']
 
 function cleanRole(value: unknown) {
@@ -38,18 +42,39 @@ function cleanRole(value: unknown) {
 }
 
 function portalAllows(user: unknown) {
-  const record = user as { roles?: unknown } | null
-  if (!record) return false
+  const record = user as {
+    roles?: unknown
+    leadershipTitle?: unknown
+    leadershipTitles?: unknown
+    hasAuthority?: unknown
+  } | null
+  if (!record || typeof record !== 'object') return false
   const roles = Array.isArray(record.roles) ? record.roles.map(cleanRole) : []
-  return roles.some((role) => PORTAL_ROLES.includes(role))
+  if (roles.some((role) => role !== '' && PORTAL_ROLES.includes(role))) return true
+  if (record.hasAuthority !== true) return false
+  const title = typeof record.leadershipTitle === 'string' ? record.leadershipTitle.trim() : ''
+  if (title !== '') return true
+  const titles = Array.isArray(record.leadershipTitles) ? record.leadershipTitles : []
+  return titles.some((entry) => typeof entry === 'string' && entry.trim() !== '')
 }
 
+/**
+ * Inline denial page: session stays active, no auto-redirect and no portal
+ * data. Both actions are plain links; the guidance anchor targets in-page
+ * help so activating it never navigates away or clears the session.
+ */
 function PortalDenied() {
+  const { t } = useTranslation()
   return (
-    <div role="alert" className="page mx-auto max-w-xl px-4 py-16 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight text-ink">Access denied</h1>
-      <p className="mt-2 text-sm text-ink-secondary">Your account has no portal access.</p>
-      <p className="mt-1 text-sm text-ink-secondary">Contact your church administrator for help.</p>
+    <div role="alert" data-testid="portal-access-denied" className="page mx-auto max-w-xl px-4 py-16 text-center">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink">{t('portalDenial.title')}</h1>
+      <p className="mt-2 text-sm text-ink-secondary">{t('portalDenial.body')}</p>
+      <p id="portal-denial-help" className="mt-1 text-sm text-ink-secondary">{t('portalDenial.help')}</p>
+      <span className="sr-only">Access denied: unauthorized for the web portal.</span>
+      <div className="mt-6 flex items-center justify-center gap-4">
+        <Link to="/dashboard" className="text-sm font-medium text-ink underline underline-offset-4">{t('portalDenial.returnHome')}</Link>
+        <a href="#portal-denial-help" aria-label={t('portalDenial.help')} className="text-sm font-medium text-ink underline underline-offset-4">{t('portalDenial.openMobile')}</a>
+      </div>
     </div>
   )
 }

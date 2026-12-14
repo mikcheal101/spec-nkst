@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -26,6 +26,8 @@ export default function FirstLogin() {
   const [expired, setExpired] = useState(false)
   const [refreshFailed, setRefreshFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  /** Once-guard so repeat sign-out taps navigate exactly once. */
+  const signedOutRef = useRef(false)
 
   const target = requestedRoute(location.state)
 
@@ -38,8 +40,13 @@ export default function FirstLogin() {
   }
 
   function handleSignOut() {
-    void logout()
+    if (signedOutRef.current) return
+    signedOutRef.current = true
+    clearSession()
+    localStorage.removeItem('accessToken')
+    localStorage.removeItem('refreshToken')
     navigate('/login', { replace: true })
+    void logout()
   }
 
   async function handleSubmit(event: FormEvent) {

@@ -31,6 +31,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const bootRefreshStarted = useRef(false)
   /** Set when refresh hits a rate limit: tokens stay, sign-out is skipped. */
   const rateLimitedRef = useRef(false)
+  /** Single source of truth for the sign-out redirect: logout + session-expiry share it. */
+  const signOutRedirectRef = useRef(false)
+  /** Guards concurrent logout() calls so only one sign-out runs at a time. */
+  const logoutInFlightRef = useRef<Promise<void> | null>(null)
+
+  /** Navigate to /login at most once per provider lifetime (no double-navigation race). */
+  const redirectToLoginOnce = useCallback(() => {
+    if (signOutRedirectRef.current) return
+    signOutRedirectRef.current = true
+    window.location.href = '/login'
+  }, [])
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -64,11 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handler = () => {
       clearSession()
-      window.location.href = '/login'
+      redirectToLoginOnce()
     }
     window.addEventListener('auth:unauthorized', handler)
     return () => window.removeEventListener('auth:unauthorized', handler)
-  }, [clearSession])
+  }, [clearSession, redirectToLoginOnce])
 
   useEffect(() => {
     if (user) void refreshPermissions()
@@ -142,17 +153,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [boot.loading, performRefresh, refreshPermissions])
 
   const logout = useCallback(async () => {
+    // Join the in-flight sign-out so concurrent calls share one redirect + one request.
+    if (logoutInFlightRef.current) {
+      await logoutInFlightRef.current
+      return
+    }
     const accessToken = localStorage.getItem('accessToken') || ''
     const refreshToken = localStorage.getItem('refreshToken') || ''
-    // Clear local state first so redirect never waits on the network.
-    clearSession()
-    window.location.href = '/login'
+    // Mark in-flight synchronously so a second call in the same tick joins instead of racing.
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    logoutInFlightRef.current = gate
     try {
-      await logoutMut.mutateAsync({ accessToken, refreshToken })
-    } catch {
-      // Best-effort server logout: local tokens are already cleared.
+      // Clear local state first so redirect never waits on the network.
+      clearSession()
+      redirectToLoginOnce()
+      try {
+        await logoutMut.mutateAsync({ accessToken, refreshToken })
+      } catch {
+        // Best-effort server logout: local tokens are already cleared.
+      }
+    } finally {
+      logoutInFlightRef.current = null
+      release()
     }
-  }, [logoutMut, clearSession])
+  }, [logoutMut, clearSession, redirectToLoginOnce])
 
   const hasPermission = useCallback((required: string | string[]) => hasPerm(user?.permissions, required), [user])
   const updateProfileContext = useCallback((profile: Partial<User>) => {

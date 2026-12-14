@@ -41,6 +41,7 @@ vi.mock('./pages/Onboarding', () => ({
   OnboardingRoute: ({ children }: any) => <>{children}</>,
 }))
 import App from './App'
+import { navItems } from './components/LayoutNav'
 
 function renderAt(path: string) {
   return render(
@@ -114,5 +115,13 @@ describe('portal role gate and removed admins route', () => {
     expect(screen.getByTestId('dashboard')).toBeInTheDocument()
     expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
+  })
+
+  it('T041 US3: /admins resolves to not-found with no admin content and zero nav links', () => {
+    mockUser = { username: 'admin', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
+    renderAt('/admins')
+    expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
+    expect(navItems.filter((item) => item.to === '/admins')).toHaveLength(0)
   })
 })

@@ -238,7 +238,6 @@
     "collapse": "Collapse",
     "level": "Level {{n}}",
     "viewDetails": "View Details",
-    "admin": "Admin",
     "headPastor": "Head Pastor",
     "createdToast": "\"{{name}}\" created successfully",
     "highlighted": "\"{{name}}\" was created and is highlighted",
@@ -432,5 +431,12 @@
     "directoryUnavailable": "Directory details are temporarily unavailable. Try again later.",
     "noAccessEmptyState": "No members are visible in your managed churches.",
     "governanceUnavailable": "The account governance list is unavailable for your role. Member directory details are still shown."
+  },
+  "portalDenial": {
+    "title": "You do not have web portal access",
+    "body": "Your account stays signed in. This web portal serves church leaders and administrators.",
+    "help": "Contact your church administrator for help.",
+    "returnHome": "Return home",
+    "openMobile": "Open the mobile app"
   }
 }

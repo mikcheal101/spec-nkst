@@ -71,4 +71,73 @@ export default tseslint.config(
       'react/display-name': 'off',
     },
   },
+  // Article VIII scoped size gates for feature 024-web-portal-access-hardening
+  // (T007). These rules cover touched and new files only. Pre-existing
+  // over-ceiling files stay out of scope under active exception CE-023-01
+  // and fail no build. E2E specs under e2e/ are not linted and stay excluded.
+  {
+    files: [
+      'src/App.tsx',
+      'src/components/LayoutNav.tsx',
+      'src/components/SecurityGate.tsx',
+      'src/pages/AnnouncementScheduleFields.tsx',
+      'src/pages/AnnouncementRolesField.tsx',
+      'src/pages/AnnouncementDialogShell.tsx',
+    ],
+    rules: {
+      'max-lines': ['error', { max: 180, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 35, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 10],
+    },
+  },
+  {
+    // Pre-existing function-length violations stay out of the build gate until
+    // their owning story tasks refactor them into the ceiling (T038 covers
+    // FirstLogin.tsx, T039 covers AuthContext.tsx, T051 covers
+    // MemberBaptismFields.tsx). File length and complexity gates stay on.
+    // T059 verifies full Article VIII conformance on every touched file.
+    files: [
+      'src/pages/FirstLogin.tsx',
+      'src/pages/members/MemberBaptismFields.tsx',
+      'src/pages/Members/MemberBaptismFields.tsx',
+      'src/context/AuthContext.tsx',
+    ],
+    rules: {
+      'max-lines': ['error', { max: 180, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': 'off',
+      complexity: ['error', 10],
+    },
+  },
+  {
+    files: ['src/test/fixtures/portalRoles.ts'],
+    rules: {
+      'max-lines': ['error', { max: 200, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 35, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 10],
+    },
+  },
+  {
+    files: [
+      'src/App.denial.test.tsx',
+      'src/App.routes.test.tsx',
+      'src/pages/FirstLogin.signout.test.tsx',
+      'src/pages/AnnouncementModal.layout.test.tsx',
+      'src/pages/members/MemberBaptismFields.test.tsx',
+    ],
+    rules: {
+      'max-lines': ['error', { max: 300, skipBlankLines: true, skipComments: true }],
+      'max-lines-per-function': ['error', { max: 35, skipBlankLines: true, skipComments: true }],
+      complexity: ['error', 10],
+    },
+  },
+  {
+    // CE-023-01: pre-existing over-ceiling file keeps narrow line-scoped edits
+    // only. Size gates stay off here so it fails no build.
+    files: ['src/services/api.ts'],
+    rules: {
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      complexity: 'off',
+    },
+  },
 )

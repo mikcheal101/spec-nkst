@@ -1,7 +1,8 @@
 import toast from 'react-hot-toast'
 import { getMemberApiErrorCode, getMemberChurchError, type Person } from '../../services/api'
-import type { MemberFormData } from './memberTypes'
-import { buildMemberPayload, getBaptised } from './memberUtils'
+import type { MemberFieldErrors, MemberFormData } from './memberTypes'
+import { focusFirstInvalid, getBaptised } from './memberUtils'
+import { buildContactPayload, contactPhoneError } from './memberContactSubmit'
 
 export interface EditFlowDeps {
   editing: Person | null
@@ -9,6 +10,8 @@ export interface EditFlowDeps {
   guard: React.MutableRefObject<boolean>
   setSubmitting: (v: boolean) => void
   setShowForm: (v: boolean) => void
+  setFieldErrors: (v: MemberFieldErrors) => void
+  setFormSummary: (v: string | null) => void
   setChurchError: (v: string | null) => void
   update: (id: Person['id'], data: Partial<Person>) => Promise<unknown>
   t: (key: string) => string
@@ -22,11 +25,23 @@ export async function submitMemberEdit(deps: EditFlowDeps): Promise<void> {
     document.getElementById('member-church-combobox')?.focus()
     return
   }
+  // Share the create path's contact rules: a rejected edit blocks the update
+  // and surfaces the same inline error instead of sending raw input.
+  const phoneError = contactPhoneError(deps.form, {
+    phoneRequired: deps.t('members.outcome.phoneRequired'),
+    phoneInvalid: deps.t('members.outcome.phoneInvalid'),
+  })
+  if (phoneError) {
+    deps.setFieldErrors({ tel: phoneError })
+    deps.setFormSummary(deps.t('members.outcome.validationSummary'))
+    focusFirstInvalid({ tel: phoneError })
+    return
+  }
   deps.guard.current = true
   deps.setSubmitting(true)
   try {
     const clearBaptism = getBaptised(deps.editing) && !deps.form.isBaptised
-    await deps.update(deps.editing.id, buildMemberPayload(deps.form, { clearBaptism }) as Partial<Person>)
+    await deps.update(deps.editing.id, buildContactPayload(deps.form, { clearBaptism }) as Partial<Person>)
     toast.success(deps.t('members.updateSuccess'))
     deps.setShowForm(false)
   } catch (err) {

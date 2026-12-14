@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
@@ -49,6 +49,21 @@ function renderAt(path: string) {
       <App />
     </MemoryRouter>,
   )
+}
+
+function renderAtWithTrace(path: string) {
+  const seen: string[] = []
+  function Probe() {
+    seen.push(useLocation().pathname)
+    return null
+  }
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Probe />
+      <App />
+    </MemoryRouter>,
+  )
+  return seen
 }
 
 afterEach(() => {
@@ -123,5 +138,17 @@ describe('portal role gate and removed admins route', () => {
     expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
     expect(navItems.filter((item) => item.to === '/admins')).toHaveLength(0)
+  })
+})
+
+describe('legacy admin routes (explicit redirects, no login hop)', () => {
+  it.each(['/admins', '/invite-admin'])('%s lands on the dashboard without a /login hop', async (path) => {
+    mockUser = { username: 'admin', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
+    const seen = renderAtWithTrace(path)
+    await screen.findByTestId('dashboard')
+    await waitFor(() => expect(seen[seen.length - 1]).toBe('/dashboard'))
+    expect(seen).not.toContain('/login')
+    expect(screen.queryByText(/church admins/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/invite admin/i)).not.toBeInTheDocument()
   })
 })

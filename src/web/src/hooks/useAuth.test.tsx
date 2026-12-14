@@ -7,7 +7,7 @@ vi.mock('../services/api', () => ({
   authApi: {
     login: vi.fn(), logout: vi.fn(), register: vi.fn(), provisionUser: vi.fn(), requestPasswordReset: vi.fn(),
     confirmPasswordReset: vi.fn(), listUsers: vi.fn(), assignRole: vi.fn(), revokeRole: vi.fn(),
-    setUserStatus: vi.fn(), setDirectPermissions: vi.fn(), changePassword: vi.fn(),
+    setUserStatus: vi.fn(), changePassword: vi.fn(),
   },
   profileApi: { getProfile: vi.fn(), updateProfile: vi.fn() },
 }))

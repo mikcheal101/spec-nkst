@@ -104,7 +104,7 @@ export default function Settings() {
   const { hasPermission } = useAuth()
   const [activeTab, setActiveTab] = useState<'roles' | 'users' | 'config' | 'audit'>('roles')
 
-  const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ'])
+  const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
   const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
   const canViewAudit = hasPermission(['SETTINGS:READ']) || hasPermission(['ROLES:READ']) || hasPermission(['USERS:READ'])
   const tabClass = (key: typeof activeTab) => key === activeTab
@@ -373,6 +373,8 @@ function UsersPanel() {
   const roles = useMemo(() => rawRoles as RoleLike[], [rawRoles])
 
   const canManageUsers = hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
+  const canAssignRoles = hasPermission(['ROLES:UPDATE'])
+  const canManageUserAccounts = hasPermission(['USERS:UPDATE'])
   const [stepUpOpen, setStepUpOpen] = useState(false)
   const [stepUpLoading, setStepUpLoading] = useState(false)
   const [pendingAction, setPendingAction] = useState<null | ((stepUpToken: string) => Promise<void>)>(null)
@@ -464,6 +466,8 @@ function UsersPanel() {
   }
 
   async function handleRevoke(u: any, role: string) {
+    const action = 'Revoke this role from the user? The user loses this role at once.'
+    if (!window.confirm(action)) return
     const isProtectedTarget = String(role).toUpperCase().includes('SUPER_ADMIN') || (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doRevoke = async (stepUpToken?: string) => {
       await revokeRoleMut.mutateAsync({ userId: String(u.id), roleId: role, stepUpToken })
@@ -539,7 +543,7 @@ function UsersPanel() {
                       {(u.roles || []).map((r: string) => (
                         <span key={r} className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary inline-flex! gap-1! items-center!" >
                           {r}
-                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 size-4.5!"  title={`Revoke ${r}`} aria-label={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
+                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 size-4.5!"  title={`Revoke ${r}`} aria-label={`Revoke ${r}`} disabled={!canAssignRoles} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
                         </span>
                       ))}
                     </div>
@@ -547,18 +551,18 @@ function UsersPanel() {
                   <td><span className={`settings-status inline-flex items-center rounded-pill px-2 py-0.5 text-xs font-semibold ${String(u.status).toLowerCase() === 'active' ? 'is-active bg-success-surface text-success' : 'is-inactive bg-surface-muted text-ink-muted'}`}>{u.status || 'ACTIVE'}</span></td>
                   <td className="text-right settings-td-actions">
                     <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-                      <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canManageUsers || isRoot || assignRoleMut.isPending}>
+                      <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canAssignRoles || isRoot || assignRoleMut.isPending}>
                         <option value="">Assign role…</option>
                         {roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}
                       </select>
                       {String(u.status).toUpperCase() === 'ACTIVE' ? (
-                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUsers || isRoot} onClick={() => handleStatus(u, 'DISABLED')}>Disable</button>
+                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUserAccounts || isRoot} onClick={() => handleStatus(u, 'DISABLED')}>Disable</button>
                       ) : (
-                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUsers || isRoot} onClick={() => handleStatus(u, 'ACTIVE')}>Enable</button>
+                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUserAccounts || isRoot} onClick={() => handleStatus(u, 'ACTIVE')}>Enable</button>
                       )}
                       <button
                         className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted"
-                        disabled={!canManageUsers || isRoot || resetCredentialMut.isPending}
+                        disabled={!canManageUserAccounts || isRoot || resetCredentialMut.isPending}
                         title="Issue a fresh one-time temporary credential"
                         onClick={() => handleResetCredential(u)}
                       >

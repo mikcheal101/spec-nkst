@@ -121,6 +121,8 @@ function Protected({ permission, anyPermission, children }: {
   )
 }
 
+// Legacy admin surfaces removed by FR-021: redirect straight to the dashboard
+// so authenticated users never hop through /login.
 function PortalRoutes() {
   return (
     <Routes>
@@ -150,6 +152,8 @@ function PortalRoutes() {
       <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />
       <Route path="/settings" element={<Protected permission="can_read_settings"><Settings /></Protected>} />
       <Route path="/profile" element={<Protected><Profile /></Protected>} />
+      <Route path="/admins" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/invite-admin" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )

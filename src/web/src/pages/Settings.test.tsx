@@ -992,10 +992,73 @@ describe('Settings', () => {
     confirmSpy.mockRestore()
   })
 
+  it('asks for confirm before revoke and revokes on accept', async () => {
+    const revokeMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: revokeMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByRole('button', { name: 'Revoke ADMIN' }))
+    expect(confirmSpy).toHaveBeenCalled()
+    await waitFor(() => expect(revokeMutate).toHaveBeenCalledWith(expect.objectContaining({ roleId: 'ADMIN' })))
+    expect(showSuccessToast).toHaveBeenCalledWith('Role revoked')
+    confirmSpy.mockRestore()
+  })
+
+  it('cancels revoke when confirm is dismissed', async () => {
+    const revokeMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: revokeMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByRole('button', { name: 'Revoke ADMIN' }))
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(revokeMutate).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
+  })
+
   it('shows zero Direct Permissions controls on the row', async () => {
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
     expect(screen.queryByRole('button', { name: /direct permissions/i })).not.toBeInTheDocument()
     expect(screen.queryByText('Direct Permissions')).not.toBeInTheDocument()
+  })
+
+  describe('UsersPanel least-privilege action gates', () => {
+    async function openUsersPanel() {
+      const user = userEvent.setup()
+      render(<Settings />)
+      await user.click(screen.getByText('settings.manageUsers'))
+    }
+
+    it('SETTINGS:UPDATE-only viewer sees the panel with all action controls disabled', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_SETTINGS']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/Assign role to admin/i)).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).toBeDisabled()
+    })
+
+    it('ROLES:UPDATE-only user can assign and revoke but not change status or credentials', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_ROLES']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/Assign role to admin/i)).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).toBeDisabled()
+    })
+
+    it('full-permission user keeps every action control enabled', async () => {
+      await openUsersPanel()
+      expect(screen.getByLabelText(/Assign role to admin/i)).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).not.toBeDisabled()
+    })
   })

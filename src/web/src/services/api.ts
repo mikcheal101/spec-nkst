@@ -541,9 +541,6 @@ export const authApi = {
   setUserStatus(userId: string, status: string, stepUpToken?: string) {
     return request(`/api/v1/users/${userId}/status`, { method: 'PATCH', body: JSON.stringify({ status, ...(stepUpToken ? { stepUpToken } : {}) }) }, AUTH_API_BASE)
   },
-  setDirectPermissions(userId: string, permissions: string[], policyEnabled = false, stepUpToken?: string) {
-    return request(`/api/v1/users/${userId}/permissions`, { method: 'PUT', body: JSON.stringify({ permissions, policyEnabled, ...(stepUpToken ? { stepUpToken } : {}) }) }, AUTH_API_BASE)
-  },
 
   listUsers() {
     return request<ManagedUser[]>('/api/v1/users', {}, AUTH_API_BASE)

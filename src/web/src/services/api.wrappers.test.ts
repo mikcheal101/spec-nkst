@@ -34,7 +34,6 @@ describe('api wrappers', () => {
     await api.authApi.assignRole('1', 'ADMIN', '1')
     await api.authApi.revokeRole('1', 'ADMIN')
     await api.authApi.setUserStatus('1', 'DISABLED')
-    await api.authApi.setDirectPermissions('1', ['A:B'], true)
     await api.authApi.getMyPermissions()
     await api.profileApi.getProfile()
     await api.profileApi.updateProfile({ firstName: 'A', lastName: 'B', tel: '1' })
@@ -46,7 +45,7 @@ describe('api wrappers', () => {
     await api.configApi.update({ churchName: 'C', churchAddress: 'A', defaultCurrency: 'NGN' })
     await api.configApi.list()
     await api.configApi.upsert('K', 'V', 'd')
-    expect((globalThis.fetch as any).mock.calls.length).toBeGreaterThan(20)
+    expect((globalThis.fetch as any).mock.calls.length).toBeGreaterThan(19)
   })
 
   it('calls onboarding, credential, and member credential-retry wrappers', async () => {

@@ -54,7 +54,7 @@ function SearchField({ query, onQuery, placeholder }: { query: string; onQuery: 
         <SearchIcon size={16} />
       </span>
       <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-9 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder} />
-      {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => onQuery('')} tabIndex={-1}><XIcon size={14} /></button>}
+      {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => onQuery('')}><XIcon size={14} /></button>}
     </div>
   )
 }

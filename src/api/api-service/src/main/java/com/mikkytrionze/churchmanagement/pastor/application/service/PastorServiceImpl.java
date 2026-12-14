@@ -13,6 +13,7 @@ import com.mikkytrionze.churchmanagement.church.domain.service.ChurchService;
 import com.mikkytrionze.churchmanagement.pastor.domain.service.PastorRoleService;
 import com.mikkytrionze.churchmanagement.pastor.domain.service.PastorService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import jakarta.transaction.Transactional;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class PastorServiceImpl implements PastorService {
     private final ChurchService churchService;
     private final PastorRoleService pastorRoleService;
     private final MemberService memberService;
+    private final SecurityUtils securityUtils;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
 
@@ -61,6 +63,7 @@ public class PastorServiceImpl implements PastorService {
     public PastorResponse createPastor(PastorRequest pastorRequest) {
         // Assignment-only: the title links an existing member. No member is created here.
         requireAssignmentTarget(pastorRequest);
+        securityUtils.assertChurchScope(pastorRequest.getChurchId());
 
         log.info("Creating a pastor with member id: {} for church {} with roleId: {}",
                 pastorRequest.getMemberId(),
@@ -73,6 +76,7 @@ public class PastorServiceImpl implements PastorService {
             throw new ResourceNotFoundException("Church", pastorRequest.getChurchId());
         }
 
+        // Production role/member lookups throw on missing rows, so those null checks below are a second backstop.
         // Get the pastor's role
         PastorRole pastorRole = pastorRoleService.findPastorRole(pastorRequest.getPastorRoleId());
         if (pastorRole == null) {
@@ -102,11 +106,13 @@ public class PastorServiceImpl implements PastorService {
     public PastorResponse updatePastor(Long id, PastorRequest pastorRequest) throws IllegalArgumentException {
         log.info("Updating a pastor entity with id: {}", id);
 
+        // Assignment-only: the title stays on the same existing member. The link never moves here.
+        requireAssignmentTarget(pastorRequest);
+        securityUtils.assertChurchScope(pastorRequest.getChurchId());
+
         // fetch the pastor
         Pastor pastor = findPastorById(id);
 
-        // Assignment-only: the title stays on the same existing member. The link never moves here.
-        requireAssignmentTarget(pastorRequest);
         rejectMemberMove(pastor, pastorRequest);
 
         // update the role

@@ -16,6 +16,7 @@ import com.mikkytrionze.churchmanagement.pastor.domain.model.PastorRole;
 import com.mikkytrionze.churchmanagement.pastor.domain.repository.PastorRepository;
 import com.mikkytrionze.churchmanagement.pastor.domain.service.PastorRoleService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +38,9 @@ class PastorAssignmentContractTest {
 
     @Mock
     private MemberService memberService;
+
+    @Mock
+    private SecurityUtils securityUtils;
 
     @InjectMocks
     private PastorServiceImpl pastorService;

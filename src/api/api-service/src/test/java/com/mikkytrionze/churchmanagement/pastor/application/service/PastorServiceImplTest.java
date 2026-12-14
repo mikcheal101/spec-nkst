@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import com.mikkytrionze.churchmanagement.pastor.domain.service.PastorRoleService;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 
 @ExtendWith(MockitoExtension.class)
 class PastorServiceImplTest {
@@ -44,6 +46,9 @@ class PastorServiceImplTest {
 
     @Mock
     private MemberService memberService;
+
+    @Mock
+    private SecurityUtils securityUtils;
 
     @Mock
     private EntityManager entityManager;
@@ -160,10 +165,14 @@ class PastorServiceImplTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingNonExistentPastor() {
+        // Guard-first ordering: a well-formed request is required to reach the lookup.
+        PastorRequest request = PastorRequest.builder()
+                .churchId(1L).pastorRoleId(1L).memberId(10L)
+                .build();
         when(pastorRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> pastorService.updatePastor(99L, PastorRequest.builder().build()));
+                () -> pastorService.updatePastor(99L, request));
     }
 
     @Test
@@ -289,16 +298,7 @@ class PastorServiceImplTest {
 
     @Test
     void shouldThrowExceptionOnUpdateWhenRequestIsNull() {
-        Member member = Member.builder()
-                .id(10L).firstName("John").lastName("Doe")
-                .gender(Gender.MALE).tel("1234567890")
-                .build();
-        Pastor existingPastor = Pastor.builder()
-                .id(1L).member(member)
-                .build();
-
-        when(pastorRepository.findById(1L)).thenReturn(Optional.of(existingPastor));
-
+        // Guard-first ordering: a null request is rejected before any lookup.
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> pastorService.updatePastor(1L, null));
 
@@ -322,5 +322,38 @@ class PastorServiceImplTest {
         when(pastorRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> pastorService.deletePastorById(99L));
+    }
+
+    @Test
+    void shouldDenyCreatePastorOutsideScopeBeforeAnyLookup() {
+        doThrow(new AccessDeniedException("Church scope denied"))
+                .when(securityUtils).assertChurchScope(9L);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(9L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(AccessDeniedException.class, () -> pastorService.createPastor(request));
+
+        verify(securityUtils).assertChurchScope(9L);
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        verifyNoInteractions(churchService, pastorRoleService, memberService);
+    }
+
+    @Test
+    void shouldDenyUpdatePastorOutsideScopeBeforeAnyLookup() {
+        doThrow(new AccessDeniedException("Church scope denied"))
+                .when(securityUtils).assertChurchScope(9L);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(9L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(AccessDeniedException.class, () -> pastorService.updatePastor(1L, request));
+
+        verify(securityUtils).assertChurchScope(9L);
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        verify(pastorRepository, never()).findById(anyLong());
+        verifyNoInteractions(churchService, pastorRoleService, memberService);
     }
 }

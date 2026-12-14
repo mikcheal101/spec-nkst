@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+<suppressions>
+    <!-- T008 (024-web-portal-access-hardening): scope each FileLength gate to its
+         source set. Main sources keep the Article VIII 200-line ceiling; test
+         sources keep the 300-line ceiling. Pre-existing files fail no build
+         per CE-023-01. No feature code is suppressed. -->
+    <suppress files="[\\/]src[\\/]test[\\/]" id="FileLengthMain"/>
+    <suppress files="[\\/]src[\\/]main[\\/]" id="FileLengthTest"/>
+    <suppress files="[\\/]target[\\/]" checks=".*"/>
+    <!-- Pre-existing violations only, CE-023-01 pattern: files outside the
+         T005-T063 touched set. The owning task removes an entry when its file
+         is touched and remediated. Touched files stay fully gated. -->
+    <suppress files="[\\/]security[\\/]TierAudienceFilter[.]java" checks="CyclomaticComplexity"/>
+    <suppress files="ScopeServiceBranchCoverageGapTest[.]java" checks="MethodLength"/>
+    <suppress files="TierEligibilityContractTest[.]java" checks="MethodLength"/>
+</suppressions>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- T032 design choice: COLUMN (not a separate table).
+         Sibling pattern is contributions-service `contribution.idempotency_key`
+         (VARCHAR(128), NOT NULL) with composite unique constraint
+         `uk_contrib_church_key` on (church_id, idempotency_key) and a
+         `findByChurchIdAndIdempotencyKey` guard lookup. A dedicated
+         `announcement_idempotency_keys` table was rejected: it would need its
+         own lifecycle/GC and a cross-table race window, while the column keeps
+         the guard atomic with the announcement row insert.
+         The column is added NULLABLE (unlike contributions, which shipped the
+         column at table creation) so pre-existing announcement rows migrate
+         safely; new creates must supply a non-null key (enforced by the
+         T031 idempotency guard / validators, mirroring
+         ContributionValidator.checkIdempotencyKey). The composite unique
+         constraint on (church_id, idempotency_key) scopes keys per church and
+         makes the race loser fail at the database. No new timestamp columns:
+         the `announcements` row already carries `created_at`/`updated_at`,
+         which record when each idempotent key was first persisted. -->
+
+    <changeSet id="024-add-announcement-idempotency-key" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="announcements" />
+            <not>
+                <columnExists tableName="announcements" columnName="idempotency_key" />
+            </not>
+        </preConditions>
+
+        <addColumn tableName="announcements">
+            <column name="idempotency_key" type="VARCHAR(128)" />
+        </addColumn>
+
+        <rollback>
+            <dropColumn tableName="announcements" columnName="idempotency_key" />
+        </rollback>
+    </changeSet>
+
+    <changeSet id="024-add-announcement-church-idempotency-unique" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="announcements" />
+            <columnExists tableName="announcements" columnName="idempotency_key" />
+            <columnExists tableName="announcements" columnName="church_id" />
+        </preConditions>
+
+        <addUniqueConstraint tableName="announcements"
+                             columnNames="church_id, idempotency_key"
+                             constraintName="uk_announcement_church_idempotency" />
+
+        <rollback>
+            <dropUniqueConstraint tableName="announcements"
+                                  constraintName="uk_announcement_church_idempotency" />
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

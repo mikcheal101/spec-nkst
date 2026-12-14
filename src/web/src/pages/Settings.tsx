@@ -377,7 +377,7 @@ function UsersPanel() {
   const canManageUserAccounts = hasPermission(['USERS:UPDATE'])
   const [stepUpOpen, setStepUpOpen] = useState(false)
   const [stepUpLoading, setStepUpLoading] = useState(false)
-  const [pendingAction, setPendingAction] = useState<null | ((stepUpToken: string) => Promise<void>)>(null)
+  const [pendingAction, setPendingAction] = useState<null | { run: (stepUpToken: string) => Promise<void>; required: string }>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [newUsername, setNewUsername] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -386,11 +386,23 @@ function UsersPanel() {
 
   async function runStepUpConfirm(password: string) {
     if (!pendingAction) return
+    if (!hasPermission([pendingAction.required])) {
+      setStepUpOpen(false)
+      setPendingAction(null)
+      showErrorToast('Not authorized')
+      return
+    }
     setStepUpLoading(true)
     try {
       const res = await authApi.stepUp(password)
       if (!res.data?.stepUpToken) throw new Error(res.error || 'Step-up failed')
-      await pendingAction(res.data.stepUpToken)
+      if (!hasPermission([pendingAction.required])) {
+        setStepUpOpen(false)
+        setPendingAction(null)
+        showErrorToast('Not authorized')
+        return
+      }
+      await pendingAction.run(res.data.stepUpToken)
       setStepUpOpen(false)
       setPendingAction(null)
     } catch (err) {
@@ -400,19 +412,25 @@ function UsersPanel() {
     }
   }
 
-  function queueStepUp(action: (stepUpToken: string) => Promise<void>) {
-    setPendingAction(() => action)
+  function queueStepUp(action: (stepUpToken: string) => Promise<void>, required: string) {
+    setPendingAction({ run: action, required })
     setStepUpOpen(true)
   }
 
   async function handleAddUser(e: FormEvent) {
     e.preventDefault()
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
     if (!newUsername.trim()) return
     try {
       const res = await registerMut.mutateAsync({ username: newUsername.trim() }) as ManagedUser
       const createdId = res?.id || (res as any)?.data?.id
-      if (createdId && newRole) {
+      if (createdId && newRole && canAssignRoles) {
         try { await assignRoleMut.mutateAsync({ userId: String(createdId), roleId: newRole }) } catch { /* role can be assigned manually */ }
+      } else if (createdId && newRole) {
+        showErrorToast(t('settings.roleAssignSeparate'))
       }
       // The plaintext exists only in this response and is handed straight to the reveal panel;
       // it is never fetched again, cached, or written to storage.
@@ -432,7 +450,11 @@ function UsersPanel() {
   }
 
   async function handleResetCredential(u: any) {
-    const action = 'Reset credentials for this user? The old credential stops working at once.'
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
+    const action = t('settings.confirmResetCredential')
     if (!window.confirm(action)) return
     const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doReset = async (stepUpToken?: string) => {
@@ -445,7 +467,7 @@ function UsersPanel() {
       showSuccessToast('Credential reset')
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doReset(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doReset(token) }, 'USERS:UPDATE')
       else await doReset()
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Credential reset failed')
@@ -453,6 +475,10 @@ function UsersPanel() {
   }
 
   async function handleAssign(u: any, role: string) {
+    if (!canAssignRoles) {
+      showErrorToast('Not authorized')
+      return
+    }
     const needs = String(role).toUpperCase().includes('SUPER_ADMIN') || (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doAssign = async (stepUpToken?: string) => {
       await assignRoleMut.mutateAsync({ userId: String(u.id), roleId: role, stepUpToken })
@@ -460,13 +486,17 @@ function UsersPanel() {
       await refreshPermissions()
     }
     try {
-      if (needs) queueStepUp(async (token) => { await doAssign(token) })
+      if (needs) queueStepUp(async (token) => { await doAssign(token) }, 'ROLES:UPDATE')
       else await doAssign()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Assign failed') }
   }
 
   async function handleRevoke(u: any, role: string) {
-    const action = 'Revoke this role from the user? The user loses this role at once.'
+    if (!canAssignRoles) {
+      showErrorToast('Not authorized')
+      return
+    }
+    const action = t('settings.confirmRevokeRole')
     if (!window.confirm(action)) return
     const isProtectedTarget = String(role).toUpperCase().includes('SUPER_ADMIN') || (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doRevoke = async (stepUpToken?: string) => {
@@ -475,15 +505,19 @@ function UsersPanel() {
       await refreshPermissions()
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doRevoke(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doRevoke(token) }, 'ROLES:UPDATE')
       else await doRevoke()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Revoke failed') }
   }
 
   async function handleStatus(u: any, status: string) {
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
     const action = status === 'DISABLED'
-      ? 'Disable this account? The user cannot sign in until re-enabled.'
-      : 'Enable this account? The user can sign in again.'
+      ? t('settings.confirmDisableAccount')
+      : t('settings.confirmEnableAccount')
     if (!window.confirm(action)) return
     const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doSet = async (stepUpToken?: string) => {
@@ -491,7 +525,7 @@ function UsersPanel() {
       showSuccessToast(`User ${status.toLowerCase()}`)
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doSet(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doSet(token) }, 'USERS:UPDATE')
       else await doSet()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Status update failed') }
   }
@@ -503,9 +537,9 @@ function UsersPanel() {
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
         <div>
           <p className="text-sm text-ink-secondary settings-panel-desc">{t('churchUsers.title')}</p>
-          <p className="mt-1 text-xs text-ink-muted">Manage user roles, account status, and credential resets here.</p>
+          <p className="mt-1 text-xs text-ink-muted">{t('settings.manageUsersHint')}</p>
         </div>
-        {canManageUsers && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAdd(true)}>{t('settings.addUser')}</button>}
+        {canManageUserAccounts && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAdd(true)}>{t('settings.addUser')}</button>}
       </div>
 
       {queryError && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{queryError instanceof Error ? queryError.message : 'Error loading users'}</div>}
@@ -585,7 +619,7 @@ function UsersPanel() {
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-username">{t('auth.username')} <span className="text-danger">*</span></label><input id="settings-new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required /></div>
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-phone">{t('auth.phoneNumber')}</label><input id="settings-new-phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></div>
               <p className="text-xs text-ink-muted">A one-time temporary password is generated automatically and shown once after the account is created.</p>
-              <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-role">Role</label><select id="settings-new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
+              <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-role">Role</label><select id="settings-new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)} disabled={!canAssignRoles} title={!canAssignRoles ? t('settings.noRoleAssignPermission') : undefined}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
               <div className="mt-6 flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                 <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => setShowAdd(false)}>Cancel</button>
                 <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={registerMut.isPending}>{registerMut.isPending ? 'Saving…' : 'Save'}</button>
@@ -723,7 +757,7 @@ function ConfigPanel() {
 
 function AuditLogPanel() {
   const { hasPermission } = useAuth()
-  const canRead = hasPermission(['SETTINGS:READ', 'ROLES:READ', 'SETTINGS:VIEW'])
+  const canRead = hasPermission(['SETTINGS:READ']) || hasPermission(['ROLES:READ']) || hasPermission(['SETTINGS:VIEW'])
   const [action, setAction] = useState('')
   const [actor, setActor] = useState('')
   const [correlationId, setCorrelationId] = useState('')

@@ -13,6 +13,7 @@ import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Audience;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
@@ -47,7 +48,8 @@ class AnnouncementServiceTierFilterTest {
         TierAudienceFilter filter = new TierAudienceFilter();
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
-                resolver, filter, guard);
+                resolver, filter, guard, new AnnouncementIdempotencyGuard(repository),
+                mock(AnnouncementAuditWriter.class));
     }
 
     private Authentication auth(String... authorities) {

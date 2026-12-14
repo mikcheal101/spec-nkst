@@ -16,6 +16,7 @@ import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Audience;
 import com.mikkytrionze.announcement.domain.model.Priority;
 import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter;
 import com.mikkytrionze.announcement.security.CommunicantAudienceGuard;
 import com.mikkytrionze.announcement.security.MemberTierResolver;
 import com.mikkytrionze.announcement.security.ScopeService;
@@ -56,7 +57,8 @@ class AnnouncementServiceImplTest {
         TierAudienceFilter filter = new TierAudienceFilter();
         CommunicantAudienceGuard guard = new CommunicantAudienceGuard(resolver, filter);
         service = new AnnouncementServiceImpl(repository, scopeService, churchGrpcClient,
-                resolver, filter, guard);
+                resolver, filter, guard, new AnnouncementIdempotencyGuard(repository),
+                mock(AnnouncementAuditWriter.class));
         authentication = new UsernamePasswordAuthenticationToken("user", "n/a",
                 List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_MEMBER"),
                         new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")));

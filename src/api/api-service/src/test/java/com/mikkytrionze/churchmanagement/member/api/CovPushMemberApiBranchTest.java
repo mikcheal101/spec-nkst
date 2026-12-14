@@ -626,9 +626,11 @@ class CovPushMemberApiBranchTest {
 
         when(memberService.saveMember(any())).thenReturn(mock(
                 com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse.class));
-        assertEquals(201, controller.createMember(mock(
-                com.mikkytrionze.churchmanagement.member.api.request.MemberRequest.class))
-                .getStatusCode().value());
+        com.mikkytrionze.churchmanagement.member.api.request.MemberRequest createRequest = mock(
+                com.mikkytrionze.churchmanagement.member.api.request.MemberRequest.class);
+        when(createRequest.getTel()).thenReturn("08012345678");
+        when(createRequest.getEmailAddress()).thenReturn("ada@example.com");
+        assertEquals(201, controller.createMember(createRequest).getStatusCode().value());
 
         com.mikkytrionze.churchmanagement.member.api.request.GuestCreateRequest guestRequest =
                 mock(com.mikkytrionze.churchmanagement.member.api.request.GuestCreateRequest.class);

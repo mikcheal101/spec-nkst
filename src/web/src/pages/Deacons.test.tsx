@@ -154,7 +154,7 @@ describe('Deacons', () => {
     const deleteBtn = document.querySelector('[data-tooltip="Remove"]') as HTMLButtonElement
     await user.click(deleteBtn)
     expect(screen.getByTestId('confirm-dialog')).toBeInTheDocument()
-    expect(screen.getByText('Remove Deacon')).toBeInTheDocument()
+    expect(screen.getByText('Remove Deacon title?')).toBeInTheDocument()
     await user.click(screen.getByTestId('confirm-ok'))
     expect(mockDeleteAsync).toHaveBeenCalled()
   })

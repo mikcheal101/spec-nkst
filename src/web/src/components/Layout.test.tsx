@@ -1,3 +1,6 @@
+import type { JSX, RefObject } from 'react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -268,5 +271,63 @@ describe('Layout', () => {
     expect(wrapped.length).toBeGreaterThan(0)
     const sidebar = screen.getByRole('navigation', { name: 'Primary' })
     expect(sidebar.querySelector('.whitespace-normal.break-words')).toBeInTheDocument()
+  })
+})
+
+describe('US6 card focus and clear-button rules (FR-004 to FR-006)', () => {
+  it('defines a card-no-ring guard that suppresses outer focus rings', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/utilities.css'), 'utf8')
+    expect(css).toContain('.card-no-ring')
+    expect(css).toMatch(/\.card-no-ring[^{]*:focus-within/)
+    expect(css).toMatch(/outline:\s*none|outline-style:\s*none/)
+  })
+
+  it('keeps a 24px gap between the tab pill bar and the Account profile heading', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/utilities.css'), 'utf8')
+    expect(css).toContain('account-profile-section')
+    expect(css).toMatch(/margin-top:\s*(1\.5rem|24px)/)
+  })
+
+  it('provides an inline trailing clear button with no centered clear control', async () => {
+    const fields = await import('../pages/Profile.fields')
+    expect(typeof (fields as Record<string, unknown>).ClearFieldButton).toBe('function')
+    const { ClearFieldButton } = fields as unknown as {
+      ClearFieldButton: (props: { fieldName: string; hasValue: boolean; onClear: () => void }) => JSX.Element | null
+    }
+    const { container, rerender } = render(<ClearFieldButton fieldName="Full name" hasValue onClear={() => {}} />)
+    const button = screen.getByRole('button', { name: /clear full name/i })
+    expect(button.className).toMatch(/absolute/)
+    expect(button.className).toMatch(/h-9|h-10|h-11/)
+    expect(button.className).toMatch(/w-9|w-10|w-11/)
+    expect(container.querySelector('.profile-clear-centered')).toBeNull()
+    rerender(<ClearFieldButton fieldName="Full name" hasValue={false} onClear={() => {}} />)
+    expect(screen.queryByRole('button', { name: /clear full name/i })).toBeNull()
+  })
+
+  it('removes legacy admins and invite-admin entries from sidebar items', async () => {
+    const sidebar = await import('./LayoutSidebar')
+    expect(typeof (sidebar as Record<string, unknown>).default).toBe('function')
+    const LayoutSidebar = (sidebar as unknown as { default: typeof import('./LayoutSidebar').default }).default
+    const ref = { current: null } as unknown as RefObject<HTMLElement | null>
+    render(
+      <MemoryRouter>
+        <LayoutSidebar
+          open
+          items={[
+            { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
+            { to: '/admins', icon: 'shield', labelKey: 'nav.admins' },
+            { to: '/invite-admin', icon: 'shield', labelKey: 'nav.invite' },
+          ]}
+          label={(key: string) => key}
+          logoutLabel="auth.logout"
+          sidebarRef={ref}
+          onNavigate={() => {}}
+          onLogout={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByText('nav.admins')).toBeNull()
+    expect(screen.queryByText('nav.invite')).toBeNull()
+    expect(screen.getByText('nav.dashboard')).toBeInTheDocument()
   })
 })

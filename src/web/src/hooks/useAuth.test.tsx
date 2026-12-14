@@ -79,12 +79,6 @@ describe('useAuth hooks', () => {
     await act(async () => { await result.current.mutateAsync({ userId: '1', status: 'ACTIVE' }) })
     expect(mock.setUserStatus).toHaveBeenCalled()
   })
-  it('useSetDirectPermissions invalidates users', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { result } = renderHook(() => hooks.useSetDirectPermissions(), { wrapper: wrapper(qc) })
-    await act(async () => { await result.current.mutateAsync({ userId: '1', permissions: ['a'], policyEnabled: true }) })
-    expect(mock.setDirectPermissions).toHaveBeenCalledWith('1', ['a'], true, undefined)
-  })
   it('useChangePassword calls authApi.changePassword', async () => {
     const { result } = renderHook(() => hooks.useChangePassword(), { wrapper: wrapper() })
     await act(async () => { await result.current.mutateAsync({ currentPassword: 'a', newPassword: 'b' } as any) })

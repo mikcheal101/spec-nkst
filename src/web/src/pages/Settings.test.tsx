@@ -67,10 +67,9 @@ vi.mock('../hooks/useAuth', () => ({
   useAssignRole: vi.fn(),
   useRevokeRole: vi.fn(),
   useSetUserStatus: vi.fn(),
-  useSetDirectPermissions: vi.fn(),
 }))
 vi.mock('../hooks/useSecurityState', () => ({
-  useResetUserCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useResetUserCredential: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 vi.mock('../hooks/useConfig', () => ({
   useConfig: vi.fn(),
@@ -81,8 +80,9 @@ vi.mock('../hooks/useConfig', () => ({
 
 import Settings from './Settings'
 import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
-import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus, useSetDirectPermissions } from '../hooks/useAuth'
+import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus } from '../hooks/useAuth'
 import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
+import { useResetUserCredential } from '../hooks/useSecurityState'
 
 const defaultRoles = [
   { id: 1, name: 'ADMIN', description: 'Administrator', permissions: ['CAN_READ_MEMBERS', 'CAN_UPDATE_MEMBERS'] },
@@ -107,7 +107,6 @@ beforeEach(() => {
   vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
-  vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useConfig).mockReturnValue({ data: { churchName: 'Test Church', churchAddress: '123 St', defaultCurrency: 'NGN' }, isLoading: false } as any)
   vi.mocked(useUpdateConfig).mockReturnValue({ mutate: mockMutate, mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useSystemConfigurations).mockReturnValue({ data: [], isLoading: false, error: null } as any)
@@ -933,44 +932,70 @@ describe('Settings', () => {
     }
   })
 
-  it('shows direct permissions control for authorized governance users', async () => {
+  it('shows helper text that explains role, status, and credential control purpose', async () => {
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    expect(screen.getByText('Direct Permissions')).toBeInTheDocument()
+    expect(screen.getByText(/manage user roles, account status, and credential resets/i)).toBeInTheDocument()
   })
 
-  it('denies direct permission changes when policy is disabled with audited messaging', async () => {
+  it('assigns a role from the dropdown and shows result feedback', async () => {
+    const assignMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    expect(showErrorToast).toHaveBeenCalledWith(expect.stringMatching(/disabled by policy/i))
+    const select = screen.getByLabelText(/assign role to admin/i) as HTMLSelectElement
+    await user.selectOptions(select, 'PASTOR')
+    await waitFor(() => expect(assignMutate).toHaveBeenCalledWith(expect.objectContaining({ roleId: 'PASTOR' })))
+    expect(showSuccessToast).toHaveBeenCalledWith('Role assigned')
   })
 
-  it('submits direct permissions when policy is enabled and shows audited success', async () => {
-    vi.mocked(useSystemConfigurations).mockReturnValue({ data: [{ configKey: 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED', configValue: 'true' }], isLoading: false, error: null } as any)
-    const directMutate = vi.fn().mockResolvedValue(undefined)
-    vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: directMutate, isPending: false } as any)
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('members:read, members:update')
+  it('asks for confirm before disable and shows result feedback', async () => {
+    const statusMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: statusMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    await waitFor(() => expect(directMutate).toHaveBeenCalledWith(expect.objectContaining({ policyEnabled: true })))
-    expect(showSuccessToast).toHaveBeenCalledWith(expect.stringMatching(/audited/i))
-    promptSpy.mockRestore()
+    await user.click(screen.getByText('Disable'))
+    expect(confirmSpy).toHaveBeenCalled()
+    await waitFor(() => expect(statusMutate).toHaveBeenCalledWith(expect.objectContaining({ status: 'DISABLED' })))
+    expect(showSuccessToast).toHaveBeenCalledWith(expect.stringMatching(/disabled/i))
+    confirmSpy.mockRestore()
   })
 
-  it('shows clear audited denial message when direct permission API denies request', async () => {
-    vi.mocked(useSystemConfigurations).mockReturnValue({ data: [{ configKey: 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED', configValue: 'true' }], isLoading: false, error: null } as any)
-    const directMutate = vi.fn().mockRejectedValue(new Error('403 Forbidden'))
-    vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: directMutate, isPending: false } as any)
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('MEMBERS:READ')
+  it('cancels disable when confirm is dismissed', async () => {
+    const statusMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: statusMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(expect.stringMatching(/denied\/audited/i)))
-    promptSpy.mockRestore()
+    await user.click(screen.getByText('Disable'))
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(statusMutate).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
+  })
+
+  it('asks for confirm before credential reset and shows result feedback', async () => {
+    const resetMutate = vi.fn().mockResolvedValue({ username: 'admin', temporaryPassword: 'Temp123!', expiresAt: '2026-12-15T00:00:00Z' })
+    vi.mocked(useResetUserCredential).mockReturnValue({ mutateAsync: resetMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('Reset Credential'))
+    expect(confirmSpy).toHaveBeenCalled()
+    await waitFor(() => expect(resetMutate).toHaveBeenCalled())
+    expect(showSuccessToast).toHaveBeenCalledWith('Credential reset')
+    confirmSpy.mockRestore()
+  })
+
+  it('shows zero Direct Permissions controls on the row', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.queryByRole('button', { name: /direct permissions/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Direct Permissions')).not.toBeInTheDocument()
   })

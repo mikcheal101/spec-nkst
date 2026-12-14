@@ -288,6 +288,26 @@ class PastorServiceImplTest {
     }
 
     @Test
+    void shouldThrowExceptionOnUpdateWhenRequestIsNull() {
+        Member member = Member.builder()
+                .id(10L).firstName("John").lastName("Doe")
+                .gender(Gender.MALE).tel("1234567890")
+                .build();
+        Pastor existingPastor = Pastor.builder()
+                .id(1L).member(member)
+                .build();
+
+        when(pastorRepository.findById(1L)).thenReturn(Optional.of(existingPastor));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> pastorService.updatePastor(1L, null));
+
+        assertEquals("Assignment data is required!", ex.getMessage());
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        verifyNoInteractions(churchService, pastorRoleService, memberService);
+    }
+
+    @Test
     void shouldThrowExceptionOnDeleteWhenPastorNotFound() {
         when(pastorRepository.findById(99L)).thenReturn(Optional.empty());
 

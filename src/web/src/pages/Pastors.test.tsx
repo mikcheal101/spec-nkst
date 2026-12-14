@@ -234,7 +234,7 @@ describe('Pastors', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText('Delete this pastor?')).toBeInTheDocument()
+    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
   })
 
   it('confirms delete', async () => {
@@ -423,7 +423,7 @@ describe('Pastors', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText('Delete this pastor?')).toBeInTheDocument()
+    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
     expect(document.querySelector('.mf-spinner')).toBeInTheDocument()
   })
 
@@ -603,5 +603,42 @@ describe('Pastors', () => {
     await user.click(searchInput)
     fireEvent.mouseDown(document.body)
     expect(screen.queryByText('John Member')).not.toBeInTheDocument()
+  })
+})
+
+describe('Pastors assignment-only flow (US4)', () => {
+  it('states that assignment uses existing members only with no new account', async () => {
+    const user = userEvent.setup()
+    render(<Pastors />)
+    await user.click(screen.getByText('Add Pastor'))
+    expect(screen.getByText(/existing member only/i)).toBeInTheDocument()
+    expect(screen.getByText(/no new account/i)).toBeInTheDocument()
+  })
+
+  it('titles the removal dialog as title removal, not member deletion', async () => {
+    const user = userEvent.setup()
+    render(<Pastors />)
+    const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
+    await user.click(deleteBtn)
+    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
+  })
+
+  it('states that removal keeps the member and marks the title inactive', async () => {
+    const user = userEvent.setup()
+    render(<Pastors />)
+    const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
+    await user.click(deleteBtn)
+    expect(screen.getByText(/member record stays/i)).toBeInTheDocument()
+    expect(screen.getByText(/title becomes inactive/i)).toBeInTheDocument()
+  })
+
+  it('confirms removal with a member-kept toast', async () => {
+    const user = userEvent.setup()
+    render(<Pastors />)
+    const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
+    await user.click(deleteBtn)
+    const confirmBtn = screen.getByText('common.confirm')
+    await user.click(confirmBtn)
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Pastor title removed. Member record kept.'))
   })
 })

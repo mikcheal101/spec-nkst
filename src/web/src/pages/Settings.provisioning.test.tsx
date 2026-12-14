@@ -45,7 +45,6 @@ vi.mock('../hooks/useAuth', () => ({
   useAssignRole: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRevokeRole: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useSetUserStatus: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useSetDirectPermissions: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useResetUserCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('../hooks/useSecurityState', () => ({

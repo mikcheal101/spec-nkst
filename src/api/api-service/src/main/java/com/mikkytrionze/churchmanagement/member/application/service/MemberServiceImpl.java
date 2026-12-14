@@ -27,6 +27,7 @@ import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
 import jakarta.transaction.Transactional;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -97,6 +98,13 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public MemberCreateResponse saveMember(MemberRequest memberRequest) {
         if (memberRequest != null) {
+            // Service-level phone backstop: non-controller callers get the same
+            // 422 field-error failure the controller advice renders for this type.
+            Map<String, String> contactErrors = MemberContactValidator.validateForCreate(
+                    memberRequest.getTel(), memberRequest.getEmailAddress());
+            if (!contactErrors.isEmpty()) {
+                throw new MemberContactValidator.ValidationException(contactErrors);
+            }
             memberRequest.setEmailAddress(
                     MemberContactValidator.normalizeEmailToNull(memberRequest.getEmailAddress()));
         }

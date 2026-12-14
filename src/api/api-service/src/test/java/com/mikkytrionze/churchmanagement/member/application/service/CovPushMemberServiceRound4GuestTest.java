@@ -156,4 +156,30 @@ class CovPushMemberServiceRound4GuestTest {
         assertNull(response.getCredential());
         assertNotNull(response.getCredentialError());
     }
+
+    @Test
+    void createGuestRejectsLetterPhoneBeforeAnyWrite() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+
+        assertThrows(
+                com.mikkytrionze.churchmanagement.shared.exception.BadRequestException.class,
+                () -> memberService().createGuest(7L, "0803ABC0000", "Ada", "Obi"));
+
+        verify(memberRepository, never()).existsByTel(anyString());
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createGuestRejectsShortPhoneBeforeAnyWrite() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+
+        assertThrows(
+                com.mikkytrionze.churchmanagement.shared.exception.BadRequestException.class,
+                () -> memberService().createGuest(7L, "123", "Ada", "Obi"));
+
+        verify(memberRepository, never()).existsByTel(anyString());
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
 }

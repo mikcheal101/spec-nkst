@@ -25,6 +25,8 @@
             UPDATE members SET email_address = NULL
             WHERE email_address IS NOT NULL AND TRIM(email_address) = ''
         </sql>
+        <!-- No rollback: NULLed blanks carry no restorable info. -->
+        <rollback/>
     </changeSet>
 
     <!-- Step 2: clear stale canonical email where no email remains.
@@ -50,6 +52,30 @@
                 UPDATE members SET canonical_email = NULL
             </sql>
         </rollback>
+    </changeSet>
+
+    <!-- Step 2b: duplicate precheck. Counts duplicated non-null canonical_email
+          values and HALTs the migration (Liquibase reports the actual offending
+          count as "expected 0 but got N") before the unique-constraint
+          changeset runs, so operators dedupe rows first and re-run instead of
+          hitting an opaque constraint failure. -->
+    <changeSet id="005-fail-on-duplicate-canonical-email" author="opencode-eng">
+        <preConditions onFail="HALT"
+                onFailMessage="005 blocked: duplicate non-null canonical_email values exist (see count in the failed precondition). Dedupe those member rows first, then re-run.">
+            <and>
+                <tableExists tableName="members"/>
+                <columnExists tableName="members" columnName="canonical_email"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(*) FROM (
+                        SELECT canonical_email FROM members
+                        WHERE canonical_email IS NOT NULL
+                        GROUP BY canonical_email HAVING COUNT(*) &gt; 1
+                    ) dup
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <comment>Duplicate canonical_email precheck passed; no duplicate non-null values remain.</comment>
+        <sql>SELECT 1</sql>
     </changeSet>
 
     <!-- Step 3: email-null uniqueness guard. Nulls never collide, so repeated

@@ -569,25 +569,70 @@ class MemberServiceImplTest {
     }
 
     @Test
-    void shouldUseEmailAddressAsUsernameWhenTelIsBlank() {
-        Church church = Church.builder().id(1L).name("Test Church").build();
+    void shouldRejectBlankPhoneAtServiceBoundaryEvenWithValidEmail() {
         MemberRequest memberRequest = MemberRequest.builder()
-                .firstName("John").lastName("Doe")
+                .firstName("John")
+                .lastName("Doe")
                 .tel("   ")
-                .gender("MALE").isBaptised(false)
-                .emailAddress("John@Example.com").churchId(1L).build();
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("John@Example.com")
+                .churchId(1L)
+                .build();
 
-        Member savedMember = Member.builder()
-                .id(1L).firstName("John").lastName("Doe").tel("   ")
-                .gender(Gender.MALE).isBaptised(false)
-                .emailAddress("John@Example.com").church(church).build();
+        com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator.ValidationException error =
+                assertThrows(
+                        com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator.ValidationException.class,
+                        () -> memberService.saveMember(memberRequest));
 
-        when(churchRepository.findById(1L)).thenReturn(Optional.of(church));
+        assertEquals("MEMBER_PHONE_REQUIRED", error.getFieldErrors().get("tel"));
+        verify(churchRepository, never()).findById(any());
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(memberRepository, never()).saveAndFlush(any(Member.class));
+    }
 
-        memberService.saveMember(memberRequest);
+    @Test
+    void shouldRejectNullPhoneAtServiceBoundaryBeforeAnyWrite() {
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel(null)
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(1L)
+                .build();
 
-        verify(memberEventOutbox).enqueueMemberCreated(1L, "john@example.com",
-                List.of("MEMBER_UNBAPTISED"));
+        assertThrows(
+                com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator.ValidationException.class,
+                () -> memberService.saveMember(memberRequest));
+
+        verify(churchRepository, never()).findById(any());
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(memberRepository, never()).saveAndFlush(any(Member.class));
+    }
+
+    @Test
+    void shouldRejectInvalidPhoneAtServiceBoundaryBeforeAnyWrite() {
+        MemberRequest memberRequest = MemberRequest.builder()
+                .firstName("John")
+                .lastName("Doe")
+                .tel("0803ABC0000")
+                .gender("MALE")
+                .isBaptised(false)
+                .emailAddress("john@example.com")
+                .churchId(1L)
+                .build();
+
+        com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator.ValidationException error =
+                assertThrows(
+                        com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator.ValidationException.class,
+                        () -> memberService.saveMember(memberRequest));
+
+        assertEquals("MEMBER_PHONE_INVALID", error.getFieldErrors().get("tel"));
+        verify(churchRepository, never()).findById(any());
+        verify(memberRepository, never()).save(any(Member.class));
+        verify(memberRepository, never()).saveAndFlush(any(Member.class));
     }
 
     @Test

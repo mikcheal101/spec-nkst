@@ -114,4 +114,98 @@ class PastorAssignmentContractTest {
         assertThrows(ResourceNotFoundException.class,
                 () -> pastorService.createPastor(request));
     }
+
+    @Test
+    void createRejectsUnknownChurchBeforeSave() {
+        when(churchService.findChurchById(99L)).thenReturn(null);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(99L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> pastorService.createPastor(request));
+        verify(pastorRepository, never()).save(any(Pastor.class));
+    }
+
+    @Test
+    void createRejectsNullMemberResultBeforeSave() {
+        Church church = Church.builder().id(1L).name("MAIN CHURCH").build();
+        PastorRole role = PastorRole.builder().id(1L).name("Lead Pastor").build();
+        when(churchService.findChurchById(1L)).thenReturn(church);
+        when(pastorRoleService.findPastorRole(1L)).thenReturn(role);
+        when(memberService.findMemberById(10L)).thenReturn(null);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(1L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> pastorService.createPastor(request));
+        verify(pastorRepository, never()).save(any(Pastor.class));
+    }
+
+    @Test
+    void createRejectsNullRoleResultBeforeSave() {
+        Church church = Church.builder().id(1L).name("MAIN CHURCH").build();
+        when(churchService.findChurchById(1L)).thenReturn(church);
+        when(pastorRoleService.findPastorRole(1L)).thenReturn(null);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(1L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> pastorService.createPastor(request));
+        verify(pastorRepository, never()).save(any(Pastor.class));
+    }
+
+    @Test
+    void updateRejectsUnknownChurchAndKeepsStoredLink() {
+        Member member = Member.builder()
+                .id(10L).firstName("John").lastName("Doe")
+                .gender(Gender.MALE).tel("1234567890")
+                .build();
+        Church storedChurch = Church.builder().id(1L).name("MAIN CHURCH").build();
+        PastorRole role = PastorRole.builder().id(1L).name("Lead Pastor").build();
+        Pastor pastor = Pastor.builder()
+                .id(1L).member(member).church(storedChurch).pastorRole(role)
+                .build();
+
+        when(pastorRepository.findById(1L)).thenReturn(Optional.of(pastor));
+        when(pastorRoleService.findPastorRole(1L)).thenReturn(role);
+        when(churchService.findChurchById(99L)).thenReturn(null);
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(99L).pastorRoleId(1L).memberId(10L)
+                .build();
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> pastorService.updatePastor(1L, request));
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        assertSame(storedChurch, pastor.getChurch());
+    }
+
+    @Test
+    void updateRejectsMemberMoveBeforeSave() {
+        Member member = Member.builder()
+                .id(10L).firstName("John").lastName("Doe")
+                .gender(Gender.MALE).tel("1234567890")
+                .build();
+        Church storedChurch = Church.builder().id(1L).name("MAIN CHURCH").build();
+        Pastor pastor = Pastor.builder()
+                .id(1L).member(member).church(storedChurch)
+                .build();
+
+        when(pastorRepository.findById(1L)).thenReturn(Optional.of(pastor));
+
+        PastorRequest request = PastorRequest.builder()
+                .churchId(1L).pastorRoleId(1L).memberId(11L)
+                .build();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> pastorService.updatePastor(1L, request));
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        assertEquals(10L, pastor.getMember().getId());
+    }
 }

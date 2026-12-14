@@ -308,6 +308,16 @@ class PastorServiceImplTest {
     }
 
     @Test
+    void shouldThrowExceptionOnCreateWhenRequestIsNull() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> pastorService.createPastor(null));
+
+        assertEquals("Assignment data is required!", ex.getMessage());
+        verify(pastorRepository, never()).save(any(Pastor.class));
+        verifyNoInteractions(churchService, pastorRoleService, memberService);
+    }
+
+    @Test
     void shouldThrowExceptionOnDeleteWhenPastorNotFound() {
         when(pastorRepository.findById(99L)).thenReturn(Optional.empty());
 

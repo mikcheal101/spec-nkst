@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.mikkytrionze.churchmanagement.TestCacheConfig;
+import com.mikkytrionze.churchmanagement.member.domain.model.MemberProfile;
+import com.mikkytrionze.churchmanagement.member.domain.repository.MemberProfileRepository;
 import com.mikkytrionze.churchmanagement.member.support.MemberTierFixtures;
 import com.mikkytrionze.churchmanagement.shared.audit.AuditLogEntity;
 import com.mikkytrionze.churchmanagement.shared.audit.AuditLogRepository;
@@ -51,6 +53,7 @@ class TierAuditLedgerIT {
     @Autowired MockMvc mockMvc;
     @Autowired JwtUtil jwtUtil;
     @Autowired AuditLogRepository auditLogRepository;
+    @Autowired MemberProfileRepository memberProfileRepository;
     @Autowired JdbcTemplate jdbcTemplate;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
@@ -64,7 +67,8 @@ class TierAuditLedgerIT {
     void ledger_forFreshMember_holdsExactlyFiveCompleteRows() throws Exception {
         String admin = MemberTierFixtures.bearer(
                 jwtUtil, "admin-ledger", MemberTierFixtures.adminClaims(1L));
-        String tel = "+234810" + UUID.randomUUID().toString().substring(0, 8).replace("-", "1");
+        String tel = "+234810" + UUID.randomUUID().toString().substring(0, 8).replace("-", "1")
+                .replaceAll("[a-f]", "3");
 
         // T093: capture the real persisted guest id and drive every follow-up
         // transition against it, so the ledger search key is the stored
@@ -82,6 +86,17 @@ class TierAuditLedgerIT {
         long guestId = objectMapper.readTree(
                 created.getResponse().getContentAsString()).get("id").asLong();
         String targetMemberId = String.valueOf(guestId);
+
+        // T073: the upgrade edge requires the server-side onboarding completion
+        // flag (MemberTierUpgradeValidator; client evidence alone denies with
+        // 403). The fresh guest carries no profile, so complete it here before
+        // driving the ledger chain. Production behavior is unchanged.
+        MemberProfile profile = new MemberProfile();
+        profile.setMemberId(guestId);
+        profile.setChurchId(1L);
+        profile.setCompletionFlag(true);
+        profile.setIdempotencyKey("ledger-profile-" + guestId);
+        memberProfileRepository.saveAndFlush(profile);
 
         transition(admin, MemberTierFixtures.transitionBody(guestId, 1L,
                 "UPGRADE_TO_STANDARD", 0L, "{\"onboardingComplete\":true}"));

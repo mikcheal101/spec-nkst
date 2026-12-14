@@ -6,6 +6,7 @@ import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateRespons
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.OneTimeCredential;
 import com.mikkytrionze.churchmanagement.member.application.mapper.MemberMapper;
+import com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
@@ -84,7 +85,7 @@ public class MemberGuestCredentialSupport {
     }
 
     private void requireUsableTel(String tel) {
-        if (tel == null || tel.isBlank()) {
+        if (!MemberContactValidator.isValidPhone(tel)) {
             throw new com.mikkytrionze.churchmanagement.shared.exception.BadRequestException(
                     "VALIDATION_ERROR");
         }

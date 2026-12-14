@@ -1,6 +1,8 @@
 package com.mikkytrionze.auth.security;
 
 import com.mikkytrionze.auth.user.infrastructure.security.MetricsScrapeAuthFilter;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
@@ -22,6 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MetricsScrapeAuthFilterTest {
 
     private static final String TOKEN = "scrape-token-at-least-32-characters-long";
+
+    @BeforeEach
+    @AfterEach
+    void clearSecurityContext() {
+        // T073: the scrape-success test authenticates "metrics-scraper" into the
+        // static holder; without a clear it leaks across test classes in the same
+        // fork and trips SecurityStateFilter (401) in later MockMvc tests.
+        SecurityContextHolder.clearContext();
+    }
 
     private static MockHttpServletRequest request(String path) {
         return new MockHttpServletRequest("GET", path);

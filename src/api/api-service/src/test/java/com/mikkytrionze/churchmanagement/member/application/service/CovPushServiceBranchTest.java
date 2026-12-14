@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.api.request.CommunicantEvidenceValidator;
+import com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;
 import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
@@ -189,6 +190,8 @@ class CovPushServiceBranchTest {
 
         var request = mock(com.mikkytrionze.churchmanagement.member.api.request.MemberRequest.class);
         when(request.getChurchId()).thenReturn(null);
+        when(request.getTel()).thenReturn("08030000000");
+        when(request.getEmailAddress()).thenReturn("a@x.test");
         assertThrows(BadRequestException.class, () -> memberService().saveMember(request));
         verifyNoInteractions(churchRepository);
     }
@@ -197,6 +200,8 @@ class CovPushServiceBranchTest {
     void saveMemberRejectsInactiveChurch() {
         var request = mock(com.mikkytrionze.churchmanagement.member.api.request.MemberRequest.class);
         when(request.getChurchId()).thenReturn(7L);
+        when(request.getTel()).thenReturn("08030000000");
+        when(request.getEmailAddress()).thenReturn("a@x.test");
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "INACTIVE")));
 
         assertThrows(BadRequestException.class, () -> memberService().saveMember(request));
@@ -206,14 +211,14 @@ class CovPushServiceBranchTest {
     @Test
     void saveMemberRejectsUnnormalizablePhone() {
         var request = mock(com.mikkytrionze.churchmanagement.member.api.request.MemberRequest.class);
-        when(request.getChurchId()).thenReturn(7L);
-        when(request.getIsBaptised()).thenReturn(false);
         when(request.getTel()).thenReturn("bad!!!");
-        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
-        when(phoneNumberNormalizer.normalize("bad!!!"))
-                .thenThrow(new IllegalArgumentException("bad phone"));
+        when(request.getEmailAddress()).thenReturn("a@x.test");
 
-        assertThrows(BadRequestException.class, () -> memberService().saveMember(request));
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
+                () -> memberService().saveMember(request));
+
+        assertEquals("MEMBER_PHONE_INVALID", thrown.getFieldErrors().get("tel"));
         verify(memberRepository, never()).saveAndFlush(any());
     }
 
@@ -1207,10 +1212,12 @@ class CovPushServiceBranchTest {
         var request = saveRequest(false);
         when(request.getTel()).thenReturn("   ");
         when(request.getEmailAddress()).thenReturn(" ");
-        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
-        when(phoneNumberNormalizer.normalize("   ")).thenReturn("");
 
-        assertThrows(BadRequestException.class, () -> memberService().saveMember(request));
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
+                () -> memberService().saveMember(request));
+
+        assertEquals("MEMBER_PHONE_REQUIRED", thrown.getFieldErrors().get("tel"));
         verify(memberRepository, never()).saveAndFlush(any());
     }
 

@@ -1,7 +1,7 @@
 installed:
 - git
 settings:
-  # Mandatory hooks (currently before_specify) run automatically. Optional hooks
+  # All hooks are opt-in. No hook may be mandatory. Optional hooks
   # remain surfaced for explicit operator approval only.
   auto_execute_hooks: false
 hooks:

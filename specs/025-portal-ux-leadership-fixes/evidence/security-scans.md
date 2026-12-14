@@ -76,7 +76,7 @@ Verdict: PASS.
 | Gitleaks | PASS in scope, 5 out-of-scope hits noted |
 | Diff grep secret check | PASS, no hardcoded credentials |
 
-Overall: no blocking security finding touches this branch. Two scanners record NOT RUN with reasons. No risk acceptance is required for the in-scope results.
+Overall: no blocking security finding touches this branch. Two scanners record NOT RUN with reasons. Semgrep, `npm audit`, and the secret scans need no risk acceptance. OWASP Dependency-Check keeps a DRAFT-only risk acceptance (owner Hirekaan Micheal Hemen, expiry 2026-12-21); it is not approved.
 
 ## Addendum 2026-12-14 — Convergence F3 (T071) and F4 (T072)
 
@@ -92,6 +92,6 @@ Risk-acceptance note is DRAFT ONLY (owner Hirekaan Micheal Hemen, expiry 2026-12
 ### F4 — Playwright multi-browser: mocked specs pass on Firefox, WebKit, Edge
 
 `portal-ux-profile-access`, `portal-ux-member-contact`, `portal-ux-temp-password`, `portal-ux-leadership` (3 tests each) plus `portal-ux-layout-polish` (8 tests) ran against Vite on port 3151.
-Result: 20 of 20 pass on each of Firefox, WebKit, and Edge. Combined run: 51 passed, 0 failed.
+Result: 20 of 20 pass on each of Firefox, WebKit, and Edge. Combined run: 60 passed, 0 failed.
 `portal-ux-manage-users.spec.ts` (live stack) stays Chromium-only. Native Safari was not tested. CI owns both limits.
 Full detail lives in `specs/025-portal-ux-leadership-fixes/evidence/convergence-f3f4.md`.

@@ -23,7 +23,7 @@ Command from `src/web/`:
 npx vitest run --coverage --coverage.reporter=json-summary --coverage.reporter=text
 ```
 
-Result: **220 test files passed, 0 failed. 2139 tests passed, 0 failed.** Exit 0. (Was 221 files / 2141 tests; the delta is minus 2: the deleted `useAuth.coverage4.test.tsx` sole-case file and the removed `useSetDirectPermissions` case in `useAuth.test.tsx`.)
+Result: **220 test files passed, 0 failed. 2139 tests passed, 0 failed.** Exit 0. (Was 221 files / 2141 tests; the delta is minus 1 file — the deleted `useAuth.coverage4.test.tsx` sole-case file — and minus 2 tests — that sole case plus the removed `useSetDirectPermissions` case in `useAuth.test.tsx`.)
 
 An earlier full run under heavy parallel load (Maven plus Playwright running at once) showed 3 timeout failures. Each passes in isolation (52 of 52 in 8.5s). The failures were load flakes, not regressions. The final clean run above is green.
 

@@ -344,3 +344,22 @@ With multiple workers (max 10, disjoint files only):
 - [X] T081 Fix migration 005 precheck/rollback and CORS review comment
 - [X] T082 Fix contract method mismatch, honesty notes, traceability pointers
 - [X] T083 File odin report in `specs/025-portal-ux-leadership-fixes/evidence/odin-review.md`
+
+---
+
+## Phase 13: Odin Round-2 Fixes
+
+- [X] T084 Fix Add-User gate bypass: button, picker, handler, step-up re-checks, audit gate
+- [X] T085 Rewrite contract guard to real shapes and add DELETE revoke route
+- [X] T086 Reconcile evidence arithmetic and leave F3 honestly open
+- [X] T087 Fix hook comment, security summary, migration rollback, null-branch comment
+- [X] T088 Record round-2 verdict in `specs/025-portal-ux-leadership-fixes/evidence/odin-review.md`
+
+---
+
+## Phase 14: Odin Deferred Fixes (no owner call needed)
+
+- [X] T089 Inject church-scope check in pastor create/update with denial test in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/pastor/application/service/PastorServiceImpl.java`
+- [X] T090 Unify guest phone errors to 422 field shape in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberGuestCredentialSupport.java`
+- [X] T091 Canonicalize phone before guest duplicate pre-check in `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberGuestCredentialSupport.java`
+- [X] T092 Move new hardcoded user strings to `src/web/src/shared/i18n/en.json` with `t()` references and key tests

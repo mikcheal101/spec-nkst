@@ -83,3 +83,30 @@ Fixed: silent member-move now refused; guest create reuses the phone rule; servi
 - Reviewers read diffs and ran named suites only. No reviewer ran the app end to end.
 - `CorsProperties.allowedOrigins` values were out of scope. Confirm no wildcard plus credentials before merge.
 - The five over-ceiling files and the two draft acceptances need your explicit approval. Nothing here approves them for you.
+
+---
+
+## Round 2: Re-review of the 4 Fix Commits (30affa3..HEAD)
+
+Three fresh slices re-read every fix against surrounding callers. Backend slice: **CLEARED**. Web slice: **BLOCKED** on one new HIGH, now fixed. Config slice: **BLOCKED** on wording accuracy, now fixed.
+
+### New HIGH found and fixed: Add-User dialog bypassed the split gates
+
+- Where: `Settings.tsx` Add button (`canManageUsers` OR) and `handleAddUser` (create plus auto-assign, no check).
+- What Could Go Wrong: A settings-only user got a working Add button that creates accounts and grants roles. Row gates became decoration.
+- How to Fix It: Add button needs `USERS:UPDATE`. Role picker disabled without `ROLES:UPDATE`. `handleAddUser` skips auto-assign without `ROLES:UPDATE` and says so. Handlers re-check their gate, including inside the step-up confirm. Done.
+- Test to Add: 7 per-action gate tests. Done, Settings 103/103.
+
+Also fixed in this round: audit panel ALL-vs-ANY gate mismatch, contract guard rewritten to real shapes (comment hack deleted, DELETE revoke route added), evidence arithmetic reconciled (F4 60-run, coverage delta, five leadership runs), F3 left honestly open, hook comment corrected, security summary aligned with its addendum, migration precheck rollback added, null-branch comment scoped truthfully.
+
+### Deliberately not changed
+
+- Pastor cross-church refusal: needs your product call first.
+- Pastor scope-check injection: implementable (precedent exists) but needs test-file surgery outside the fix scope. Follow-up work.
+- Guest 422 unification and canonical pre-check: LOW, current behavior tested and safe. Follow-up.
+- Phase 11 ledger labels `(partial)/(missing)/(contradicts)`: kept as-is. That wording is the converge-command mandated gap-type format, not a status claim. Closure is proven by Phase 12 and the fix commits.
+- Web i18n string move: follow-up.
+
+## Final Gate
+
+**CLEARED on code, BLOCKED on owner decisions.** No CRITICAL or HIGH code finding remains open. The merge still waits on Hirekaan Micheal Hemen for: the size-ceiling exception draft, the Dependency-Check risk acceptance draft, and the cross-church product question.

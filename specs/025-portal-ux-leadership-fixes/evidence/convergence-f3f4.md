@@ -45,7 +45,7 @@ done
 ```
 
 Gate rule: exit code must be 0. Any CRITICAL or HIGH finding (CVSS >= 7) blocks the merge.
-Run Dependency-Check in CI before merge. This closes F3.
+Run Dependency-Check in CI before merge. F3 stays open until CI attaches a Dependency-Check report.
 
 ### Risk-acceptance note (DRAFT ONLY — not approved)
 
@@ -82,7 +82,7 @@ PLAYWRIGHT_BASE_URL=http://127.0.0.1:3151 npx playwright test <specs> --project=
 | `portal-ux-layout-polish.spec.ts` | 8 | 8 pass | 8 pass | 8 pass |
 | **Mocked total** | **20** | **20 pass** | **20 pass** | **20 pass** |
 
-Combined broader run: 51 passed (17 tests × 3 browsers) in 3.1 minutes. Zero failures. Zero flakes.
+Combined broader run: 60 passed (20 tests × 3 browsers) in 3.1 minutes. Zero failures. Zero flakes.
 Chromium results stand from prior evidence (`quickstart-results.md`, `coverage.md`): 25 of 25 across six specs.
 The shared docker stack stayed up. No teardown ran. The Vite server stopped after the runs.
 

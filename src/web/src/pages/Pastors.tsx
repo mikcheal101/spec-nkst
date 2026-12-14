@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { usePastorsList, useCreatePastor, useUpdatePastor, useDeletePastor, usePastorRoles, usePeopleList } from '../hooks/usePeople'
 import { useAllChurches } from '../hooks/useChurches'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
-import { ASSIGNMENT_ONLY_NOTE, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
+import { assignmentOnlyNote, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
 import type { Person } from '../services/api'
 import {
   SearchIcon,
@@ -34,6 +35,7 @@ const emptyForm: FormData = {
 }
 
 export default function Pastors() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: pastors = [], isLoading } = usePastorsList()
   const { data: roles = [] } = usePastorRoles()
@@ -147,7 +149,7 @@ export default function Pastors() {
     if (!deleteTarget) return
     try {
       await deleteMut.mutateAsync(String(deleteTarget.id))
-      toast.success(removalKeptToast('Pastor'))
+      toast.success(removalKeptToast(t, 'Pastor'))
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed')
     }
@@ -291,7 +293,7 @@ export default function Pastors() {
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
                   <h4 className="text-base font-semibold text-ink"><UserIcon size={14} /> Link to Member</h4>
                   <p className="text-xs text-ink-muted mb-3">
-                    Search for a baptised member to link as a pastor. {ASSIGNMENT_ONLY_NOTE}
+                    Search for a baptised member to link as a pastor. {assignmentOnlyNote(t)}
                   </p>
                   <div className="flex flex-col gap-1.5 mf-field sm:col-span-2" ref={memberRef}>
                     <div className="relative">
@@ -369,8 +371,8 @@ export default function Pastors() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title={removalTitle('Pastor')}
-        message={deleteTarget ? removalMessage(deleteTarget.firstName, deleteTarget.lastName, 'pastor') : ''}
+        title={removalTitle(t, 'Pastor')}
+        message={deleteTarget ? removalMessage(t, deleteTarget.firstName, deleteTarget.lastName, 'pastor') : ''}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
         danger

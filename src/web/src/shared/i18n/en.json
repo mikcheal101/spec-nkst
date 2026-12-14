@@ -195,7 +195,20 @@
     "churchName": "Church Name",
     "churchAddress": "Church Address",
     "defaultCurrency": "Default Currency",
-    "saveConfig": "Save Configuration"
+    "saveConfig": "Save Configuration",
+    "manageUsersHint": "Manage user roles, account status, and credential resets here.",
+    "confirmResetCredential": "Reset credentials for this user? The old credential stops working at once.",
+    "confirmRevokeRole": "Revoke this role from the user? The user loses this role at once.",
+    "confirmDisableAccount": "Disable this account? The user cannot sign in until re-enabled.",
+    "confirmEnableAccount": "Enable this account? The user can sign in again.",
+    "roleAssignSeparate": "Role must be assigned separately",
+    "noRoleAssignPermission": "No permission to assign roles"
+  },
+  "leadership": {
+    "assignmentOnlyNote": "Assign to an existing member only. No new account is created.",
+    "removalTitle": "Remove {{roleLabel}} title?",
+    "removalMessage": "Remove {{name}} as {{roleLabel}}? The member record stays. The title becomes inactive.",
+    "removalKeptToast": "{{roleLabel}} title removed. Member record kept."
   },
   "verses": {
     "0": {

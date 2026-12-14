@@ -157,7 +157,7 @@ describe('Elders', () => {
     render(<Elders />)
     const deleteBtns = document.querySelectorAll('[data-tooltip="Remove"]')
     await user.click(deleteBtns[0])
-    expect(screen.getByText('Remove Elder title?')).toBeInTheDocument()
+    expect(screen.getByText('leadership.removalTitle')).toBeInTheDocument()
   })
 
   it('delete elder confirm works', async () => {

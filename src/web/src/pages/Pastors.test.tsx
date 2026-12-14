@@ -234,7 +234,7 @@ describe('Pastors', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
+    expect(screen.getByText('leadership.removalTitle')).toBeInTheDocument()
   })
 
   it('confirms delete', async () => {
@@ -423,7 +423,7 @@ describe('Pastors', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
+    expect(screen.getByText('leadership.removalTitle')).toBeInTheDocument()
     expect(document.querySelector('.mf-spinner')).toBeInTheDocument()
   })
 
@@ -611,8 +611,8 @@ describe('Pastors assignment-only flow (US4)', () => {
     const user = userEvent.setup()
     render(<Pastors />)
     await user.click(screen.getByText('Add Pastor'))
-    expect(screen.getByText(/existing member only/i)).toBeInTheDocument()
-    expect(screen.getByText(/no new account/i)).toBeInTheDocument()
+    const hint = screen.getByText(/Search for a baptised member to link as a pastor/)
+    expect(hint.textContent).toContain('leadership.assignmentOnlyNote')
   })
 
   it('titles the removal dialog as title removal, not member deletion', async () => {
@@ -620,7 +620,7 @@ describe('Pastors assignment-only flow (US4)', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText('Remove Pastor title?')).toBeInTheDocument()
+    expect(screen.getByText('leadership.removalTitle')).toBeInTheDocument()
   })
 
   it('states that removal keeps the member and marks the title inactive', async () => {
@@ -628,8 +628,7 @@ describe('Pastors assignment-only flow (US4)', () => {
     render(<Pastors />)
     const deleteBtn = document.querySelector('[title="Delete"]') as HTMLButtonElement
     await user.click(deleteBtn)
-    expect(screen.getByText(/member record stays/i)).toBeInTheDocument()
-    expect(screen.getByText(/title becomes inactive/i)).toBeInTheDocument()
+    expect(screen.getByText('leadership.removalMessage')).toBeInTheDocument()
   })
 
   it('confirms removal with a member-kept toast', async () => {
@@ -639,6 +638,6 @@ describe('Pastors assignment-only flow (US4)', () => {
     await user.click(deleteBtn)
     const confirmBtn = screen.getByText('common.confirm')
     await user.click(confirmBtn)
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Pastor title removed. Member record kept.'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('leadership.removalKeptToast'))
   })
 })

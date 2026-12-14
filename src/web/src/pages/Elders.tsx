@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { useEldersList, useCreateElder, useDeleteElder } from '../hooks/usePeople'
 import { useAuth } from '../context/AuthContext'
@@ -7,7 +8,7 @@ import { peopleApi, type Person } from '../services/api'
 import { unwrap } from '../hooks/useApi'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
-import { ASSIGNMENT_ONLY_NOTE, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
+import { assignmentOnlyNote, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
 import {
   SearchIcon,
   XIcon,
@@ -25,6 +26,7 @@ import {
 const PAGE_SIZE = 10
 
 export default function Elders() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const allPerms = (user?.permissions ?? []).map((p) => p.toLowerCase())
@@ -53,7 +55,7 @@ export default function Elders() {
     if (!deleteTarget) return
     try {
       await deleteMut.mutateAsync(String(deleteTarget.id))
-      toast.success(removalKeptToast('Elder'))
+      toast.success(removalKeptToast(t, 'Elder'))
       setDeleteTarget(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed')
@@ -207,8 +209,8 @@ export default function Elders() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title={removalTitle('Elder')}
-        message={deleteTarget ? removalMessage(deleteTarget.firstName, deleteTarget.lastName, 'elder') : ''}
+        title={removalTitle(t, 'Elder')}
+        message={deleteTarget ? removalMessage(t, deleteTarget.firstName, deleteTarget.lastName, 'elder') : ''}
         confirmLabel="Remove"
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -220,6 +222,7 @@ export default function Elders() {
 }
 
 function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Person[]>([])
   const [searched, setSearched] = useState(false)
@@ -270,7 +273,7 @@ function AddElderModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
           </div>
           <div className="text-sm text-ink-secondary">
             <h3 className="text-lg font-semibold text-ink">Add Elder</h3>
-            <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder. {ASSIGNMENT_ONLY_NOTE}</p>
+            <p className="text-xs text-ink-muted">Search for a baptised member to assign as elder. {assignmentOnlyNote(t)}</p>
           </div>
           <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><XIcon size={16} /></button>
         </div>

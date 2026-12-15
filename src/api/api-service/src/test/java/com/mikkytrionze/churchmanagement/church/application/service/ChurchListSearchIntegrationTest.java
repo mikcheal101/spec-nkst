@@ -38,6 +38,7 @@ class ChurchListSearchIntegrationTest {
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("--log-bin-trust-function-creators=1")
             .withDatabaseName("church_list_search_test")
             .withUsername("search")
             .withPassword("search");

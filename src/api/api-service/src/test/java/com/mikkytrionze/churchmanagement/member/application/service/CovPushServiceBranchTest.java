@@ -655,8 +655,10 @@ class CovPushServiceBranchTest {
         doThrow(new DataIntegrityViolationException("uq_member_audit_idem_replay"))
                 .when(jdbcTemplate).update(any(PreparedStatementCreator.class), any(KeyHolder.class));
 
-        assertThrows(DataIntegrityViolationException.class,
+        MemberVerificationService.VerificationAuditWriteFailedException thrown = assertThrows(
+                MemberVerificationService.VerificationAuditWriteFailedException.class,
                 () -> verificationService().approve(301L, 1L, null, "k"));
+        assertInstanceOf(DataIntegrityViolationException.class, thrown.getCause());
     }
 
     @Test
@@ -711,8 +713,10 @@ class CovPushServiceBranchTest {
         stubReplayLookup(List.of(), List.of());
         when(memberProfileService.submitProfile(any())).thenReturn(Map.of("profileId", 9L));
 
-        assertThrows(IllegalStateException.class,
+        MemberVerificationService.VerificationAuditWriteFailedException thrown = assertThrows(
+                MemberVerificationService.VerificationAuditWriteFailedException.class,
                 () -> verificationService().resubmit(301L, null, null, "k-9"));
+        assertInstanceOf(IllegalStateException.class, thrown.getCause());
     }
 
     @Test
@@ -2263,8 +2267,10 @@ class CovPushServiceBranchTest {
         ArgumentCaptor<org.springframework.jdbc.core.PreparedStatementCreator> creator =
                 ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
         approveWithCapturedStatement(null, creator);
-        assertThrows(IllegalStateException.class,
+        MemberVerificationService.VerificationAuditWriteFailedException thrown = assertThrows(
+                MemberVerificationService.VerificationAuditWriteFailedException.class,
                 () -> verificationService().approve(301L, 1L, null, "k-null-actor"));
+        assertInstanceOf(IllegalStateException.class, thrown.getCause());
 
         java.sql.Connection connection = mock(java.sql.Connection.class);
         java.sql.PreparedStatement statement = mock(java.sql.PreparedStatement.class);
@@ -2281,8 +2287,10 @@ class CovPushServiceBranchTest {
         ArgumentCaptor<org.springframework.jdbc.core.PreparedStatementCreator> creator =
                 ArgumentCaptor.forClass(org.springframework.jdbc.core.PreparedStatementCreator.class);
         approveWithCapturedStatement(901L, creator);
-        assertThrows(IllegalStateException.class,
+        MemberVerificationService.VerificationAuditWriteFailedException thrown = assertThrows(
+                MemberVerificationService.VerificationAuditWriteFailedException.class,
                 () -> verificationService().approve(301L, 1L, null, "k-actor"));
+        assertInstanceOf(IllegalStateException.class, thrown.getCause());
 
         java.sql.Connection connection = mock(java.sql.Connection.class);
         java.sql.PreparedStatement statement = mock(java.sql.PreparedStatement.class);

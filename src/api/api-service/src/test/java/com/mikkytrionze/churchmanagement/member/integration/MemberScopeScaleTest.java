@@ -38,6 +38,7 @@ class MemberScopeScaleTest {
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("--log-bin-trust-function-creators=1")
             .withDatabaseName("member_scope_scale_test")
             .withUsername("scope")
             .withPassword("scope");

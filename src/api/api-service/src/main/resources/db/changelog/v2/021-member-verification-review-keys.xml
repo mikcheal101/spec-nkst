@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 021 member verification review (026-member-verification-review T007):
+         additive only, fully reversible. Adds the optimistic-concurrency
+         version token to member_verification_status (FR-010) and a durable
+         idempotency-key store with one unique key per review action (FR-009).
+         No existing column is altered, retyped, or dropped. The NOT NULL +
+         DEFAULT form backfills existing rows in one deterministic pass. -->
+
+    <changeSet id="021-01-mvs-version-column" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_verification_status"/>
+                <not>
+                    <columnExists tableName="member_verification_status" columnName="version"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="member_verification_status">
+            <column name="version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="member_verification_status" columnName="version"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Review idempotency ledger: one stored replay per client-supplied key.
+         The database-level guard lets two concurrent first-persists for one
+         key collapse to a single winner instead of two decision rows. -->
+    <changeSet id="021-02-create-verification-review-keys" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="member_verification_review_keys" />
+            </not>
+        </preConditions>
+        <createTable tableName="member_verification_review_keys">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="church_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="member_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reviewer_id" type="BIGINT"/>
+            <column name="idempotency_key" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="outcome" type="VARCHAR(16)"/>
+            <column name="created_at" type="TIMESTAMP"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="member_verification_review_keys"
+                                 baseColumnNames="member_id"
+                                 constraintName="fk_mvrkey_member"
+                                 referencedTableName="members"
+                                 referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="member_verification_review_keys"
+                                 baseColumnNames="church_id"
+                                 constraintName="fk_mvrkey_church"
+                                 referencedTableName="churches"
+                                 referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="member_verification_review_keys"/>
+        </rollback>
+    </changeSet>
+
+    <!-- One key produces one outcome (FR-009). Deploy note: if the unique
+         below finds two rows already sharing one idempotency_key, dedupe
+         those rows first instead of loosening the constraint. -->
+    <changeSet id="021-03-uq-verification-review-key" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_verification_review_keys"/>
+                <columnExists tableName="member_verification_review_keys" columnName="idempotency_key"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_verification_review_keys' AND index_name = 'uq_member_verification_review_key'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <addUniqueConstraint tableName="member_verification_review_keys"
+                             columnNames="idempotency_key"
+                             constraintName="uq_member_verification_review_key"/>
+        <rollback>
+            <dropUniqueConstraint tableName="member_verification_review_keys"
+                                  constraintName="uq_member_verification_review_key"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Church-scoped key lookups (church predicate before pagination). -->
+    <changeSet id="021-04-idx-verification-review-keys-church-member" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_verification_review_keys"/>
+                <columnExists tableName="member_verification_review_keys" columnName="church_id"/>
+                <columnExists tableName="member_verification_review_keys" columnName="member_id"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                    WHERE table_name = 'member_verification_review_keys' AND index_name = 'idx_mvrkey_church_member'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <createIndex tableName="member_verification_review_keys" indexName="idx_mvrkey_church_member">
+            <column name="church_id"/>
+            <column name="member_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="member_verification_review_keys" indexName="idx_mvrkey_church_member"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

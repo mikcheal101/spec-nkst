@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 023 member verification queue-view audit context
+         (026-member-verification-review T061, FR-019 partial): additive only,
+         fully reversible. Promotes the queue-view audit fields out of the
+         reason_text JSON envelope into first-class columns on
+         member_audit_events: actor roles, church scope, query filter context,
+         and caller correlation identifier. The event_type column stays
+         VARCHAR(32) (003): "queue_view" already fits, so no retype is needed
+         and the runtime ALTER TABLE widen-retry is deleted. reason_text is
+         untouched: the writer keeps the legacy envelope during transition.
+         No existing column, index, or constraint is altered. -->
+
+    <changeSet id="023-01-member-audit-queue-view-context" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_audit_events"/>
+                <not>
+                    <columnExists tableName="member_audit_events" columnName="actor_roles"/>
+                </not>
+                <not>
+                    <columnExists tableName="member_audit_events" columnName="scope"/>
+                </not>
+                <not>
+                    <columnExists tableName="member_audit_events" columnName="filter_context"/>
+                </not>
+                <not>
+                    <columnExists tableName="member_audit_events" columnName="correlation_id"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="member_audit_events">
+            <column name="actor_roles" type="VARCHAR(512)"/>
+            <column name="scope" type="VARCHAR(64)"/>
+            <column name="filter_context" type="VARCHAR(512)"/>
+            <column name="correlation_id" type="VARCHAR(128)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="member_audit_events" columnName="correlation_id"/>
+            <dropColumn tableName="member_audit_events" columnName="filter_context"/>
+            <dropColumn tableName="member_audit_events" columnName="scope"/>
+            <dropColumn tableName="member_audit_events" columnName="actor_roles"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

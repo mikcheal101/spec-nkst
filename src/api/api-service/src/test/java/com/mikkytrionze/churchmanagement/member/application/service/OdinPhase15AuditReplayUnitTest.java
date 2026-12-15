@@ -129,7 +129,8 @@ class OdinPhase15AuditReplayUnitTest {
         stubQueryForList(List.of(), List.of());
         stubUpdateToThrowDuplicate();
         assertThatThrownBy(() -> service.approve(301L, 1L, null, "odin-ut-approve-miss"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(MemberVerificationService.VerificationAuditWriteFailedException.class)
+                .hasCauseInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

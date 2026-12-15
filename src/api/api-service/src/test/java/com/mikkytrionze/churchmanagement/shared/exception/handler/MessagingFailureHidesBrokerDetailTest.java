@@ -45,19 +45,20 @@ class MessagingFailureHidesBrokerDetailTest {
 
     @Test
     void illegalArgumentKeepsServiceVocabularyPerFr010() {
-        // FR-010 revert record: the handler echoes service-constructed IAE messages because
-        // every current throw site uses fixed vocabulary pinned by gate tests
-        // (e.g. SubChurchAdminAssignmentIntegrationTest pins the subtree message).
-        // Hardening residual framework-IAE cases needs boundary validation (contract change).
+        // F5: the handler returns the fixed message "Request is malformed" with
+        // raw text server-side only; the client body never echoes raw IAE text.
+        String rawDetail = "Assignee must belong to the target church hierarchy/subtree";
         ResponseEntity<ErrorResponse> response = handler.handleIllegalArgument(
-                new IllegalArgumentException("Assignee must belong to the target church hierarchy/subtree"),
+                new IllegalArgumentException(rawDetail),
                 new org.springframework.mock.web.MockHttpServletRequest());
 
         assertNotNull(response.getBody());
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertEquals("BAD_REQUEST", response.getBody().getCode());
-        assertEquals("Assignee must belong to the target church hierarchy/subtree",
+        assertEquals("Request is malformed",
                 response.getBody().getMessage());
+        assertFalse(response.getBody().toString().contains(rawDetail),
+                "raw exception text must not leak");
     }
 
     @Test

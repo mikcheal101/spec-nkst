@@ -66,6 +66,7 @@ class MySqlConcurrencyIntegrationTest {
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("--log-bin-trust-function-creators=1")
             .withDatabaseName("church_race_test")
             .withUsername("race")
             .withPassword("race");

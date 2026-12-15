@@ -9,10 +9,12 @@ import com.mikkytrionze.churchmanagement.member.api.request.CommunicantEvidenceV
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberProfileService;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationService;
-import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationService.VerificationValidationException;
+import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationExceptions.VerificationValidationException;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.model.MemberProfile;
 import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationStatus;
+import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
+import com.mikkytrionze.churchmanagement.member.domain.repository.MemberVerificationStatusRepository;
 import com.mikkytrionze.churchmanagement.member.domain.service.BaptismStateRules;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
 import com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem;
@@ -53,6 +55,8 @@ class CovPushMemberApiBranchTest {
     @Mock private MemberVerificationService verificationService;
     @Mock private SecurityUtils securityUtils;
     @Mock private MemberService memberService;
+    @Mock private MemberVerificationStatusRepository verificationStatusRepository;
+    @Mock private MemberRepository memberRepository;
 
     @AfterEach
     void tearDown() {
@@ -380,6 +384,10 @@ class CovPushMemberApiBranchTest {
         return new MemberVerificationController(verificationService, securityUtils);
     }
 
+    private MemberVerificationExceptionHandler reviewHandlers() {
+        return new MemberVerificationExceptionHandler();
+    }
+
     private Member fullMember(Long id, Long churchId) {
         return memberInChurch(id, churchId);
     }
@@ -512,54 +520,54 @@ class CovPushMemberApiBranchTest {
     @Test
     void verificationHandlersMapContractEnvelopes() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/members/verification/approve");
-        MemberVerificationController controller = verificationController();
+        MemberVerificationExceptionHandler handlers = reviewHandlers();
 
-        assertEnvelope(controller.handleUnauthenticated(
+        assertEnvelope(handlers.handleUnauthenticated(
                 new MemberProfileService.UnauthenticatedException(), request), 401, "UNAUTHENTICATED");
-        assertEnvelope(controller.handleAdminOnly(
+        assertEnvelope(handlers.handleAdminOnly(
                 new MemberVerificationService.VerificationAdminOnlyException(), request),
                 403, "ADMIN_ONLY");
-        assertEnvelope(controller.handleCrossChurch(
+        assertEnvelope(handlers.handleCrossChurch(
                 new MemberVerificationService.VerificationCrossChurchException(), request),
                 403, "CROSS_CHURCH_DENIED");
-        assertEnvelope(controller.handleCrossChurch(
+        assertEnvelope(handlers.handleCrossChurch(
                 new MemberProfileService.CrossChurchException(), request),
                 403, "CROSS_CHURCH_DENIED");
 
-        ResponseEntity<Map<String, Object>> gated = controller.handleGated(
+        ResponseEntity<Map<String, Object>> gated = handlers.handleGated(
                 new MemberVerificationService.VerificationGatedException("rejected", "pending_verification"),
                 request);
         assertEnvelope(gated, 403, "STATUS_GATED");
         assertEquals("rejected", gated.getBody().get("currentStatus"));
         assertEquals("pending_verification", gated.getBody().get("requestedStatus"));
 
-        ResponseEntity<Map<String, Object>> invalid = controller.handleInvalidTransition(
+        ResponseEntity<Map<String, Object>> invalid = handlers.handleInvalidTransition(
                 new MemberVerificationService.VerificationTransitionException("verified", "verified"),
                 request);
         assertEnvelope(invalid, 422, "INVALID_TRANSITION");
         assertEquals("verified", invalid.getBody().get("currentStatus"));
 
-        ResponseEntity<Map<String, Object>> validation = controller.handleValidation(
+        ResponseEntity<Map<String, Object>> validation = handlers.handleValidation(
                 new VerificationValidationException(Map.of("memberId", "memberId is required")), request);
         assertEnvelope(validation, 422, "VALIDATION_FAILED");
         assertEquals(Map.of("memberId", "memberId is required"), validation.getBody().get("fields"));
 
-        ResponseEntity<Map<String, Object>> subject = controller.handleSubjectNotFound(
+        ResponseEntity<Map<String, Object>> subject = handlers.handleSubjectNotFound(
                 new MemberVerificationService.VerificationSubjectNotFoundException(99L), request);
         assertEnvelope(subject, 422, "VALIDATION_FAILED");
         assertTrue(((Map<?, ?>) subject.getBody().get("fields")).containsKey("memberId"));
 
-        ResponseEntity<Map<String, Object>> profileInvalid = controller.handleProfileValidation(
+        ResponseEntity<Map<String, Object>> profileInvalid = handlers.handleProfileValidation(
                 new MemberProfileService.ProfileValidationException(Map.of("tel", "required")), request);
         assertEnvelope(profileInvalid, 422, "VALIDATION_FAILED");
 
-        ResponseEntity<Map<String, Object>> conflict = controller.handleContactConflict(
+        ResponseEntity<Map<String, Object>> conflict = handlers.handleContactConflict(
                 new MemberProfileService.ContactConflictException("PHONE_CONFLICT", "phone",
                         "Phone already exists"), request);
         assertEnvelope(conflict, 409, "PHONE_CONFLICT");
         assertEquals("phone", conflict.getBody().get("conflictingField"));
 
-        ResponseEntity<Map<String, Object>> locked = controller.handleProfileLocked(
+        ResponseEntity<Map<String, Object>> locked = handlers.handleProfileLocked(
                 new MemberProfileService.ProfileLockedException("verified"), request);
         assertEnvelope(locked, 403, "STATUS_LOCKED");
         assertEquals("verified", locked.getBody().get("status"));
@@ -575,7 +583,7 @@ class CovPushMemberApiBranchTest {
 
     @Test
     void contractErrorFallsBackToCodeForBlankMessages() throws Exception {
-        Method contractError = MemberVerificationController.class.getDeclaredMethod("contractError",
+        Method contractError = MemberVerificationExceptionHandler.class.getDeclaredMethod("contractError",
                 HttpStatus.class, String.class, String.class,
                 jakarta.servlet.http.HttpServletRequest.class, Map.class);
         contractError.setAccessible(true);
@@ -585,7 +593,7 @@ class CovPushMemberApiBranchTest {
             @SuppressWarnings("unchecked")
             ResponseEntity<Map<String, Object>> response =
                     (ResponseEntity<Map<String, Object>>) contractError.invoke(
-                            verificationController(), HttpStatus.FORBIDDEN, "STATUS_GATED",
+                            reviewHandlers(), HttpStatus.FORBIDDEN, "STATUS_GATED",
                             message, request, Map.of());
             assertEquals("STATUS_GATED", response.getBody().get("message"));
         }
@@ -702,7 +710,7 @@ class CovPushMemberApiBranchTest {
     }
 
     @Test
-    void contractErrorAcceptsNullExtras() throws Exception {        Method contractError = MemberVerificationController.class.getDeclaredMethod("contractError",
+    void contractErrorAcceptsNullExtras() throws Exception {        Method contractError = MemberVerificationExceptionHandler.class.getDeclaredMethod("contractError",
                 HttpStatus.class, String.class, String.class,
                 jakarta.servlet.http.HttpServletRequest.class, Map.class);
         contractError.setAccessible(true);
@@ -711,7 +719,7 @@ class CovPushMemberApiBranchTest {
         @SuppressWarnings("unchecked")
         ResponseEntity<Map<String, Object>> response =
                 (ResponseEntity<Map<String, Object>>) contractError.invoke(
-                        verificationController(), HttpStatus.FORBIDDEN, "STATUS_GATED",
+                        reviewHandlers(), HttpStatus.FORBIDDEN, "STATUS_GATED",
                         "gated", request, null);
 
         assertEquals("STATUS_GATED", response.getBody().get("error"));

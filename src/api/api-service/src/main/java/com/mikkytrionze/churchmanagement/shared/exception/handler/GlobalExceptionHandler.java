@@ -10,11 +10,14 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,13 +36,12 @@ public class GlobalExceptionHandler {
     /**
      * Fixed response vocabulary for the messaging failure path, whose exception text is
      * otherwise unbounded (HYG-US3-LEAK-004). Broker detail stays in the server log line
-     * only; the client body never echoes raw exception text. The not-found, bad-request,
-     * and illegal-argument handlers intentionally keep echoing their service-constructed
+     * only; the client body never echoes raw exception text. The not-found and
+     * bad-request handlers intentionally keep echoing their service-constructed
      * messages: every current throw site uses fixed vocabulary (resource names, fixed
-     * rule text), which the contract tests and the route baseline pin (FR-010). Silent
-     * unification to fixed text would break those gates with no new redaction benefit;
-     * hardening the residual framework-IAE cases needs boundary validation, which is a
-     * contract change for owner approval, not hygiene cleanup.
+     * rule text), which the contract tests and the route baseline pin (FR-010). The
+     * illegal-argument handler returns the fixed message "Request is malformed" with
+     * raw text server-side only (F5), since framework IAE text is unbounded.
      */
     private static final String MESSAGING_UNAVAILABLE_MESSAGE =
             "Messaging service temporarily unavailable. Please try again later.";
@@ -71,9 +73,48 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Request validation failed", request, details);
     }
 
+    /**
+     * T021 handoff (026-member-verification-review): an unreadable JSON body
+     * on versioned decisions must fail as 400, not 500. Fixed vocabulary so
+     * no parser detail leaks to the client.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        log.warn("Unreadable request body: {}", ex.getMessage());
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST",
+                "Request body is malformed or unreadable", request, null);
+    }
+
+    /**
+     * T021 handoff (026-member-verification-review): unmapped static/bulk
+     * paths must fail as 404, not 500. Fixed vocabulary, no path echo.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex,
+            HttpServletRequest request) {
+        log.warn("No resource found: {}", ex.getMessage());
+        return build(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found", request, null);
+    }
+
+    /**
+     * T023 handoff (026-member-verification-review): unmapped bulk/verb
+     * mismatches must fail as 405, not 500. Fixed vocabulary so no route or
+     * payload detail leaks to the client. Keeps the bulk-approval negative
+     * gate (FR-006) fail-closed on a non-4xx-safe verb mismatch.
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        log.warn("Method not allowed: {}", ex.getMessage());
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+                "HTTP method not supported for this endpoint", request, null);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage(), request, null);
+        log.warn("Illegal argument rejected: {}", ex.getMessage());
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Request is malformed", request, null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

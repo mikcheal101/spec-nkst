@@ -61,6 +61,16 @@ two cannot drift). Before pushing any change to `src/web` or `src/api`:
 If a change touches a spec outside that subset, also run that spec on all four projects. Record the
 run in the feature's evidence file.
 
+## Squad: security and clean-code enforcement by 27 roles
+
+This rule is permanent and applies in every session.
+
+- The 27-role squad acts as reviewer personas on every task: 5 backend (2 principal, 3 senior), 4 web (2 principal, 1 architect, 1 senior), 4 mobile, 3 QA (1 principal, 2 senior), 2 UI/UX (1 principal, 1 senior), 3 principal infra, 3 principal DBA, 6 security (3 red-team, 3 defensive).
+- Assign each parallel worker an explicit squad persona. Assign at least one red-team and one defensive persona to each auth, scope, or decision task. Assign the owning stack principal to each implementation task.
+- Each worker MUST enforce clean standards for its files and MUST enforce security controls for its scope. Backend runs Checkstyle, SpotBugs, Semgrep, secret scan. Web and mobile run ESLint, TypeScript check, Semgrep, secret scan. All workers respect file ceilings (180/200/35/300) and TDD red-first proof.
+- Each worker report MUST include threat notes, gate results, and ceiling checks. The parent MUST reject reports without them and MUST block merge on CRITICAL/HIGH findings, exact-code mismatches, leaks, or side effects.
+- Hirekaan Micheal Hemen is sole decision-maker. Squad personas advise only.
+
 ## Coverage: branch coverage never below 95% before commit, push, or gate-close
 
 This rule is permanent and applies in every session, regardless of what any plan,

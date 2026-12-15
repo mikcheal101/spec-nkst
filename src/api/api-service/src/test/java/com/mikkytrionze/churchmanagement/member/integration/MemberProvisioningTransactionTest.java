@@ -79,6 +79,7 @@ class MemberProvisioningTransactionTest {
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("--log-bin-trust-function-creators=1")
             .withDatabaseName("church_member_provisioning")
             .withUsername("provisioning")
             .withPassword("provisioning");

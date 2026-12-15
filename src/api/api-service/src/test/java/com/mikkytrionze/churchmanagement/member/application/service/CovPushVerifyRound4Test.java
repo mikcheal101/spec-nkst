@@ -10,7 +10,6 @@ import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationS
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberVerificationStatusRepository;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
-import java.lang.reflect.Method;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -217,38 +216,26 @@ class CovPushVerifyRound4Test {
     }
 
     @Test
-    void envelopeNullListsNormalizeToEmpty() throws Exception {
-        Method envelope = MemberVerificationService.class.getDeclaredMethod("envelope",
-                List.class, List.class, String.class, Object.class);
-        envelope.setAccessible(true);
+    void envelopeNullListsNormalizeToEmpty() {
+        String json = MemberVerificationJson.envelope(null, null, null, null, null);
 
-        String json = (String) envelope.invoke(null, new Object[] {null, null, null, null});
-
-        assertEquals("{\"reasons\":[],\"correctionSteps\":[]}", json);
+        assertEquals("{\"reasons\":[],\"correctionSteps\":[],\"roles\":[],\"scope\":null}",
+                json);
     }
 
     @Test
-    void envelopeRejectsUnserializableProfileId() throws Exception {
-        Method envelope = MemberVerificationService.class.getDeclaredMethod("envelope",
-                List.class, List.class, String.class, Object.class);
-        envelope.setAccessible(true);
+    void envelopeRejectsUnserializableProfileId() {
         Map<String, Object> cyclic = new java.util.LinkedHashMap<>();
         cyclic.put("self", cyclic);
 
-        try {
-            envelope.invoke(null, List.of(), List.of(), null, cyclic);
-            fail("expected envelope to reject an unserializable profile id");
-        } catch (java.lang.reflect.InvocationTargetException failed) {
-            assertInstanceOf(IllegalStateException.class, failed.getCause());
-        }
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> MemberVerificationJson.envelope(List.of(), List.of(), null, cyclic,
+                        null));
+        assertNotNull(thrown.getMessage());
     }
 
     @Test
-    void toJsonArrayNullNormalizesToEmpty() throws Exception {
-        Method toJsonArray = MemberVerificationService.class.getDeclaredMethod("toJsonArray",
-                List.class);
-        toJsonArray.setAccessible(true);
-
-        assertEquals("[]", toJsonArray.invoke(null, new Object[] {null}));
+    void toJsonArrayNullNormalizesToEmpty() {
+        assertEquals("[]", MemberVerificationJson.toJsonArray(null));
     }
 }

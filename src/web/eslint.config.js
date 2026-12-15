@@ -10,6 +10,7 @@ export default tseslint.config(
     ignores: [
       'node_modules/**',
       'dist/**',
+      'build/**', // R3 #13: intentional — legacy CRA output dir; Vite emits dist/.
       'coverage/**',
       'coverage-json/**',
       'playwright-report/**',

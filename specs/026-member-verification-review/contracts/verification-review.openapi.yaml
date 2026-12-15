@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: Member Verification Review API
+  version: 1.0.0
+  description: Church scoped review of member submissions. All checks fail closed.
+servers: [{ url: https://api.example.org }]
+security: [{ bearerAuth: [] }]
+paths:
+  /api/v1/churches/{churchId}/verifications:
+    get:
+      summary: List submissions in church queue
+      description: Show only rows from the clerk church. Totals match the scoped set.
+      operationId: listVerifications
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - { name: state, in: query, schema: { type: string, enum: [pending_verification, verified, rejected] } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Scoped page of submissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Submission' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer }
+              example: { items: [{ id: sub_001, memberId: mem_010, churchId: ch_A, type: baptism, state: pending_verification, version: 3, submittedAt: '2026-12-10T09:00:00Z' }], page: 1, size: 20, total: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/churches/{churchId}/verifications/{submissionId}:
+    get:
+      summary: Get one submission
+      description: Show one submission from the clerk church. Block cross church reads.
+      operationId: getVerification
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/SubmissionId'
+      responses:
+        '200':
+          description: One submission with decision history.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+              example: { id: sub_001, memberId: mem_010, churchId: ch_A, type: baptism, state: pending_verification, version: 3, submittedAt: '2026-12-10T09:00:00Z' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/churches/{churchId}/verifications/{submissionId}/approve:
+    post:
+      summary: Approve a submission
+      description: Mark a pending submission as verified. Block self approval. Use one key per action.
+      operationId: approveVerification
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [version], properties: { version: { type: integer, minimum: 1 } } }
+            example: { version: 3 }
+      responses:
+        '200':
+          description: Submission is now verified.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+              example: { submissionId: sub_001, outcome: verified, reviewerId: usr_clerk_1, decidedAt: '2026-12-15T10:00:00Z', version: 4 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/churches/{churchId}/verifications/{submissionId}/reject:
+    post:
+      summary: Reject a submission
+      description: Mark a pending submission as rejected. Each reason holds 10 to 500 chars after trim.
+      operationId: rejectVerification
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [version, reasons], properties: { version: { type: integer, minimum: 1 }, reasons: { type: array, minItems: 1, items: { type: string, minLength: 10, maxLength: 500 } } } }
+            example: { version: 3, reasons: ['Baptism date is missing from the record.'] }
+      responses:
+        '200':
+          description: Submission is now rejected.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+              example: { submissionId: sub_002, outcome: rejected, reviewerId: usr_clerk_1, decidedAt: '2026-12-15T11:00:00Z', version: 4, reasons: ['Baptism date is missing from the record.'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ReasonRule' }
+  /api/v1/churches/{churchId}/verifications/{submissionId}/resubmit:
+    post:
+      summary: Resubmit member details
+      description: Member sends corrected details. The system opens a new pending version. History stays intact.
+      operationId: resubmitVerification
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [payload], properties: { payload: { type: object, additionalProperties: true } } }
+            example: { payload: { baptismDate: '2026-11-02', parish: 'Grace Chapel' } }
+      responses:
+        '200':
+          description: A new pending version is open.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+              example: { id: sub_002, memberId: mem_011, churchId: ch_A, type: communicant, state: pending_verification, version: 5, submittedAt: '2026-12-15T12:00:00Z' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/churches/{churchId}/verifications/{submissionId}/revoke:
+    post:
+      summary: Revoke verified status
+      description: Admin only. Return a verified member to pending for re-review. Clerks must not revoke.
+      operationId: revokeVerification
+      parameters:
+        - $ref: '#/components/parameters/ChurchId'
+        - $ref: '#/components/parameters/SubmissionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [version, reason], properties: { version: { type: integer, minimum: 1 }, reason: { type: string, minLength: 10, maxLength: 500 } } }
+            example: { version: 4, reason: 'New evidence needs a fresh review by the team.' }
+      responses:
+        '200':
+          description: Member is pending again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Decision' }
+              example: { submissionId: sub_003, outcome: pending_verification, reviewerId: usr_admin_1, decidedAt: '2026-12-15T13:00:00Z', version: 5, reasons: ['New evidence needs a fresh review by the team.'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ReasonRule' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ChurchId: { name: churchId, in: path, required: true, schema: { type: string } }
+    SubmissionId: { name: submissionId, in: path, required: true, schema: { type: string } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1 } }
+  schemas:
+    Submission:
+      type: object
+      required: [id, memberId, churchId, type, state, version, submittedAt]
+      properties:
+        id: { type: string }
+        memberId: { type: string }
+        churchId: { type: string }
+        type: { type: string, enum: [baptism, communicant] }
+        state: { type: string, enum: [pending_verification, verified, rejected] }
+        version: { type: integer, minimum: 1 }
+        submittedAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+        payload: { type: object, additionalProperties: true }
+    Decision:
+      type: object
+      required: [submissionId, outcome, reviewerId, decidedAt, version]
+      properties:
+        submissionId: { type: string }
+        outcome: { type: string, enum: [verified, rejected, pending_verification] }
+        reviewerId: { type: string }
+        decidedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+        reasons: { type: array, items: { type: string } }
+        auditEvent: { $ref: '#/components/schemas/AuditEventRef' }
+    AuditEventRef:
+      type: object
+      required: [eventId, correlationId, eventTime]
+      properties:
+        eventId: { type: string }
+        correlationId: { type: string }
+        eventTime: { type: string, format: date-time }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        correlationId: { type: string }
+  responses:
+    BadRequest: { description: Bad input. The server keeps state unchanged., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthenticated: { description: No valid login. The server sends no data., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: No authority, cross church, or self approval. No state change occurs., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: No such church or submission in scope., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Stale version or superseded review. Read again and retry with new version., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    ReasonRule: { description: Reason rule failed. Reason holds 10 to 500 chars after trim., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }

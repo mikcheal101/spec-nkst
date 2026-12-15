@@ -25,4 +25,9 @@
     <include file="v2/018-member-role-uniqueness.xml" relativeToChangelogFile="true"/>
     <include file="v2/017-member-scope-indexes.xml" relativeToChangelogFile="true"/>
     <include file="v2/020-member-classification-tiers.xml" relativeToChangelogFile="true"/>
+    <include file="v2/021-member-verification-review-keys.xml" relativeToChangelogFile="true"/>
+    <include file="v2/022-member-verification-ledger-guards.xml" relativeToChangelogFile="true"/>
+    <include file="v2/023-member-verification-queue-view-event.xml" relativeToChangelogFile="true"/>
+    <include file="v2/024-member-verification-queue-view-roles-width.xml" relativeToChangelogFile="true"/>
+    <include file="v2/025-member-verification-version-backfill.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

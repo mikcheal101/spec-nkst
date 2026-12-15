@@ -299,6 +299,7 @@ services:
   auth-db:
     container_name: identity-auth-db
     image: mysql:8.0
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
     networks:
       - church-network
     volumes:
@@ -321,6 +322,7 @@ services:
   api-db:
     container_name: identity-api-db
     image: mysql:8.0
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
     networks:
       - church-network
     volumes:
@@ -343,6 +345,7 @@ services:
   contributions-db:
     container_name: identity-contributions-db
     image: mysql:8.0
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
     networks:
       - church-network
     volumes:
@@ -365,6 +368,7 @@ services:
   announcement-db:
     container_name: identity-announcement-db
     image: mysql:8.0
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
     networks:
       - church-network
     volumes:

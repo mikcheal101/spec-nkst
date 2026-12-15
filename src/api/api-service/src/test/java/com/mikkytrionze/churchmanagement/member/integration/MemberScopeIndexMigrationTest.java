@@ -28,6 +28,7 @@ class MemberScopeIndexMigrationTest {
 
     @Container
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("--log-bin-trust-function-creators=1")
             .withDatabaseName("member_scope_index_test")
             .withUsername("scope")
             .withPassword("scope");

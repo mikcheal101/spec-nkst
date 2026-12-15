@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 024 member verification queue-view actor_roles width
+         (026-member-verification-review ASD-STE100 F4): additive only,
+         fully reversible. Widens member_audit_events.actor_roles from
+         VARCHAR(512) (023) to VARCHAR(2048): live authority sets joined with
+         commas exceeded 512, so the queue-view audit persist failed with
+         "Data truncation: Data too long" and the row silently dropped (the
+         writer only logs a warning). The writer now also hard-caps the joined
+         roles string to this width in code (deterministic prefix cap), so the
+         column widening is the durable layer and the code cap is the guard
+         layer. No existing column, index, or constraint is altered besides
+         this single retype. -->
+
+    <changeSet id="024-01-member-audit-actor-roles-width" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_audit_events"/>
+                <columnExists tableName="member_audit_events" columnName="actor_roles"/>
+            </and>
+        </preConditions>
+        <modifyDataType tableName="member_audit_events"
+                       columnName="actor_roles"
+                       newDataType="VARCHAR(2048)"/>
+        <rollback>
+            <modifyDataType tableName="member_audit_events"
+                           columnName="actor_roles"
+                           newDataType="VARCHAR(512)"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 022 member verification ledger guards (026-member-verification-review T059):
+         additive only, fully reversible. Enforces FR-020 at the database layer:
+         member_audit_events accepts appends only. A BEFORE UPDATE trigger denies
+         modification with VERIFICATION_LEDGER_DENY_UPDATE and a BEFORE DELETE
+         trigger denies removal with VERIFICATION_LEDGER_DENY_DELETE, the exact
+         tokens VerificationLedgerImmutabilityIT asserts. INSERTs are untouched
+         so queue-view and decision audit appends keep flowing. No existing
+         column, index, or constraint is altered. MySQL-only DDL (SIGNAL +
+         BEGIN/END bodies); on other engines the dbms guard marks the
+         changesets ran without applying, matching the 012 MySQL-only pattern.
+         H2 accepts no SQL-body triggers (CALL "class" only), so there is no
+         H2-native equivalent of this guard; H2 suites run with
+         liquibase.enabled=false plus ddl-auto=create-drop and cannot observe it. -->
+
+    <changeSet id="022-01-member-ledger-deny-update" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <dbms type="mysql"/>
+                <tableExists tableName="member_audit_events"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(*) FROM information_schema.triggers
+                    WHERE trigger_schema = DATABASE()
+                      AND event_object_table = 'member_audit_events'
+                      AND trigger_name = 'trg_member_audit_events_deny_update'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <sql splitStatements="false">
+            CREATE TRIGGER trg_member_audit_events_deny_update
+            BEFORE UPDATE ON member_audit_events
+            FOR EACH ROW
+            BEGIN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'VERIFICATION_LEDGER_DENY_UPDATE';
+            END
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER IF EXISTS trg_member_audit_events_deny_update</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="022-02-member-ledger-deny-delete" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <dbms type="mysql"/>
+                <tableExists tableName="member_audit_events"/>
+                <sqlCheck expectedResult="0">
+                    SELECT COUNT(*) FROM information_schema.triggers
+                    WHERE trigger_schema = DATABASE()
+                      AND event_object_table = 'member_audit_events'
+                      AND trigger_name = 'trg_member_audit_events_deny_delete'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <sql splitStatements="false">
+            CREATE TRIGGER trg_member_audit_events_deny_delete
+            BEFORE DELETE ON member_audit_events
+            FOR EACH ROW
+            BEGIN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'VERIFICATION_LEDGER_DENY_DELETE';
+            END
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER IF EXISTS trg_member_audit_events_deny_delete</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

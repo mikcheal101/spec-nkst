@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- 025 member verification version zero backfill
+         (026-member-verification-review ASD-STE100 C3): one-way data fix,
+         engine-neutral (no dbms guard) so it executes on MySQL and H2 alike.
+
+         Why it exists: 021 added member_verification_status.version with
+         defaultValueNumeric="0", so every pre-existing status row was
+         backfilled to 0 in one deterministic pass. The entity contract says
+         the optimistic-lock token starts at 1 (+1 per write, PrePersist 1
+         for new rows), the review guards reject any expected version below 1
+         with 400 ("version is required and must be at least 1"), and the
+         decision service requires stored == expected or records a conflict
+         row and throws 409. A migrated row at 0 is therefore permanently
+         wedged: sending 0 fails 400, sending 1 fails 409. This changeset
+         remaps the 021 backfill value 0 to the entity initial value 1, which
+         is exactly what the queue advertises after the fix and what approve /
+         reject / revoke accept. Rows already at 1 or higher are untouched
+         (WHERE version = 0), so re-running is a no-op.
+
+         H2-gap note (M4): this note lives here and not in 021 because 021
+         already ran in deployed databases and editing it would change its
+         checksums. The 021 unique/index changesets (021-03
+         uq_member_verification_review_key, 021-04
+         idx_mvrkey_church_member) carry MySQL-only information_schema
+         sqlCheck preconditions, so on H2 they MARK_RAN-skip without creating
+         the guard, matching the 022 MySQL-only trigger pattern (dbms mysql
+         guard, H2 suites run with liquibase.enabled=false plus
+         ddl-auto=create-drop and cannot observe it). There is no H2-native
+         equivalent of those guards; H2 suites must not assume the unique key
+         exists. This 025 changeset deliberately avoids any MySQL-only
+         precondition so the backfill itself applies on every engine. -->
+
+    <changeSet id="025-01-mvs-version-zero-backfill" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="member_verification_status"/>
+                <columnExists tableName="member_verification_status" columnName="version"/>
+            </and>
+        </preConditions>
+        <update tableName="member_verification_status">
+            <column name="version" valueNumeric="1"/>
+            <where>version = 0</where>
+        </update>
+        <rollback>
+            <!-- One-way data fix: no rollback. A compensating
+                 UPDATE (SET version = 0 WHERE version = 1) would be unsafe:
+                 it cannot distinguish rows remapped by this changeset from
+                 rows legitimately at version 1 (new PrePersist rows and
+                 already-reviewed rows), so rolling back would re-wedge
+                 healthy rows. Re-running the forward UPDATE is a no-op. -->
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -83,14 +83,30 @@ public class MemberAuditEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Event category (data-model AuditEvent: exactly these six values exist). */
+    /**
+     * Event category (data-model AuditEvent: exactly these seven values exist).
+     *
+     * <p>{@code event_type} is declared {@code VARCHAR(32)} (not a native
+     * {@code ENUM}): the queue-view writer persists the lowercase
+     * {@code queue_view} token via raw SQL, and Hibernate must store that
+     * token verbatim instead of canonicalising it to the constant name.
+     * Production DDL is owned by migration 003 (already {@code VARCHAR(32)});
+     * this definition only shapes {@code ddl-auto=create-drop} test schemas.
+     */
     public enum EventType {
         AUTHENTICATION,
         ROTATION,
         SUBMIT,
         STATUS_CHANGE,
         ACCESS_DENIAL,
-        RATE_LIMIT
+        RATE_LIMIT,
+        /**
+         * Queue-view read receipt (026-member-verification-review FR-019).
+         * Persisted lowercase ({@code queue_view}) by the raw-SQL writer in
+         * {@code MemberVerificationQueueAuditSupport} to match the existing
+         * ledger vocabulary; JPA never maps this constant from a row.
+         */
+        QUEUE_VIEW
     }
 
     /** Event outcome (data-model AuditEvent: exactly these three values exist). */
@@ -119,7 +135,8 @@ public class MemberAuditEvent {
     }
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "event_type", nullable = false, length = 32)
+    @Column(name = "event_type", nullable = false, length = 32,
+            columnDefinition = "VARCHAR(32)")
     private EventType eventType;
 
     @Column(name = "actor_id")
@@ -145,6 +162,30 @@ public class MemberAuditEvent {
 
     @Column(name = "reason_text", columnDefinition = "TEXT")
     private String reasonText;
+
+    /**
+     * First-class queue-view context (026-member-verification-review T061,
+     * FR-019): actor roles, church scope, query filter context, and caller
+     * correlation. Written alongside {@code reasonText}, which keeps the
+     * legacy JSON envelope during transition; both carry the same values.
+     *
+     * <p>Width is VARCHAR(2048) (v2/024, ASD-STE100 F4): live authority sets
+     * joined with commas exceeded the original 023 VARCHAR(512), so the
+     * writer hard-caps the joined string to this width in code and the
+     * column carries the widened bound. Keep this length and the 024
+     * retype in sync.
+     */
+    @Column(name = "actor_roles", length = 2048)
+    private String actorRoles;
+
+    @Column(name = "scope", length = 64)
+    private String scope;
+
+    @Column(name = "filter_context", length = 512)
+    private String filterContext;
+
+    @Column(name = "correlation_id", length = 128)
+    private String correlationId;
 
     @Column(name = "idempotency_key", length = 128)
     private String idempotencyKey;

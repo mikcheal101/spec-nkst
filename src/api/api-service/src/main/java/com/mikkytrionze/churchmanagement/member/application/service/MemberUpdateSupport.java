@@ -15,6 +15,7 @@ import com.mikkytrionze.churchmanagement.member.infrastructure.messaging.outbox.
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
+import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
@@ -124,7 +125,9 @@ public class MemberUpdateSupport {
 
     /** Keeps the deacon/elder copies aligned when a member moves church. */
     private void syncRoleRowsToMemberChurch(Member member, Church church) {
-        if (member == null || member.getId() == null || church == null) {
+        Objects.requireNonNull(member, "member must not be null");
+        Objects.requireNonNull(church, "church must not be null");
+        if (member.getId() == null) {
             return;
         }
         deaconRepository.findByMemberId(member.getId()).ifPresent(deacon -> {
@@ -145,12 +148,13 @@ public class MemberUpdateSupport {
     private static @NonNull BaptismRecord getBaptismRecord(UpdateMemberRequest memberRequest,
             BaptismRecord baptismRecord) {
         BaptismRecord br = baptismRecord != null ? baptismRecord : new BaptismRecord();
-        // Null means no change: a first-name-only patch must keep stored columns.
-        if (memberRequest.getWorshipCenter() != null) br.setWorshipCenter(memberRequest.getWorshipCenter());
-        if (memberRequest.getDateOfBaptism() != null) br.setDateOfBaptism(memberRequest.getDateOfBaptism());
-        if (memberRequest.getSerialNumber() != null) br.setSerialNumber(memberRequest.getSerialNumber());
-        if (memberRequest.getBibleVerse() != null) br.setBibleVerse(memberRequest.getBibleVerse());
-        if (memberRequest.getBaptisedBy() != null) br.setBaptizedBy(memberRequest.getBaptisedBy());
+        // Validated keys are always present here: updateMember runs backfillBaptismKeys
+        // then BaptismStateRules.assertValidState, which rejects nulls, before this point.
+        br.setWorshipCenter(memberRequest.getWorshipCenter());
+        br.setDateOfBaptism(memberRequest.getDateOfBaptism());
+        br.setSerialNumber(memberRequest.getSerialNumber());
+        br.setBibleVerse(memberRequest.getBibleVerse());
+        br.setBaptizedBy(memberRequest.getBaptisedBy());
         if (memberRequest.getRemark() != null) br.setRemark(memberRequest.getRemark());
         return br;
     }

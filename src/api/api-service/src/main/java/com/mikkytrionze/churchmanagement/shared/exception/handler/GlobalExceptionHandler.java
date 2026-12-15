@@ -10,11 +10,14 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -69,6 +72,44 @@ public class GlobalExceptionHandler {
                 .map(error -> Map.of("field", error.getField(), "message", String.valueOf(error.getDefaultMessage())))
                 .collect(Collectors.toList()));
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Request validation failed", request, details);
+    }
+
+    /**
+     * T021 handoff (026-member-verification-review): an unreadable JSON body
+     * on versioned decisions must fail as 400, not 500. Fixed vocabulary so
+     * no parser detail leaks to the client.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleNotReadable(HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        log.warn("Unreadable request body: {}", ex.getMessage());
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST",
+                "Request body is malformed or unreadable", request, null);
+    }
+
+    /**
+     * T021 handoff (026-member-verification-review): unmapped static/bulk
+     * paths must fail as 404, not 500. Fixed vocabulary, no path echo.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResource(NoResourceFoundException ex,
+            HttpServletRequest request) {
+        log.warn("No resource found: {}", ex.getMessage());
+        return build(HttpStatus.NOT_FOUND, "NOT_FOUND", "Resource not found", request, null);
+    }
+
+    /**
+     * T023 handoff (026-member-verification-review): unmapped bulk/verb
+     * mismatches must fail as 405, not 500. Fixed vocabulary so no route or
+     * payload detail leaks to the client. Keeps the bulk-approval negative
+     * gate (FR-006) fail-closed on a non-4xx-safe verb mismatch.
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        log.warn("Method not allowed: {}", ex.getMessage());
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED",
+                "HTTP method not supported for this endpoint", request, null);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

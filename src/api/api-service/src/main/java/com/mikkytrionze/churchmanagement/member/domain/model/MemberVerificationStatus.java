@@ -3,7 +3,9 @@ package com.mikkytrionze.churchmanagement.member.domain.model;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -65,4 +67,16 @@ public class MemberVerificationStatus {
 
     @Column(name = "audit_reference")
     private Long auditReference;
+
+    /** Optimistic-lock token. Starts at 1, +1 per write; stale writes conflict. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Integer version;
+
+    @PrePersist
+    private void initVersion() {
+        if (version == null) {
+            version = 1;
+        }
+    }
 }

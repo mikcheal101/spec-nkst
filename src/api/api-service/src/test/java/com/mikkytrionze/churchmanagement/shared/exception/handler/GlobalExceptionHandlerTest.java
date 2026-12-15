@@ -168,10 +168,13 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void shouldHandleIllegalArgumentException() throws Exception {
-        mockMvc.perform(get("/dummy/illegal-argument"))
+        String body = mockMvc.perform(get("/dummy/illegal-argument"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("illegal"))
-                .andExpect(jsonPath("$.status").value(HttpStatus.BAD_REQUEST.value()));
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Request is malformed"))
+                .andExpect(jsonPath("$.status").value(HttpStatus.BAD_REQUEST.value()))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(body.contains("\"message\":\"illegal\""), "raw exception text must not leak");
     }
 
     @Test

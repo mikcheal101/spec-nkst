@@ -267,11 +267,18 @@ class VerificationReviewBranchCloseoutStoresPart2Test {
         when(securityUtils.getCurrentUserIdOrNull()).thenReturn(901L);
         doThrow(new DataIntegrityViolationException("dup")).when(jdbcTemplate)
                 .update(any(PreparedStatementCreator.class), any(KeyHolder.class));
+        Map<String, Object> stored = storedReplay(VERIFIED,
+                PENDING_VERIFICATION,
+                "{\"reasons\":[\"The member submitted a fraudulent document set\"],"
+                        + "\"correctionSteps\":[],\"roles\":[],\"scope\":\"church:1\"}");
         when(jdbcTemplate.queryForList(anyString(), anyLong(), anyString(), anyString(),
-                anyString(), anyString())).thenReturn(List.of(storedReplay(VERIFIED,
-                        PENDING_VERIFICATION,
-                        "{\"reasons\":[\"The member submitted a fraudulent document set\"],"
-                                + "\"correctionSteps\":[],\"roles\":[],\"scope\":\"church:1\"}")));
+                anyString(), anyString())).thenAnswer(inv -> {
+            String key = inv.getArgument(5);
+            if ("k-race".equals(key)) {
+                return List.of(stored);
+            }
+            return List.of();
+        });
 
         VerificationTransitionException transition = assertThrows(
                 VerificationTransitionException.class, () -> revokes().revoke(301L, 1L, 3,
@@ -287,9 +294,20 @@ class VerificationReviewBranchCloseoutStoresPart2Test {
                 3, "short", "k-g4"));
         assertThrows(VerificationBadRequestException.class, () -> revokes().revoke(301L, 1L,
                 3, "The member submitted a fraudulent document set", " "));
-        assertThrows(VerificationTransitionException.class, () -> revokes().revoke(301L, 1L,
-                3, "The member submitted a fraudulent document set", "k-race"));
+        Map<String, Object> replayed = revokes().revoke(301L, 1L, 3,
+                "The member submitted a fraudulent document set", "k-race");
+        assertEquals(301L, replayed.get("memberId"));
+        assertEquals(1L, replayed.get("churchId"));
+        assertEquals(VERIFIED, replayed.get("priorStatus"));
+        assertEquals(PENDING_VERIFICATION, replayed.get("newStatus"));
+        assertEquals(901L, replayed.get("actor"));
+        assertEquals(MemberVerificationJson.toTimestampString(stored.get("event_at")),
+                replayed.get("effectiveTime"));
+        assertEquals("The member submitted a fraudulent document set",
+                replayed.get("reason"));
+        assertEquals(3, replayed.get("version"));
         verify(statusRepository, never()).saveAndFlush(any());
         verify(memberRepository, never()).saveAndFlush(any());
+        verify(reviewKeys, never()).record(any(), any(), any(), anyString(), anyString());
     }
 }

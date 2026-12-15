@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberProfileService;
+import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationExceptions;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationService;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationStatus;
@@ -224,11 +225,14 @@ class VerificationReviewBranchCloseoutControllersPart2Test {
     void revokeNotVerifiedAndStaleGuards() {
         when(members.findById(7L)).thenReturn(Optional.of(churchMember(7L, 1L)));
         when(statuses.findById(7L)).thenReturn(Optional.empty());
-        var missingRow = revoke.revokeVerification("1", "7", "k", revokeBody(), req);
-        assertThat(missingRow.getStatusCode().value()).isEqualTo(422);
+        when(service.revoke(eq(7L), eq(1L), eq(2), any(), eq("k"))).thenThrow(
+                new MemberVerificationExceptions.VerificationTransitionException(
+                        "pending_verification", "pending_verification"));
+        assertThatThrownBy(() -> revoke.revokeVerification("1", "7", "k", revokeBody(), req))
+                .isInstanceOf(MemberVerificationExceptions.VerificationTransitionException.class);
         when(statuses.findById(7L)).thenReturn(Optional.of(row("rejected", 2)));
-        var wrongState = revoke.revokeVerification("1", "7", "k", revokeBody(), req);
-        assertThat(wrongState.getStatusCode().value()).isEqualTo(422);
+        assertThatThrownBy(() -> revoke.revokeVerification("1", "7", "k", revokeBody(), req))
+                .isInstanceOf(MemberVerificationExceptions.VerificationTransitionException.class);
         when(statuses.findById(7L)).thenReturn(Optional.of(row("verified", 3)));
         var stale = revoke.revokeVerification("1", "7", "k", revokeBody(), req);
         assertThat(stale.getStatusCode().value()).isEqualTo(409);

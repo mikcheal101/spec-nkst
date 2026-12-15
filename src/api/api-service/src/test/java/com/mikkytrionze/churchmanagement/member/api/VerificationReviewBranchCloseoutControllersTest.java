@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
+import com.mikkytrionze.churchmanagement.member.application.service.MemberProfileService;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationService;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
@@ -28,6 +29,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Branch-closeout slice for 026 verification coercion and decisions.
@@ -230,38 +233,57 @@ class VerificationReviewBranchCloseoutControllersTest {
 
     @Test
     void resubmitSelfAllowedWhenChurchMatches() {
-        when(security.getCurrentMemberOrNull()).thenReturn(churchMember(7L, 9L));
-        when(jdbc.query(any(String.class), any(ResultSetExtractor.class), any())).thenReturn(9L);
-        when(service.statusViewOf(7L)).thenReturn(Map.of("churchId", 9L));
-        when(service.resubmitReview(eq(7L), eq(9L), any(), eq("k"))).thenReturn(Map.of("memberId", 7L, "state", "pending_verification", "version", 1, "submittedAt", "t"));
-        var res = decisions.resubmitReview("9", "7", "k", Map.of("payload", Map.of()));
-        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("self", "p", List.of()));
+        try {
+            when(security.getCurrentMemberOrNull()).thenReturn(churchMember(7L, 9L));
+            when(jdbc.query(any(String.class), any(ResultSetExtractor.class), any())).thenReturn(9L);
+            when(service.statusViewOf(7L)).thenReturn(Map.of("churchId", 9L));
+            when(service.resubmitReview(eq(7L), eq(9L), any(), eq("k"))).thenReturn(Map.of("memberId", 7L, "state", "pending_verification", "version", 1, "submittedAt", "t"));
+            var res = decisions.resubmitReview("9", "7", "k", Map.of("payload", Map.of()));
+            assertThat(res.getStatusCode().value()).isEqualTo(200);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
     void resubmitDeniedWithoutScopeOrSelf() throws Exception {
         when(service.statusViewOf(7L)).thenReturn(Map.of("churchId", 9L));
+        SecurityContextHolder.clearContext();
         when(security.getCurrentMemberOrNull()).thenReturn(null);
-        assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
-        when(security.getCurrentMemberOrNull()).thenReturn(churchMember(8L, 9L));
-        assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
-        when(security.getCurrentMemberOrNull()).thenReturn(new Member());
-        assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
-        when(security.getCurrentMemberOrNull()).thenReturn(churchMember(7L, 9L));
-        when(jdbc.query(any(String.class), any(ResultSetExtractor.class), any())).thenAnswer(inv -> {
-            ResultSet rs = mock(ResultSet.class);
-            when(rs.next()).thenReturn(false);
-            return ((ResultSetExtractor<Long>) inv.getArgument(1)).extractData(rs);
-        });
-        assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(MemberProfileService.UnauthenticatedException.class);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("user", "p", List.of()));
+        try {
+            when(security.getCurrentMemberOrNull()).thenReturn(churchMember(8L, 9L));
+            assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
+            when(security.getCurrentMemberOrNull()).thenReturn(new Member());
+            assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
+            when(security.getCurrentMemberOrNull()).thenReturn(churchMember(7L, 9L));
+            when(jdbc.query(any(String.class), any(ResultSetExtractor.class), any())).thenAnswer(inv -> {
+                ResultSet rs = mock(ResultSet.class);
+                when(rs.next()).thenReturn(false);
+                return ((ResultSetExtractor<Long>) inv.getArgument(1)).extractData(rs);
+            });
+            assertThatThrownBy(() -> decisions.resubmitReview("9", "7", "k", Map.of())).isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
     void resubmitClerkScopeSkipsSelfCheck() {
-        when(service.statusViewOf(7L)).thenReturn(Map.of("churchId", 1L));
-        when(service.resubmitReview(eq(7L), eq(1L), any(), eq("k"))).thenReturn(Map.of("memberId", 7L, "state", "pending_verification", "version", 1, "submittedAt", "t"));
-        var res = decisions.resubmitReview("1", "7", "k", null);
-        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("clerk", "p", List.of()));
+        try {
+            when(service.statusViewOf(7L)).thenReturn(Map.of("churchId", 1L));
+            when(service.resubmitReview(eq(7L), eq(1L), any(), eq("k"))).thenReturn(Map.of("memberId", 7L, "state", "pending_verification", "version", 1, "submittedAt", "t"));
+            var res = decisions.resubmitReview("1", "7", "k", null);
+            assertThat(res.getStatusCode().value()).isEqualTo(200);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

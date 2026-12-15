@@ -438,6 +438,15 @@ Work MUST follow the spec-driven flow (spec → clarify → plan → tasks → i
 
 - Each active AI squad persona MUST check its own domain standards with automated checks before marking any task complete. Domain standards include architecture, accessibility, visual polish, schema and migration safety, infrastructure and observability, red-team threat modeling, defensive controls, and automated QA coverage.
 
+**Squad security and clean-code enforcement (NON-NEGOTIABLE)**:
+
+- Each implementation task MUST receive security review and clean-code review from assigned squad personas before the task closes.
+- Security review MUST include one red-team persona and one defensive persona. Red-team MUST model threats. Red-team MUST probe IDOR, cross-church leak, privilege escalation, and fail-closed denial. Defensive MUST confirm server-side scope checks, exact denial codes, zero data leak, and zero side effects.
+- Clean-code review MUST include the owning stack principal. Backend principal MUST confirm Java standards, validation, error shape, and ceilings. Web principal MUST confirm TypeScript strictness, ESLint gates, and accessible semantics. Mobile principal MUST confirm TypeScript strictness and safe-area behavior where mobile files change.
+- Each worker MUST run the gates for its stack before it reports complete. Backend MUST run Checkstyle, SpotBugs, Semgrep, and secret scan. Web MUST run ESLint, TypeScript check, Semgrep, and secret scan. Mobile MUST run ESLint, TypeScript check, and secret scan.
+- Each worker MUST record threat notes, gate results, and ceiling checks in its report. Missing evidence blocks task closure.
+- The parent MUST reject any task report without security notes and clean-code notes. Merge MUST wait until all required personas sign off or a time-bound owner-approved exception exists.
+
 **Feature branching & spec creation (NON-NEGOTIABLE for `/speckit.specify`)**:
 
 - Every spec created using `/speckit.specify` MUST be created on a new feature branch; the command MUST NOT

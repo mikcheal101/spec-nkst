@@ -74,10 +74,12 @@ function expectFitsNarrowViewport(): void {
   const content = screen.getByTestId('member-status-content');
   expect(content).toBeDefined();
   const style = mergedStyle(content);
-  const maxWidth = style.maxWidth;
-  expect(maxWidth === undefined || maxWidth === null || maxWidth <= NARROW_VIEWPORT_WIDTH).toBe(
-    true,
-  );
+  const maxWidth: unknown = style.maxWidth;
+  const fitsNarrowViewport: boolean =
+    maxWidth === undefined ||
+    maxWidth === null ||
+    (typeof maxWidth === 'number' && maxWidth <= NARROW_VIEWPORT_WIDTH)
+  expect(fitsNarrowViewport).toBe(true);
 }
 
 describe('MemberVerificationStatus (T036, US4 member status display)', () => {
@@ -125,6 +127,27 @@ describe('MemberVerificationStatus (T036, US4 member status display)', () => {
       expect(screen.getByText(reason)).toBeTruthy();
     }
     expect(screen.queryByText(/under review/i)).toBeNull();
+    expectFitsNarrowViewport();
+  });
+
+  it('shows an explicit verified state instead of a blank view', () => {
+    render(<MemberVerificationStatus status={baseStatus({ status: 'verified' })} />);
+    expect(screen.getByTestId('member-status-content')).toBeTruthy();
+    expect(screen.getByTestId('member-status-verified')).toBeTruthy();
+    expect(screen.getByText(/verified/i)).toBeTruthy();
+    expect(screen.queryByTestId('member-status-pending')).toBeNull();
+    expect(screen.queryByTestId('member-status-rejected')).toBeNull();
+    expect(screen.queryByTestId('member-status-unknown')).toBeNull();
+    expectFitsNarrowViewport();
+  });
+
+  it('shows a safe fallback instead of a blank view for unknown statuses', () => {
+    render(<MemberVerificationStatus status={baseStatus({ status: 'onboarding_incomplete' })} />);
+    expect(screen.getByTestId('member-status-content')).toBeTruthy();
+    expect(screen.getByTestId('member-status-unknown')).toBeTruthy();
+    expect(screen.queryByTestId('member-status-pending')).toBeNull();
+    expect(screen.queryByTestId('member-status-rejected')).toBeNull();
+    expect(screen.queryByTestId('member-status-verified')).toBeNull();
     expectFitsNarrowViewport();
   });
 

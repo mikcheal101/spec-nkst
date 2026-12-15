@@ -1,10 +1,11 @@
-// T041 member status screen (US4): pending + rejected reason views.
+// T041 member status screen (US4): pending, verified, rejected reason, + unknown-fallback views.
 // FR-017: member sees verification status; rejected lists reasons verbatim.
 // FR-021: 375 px narrow-viewport layout, no horizontal scroll/clipped controls.
 // WCAG 2.1 AA: header roles, token contrast pairs, logical reading order.
 // One shared src/mobile/ codebase serves iOS and Android. Strict TS: no `any`.
 
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { VerificationStatusObject } from '../api/types';
 import { colors, radius, spacing, typography } from '../theme/tokens';
 
@@ -31,6 +32,19 @@ const PendingStatusView = () => (
   </View>
 );
 
+const VerifiedStatusView = () => (
+  <View testID="member-status-verified">
+    <Text style={styles.title} accessibilityRole="header">
+      Verification complete
+    </Text>
+    <View style={styles.verifiedBanner}>
+      <Text style={styles.verifiedText}>
+        Your profile is verified. You now have full access to member features.
+      </Text>
+    </View>
+  </View>
+);
+
 const RejectedStatusView = ({ reasons }: { reasons: readonly string[] }) => (
   <View testID="member-status-rejected">
     <Text style={styles.title} accessibilityRole="header">
@@ -49,30 +63,59 @@ const RejectedStatusView = ({ reasons }: { reasons: readonly string[] }) => (
   </View>
 );
 
+const UnknownStatusView = () => (
+  <View testID="member-status-unknown">
+    <Text style={styles.title} accessibilityRole="header">
+      Verification status unavailable
+    </Text>
+    <View style={styles.unknownBanner}>
+      <Text style={styles.unknownText}>
+        We could not determine your verification status. Please try again later.
+      </Text>
+    </View>
+  </View>
+);
+
 export const MemberVerificationStatus = ({ status }: MemberVerificationStatusProps) => {
   if (status === null) {
     return (
-      <View testID="member-status-loading" style={styles.loading} accessibilityRole="progressbar">
-        <ActivityIndicator size="large" />
-        <Text style={styles.loadingText}>Loading your verification status…</Text>
-      </View>
+      <SafeAreaView
+        testID="member-status-loading"
+        style={styles.safeArea}
+        accessibilityRole="progressbar"
+      >
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" />
+          <Text style={styles.loadingText}>Loading your verification status…</Text>
+        </View>
+      </SafeAreaView>
     );
   }
+  const isKnownStatus =
+    status.status === 'pending_verification' ||
+    status.status === 'rejected' ||
+    status.status === 'verified';
   return (
-    <ScrollView
-      testID="member-status-scroll"
-      horizontal={false}
-      contentContainerStyle={styles.scroll}
-    >
-      <View testID="member-status-content" style={styles.content}>
-        {status.status === 'pending_verification' && <PendingStatusView />}
-        {status.status === 'rejected' && <RejectedStatusView reasons={status.reasons} />}
-      </View>
-    </ScrollView>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        testID="member-status-scroll"
+        horizontal={false}
+        contentContainerStyle={styles.scroll}
+      >
+        <View testID="member-status-content" style={styles.content}>
+          {status.status === 'pending_verification' && <PendingStatusView />}
+          {status.status === 'rejected' && <RejectedStatusView reasons={status.reasons} />}
+          {status.status === 'verified' && <VerifiedStatusView />}
+          {/* Safe fallback: never render a silent blank for unexpected values. */}
+          {!isKnownStatus && <UnknownStatusView />}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.screen },
   loadingText: {
     fontSize: typography.body,
@@ -98,6 +141,18 @@ const styles = StyleSheet.create({
     padding: spacing.control,
   },
   pendingText: { fontSize: typography.body, color: colors.warning },
+  verifiedBanner: {
+    backgroundColor: colors.successBg,
+    borderRadius: radius.card,
+    padding: spacing.control,
+  },
+  verifiedText: { fontSize: typography.body, color: colors.success },
+  unknownBanner: {
+    backgroundColor: colors.infoBg,
+    borderRadius: radius.card,
+    padding: spacing.control,
+  },
+  unknownText: { fontSize: typography.body, color: colors.info },
   rejectedBanner: {
     backgroundColor: colors.destructiveBg,
     borderRadius: radius.card,

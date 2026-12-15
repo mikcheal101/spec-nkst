@@ -292,3 +292,92 @@ describe('Members creation validation and outcomes (submit)', () => {
   })
 
 });
+
+describe('creator session preservation on copy and close (US3 SC-010)', () => {
+  const creatorAccess = 'creator-access-token'
+  const creatorRefresh = 'creator-refresh-token'
+
+  beforeEach(() => {
+    localStorage.setItem('accessToken', creatorAccess)
+    localStorage.setItem('refreshToken', creatorRefresh)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    })
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('keeps the creator tokens through copy and close', async () => {
+    mockCreateAsync.mockResolvedValueOnce(issuedResponse())
+    const user = userEvent.setup()
+    render(<Members />)
+    await fillCreateForm(user)
+    submitForm()
+    expect(await screen.findByText('Temp!Passw0rd123')).toBeInTheDocument()
+    await user.click(screen.getByText('credentials.copy'))
+    expect(await screen.findByText('credentials.copied')).toBeInTheDocument()
+    await user.click(screen.getByText('credentials.dismiss'))
+    await waitFor(() => expect(screen.queryByText('Temp!Passw0rd123')).not.toBeInTheDocument())
+    expect(localStorage.getItem('accessToken')).toBe(creatorAccess)
+    expect(localStorage.getItem('refreshToken')).toBe(creatorRefresh)
+    expect(mockNavigate).not.toHaveBeenCalledWith('/login')
+  })
+
+  it('never writes the new member credential into creator storage', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    mockCreateAsync.mockResolvedValueOnce(issuedResponse())
+    const user = userEvent.setup()
+    render(<Members />)
+    await fillCreateForm(user)
+    submitForm()
+    expect(await screen.findByText('Temp!Passw0rd123')).toBeInTheDocument()
+    await user.click(screen.getByText('credentials.copy'))
+    expect(await screen.findByText('credentials.copied')).toBeInTheDocument()
+    await user.click(screen.getByText('credentials.dismiss'))
+    await waitFor(() => expect(screen.queryByText('Temp!Passw0rd123')).not.toBeInTheDocument())
+    const writes = setItem.mock.calls.map((call) => String(call[1] ?? ''))
+    expect(writes.some((value) => value.includes('Temp!Passw0rd123'))).toBe(false)
+    expect(localStorage.getItem('accessToken')).toBe(creatorAccess)
+    setItem.mockRestore()
+  })
+
+  it('keeps a 12-16px gap between the password and the copy button', async () => {
+    mockCreateAsync.mockResolvedValueOnce(issuedResponse())
+    const user = userEvent.setup()
+    render(<Members />)
+    await fillCreateForm(user)
+    submitForm()
+    expect(await screen.findByText('Temp!Passw0rd123')).toBeInTheDocument()
+    const row = screen.getByTestId('credential-password-row')
+    expect(row.className).toMatch(/gap-3|gap-4/)
+  })
+
+  it('shows a fallback instruction when the clipboard is unavailable', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    mockCreateAsync.mockResolvedValueOnce(issuedResponse())
+    render(<Members />)
+    await fillCreateForm(user)
+    submitForm()
+    expect(await screen.findByText('Temp!Passw0rd123')).toBeInTheDocument()
+    await user.click(screen.getByText('credentials.copy'))
+    expect(await screen.findByText('credentials.copyFailed')).toBeInTheDocument()
+    expect(screen.getByText('Temp!Passw0rd123')).toBeInTheDocument()
+    expect(localStorage.getItem('accessToken')).toBe(creatorAccess)
+  })
+
+  it('exposes a snapshot guard that detects creator session change', async () => {
+    const { readCreatorSession, isCreatorSessionIntact } = await import('../hooks/useAuth')
+    const before = readCreatorSession()
+    expect(before.accessToken).toBe(creatorAccess)
+    expect(before.refreshToken).toBe(creatorRefresh)
+    expect(isCreatorSessionIntact(before)).toBe(true)
+    localStorage.setItem('accessToken', 'changed')
+    expect(isCreatorSessionIntact(before)).toBe(false)
+    localStorage.setItem('accessToken', creatorAccess)
+    expect(isCreatorSessionIntact(before)).toBe(true)
+  })
+});

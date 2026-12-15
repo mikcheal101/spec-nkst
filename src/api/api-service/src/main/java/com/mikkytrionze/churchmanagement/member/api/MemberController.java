@@ -5,8 +5,11 @@ import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.CredentialStatusResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberCreateResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
+import com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator;
 import com.mikkytrionze.churchmanagement.member.domain.service.MemberService;
+import com.mikkytrionze.churchmanagement.shared.dto.response.ErrorResponse;
 import com.mikkytrionze.churchmanagement.shared.util.Constants;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -92,9 +101,37 @@ public class MemberController {
     @PreAuthorize("@perm.has(authentication, 'MEMBERS', 'CREATE')")
     public ResponseEntity<MemberCreateResponse> createMember(@Valid @RequestBody MemberRequest request) {
         log.info("Creating member in church scope: {}", request.getChurchId());
+        Map<String, String> contactErrors =
+                MemberContactValidator.validateForCreate(request.getTel(), request.getEmailAddress());
+        if (!contactErrors.isEmpty()) {
+            throw new MemberContactValidator.ValidationException(contactErrors);
+        }
+        request.setEmailAddress(MemberContactValidator.normalizeEmailToNull(request.getEmailAddress()));
         MemberCreateResponse response = memberService.saveMember(request);
         log.info("Created member with id: {}", response.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /** Phone-first contact failure: 422 with field errors. Zero side effects. */
+    @ExceptionHandler(MemberContactValidator.ValidationException.class)
+    public ResponseEntity<ErrorResponse> handleContactValidation(
+            MemberContactValidator.ValidationException ex, HttpServletRequest servletRequest) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("fieldErrors", ex.getFieldErrors().entrySet().stream()
+                .map(error -> Map.of("field", error.getKey(), "message", String.valueOf(error.getValue())))
+                .collect(Collectors.toList()));
+        String correlationId = UUID.randomUUID().toString();
+        ErrorResponse body = ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(HttpStatus.UNPROCESSABLE_ENTITY.value())
+                .error(HttpStatus.UNPROCESSABLE_ENTITY.getReasonPhrase())
+                .code("VALIDATION_ERROR")
+                .message("Request validation failed")
+                .path(servletRequest.getRequestURI())
+                .correlationId(correlationId)
+                .details(details)
+                .build();
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(body);
     }
 
     @PostMapping("/guests")

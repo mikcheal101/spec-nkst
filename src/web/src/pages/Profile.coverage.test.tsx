@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import Profile from './Profile'
+import { ApiError } from '../shared/utils/error'
 
 const mockUpdate = vi.fn()
 const mockChangePw = vi.fn()
@@ -9,14 +10,23 @@ const mockUpdateCtx = vi.fn()
 const mockStepUp = vi.fn()
 
 let profileState: any = { data: { firstName: 'A', lastName: 'B', middleName: '', email: 'a@b.com', phoneNumber: '1234567', username: 'u' }, isLoading: false, isError: false, error: null, refetch: mockRefetch }
+let mockUser: any = { username: 'u', phoneNumber: '1234567', roles: ['USER'] }
+let statusState: any = { data: undefined, isLoading: false }
 let updatePending = false
 let changePwPending = false
 
-vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { username: 'u', phoneNumber: '1234567', roles: ['USER'] }, updateProfileContext: mockUpdateCtx }) }))
+vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser, updateProfileContext: mockUpdateCtx }) }))
 vi.mock('../hooks/useAuth', () => ({
   useProfile: () => profileState,
   useUpdateProfile: () => ({ mutateAsync: mockUpdate, isPending: updatePending }),
   useChangePassword: () => ({ mutateAsync: mockChangePw, isPending: changePwPending }),
+}))
+vi.mock('../hooks/useSecurityState', () => ({
+  useOnboardingStatus: () => statusState,
+  useUpdateOnboardingProfile: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}))
+vi.mock('react-router-dom', () => ({
+  Link: ({ to, children }: any) => <a href={to}>{children}</a>,
 }))
 vi.mock('../services/api', () => ({ authApi: { stepUp: (...a: any[]) => mockStepUp(...a) } }))
 vi.mock('../shared/utils/swal', () => ({ showSuccessToast: vi.fn(), showErrorToast: vi.fn() }))
@@ -27,6 +37,8 @@ import { showErrorToast, showSuccessToast } from '../shared/utils/swal'
 beforeEach(() => {
   vi.clearAllMocks()
   profileState = { data: { firstName: 'A', lastName: 'B', middleName: '', email: 'a@b.com', phoneNumber: '1234567', username: 'u' }, isLoading: false, isError: false, error: null, refetch: mockRefetch }
+  mockUser = { username: 'u', phoneNumber: '1234567', roles: ['USER'] }
+  statusState = { data: undefined, isLoading: false }
   updatePending = false; changePwPending = false
 })
 
@@ -116,5 +128,57 @@ describe('Profile extra coverage', () => {
     fireEvent.change(inputs[3], { target: { value: 'stepup' } })
     fireEvent.submit(inputs[0].closest('form')!)
     await waitFor(() => expect(showErrorToast).toHaveBeenCalled())
+  })
+})
+
+describe('US1 loader settle states', () => {
+  const loadedProfile = () => ({
+    data: { firstName: 'A', lastName: 'B', middleName: '', email: 'a@b.com', phoneNumber: '1234567', username: 'u' },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: mockRefetch,
+  })
+
+  const accountUser = () => ({
+    username: 'u',
+    phoneNumber: '1234567',
+    roles: ['SUPER_ADMIN'],
+    securityState: { mustChangePassword: false, onboardingRequired: false, onboardingMissing: [] },
+    securityStateGated: false,
+    mustChangePassword: false,
+  })
+
+  it('binds the personal loader to the main request and settles with zero spinners', async () => {
+    profileState = { data: undefined, isLoading: true, isError: false, error: null, refetch: mockRefetch }
+    const { rerender } = render(<Profile />)
+    expect(await screen.findByTestId('profile-personal-loader')).toBeInTheDocument()
+    profileState = loadedProfile()
+    rerender(<Profile />)
+    await waitFor(() => expect(screen.queryByTestId('profile-personal-loader')).not.toBeInTheDocument())
+    expect(screen.getByDisplayValue('A')).toBeInTheDocument()
+    expect(document.querySelectorAll('.spinner').length).toBe(0)
+  })
+
+  it('binds the account loader to the secondary request and settles to a neutral fallback on denial', async () => {
+    mockUser = accountUser()
+    statusState = { data: undefined, isLoading: true }
+    const { rerender } = render(<Profile />)
+    expect(await screen.findByTestId('account-profile-loader')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('A')).toBeInTheDocument()
+    statusState = { data: undefined, isLoading: false, isError: true, error: new ApiError('denied', { status: 403 }) }
+    rerender(<Profile />)
+    await waitFor(() => expect(screen.queryByTestId('account-profile-loader')).not.toBeInTheDocument())
+    expect(await screen.findByTestId('account-profile-unavailable')).toBeInTheDocument()
+    expect(screen.queryByTestId('profile-access-denied')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('.spinner').length).toBe(0)
+  })
+
+  it('binds form pending state to the save request only', async () => {
+    updatePending = true
+    render(<Profile />)
+    const form = await screen.findByTestId('profile-personal-form')
+    expect(form).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByTestId('profile-save')).toBeDisabled()
   })
 })

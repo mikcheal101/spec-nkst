@@ -24,7 +24,7 @@ import {
   PlusIcon,
   MapPinIcon,
   UsersIcon,
-  FacebookBrandIcon,
+  ChurchIcon,
   PagingFirstIcon,
   PagingPrevIcon,
   PagingNextIcon,
@@ -445,7 +445,7 @@ export default function Churches() {
       {!isLoading && churches.length === 0 && (
         <div className="text-center px-4 py-16 text-ink-muted text-sm">
           <div className="w-12 h-12 rounded-full bg-page mx-auto mt-0 mb-3 flex items-center justify-center text-ink-muted">
-            <FacebookBrandIcon size={16} />
+            <ChurchIcon size={16} />
           </div>
           {query ? 'No churches match your search' : 'No churches found'}
         </div>
@@ -466,7 +466,7 @@ export default function Churches() {
                     if (node) churchCardRefs.current.set(church.id, node)
                     else churchCardRefs.current.delete(church.id)
                   }}
-                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} bg-surface border border-line rounded-card px-4.5 py-4 cursor-pointer transition-card duration-200 min-w-0 max-w-full overflow-hidden`}
+                  className={`${church.id === highlightedChurchId ? 'church-card church-card--highlight' : 'church-card'} card-no-ring bg-surface border border-line rounded-card px-4.5 py-4 cursor-pointer transition-card duration-200 min-w-0 max-w-full overflow-hidden`}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.08)'
                     e.currentTarget.style.transform = 'translateY(-2px)'
@@ -592,7 +592,7 @@ export default function Churches() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 border-b border-line px-6 py-4 mf-header">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong"><FacebookBrandIcon size={16} /></div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent-strong mf-dialog-church-icon"><ChurchIcon size={16} /></div>
               <div className="text-sm text-ink-secondary">
                 <h3 className="text-lg font-semibold text-ink">{editTarget ? 'Edit Church' : t('churches.createChurch')}</h3>
                 <p className="text-xs text-ink-muted">{editTarget ? 'Update church information' : 'Add a new church to the system'}</p>
@@ -602,12 +602,12 @@ export default function Churches() {
             <form className="mf-form flex min-h-0 flex-1 flex-col" onSubmit={handleSubmit} noValidate>
               <div className="mf-body min-w-0 flex-1 overflow-y-auto px-6 py-5">
                 <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-                  <h4 className="text-base font-semibold text-ink"><FacebookBrandIcon size={16} /> Church Details</h4>
+                  <h4 className="mf-dialog-church-title flex items-center gap-2 text-base font-semibold text-ink"><ChurchIcon size={16} /> <span>Church Details</span></h4>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5 mf-field">
                       <label className="text-sm font-medium text-ink mf-label" htmlFor="church-name-input">{t('churches.name')} <span className="text-danger">*</span></label>
                       <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><FacebookBrandIcon size={16} /></span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted flex pointer-events-none"><ChurchIcon size={16} /></span>
                         <input
                           id="church-name-input"
                           className={`w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input pl-9${formErrors.name ? ' mf-input-invalid' : ''}`}

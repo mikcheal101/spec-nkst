@@ -96,6 +96,19 @@ class ChurchAdminEventOutboxTest {
     }
 
     @Test
+    void dispatch_treatsNullAttemptsAsZero() {
+        ChurchAdminOutboxEvent row = claimedRow(Status.PENDING, 0, "worker-1");
+        row.setAttempts(null);
+        when(lease.claim(eq(55L), any(Instant.class), any(Instant.class), anyString())).thenReturn(row);
+
+        outbox.dispatch(55L);
+
+        verify(eventPublisher).publishChurchAdminUpdated(any(ChurchAdminUpdatedEvent.class));
+        verify(lease).finalize(eq(55L), eq("worker-1"), eq(Status.SENT), eq(0), eq(null), any(Instant.class));
+        assertEquals(0, count(ChurchAdminEventOutbox.METRIC_STALE_RECLAIMED));
+    }
+
+    @Test
     void dispatch_whenClaimIsLostDoesNotPublishAndRecordsConflict() {
         when(lease.claim(eq(55L), any(Instant.class), any(Instant.class), anyString())).thenReturn(null);
 

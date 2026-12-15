@@ -28,7 +28,7 @@ export function CollapsibleCard({ title, count, defaultOpen = false, onAdd, card
   const [open, setOpen] = useState(defaultOpen)
   const panelId = useId()
   return (
-    <section className={`min-w-0 max-w-full rounded-card border border-line bg-surface shadow-card cd-card ${cardClass}`}>
+    <section className={`card-no-ring min-w-0 max-w-full rounded-card border border-line bg-surface shadow-card cd-card ${cardClass}`}>
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4 cd-card-header">
         <h2 className="text-base font-semibold text-ink cd-card-title">
           <button type="button" className="flex items-center gap-2" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
@@ -50,9 +50,11 @@ export function CollapsibleCard({ title, count, defaultOpen = false, onAdd, card
 function SearchField({ query, onQuery, placeholder }: { query: string; onQuery: (v: string) => void; placeholder: string }) {
   return (
     <div className="relative st-search mb-4">
-      <SearchIcon size={16} />
-      <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-3 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder} />
-      {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => onQuery('')} tabIndex={-1}><XIcon size={14} /></button>}
+      <span data-testid="search-icon" className="pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 text-ink-muted">
+        <SearchIcon size={16} />
+      </span>
+      <input className="w-full rounded-md border border-line-strong bg-surface py-2 pl-9 pr-8 text-sm st-search-input" type="text" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder} />
+      {query && <button aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted st-search-clear" onClick={() => onQuery('')}><XIcon size={14} /></button>}
     </div>
   )
 }
@@ -85,7 +87,7 @@ function TableBody<T extends Record<string, any>>({ paged, columns, actions }: {
           {columns.map((col) => <td key={col.key} className="break-words text-left">{col.render ? col.render(item) : String(item[col.key] ?? '—')}</td>)}
           {actions && (
             <td className="w-24 text-right">
-              <div className="flex items-center gap-1">
+              <div className="cd-row-actions flex items-center justify-end gap-1">
                 {actions.map((a) => (
                   <button key={a.label} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink" onClick={() => a.onClick(item)} title={a.label}>
                     {a.icon}

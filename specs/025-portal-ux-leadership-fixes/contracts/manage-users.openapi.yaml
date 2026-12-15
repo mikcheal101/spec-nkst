@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: Manage Users Contract
+  version: 1.0.0
+  description: Role, status, and credential control on Settings Manage Users. Direct Permissions absent. Routes and methods verified against auth-service UserGovernanceController. ASD-STE100.
+paths:
+  /api/v1/users/{id}/roles/{role}:
+    post:
+      summary: Assign role from dropdown
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Role enum value (for example PASTOR). Real route takes the role as a path segment, not a body field.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stepUpToken:
+                  type: string
+                  description: Optional step-up token for protected targets.
+      responses:
+        '204':
+          description: Role saved with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
+    delete:
+      summary: Revoke role from dropdown
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Role enum value (for example PASTOR). Real route takes the role as a path segment, not a body field.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stepUpToken:
+                  type: string
+                  description: Optional step-up token for protected targets.
+      responses:
+        '204':
+          description: Role revoked with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
+  /api/v1/users/{id}/status:
+    patch:
+      summary: Disable or enable account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - ACTIVE
+                    - DISABLED
+                stepUpToken:
+                  type: string
+                  description: Optional step-up token for protected targets.
+      responses:
+        '204':
+          description: Status changed with confirm and result feedback.
+        '403':
+          description: No authority. Exact error. Zero side effects.
+  /api/v1/users/{id}/credential/reset:
+    post:
+      summary: Reset credentials with rate limit
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reset done. Non-disclosing result. Admin session preserved.
+        '429':
+          description: Rate limited. Retry-After set. No state change.
+        '403':
+          description: No authority. Exact error. Zero side effects.

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
+import en from '../shared/i18n/en.json'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
@@ -67,10 +68,9 @@ vi.mock('../hooks/useAuth', () => ({
   useAssignRole: vi.fn(),
   useRevokeRole: vi.fn(),
   useSetUserStatus: vi.fn(),
-  useSetDirectPermissions: vi.fn(),
 }))
 vi.mock('../hooks/useSecurityState', () => ({
-  useResetUserCredential: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useResetUserCredential: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 vi.mock('../hooks/useConfig', () => ({
   useConfig: vi.fn(),
@@ -81,8 +81,9 @@ vi.mock('../hooks/useConfig', () => ({
 
 import Settings from './Settings'
 import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
-import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus, useSetDirectPermissions } from '../hooks/useAuth'
+import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus } from '../hooks/useAuth'
 import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
+import { useResetUserCredential } from '../hooks/useSecurityState'
 
 const defaultRoles = [
   { id: 1, name: 'ADMIN', description: 'Administrator', permissions: ['CAN_READ_MEMBERS', 'CAN_UPDATE_MEMBERS'] },
@@ -107,7 +108,6 @@ beforeEach(() => {
   vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
-  vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useConfig).mockReturnValue({ data: { churchName: 'Test Church', churchAddress: '123 St', defaultCurrency: 'NGN' }, isLoading: false } as any)
   vi.mocked(useUpdateConfig).mockReturnValue({ mutate: mockMutate, mutateAsync: mockMutateAsync, isPending: false } as any)
   vi.mocked(useSystemConfigurations).mockReturnValue({ data: [], isLoading: false, error: null } as any)
@@ -933,44 +933,257 @@ describe('Settings', () => {
     }
   })
 
-  it('shows direct permissions control for authorized governance users', async () => {
+  it('shows helper text that explains role, status, and credential control purpose', async () => {
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    expect(screen.getByText('Direct Permissions')).toBeInTheDocument()
+    expect(screen.getByText('settings.manageUsersHint')).toBeInTheDocument()
   })
 
-  it('denies direct permission changes when policy is disabled with audited messaging', async () => {
+  it('assigns a role from the dropdown and shows result feedback', async () => {
+    const assignMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    expect(showErrorToast).toHaveBeenCalledWith(expect.stringMatching(/disabled by policy/i))
+    const select = screen.getByLabelText(/assign role to admin/i) as HTMLSelectElement
+    await user.selectOptions(select, 'PASTOR')
+    await waitFor(() => expect(assignMutate).toHaveBeenCalledWith(expect.objectContaining({ roleId: 'PASTOR' })))
+    expect(showSuccessToast).toHaveBeenCalledWith('Role assigned')
   })
 
-  it('submits direct permissions when policy is enabled and shows audited success', async () => {
-    vi.mocked(useSystemConfigurations).mockReturnValue({ data: [{ configKey: 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED', configValue: 'true' }], isLoading: false, error: null } as any)
-    const directMutate = vi.fn().mockResolvedValue(undefined)
-    vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: directMutate, isPending: false } as any)
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('members:read, members:update')
+  it('asks for confirm before disable and shows result feedback', async () => {
+    const statusMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: statusMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    await waitFor(() => expect(directMutate).toHaveBeenCalledWith(expect.objectContaining({ policyEnabled: true })))
-    expect(showSuccessToast).toHaveBeenCalledWith(expect.stringMatching(/audited/i))
-    promptSpy.mockRestore()
+    await user.click(screen.getByText('Disable'))
+    expect(confirmSpy).toHaveBeenCalledWith('settings.confirmDisableAccount')
+    await waitFor(() => expect(statusMutate).toHaveBeenCalledWith(expect.objectContaining({ status: 'DISABLED' })))
+    expect(showSuccessToast).toHaveBeenCalledWith(expect.stringMatching(/disabled/i))
+    confirmSpy.mockRestore()
   })
 
-  it('shows clear audited denial message when direct permission API denies request', async () => {
-    vi.mocked(useSystemConfigurations).mockReturnValue({ data: [{ configKey: 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED', configValue: 'true' }], isLoading: false, error: null } as any)
-    const directMutate = vi.fn().mockRejectedValue(new Error('403 Forbidden'))
-    vi.mocked(useSetDirectPermissions).mockReturnValue({ mutateAsync: directMutate, isPending: false } as any)
-    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('MEMBERS:READ')
+  it('cancels disable when confirm is dismissed', async () => {
+    const statusMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: statusMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
-    await user.click(screen.getByText('Direct Permissions'))
-    await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(expect.stringMatching(/denied\/audited/i)))
-    promptSpy.mockRestore()
+    await user.click(screen.getByText('Disable'))
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(statusMutate).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
   })
+
+  it('asks for confirm before credential reset and shows result feedback', async () => {
+    const resetMutate = vi.fn().mockResolvedValue({ username: 'admin', temporaryPassword: 'Temp123!', expiresAt: '2026-12-15T00:00:00Z' })
+    vi.mocked(useResetUserCredential).mockReturnValue({ mutateAsync: resetMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('Reset Credential'))
+    expect(confirmSpy).toHaveBeenCalledWith('settings.confirmResetCredential')
+    await waitFor(() => expect(resetMutate).toHaveBeenCalled())
+    expect(showSuccessToast).toHaveBeenCalledWith('Credential reset')
+    confirmSpy.mockRestore()
+  })
+
+  it('asks for confirm before revoke and revokes on accept', async () => {
+    const revokeMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: revokeMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByRole('button', { name: 'Revoke ADMIN' }))
+    expect(confirmSpy).toHaveBeenCalledWith('settings.confirmRevokeRole')
+    await waitFor(() => expect(revokeMutate).toHaveBeenCalledWith(expect.objectContaining({ roleId: 'ADMIN' })))
+    expect(showSuccessToast).toHaveBeenCalledWith('Role revoked')
+    confirmSpy.mockRestore()
+  })
+
+  it('cancels revoke when confirm is dismissed', async () => {
+    const revokeMutate = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: revokeMutate, isPending: false } as any)
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByRole('button', { name: 'Revoke ADMIN' }))
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(revokeMutate).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
+  })
+
+  it('shows zero Direct Permissions controls on the row', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.queryByRole('button', { name: /direct permissions/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Direct Permissions')).not.toBeInTheDocument()
+  })
+
+  describe('UsersPanel least-privilege action gates', () => {
+    async function openUsersPanel() {
+      const user = userEvent.setup()
+      render(<Settings />)
+      await user.click(screen.getByText('settings.manageUsers'))
+    }
+
+    it('SETTINGS:UPDATE-only viewer sees the panel with all action controls disabled', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_SETTINGS']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/Assign role to admin/i)).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).toBeDisabled()
+    })
+
+    it('ROLES:UPDATE-only user can assign and revoke but not change status or credentials', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_ROLES']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/Assign role to admin/i)).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).toBeDisabled()
+    })
+
+    it('full-permission user keeps every action control enabled', async () => {
+      await openUsersPanel()
+      expect(screen.getByLabelText(/Assign role to admin/i)).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Revoke ADMIN' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Disable' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Reset Credential' })).not.toBeDisabled()
+    })
+  })
+
+  describe('ASD-STE100 Add-user per-action gates', () => {
+    it('queued step-up action re-checks the gate and never calls the mutation when revoked', async () => {
+      vi.mocked(useUsers).mockReturnValue({
+        data: [{ id: 'u9', username: 'boss', roles: ['SUPER_ADMIN'], status: 'ACTIVE', permissions: [], churchId: '1' }],
+        isLoading: false, error: null,
+      } as any)
+      const statusMutate = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: statusMutate, isPending: false } as any)
+      const { authApi } = await import('../services/api')
+      const stepUpSpy = vi.spyOn(authApi, 'stepUp').mockResolvedValue({ data: { stepUpToken: 'tok' }, error: null } as any)
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+      try {
+        const user = userEvent.setup()
+        render(<Settings />)
+        await user.click(screen.getByText('settings.manageUsers'))
+        await user.click(screen.getByRole('button', { name: 'Disable' }))
+        // Protected SUPER_ADMIN target queues step-up instead of mutating directly.
+        expect(statusMutate).not.toHaveBeenCalled()
+        expect(screen.getByText('Step-up Confirmation')).toBeInTheDocument()
+        // Permissions are revoked before the step-up confirm completes.
+        mockAuthUser.permissions = ['CAN_UPDATE_SETTINGS']
+        const passwordInput = document.querySelector('#settings-step-up-password') as HTMLInputElement
+        await user.type(passwordInput, 'correct-horse')
+        await user.click(screen.getByRole('button', { name: 'Confirm' }))
+        await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith('Not authorized'))
+        expect(statusMutate).not.toHaveBeenCalled()
+      } finally {
+        confirmSpy.mockRestore()
+        stepUpSpy.mockRestore()
+      }
+    })
+
+    async function openUsersPanel() {
+      const user = userEvent.setup()
+      render(<Settings />)
+      await user.click(screen.getByText('settings.manageUsers'))
+      return user
+    }
+
+    it('SETTINGS-only user sees Add unavailable', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_SETTINGS']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.queryByText('settings.addUser')).not.toBeInTheDocument()
+    })
+
+    it('ROLES-only user is blocked from creating accounts', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_ROLES']
+      await openUsersPanel()
+      expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+      expect(screen.queryByText('settings.addUser')).not.toBeInTheDocument()
+    })
+
+    it('USERS-only submit with a picked role does not call assignRoleMut', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+      const registerMutate = vi.fn().mockResolvedValue({ id: 'new-id', username: 'newuser' })
+      const assignMutate = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(useRegister).mockReturnValue({ mutateAsync: registerMutate, isPending: false } as any)
+      vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
+      const user = await openUsersPanel()
+      await user.click(screen.getByText('settings.addUser'))
+      const usernameInput = document.querySelector('#settings-new-username') as HTMLInputElement
+      await user.type(usernameInput, 'newuser')
+      const roleSelect = document.querySelector('#settings-new-role') as HTMLSelectElement
+      fireEvent.change(roleSelect, { target: { value: 'PASTOR' } })
+      await user.click(screen.getByText('Save'))
+      await waitFor(() => expect(registerMutate).toHaveBeenCalled())
+      await waitFor(() => expect(showSuccessToast).toHaveBeenCalledWith('User created'))
+      expect(assignMutate).not.toHaveBeenCalled()
+    })
+
+    it('USERS-only user sees the Add-dialog role picker disabled', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+      const user = await openUsersPanel()
+      await user.click(screen.getByText('settings.addUser'))
+      expect(document.querySelector('#settings-new-role')).toBeDisabled()
+    })
+
+    it('assign handler invoked with gate false never calls the mutation', async () => {
+      mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+      const assignMutate = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
+      await openUsersPanel()
+      const select = screen.getByLabelText(/assign role to admin/i) as HTMLSelectElement
+      fireEvent.change(select, { target: { value: 'PASTOR' } })
+      await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith('Not authorized'))
+      expect(assignMutate).not.toHaveBeenCalled()
+    })
+
+    it('audit tab with only CAN_READ_SETTINGS shows the logs table and calls auditApi.list', async () => {
+      const { auditApi } = await import('../services/api')
+      ;(auditApi.list as any).mockResolvedValue({
+        data: [{ id: 1, action: 'USER_CREATED', actorUsername: 'admin', outcome: 'SUCCESS', occurredAt: '2026-01-01T00:00:00Z', resourceType: 'USER', resourceId: 'u1', correlationId: 'c1' }],
+      })
+      mockAuthUser.permissions = ['CAN_READ_SETTINGS']
+      const user = userEvent.setup()
+      render(<Settings />)
+      await user.click(screen.getByText('Audit Logs'))
+      await waitFor(() => expect(auditApi.list).toHaveBeenCalled())
+      expect(screen.getByText('USER_CREATED')).toBeInTheDocument()
+    })
+  })
+
+describe('Settings i18n bundle wiring (T092)', () => {
+  it('maps the manage-users hint key to identical English', () => {
+    expect(en.settings.manageUsersHint).toBe('Manage user roles, account status, and credential resets here.')
+  })
+
+  it('maps the disable/enable confirm keys to identical English', () => {
+    expect(en.settings.confirmDisableAccount).toBe('Disable this account? The user cannot sign in until re-enabled.')
+    expect(en.settings.confirmEnableAccount).toBe('Enable this account? The user can sign in again.')
+  })
+
+  it('maps the reset/revoke confirm keys to identical English', () => {
+    expect(en.settings.confirmResetCredential).toBe('Reset credentials for this user? The old credential stops working at once.')
+    expect(en.settings.confirmRevokeRole).toBe('Revoke this role from the user? The user loses this role at once.')
+  })
+
+  it('maps the Add-dialog role strings to identical English', () => {
+    expect(en.settings.roleAssignSeparate).toBe('Role must be assigned separately')
+    expect(en.settings.noRoleAssignPermission).toBe('No permission to assign roles')
+  })
+})

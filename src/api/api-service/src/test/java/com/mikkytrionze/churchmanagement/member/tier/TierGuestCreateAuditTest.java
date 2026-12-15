@@ -59,7 +59,8 @@ class TierGuestCreateAuditTest {
         String admin = MemberTierFixtures.bearer(
                 jwtUtil, "admin-gc", MemberTierFixtures.adminClaims(1L));
         String correlationId = "gc-" + UUID.randomUUID();
-        String tel = "+234809" + UUID.randomUUID().toString().substring(0, 8).replace("-", "0");
+        String tel = "+234809" + UUID.randomUUID().toString().substring(0, 8).replace("-", "0")
+                .replaceAll("[a-f]", "2");
 
         mockMvc.perform(post(GUEST_CREATE_URL)
                         .header("Authorization", admin)

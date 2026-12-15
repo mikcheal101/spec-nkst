@@ -9,6 +9,7 @@ export function isAccessDeniedError(err: unknown): boolean {
   return status === 403 || status === 404
 }
 
+// Fail-closed denial for the main gate only. Shows exact copy with no retry and no data.
 export default function AccessDeniedPanel() {
   const { t } = useTranslation()
   return (

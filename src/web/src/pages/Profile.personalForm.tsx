@@ -6,7 +6,7 @@ import { useUpdateProfile } from '../hooks/useAuth'
 import type { ProfileUpdateRequest, ProfileResponse } from '../services/api'
 import { normalizeProfileUpdateRequest, validateProfileUpdate } from '../shared/utils/profile'
 import { UserIcon, MailIcon, PhoneIcon, LockIcon } from '../components/icons'
-import { InputWrap } from './Profile.fields'
+import { InputWrap, ClearFieldButton } from './Profile.fields'
 
 // Editable personal-info state synced from the loaded profile.
 function usePersonalForm(profile: ProfileResponse | undefined, phone: string) {
@@ -22,16 +22,18 @@ function usePersonalForm(profile: ProfileResponse | undefined, phone: string) {
   return { form, setForm, dirty, setDirty, fieldErrors, setFieldErrors }
 }
 
-// One labeled personal-info row with an aligned icon.
-function PersonalField({ id, name, label, type, value, invalid, icon, onChange }: {
+// One labeled personal-info row with an aligned icon and a trailing clear button.
+function PersonalField({ id, name, label, type, value, invalid, icon, onChange, onClear }: {
   id: string; name: string; label: string; type?: string; value: string;
   invalid?: boolean; icon: React.ReactNode; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClear?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id}>{label}</label>
       <InputWrap icon={icon}>
-        <input id={id} name={name} type={type || 'text'} value={value} onChange={onChange} aria-invalid={invalid || undefined} className="pl-9 w-full" />
+        <input id={id} name={name} type={type || 'text'} value={value} onChange={onChange} aria-invalid={invalid || undefined} className="pl-9 pr-9 w-full" />
+        {onClear && <ClearFieldButton fieldName={label} hasValue={Boolean(value)} onClear={onClear} />}
       </InputWrap>
     </div>
   )
@@ -93,21 +95,22 @@ function usePersonalSave(form: ProfileUpdateRequest) {
 }
 
 // Editable name, contact, and username rows for the personal-info form.
-function PersonalFields({ form, fieldErrors, username, onChange }: {
+function PersonalFields({ form, fieldErrors, username, onChange, onClearField }: {
   form: ProfileUpdateRequest; fieldErrors: Record<string, string>; username: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClearField: (name: string) => void;
 }) {
   const { t } = useTranslation()
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <PersonalField id="profile-first-name" name="firstName" label={t('members.firstName')} value={form.firstName} icon={<UserIcon size={16} />} onChange={onChange} />
-        <PersonalField id="profile-last-name" name="lastName" label={t('members.lastName')} value={form.lastName} icon={<UserIcon size={16} />} onChange={onChange} />
+        <PersonalField id="profile-first-name" name="firstName" label={t('members.firstName')} value={form.firstName} icon={<UserIcon size={16} />} onChange={onChange} onClear={() => onClearField('firstName')} />
+        <PersonalField id="profile-last-name" name="lastName" label={t('members.lastName')} value={form.lastName} icon={<UserIcon size={16} />} onChange={onChange} onClear={() => onClearField('lastName')} />
       </div>
-      <PersonalField id="profile-middle-name" name="middleName" label={t('members.middleName')} value={form.middleName || ''} icon={<UserIcon size={16} />} onChange={onChange} />
-      <PersonalField id="profile-email" name="emailAddress" label={t('members.email')} type="email" value={form.emailAddress || ''} invalid={!!fieldErrors.emailAddress} icon={<MailIcon size={16} />} onChange={onChange} />
+      <PersonalField id="profile-middle-name" name="middleName" label={t('members.middleName')} value={form.middleName || ''} icon={<UserIcon size={16} />} onChange={onChange} onClear={() => onClearField('middleName')} />
+      <PersonalField id="profile-email" name="emailAddress" label={t('members.email')} type="email" value={form.emailAddress || ''} invalid={!!fieldErrors.emailAddress} icon={<MailIcon size={16} />} onChange={onChange} onClear={() => onClearField('emailAddress')} />
       {fieldErrors.emailAddress && <div className="form-error text-xs font-medium text-danger" role="alert">{fieldErrors.emailAddress}</div>}
-      <PersonalField id="profile-phone" name="tel" label={t('auth.phoneNumber')} value={form.tel} invalid={!!fieldErrors.tel} icon={<PhoneIcon size={16} />} onChange={onChange} />
+      <PersonalField id="profile-phone" name="tel" label={t('auth.phoneNumber')} value={form.tel} invalid={!!fieldErrors.tel} icon={<PhoneIcon size={16} />} onChange={onChange} onClear={() => onClearField('tel')} />
       {fieldErrors.tel && <div className="form-error text-xs font-medium text-danger" role="alert">{fieldErrors.tel}</div>}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="profile-username">{t('auth.username')}</label>
@@ -119,7 +122,7 @@ function PersonalFields({ form, fieldErrors, username, onChange }: {
   )
 }
 
-// Personal-info tab form. Handles validation, save, and refresh retry.
+// Personal-info tab form. Handles validation, save, and refresh retry. Save pending binds to the save request only.
 export default function PersonalForm({ profile, refetch }: { profile: ProfileResponse | undefined; refetch: () => void }) {
   const { user } = useAuth()
   const { form, setForm, dirty, setDirty, fieldErrors, setFieldErrors } = usePersonalForm(profile, user?.phoneNumber || '')
@@ -133,6 +136,11 @@ export default function PersonalForm({ profile, refetch }: { profile: ProfileRes
       setFieldErrors(copy)
     }
   }
+  const handleClearField = (name: string) => {
+    setForm({ ...form, [name]: '' })
+    setDirty(true)
+    if (fieldErrors[name]) setFieldErrors(Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => k !== name)))
+  }
   const handleCancel = () => {
     setDirty(false)
     setFieldErrors({})
@@ -140,8 +148,8 @@ export default function PersonalForm({ profile, refetch }: { profile: ProfileRes
     setForm({ firstName: profile?.firstName || '', lastName: profile?.lastName || '', middleName: profile?.middleName || '', tel: profile?.phoneNumber || user?.phoneNumber || '', emailAddress: profile?.email || '' })
   }
   return (
-    <form onSubmit={(e) => void handleSave(e, setFieldErrors, setDirty)} noValidate>
-      <PersonalFields form={form} fieldErrors={fieldErrors} username={user?.username || profile?.username || ''} onChange={handleChange} />
+    <form onSubmit={(e) => void handleSave(e, setFieldErrors, setDirty)} noValidate data-testid="profile-personal-form" aria-busy={updateMut.isPending || undefined}>
+      <PersonalFields form={form} fieldErrors={fieldErrors} username={user?.username || profile?.username || ''} onChange={handleChange} onClearField={handleClearField} />
       <RefreshNotice warning={refreshWarning} onRetry={() => { setRefreshWarning(null); void refetch() }} />
       <PersonalActions pending={updateMut.isPending} dirty={dirty} onCancel={handleCancel} />
     </form>

@@ -116,6 +116,7 @@
       "firstNameRequired": "First name is required.",
       "lastNameRequired": "Last name is required.",
       "phoneRequired": "Phone number is required.",
+      "phoneInvalid": "Enter a valid phone number: 7 to 15 digits with optional leading plus.",
       "successIssued": "{{name}} was added. Temporary credentials were issued.",
       "credentialPending": "{{name}} was added, but credentials are still being provisioned.",
       "credentialFailed": "{{name}} was added, but credentials could not be issued.",
@@ -194,7 +195,20 @@
     "churchName": "Church Name",
     "churchAddress": "Church Address",
     "defaultCurrency": "Default Currency",
-    "saveConfig": "Save Configuration"
+    "saveConfig": "Save Configuration",
+    "manageUsersHint": "Manage user roles, account status, and credential resets here.",
+    "confirmResetCredential": "Reset credentials for this user? The old credential stops working at once.",
+    "confirmRevokeRole": "Revoke this role from the user? The user loses this role at once.",
+    "confirmDisableAccount": "Disable this account? The user cannot sign in until re-enabled.",
+    "confirmEnableAccount": "Enable this account? The user can sign in again.",
+    "roleAssignSeparate": "Role must be assigned separately",
+    "noRoleAssignPermission": "No permission to assign roles"
+  },
+  "leadership": {
+    "assignmentOnlyNote": "Assign to an existing member only. No new account is created.",
+    "removalTitle": "Remove {{roleLabel}} title?",
+    "removalMessage": "Remove {{name}} as {{roleLabel}}? The member record stays. The title becomes inactive.",
+    "removalKeptToast": "{{roleLabel}} title removed. Member record kept."
   },
   "verses": {
     "0": {
@@ -274,6 +288,8 @@
       "clear": "Clear",
       "clearWarning": "Clearing this field will re-arm onboarding. Save again to confirm.",
       "confirmClear": "Confirm clear",
+      "unavailableTitle": "Account details unavailable",
+      "unavailableBody": "Account details are not available for this account. The main profile stays usable.",
       "fields": {
         "fullName": "Full name",
         "email": "Email",

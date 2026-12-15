@@ -26,6 +26,7 @@ import com.mikkytrionze.churchmanagement.pastor.domain.service.PastorRoleService
 import com.mikkytrionze.churchmanagement.pastor.infrastructure.database.PastorRoleSeeder;
 import com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService;
 import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
+import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class CovPushRolesRound4PastorBranchesTest {
 
     @Mock
     private MemberService memberService;
+
+    @Mock
+    private SecurityUtils securityUtils;
 
     @Mock
     private SearchOutboxService searchOutboxService;

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import { useDeaconsList, useCreateDeacon, useDeleteDeacon } from '../hooks/usePeople'
 import { useAuth } from '../context/AuthContext'
@@ -7,6 +8,7 @@ import { deaconsApi, mapDeaconToPerson, type DeaconResponse, type Person } from 
 import { unwrap } from '../hooks/useApi'
 import ConfirmDialog from '../shared/components/ConfirmDialog'
 import Skeleton from '../shared/components/Skeleton'
+import { assignmentOnlyNote, removalKeptToast, removalMessage, removalTitle } from './leadership/leadershipAssignmentCopy'
 import {
   SearchIcon,
   XIcon,
@@ -24,6 +26,7 @@ import {
 const PAGE_SIZE = 10
 
 export default function Deacons() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const allPerms = (user?.permissions ?? []).map((p) => p.toLowerCase())
@@ -50,7 +53,7 @@ export default function Deacons() {
     if (!deleteTarget) return
     try {
       await deleteMut.mutateAsync(String(deleteTarget.id))
-      toast.success('Deacon removed')
+      toast.success(removalKeptToast(t, 'Deacon'))
       setDeleteTarget(null)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed')
@@ -201,8 +204,8 @@ export default function Deacons() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Remove Deacon"
-        message={deleteTarget ? `Are you sure you want to remove ${deleteTarget.firstName} ${deleteTarget.lastName} as deacon?` : ''}
+        title={removalTitle(t, 'Deacon')}
+        message={deleteTarget ? removalMessage(t, deleteTarget.firstName, deleteTarget.lastName, 'deacon') : ''}
         confirmLabel="Remove"
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
@@ -214,6 +217,7 @@ export default function Deacons() {
 }
 
 function AddDeaconModal({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Person[]>([])
   const [searched, setSearched] = useState(false)
@@ -264,7 +268,7 @@ function AddDeaconModal({ onClose, onAdded }: { onClose: () => void; onAdded: ()
           </div>
           <div className="text-sm text-ink-secondary">
             <h3 className="text-lg font-semibold text-ink">Add Deacon</h3>
-            <p className="text-xs text-ink-muted">Search for a member to assign as deacon</p>
+            <p className="text-xs text-ink-muted">Search for a member to assign as deacon. {assignmentOnlyNote(t)}</p>
           </div>
           <button aria-label="Close" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink mf-close" onClick={onClose}><XIcon size={16} /></button>
         </div>

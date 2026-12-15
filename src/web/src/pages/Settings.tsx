@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { useAuth } from '../context/AuthContext'
 import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
-import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus, useSetDirectPermissions } from '../hooks/useAuth'
+import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus } from '../hooks/useAuth'
 import { useResetUserCredential } from '../hooks/useSecurityState'
 import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
 import type { SystemConfig } from '../services/api'
@@ -104,7 +104,7 @@ export default function Settings() {
   const { hasPermission } = useAuth()
   const [activeTab, setActiveTab] = useState<'roles' | 'users' | 'config' | 'audit'>('roles')
 
-  const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ'])
+  const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
   const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
   const canViewAudit = hasPermission(['SETTINGS:READ']) || hasPermission(['ROLES:READ']) || hasPermission(['USERS:READ'])
   const tabClass = (key: typeof activeTab) => key === activeTab
@@ -327,7 +327,7 @@ function RolesPanel() {
                 grouped[action].push(resource)
               }
               // Backend permission ordering is not guaranteed stable; sort each
-              // group so the governance cards (and their visual baselines) are
+              // group so the role cards (and their visual baselines) are
               // deterministic across requests.
               for (const key of Object.keys(grouped)) grouped[key].sort((a, b) => a.localeCompare(b))
               const order = ['create', 'read', 'view', 'update', 'delete']
@@ -365,23 +365,19 @@ function UsersPanel() {
   const { hasPermission, refreshPermissions } = useAuth()
   const { data: users = [], isLoading, error: queryError } = useUsers()
   const { data: rawRoles = [] } = useRolesList()
-  const { data: sysConfigs = [] } = useSystemConfigurations()
   const registerMut = useRegister()
   const assignRoleMut = useAssignRole()
   const revokeRoleMut = useRevokeRole()
   const setStatusMut = useSetUserStatus()
-  const setDirectPermsMut = useSetDirectPermissions()
   const resetCredentialMut = useResetUserCredential()
   const roles = useMemo(() => rawRoles as RoleLike[], [rawRoles])
-  const directPermissionsPolicyEnabled = useMemo(() => {
-    const entry = (sysConfigs as SystemConfigurationEntry[]).find((c) => String(c.configKey).toUpperCase() === 'GOVERNANCE_DIRECT_PERMISSIONS_ENABLED')
-    return String(entry?.configValue ?? '').toLowerCase() === 'true'
-  }, [sysConfigs])
 
-  const canManageUsers = hasPermission(['USERS:UPDATE', 'ROLES:UPDATE', 'SETTINGS:UPDATE'])
+  const canManageUsers = hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
+  const canAssignRoles = hasPermission(['ROLES:UPDATE'])
+  const canManageUserAccounts = hasPermission(['USERS:UPDATE'])
   const [stepUpOpen, setStepUpOpen] = useState(false)
   const [stepUpLoading, setStepUpLoading] = useState(false)
-  const [pendingAction, setPendingAction] = useState<null | ((stepUpToken: string) => Promise<void>)>(null)
+  const [pendingAction, setPendingAction] = useState<null | { run: (stepUpToken: string) => Promise<void>; required: string }>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [newUsername, setNewUsername] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -390,11 +386,23 @@ function UsersPanel() {
 
   async function runStepUpConfirm(password: string) {
     if (!pendingAction) return
+    if (!hasPermission([pendingAction.required])) {
+      setStepUpOpen(false)
+      setPendingAction(null)
+      showErrorToast('Not authorized')
+      return
+    }
     setStepUpLoading(true)
     try {
       const res = await authApi.stepUp(password)
       if (!res.data?.stepUpToken) throw new Error(res.error || 'Step-up failed')
-      await pendingAction(res.data.stepUpToken)
+      if (!hasPermission([pendingAction.required])) {
+        setStepUpOpen(false)
+        setPendingAction(null)
+        showErrorToast('Not authorized')
+        return
+      }
+      await pendingAction.run(res.data.stepUpToken)
       setStepUpOpen(false)
       setPendingAction(null)
     } catch (err) {
@@ -404,19 +412,25 @@ function UsersPanel() {
     }
   }
 
-  function queueStepUp(action: (stepUpToken: string) => Promise<void>) {
-    setPendingAction(() => action)
+  function queueStepUp(action: (stepUpToken: string) => Promise<void>, required: string) {
+    setPendingAction({ run: action, required })
     setStepUpOpen(true)
   }
 
   async function handleAddUser(e: FormEvent) {
     e.preventDefault()
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
     if (!newUsername.trim()) return
     try {
       const res = await registerMut.mutateAsync({ username: newUsername.trim() }) as ManagedUser
       const createdId = res?.id || (res as any)?.data?.id
-      if (createdId && newRole) {
+      if (createdId && newRole && canAssignRoles) {
         try { await assignRoleMut.mutateAsync({ userId: String(createdId), roleId: newRole }) } catch { /* role can be assigned manually */ }
+      } else if (createdId && newRole) {
+        showErrorToast(t('settings.roleAssignSeparate'))
       }
       // The plaintext exists only in this response and is handed straight to the reveal panel;
       // it is never fetched again, cached, or written to storage.
@@ -436,6 +450,12 @@ function UsersPanel() {
   }
 
   async function handleResetCredential(u: any) {
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
+    const action = t('settings.confirmResetCredential')
+    if (!window.confirm(action)) return
     const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doReset = async (stepUpToken?: string) => {
       const res = await resetCredentialMut.mutateAsync({ userId: u.id, stepUpToken })
@@ -447,7 +467,7 @@ function UsersPanel() {
       showSuccessToast('Credential reset')
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doReset(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doReset(token) }, 'USERS:UPDATE')
       else await doReset()
     } catch (err) {
       showErrorToast(err instanceof Error ? err.message : 'Credential reset failed')
@@ -455,6 +475,10 @@ function UsersPanel() {
   }
 
   async function handleAssign(u: any, role: string) {
+    if (!canAssignRoles) {
+      showErrorToast('Not authorized')
+      return
+    }
     const needs = String(role).toUpperCase().includes('SUPER_ADMIN') || (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doAssign = async (stepUpToken?: string) => {
       await assignRoleMut.mutateAsync({ userId: String(u.id), roleId: role, stepUpToken })
@@ -462,12 +486,18 @@ function UsersPanel() {
       await refreshPermissions()
     }
     try {
-      if (needs) queueStepUp(async (token) => { await doAssign(token) })
+      if (needs) queueStepUp(async (token) => { await doAssign(token) }, 'ROLES:UPDATE')
       else await doAssign()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Assign failed') }
   }
 
   async function handleRevoke(u: any, role: string) {
+    if (!canAssignRoles) {
+      showErrorToast('Not authorized')
+      return
+    }
+    const action = t('settings.confirmRevokeRole')
+    if (!window.confirm(action)) return
     const isProtectedTarget = String(role).toUpperCase().includes('SUPER_ADMIN') || (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doRevoke = async (stepUpToken?: string) => {
       await revokeRoleMut.mutateAsync({ userId: String(u.id), roleId: role, stepUpToken })
@@ -475,54 +505,29 @@ function UsersPanel() {
       await refreshPermissions()
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doRevoke(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doRevoke(token) }, 'ROLES:UPDATE')
       else await doRevoke()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Revoke failed') }
   }
 
   async function handleStatus(u: any, status: string) {
+    if (!canManageUserAccounts) {
+      showErrorToast('Not authorized')
+      return
+    }
+    const action = status === 'DISABLED'
+      ? t('settings.confirmDisableAccount')
+      : t('settings.confirmEnableAccount')
+    if (!window.confirm(action)) return
     const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
     const doSet = async (stepUpToken?: string) => {
       await setStatusMut.mutateAsync({ userId: String(u.id), status, stepUpToken })
       showSuccessToast(`User ${status.toLowerCase()}`)
     }
     try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doSet(token) })
+      if (isProtectedTarget) queueStepUp(async (token) => { await doSet(token) }, 'USERS:UPDATE')
       else await doSet()
     } catch (err) { showErrorToast(err instanceof Error ? err.message : 'Status update failed') }
-  }
-
-  async function handleDirectPermissions(u: any) {
-    const isRoot = Boolean(u.isRootSuperAdmin || u.rootSuperAdmin)
-    if (isRoot) {
-      showErrorToast('Root Super Admin direct permissions are immutable.')
-      return
-    }
-    if (!canManageUsers) {
-      showErrorToast('Access denied. Direct permission changes require governance permission and are audited.')
-      return
-    }
-    if (!directPermissionsPolicyEnabled) {
-      showErrorToast('Direct user-permission assignment is disabled by policy. Request was denied and audited.')
-      return
-    }
-    const current = Array.isArray(u.permissions) ? u.permissions : []
-    const nextRaw = window.prompt('Enter direct permissions as comma-separated canonical RESOURCE:ACTION keys', current.join(','))
-    if (nextRaw === null) return
-    const permissions = nextRaw.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
-    const isProtectedTarget = (u.roles || []).some((r: string) => String(r).toUpperCase().includes('SUPER_ADMIN'))
-    const doSet = async (stepUpToken?: string) => {
-      await setDirectPermsMut.mutateAsync({ userId: String(u.id), permissions, policyEnabled: true, stepUpToken })
-      showSuccessToast('Direct permissions updated. Change is audited.')
-      await refreshPermissions()
-    }
-    try {
-      if (isProtectedTarget) queueStepUp(async (token) => { await doSet(token) })
-      else await doSet()
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Direct permission update failed'
-      showErrorToast(/policy|disabled|forbidden|403/i.test(msg) ? `Direct permission request denied/audited: ${msg}` : msg)
-    }
   }
 
   if (isLoading) return <Skeleton.Card rows={3} />
@@ -530,8 +535,11 @@ function UsersPanel() {
   return (
     <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
-        <p className="text-sm text-ink-secondary settings-panel-desc">{t('churchUsers.title')}</p>
-        {canManageUsers && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAdd(true)}>{t('settings.addUser')}</button>}
+        <div>
+          <p className="text-sm text-ink-secondary settings-panel-desc">{t('churchUsers.title')}</p>
+          <p className="mt-1 text-xs text-ink-muted">{t('settings.manageUsersHint')}</p>
+        </div>
+        {canManageUserAccounts && <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong px-3 py-1.5 text-xs" onClick={() => setShowAdd(true)}>{t('settings.addUser')}</button>}
       </div>
 
       {queryError && <div className="rounded-md border px-4 py-3 text-sm leading-relaxed border-danger/25 bg-danger-surface text-danger alert-error mb-4!" >{queryError instanceof Error ? queryError.message : 'Error loading users'}</div>}
@@ -543,7 +551,7 @@ function UsersPanel() {
               <th>User</th>
               <th>Roles</th>
               <th>Status</th>
-              <th className="text-right settings-th-actions">Governance Actions</th>
+              <th className="text-right settings-th-actions">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -569,7 +577,7 @@ function UsersPanel() {
                       {(u.roles || []).map((r: string) => (
                         <span key={r} className="inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap border border-line bg-surface-muted text-ink-secondary inline-flex! gap-1! items-center!" >
                           {r}
-                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 size-4.5!"  title={`Revoke ${r}`} aria-label={`Revoke ${r}`} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
+                          {canManageUsers && !isRoot && <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 size-4.5!"  title={`Revoke ${r}`} aria-label={`Revoke ${r}`} disabled={!canAssignRoles} onClick={() => handleRevoke(u, r)}><ClearIcon size={12} /></button>}
                         </span>
                       ))}
                     </div>
@@ -577,30 +585,22 @@ function UsersPanel() {
                   <td><span className={`settings-status inline-flex items-center rounded-pill px-2 py-0.5 text-xs font-semibold ${String(u.status).toLowerCase() === 'active' ? 'is-active bg-success-surface text-success' : 'is-inactive bg-surface-muted text-ink-muted'}`}>{u.status || 'ACTIVE'}</span></td>
                   <td className="text-right settings-td-actions">
                     <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-                      <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canManageUsers || isRoot}>
+                      <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ handleAssign(u,v); e.currentTarget.value=''} }} disabled={!canAssignRoles || isRoot || assignRoleMut.isPending}>
                         <option value="">Assign role…</option>
                         {roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}
                       </select>
                       {String(u.status).toUpperCase() === 'ACTIVE' ? (
-                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUsers || isRoot} onClick={() => handleStatus(u, 'DISABLED')}>Disable</button>
+                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUserAccounts || isRoot} onClick={() => handleStatus(u, 'DISABLED')}>Disable</button>
                       ) : (
-                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUsers || isRoot} onClick={() => handleStatus(u, 'ACTIVE')}>Enable</button>
+                        <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" disabled={!canManageUserAccounts || isRoot} onClick={() => handleStatus(u, 'ACTIVE')}>Enable</button>
                       )}
                       <button
                         className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted"
-                        disabled={!canManageUsers || isRoot || resetCredentialMut.isPending}
+                        disabled={!canManageUserAccounts || isRoot || resetCredentialMut.isPending}
                         title="Issue a fresh one-time temporary credential"
                         onClick={() => handleResetCredential(u)}
                       >
                         Reset Credential
-                      </button>
-                      <button
-                        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted"
-                        disabled={!canManageUsers || isRoot || setDirectPermsMut.isPending}
-                        title={!directPermissionsPolicyEnabled ? 'Direct permissions disabled by policy; attempts are denied and audited.' : 'Set direct permissions (audited)'}
-                        onClick={() => handleDirectPermissions(u)}
-                      >
-                        Direct Permissions
                       </button>
                     </div>
                   </td>
@@ -619,7 +619,7 @@ function UsersPanel() {
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-username">{t('auth.username')} <span className="text-danger">*</span></label><input id="settings-new-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} required /></div>
               <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-phone">{t('auth.phoneNumber')}</label><input id="settings-new-phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></div>
               <p className="text-xs text-ink-muted">A one-time temporary password is generated automatically and shown once after the account is created.</p>
-              <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-role">Role</label><select id="settings-new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
+              <div className="flex flex-col gap-1.5"><label htmlFor="settings-new-role">Role</label><select id="settings-new-role" value={newRole} onChange={(e) => setNewRole(e.target.value)} disabled={!canAssignRoles} title={!canAssignRoles ? t('settings.noRoleAssignPermission') : undefined}>{roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}</select></div>
               <div className="mt-6 flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                 <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={() => setShowAdd(false)}>Cancel</button>
                 <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-strong" disabled={registerMut.isPending}>{registerMut.isPending ? 'Saving…' : 'Save'}</button>
@@ -652,7 +652,7 @@ function StepUpModal({ open, loading, onClose, onConfirm }: { open: boolean; loa
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 dialog-overlay" onClick={onClose}>
       <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" role="dialog" aria-modal="true" aria-label="Step-up Confirmation" onClick={(e) => e.stopPropagation()}>
         <h3>Step-up Confirmation</h3>
-        <p className="text-sm text-ink-muted mb-4">Confirm your password to continue this sensitive governance action.</p>
+        <p className="text-sm text-ink-muted mb-4">Confirm your password to continue.</p>
         <form onSubmit={async (e) => { e.preventDefault(); await onConfirm(password); setPassword('') }} className="space-y-4 dialog-form">
           <div className="flex flex-col gap-1.5"><label htmlFor="settings-step-up-password">Password</label><input id="settings-step-up-password" type="password" value={password} onChange={(e)=>setPassword(e.target.value)} required /></div>
           <div className="mt-6 flex min-w-0 max-w-full flex-wrap justify-end gap-2">
@@ -757,7 +757,7 @@ function ConfigPanel() {
 
 function AuditLogPanel() {
   const { hasPermission } = useAuth()
-  const canRead = hasPermission(['SETTINGS:READ', 'ROLES:READ', 'SETTINGS:VIEW'])
+  const canRead = hasPermission(['SETTINGS:READ']) || hasPermission(['ROLES:READ']) || hasPermission(['SETTINGS:VIEW'])
   const [action, setAction] = useState('')
   const [actor, setActor] = useState('')
   const [correlationId, setCorrelationId] = useState('')
@@ -785,7 +785,7 @@ function AuditLogPanel() {
   return (
     <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
       <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 settings-panel-header">
-        <p className="text-sm text-ink-secondary settings-panel-desc">Governance and security audit events (append-only).</p>
+        <p className="text-sm text-ink-secondary settings-panel-desc">Security audit events.</p>
         <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 px-3 py-1.5 text-xs border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted" onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
       <div className="grid min-w-0 max-w-full gap-4 sm:grid-cols-2 mb-4!" >

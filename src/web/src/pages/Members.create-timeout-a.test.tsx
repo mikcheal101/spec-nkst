@@ -206,8 +206,7 @@ describe('Members timed-out create reconciliation', () => {
     expect(mockCreateAsync).toHaveBeenCalledTimes(1)
   })
 
-  it('times out on a non-digit phone without calling the lookup', async () => {
-    mockCreateAsync.mockRejectedValueOnce({ message: 'request timeout exceeded' })
+  it('rejects a non-digit phone before any request or lookup', async () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(addButton())
@@ -216,7 +215,8 @@ describe('Members timed-out create reconciliation', () => {
     await user.type(fieldInput('members.phone'), '---')
     await selectChurch(user)
     submitForm()
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('members.outcome.timedOut'))
+    await waitFor(() => { expect(screen.getByText('members.outcome.phoneInvalid')).toBeInTheDocument() })
+    expect(mockCreateAsync).not.toHaveBeenCalled()
     expect(mockPeopleListApi).not.toHaveBeenCalled()
   })
 

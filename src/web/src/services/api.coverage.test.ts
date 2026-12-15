@@ -164,7 +164,6 @@ describe('services/api additional branch coverage', () => {
     await authApi.assignRole('1', 'ADMIN')
     await authApi.revokeRole('1', 'ADMIN', 'step-up-token')
     await authApi.setUserStatus('1', 'ACTIVE', 'step-up-token')
-    await authApi.setDirectPermissions('1', ['A:B'], false, 'step-up-token')
     await authApi.getUser('1')
     await authApi.provisionUser({ username: 'u', password: 'p' })
 
@@ -172,13 +171,8 @@ describe('services/api additional branch coverage', () => {
     expect(bodies[0]).toBe('{}')
     expect(bodies[1]).toBe(JSON.stringify({ stepUpToken: 'step-up-token' }))
     expect(bodies[2]).toBe(JSON.stringify({ status: 'ACTIVE', stepUpToken: 'step-up-token' }))
-    expect(bodies[3]).toBe(JSON.stringify({
-      permissions: ['A:B'],
-      policyEnabled: false,
-      stepUpToken: 'step-up-token',
-    }))
-    expect(String(fetchMock.mock.calls[4][0])).toContain('/api/v1/users/1')
-    expect(String(fetchMock.mock.calls[5][0])).toContain('/api/v1/users')
+    expect(String(fetchMock.mock.calls[3][0])).toContain('/api/v1/users/1')
+    expect(String(fetchMock.mock.calls[4][0])).toContain('/api/v1/users')
   })
 
   it('covers church search/sort, admin assignments, and member fallback filters', async () => {

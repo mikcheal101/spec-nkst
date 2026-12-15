@@ -17,7 +17,7 @@ import java.time.LocalDate;
 @Builder(toBuilder = true)
 public class MemberRequest implements BaptismRequest {
 
-    @NotBlank(message = "Telephone number is required!")
+    /** Required and format-checked by MemberContactValidator (422 on failure). */
     private String tel;
 
     @NotBlank(message = "Last Name is required!")
@@ -31,7 +31,7 @@ public class MemberRequest implements BaptismRequest {
     @NotBlank(message = "Gender is required!")
     private String gender;
 
-    @NotBlank(message = "Email Address is required!")
+    /** Optional. Blank normalizes to null before validation and persistence. */
     private String emailAddress;
 
     @NotNull(message = "MEMBER_CHURCH_REQUIRED")

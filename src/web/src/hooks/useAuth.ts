@@ -28,6 +28,7 @@ export function useLogout() {
 /**
  * Administratively provision an account. The server generates the temporary credential and
  * returns it exactly once; no caller-supplied password is sent on the new path.
+ * This mutation never writes tokens. The creator session stays untouched.
  */
 export function useRegister() {
   const queryClient = useQueryClient()
@@ -84,15 +85,6 @@ export function useSetUserStatus() {
   })
 }
 
-export function useSetDirectPermissions() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ userId, permissions, policyEnabled, stepUpToken }: { userId: string; permissions: string[]; policyEnabled?: boolean; stepUpToken?: string }) =>
-      unwrap(authApi.setDirectPermissions(userId, permissions, policyEnabled ?? false, stepUpToken)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
-  })
-}
-
 export function useProfile() {
   return useQuery<ProfileResponse>({
     queryKey: ['profile'],
@@ -134,4 +126,30 @@ export function useChangePassword() {
   return useMutation({
     mutationFn: (data: ChangePasswordRequest) => unwrap(authApi.changePassword(data)),
   })
+}
+
+export interface CreatorSessionSnapshot {
+  accessToken: string | null
+  refreshToken: string | null
+}
+
+/**
+ * Snapshot the creator session before member work. Compare after copy and
+ * close to prove the new member credential never replaced creator tokens.
+ */
+export function readCreatorSession(): CreatorSessionSnapshot {
+  return {
+    accessToken: localStorage.getItem('accessToken'),
+    refreshToken: localStorage.getItem('refreshToken'),
+  }
+}
+
+/**
+ * Return true when the creator tokens still match the snapshot. Member
+ * create, copy, and close must keep this true at all times.
+ */
+export function isCreatorSessionIntact(before: CreatorSessionSnapshot): boolean {
+  const current = readCreatorSession()
+  return current.accessToken === before.accessToken
+    && current.refreshToken === before.refreshToken
 }

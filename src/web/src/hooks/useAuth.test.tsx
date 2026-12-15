@@ -7,7 +7,7 @@ vi.mock('../services/api', () => ({
   authApi: {
     login: vi.fn(), logout: vi.fn(), register: vi.fn(), provisionUser: vi.fn(), requestPasswordReset: vi.fn(),
     confirmPasswordReset: vi.fn(), listUsers: vi.fn(), assignRole: vi.fn(), revokeRole: vi.fn(),
-    setUserStatus: vi.fn(), setDirectPermissions: vi.fn(), changePassword: vi.fn(),
+    setUserStatus: vi.fn(), changePassword: vi.fn(),
   },
   profileApi: { getProfile: vi.fn(), updateProfile: vi.fn() },
 }))
@@ -78,12 +78,6 @@ describe('useAuth hooks', () => {
     const { result } = renderHook(() => hooks.useSetUserStatus(), { wrapper: wrapper(qc) })
     await act(async () => { await result.current.mutateAsync({ userId: '1', status: 'ACTIVE' }) })
     expect(mock.setUserStatus).toHaveBeenCalled()
-  })
-  it('useSetDirectPermissions invalidates users', async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const { result } = renderHook(() => hooks.useSetDirectPermissions(), { wrapper: wrapper(qc) })
-    await act(async () => { await result.current.mutateAsync({ userId: '1', permissions: ['a'], policyEnabled: true }) })
-    expect(mock.setDirectPermissions).toHaveBeenCalledWith('1', ['a'], true, undefined)
   })
   it('useChangePassword calls authApi.changePassword', async () => {
     const { result } = renderHook(() => hooks.useChangePassword(), { wrapper: wrapper() })

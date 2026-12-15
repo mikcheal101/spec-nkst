@@ -9,6 +9,7 @@ import com.mikkytrionze.auth.TestInfraConfig;
 import com.mikkytrionze.auth.common.application.exception.ApiException;
 import com.mikkytrionze.auth.user.application.service.UserDirectoryService;
 import com.mikkytrionze.auth.user.infrastructure.security.InternalServiceTokenFilter;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,15 @@ class InternalUserDirectoryControllerTest {
     void resetStubCounters() {
         // T140: clear singleton stub counters so budgets never leak across tests.
         TestInfraConfig.reset();
+        // T073: drop any Authentication leaked by unit tests sharing this fork
+        // (e.g. MetricsScrapeAuthFilterTest's "metrics-scraper"). SecurityStateFilter
+        // denies unknown principals with 401 before the controller is reached.
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 
     @Test

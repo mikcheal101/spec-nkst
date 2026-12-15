@@ -127,13 +127,29 @@ describe('Profile account section', () => {
     expectNoRawI18nKeys()
   })
 
+  it('places trailing clear buttons inside account inputs with zero centered links', async () => {
+    render(<Profile />)
+    const section = await accountSection()
+    expect(section.queryByText('Clear')).toBeNull()
+    for (const name of ['Clear Full name', 'Clear Email', 'Clear Phone number']) {
+      const button = section.getByRole('button', { name })
+      expect(button.className).toMatch(/absolute/)
+      expect(button.className).toMatch(/h-9/)
+      expect(button.className).toMatch(/w-9/)
+      expect(button.closest('.relative')).not.toBeNull()
+    }
+    for (const label of ['Full name', 'Email', 'Phone number']) {
+      expect(section.getByLabelText(label).className).toMatch(/pr-9/)
+    }
+    expectNoRawI18nKeys()
+  })
+
   it('warns before sending an explicit clear and requires a second save', async () => {
     const user = userEvent.setup()
     render(<Profile />)
 
     const section = await accountSection()
-    const clearButtons = section.getAllByText('Clear')
-    await user.click(clearButtons[1]) // email
+    await user.click(section.getByRole('button', { name: 'Clear Email' }))
     await user.click(screen.getByTestId('account-profile-save'))
 
     expect(mockUpdateAccount).not.toHaveBeenCalled()
@@ -160,8 +176,10 @@ describe('Profile account section', () => {
     const section = await accountSection()
     expect(await section.findByText('Your profile is incomplete. Finish onboarding to continue.')).toBeInTheDocument()
     expect(section.getByText('Go to onboarding')).toBeInTheDocument()
-    const clearButtons = section.getAllByText('Clear') as HTMLButtonElement[]
-    expect(clearButtons.every((button) => button.disabled)).toBe(true)
+    const clearButtons = section.getAllByRole('button', { name: /Clear / })
+    expect(clearButtons.length).toBeGreaterThan(0)
+    expect(section.queryByText('Clear')).toBeNull()
+    expect(clearButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
     expectNoRawI18nKeys()
   })
 
@@ -197,7 +215,7 @@ describe('Profile account section', () => {
     render(<Profile />)
     const section = await accountSection()
 
-    await user.click(section.getAllByText('Clear')[1])
+    await user.click(section.getByRole('button', { name: 'Clear Email' }))
     await user.click(screen.getByTestId('account-profile-save'))
     expect(section.getByText('Clearing this field will re-arm onboarding. Save again to confirm.')).toBeInTheDocument()
 

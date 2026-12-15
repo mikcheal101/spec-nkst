@@ -31,12 +31,12 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
   )
 }
 
-// Personal tab: profile state switch for the personal-info form.
+// Personal tab: main profile state only. Secondary section errors never reach this switch.
 function PersonalTab({ query }: { query: ProfileQuery }) {
   const { t } = useTranslation()
   if (query.isLoading) {
     return (
-      <div className="flex justify-center px-0 py-12">
+      <div className="flex justify-center px-0 py-12" data-testid="profile-personal-loader" role="status">
         <LoadingSpinner size={36} />
       </div>
     )

@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event'
 
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('react-i18next', () => ({
@@ -166,4 +166,90 @@ describe('Members create form and validation', () => {
     expect(screen.getAllByText('Admin').length).toBeGreaterThan(0)
   })
 
+});
+
+describe('Member contact phone-first rules (US2)', () => {
+  function labelFor(key: string): HTMLElement {
+    const found = Array.from(document.querySelectorAll('.mf-label'))
+      .find((el) => el.textContent?.includes(key))
+    if (!found) throw new Error(`Label not found for ${key}`)
+    return found as HTMLElement
+  }
+
+  function inputFor(key: string): HTMLInputElement {
+    const input = Array.from(document.querySelectorAll<HTMLInputElement>('.mf-input')).find((el) =>
+      el.closest('.mf-field')?.querySelector('.mf-label')?.textContent?.includes(key))
+    if (!input) throw new Error(`Input not found for ${key}`)
+    return input
+  }
+
+  async function openAddForm() {
+    const user = userEvent.setup()
+    render(<Members />)
+    await user.click(screen.getByText('members.addMember'))
+    return user
+  }
+
+  async function chooseChurch(user: ReturnType<typeof userEvent.setup>) {
+    const combo = screen.getByRole('combobox', { name: /members\.churchSearch\.label/ })
+    await user.click(combo)
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: /Test Church/ }))
+  }
+
+  function submitForm() {
+    fireEvent.submit(document.querySelector('form')!)
+  }
+
+  it('marks phone as required and email as optional', async () => {
+    await openAddForm()
+    expect(labelFor('members.phone').textContent).toContain('*')
+    expect(labelFor('members.email').textContent).not.toContain('*')
+  })
+
+  it('blocks submit when phone is blank', async () => {
+    const user = await openAddForm()
+    await user.type(inputFor('members.firstName'), 'Ada')
+    await user.type(inputFor('members.lastName'), 'Lovelace')
+    await chooseChurch(user)
+    submitForm()
+    await waitFor(() => { expect(screen.getByText('members.outcome.phoneRequired')).toBeInTheDocument() })
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+  })
+
+  it('rejects a badly formatted phone with an inline error', async () => {
+    const user = await openAddForm()
+    await user.type(inputFor('members.firstName'), 'Ada')
+    await user.type(inputFor('members.lastName'), 'Lovelace')
+    await user.type(inputFor('members.phone'), 'ABC-12')
+    await chooseChurch(user)
+    submitForm()
+    await waitFor(() => { expect(screen.getByText('members.outcome.phoneInvalid')).toBeInTheDocument() })
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+  })
+
+  it('rejects a too-short phone with an inline error', async () => {
+    const user = await openAddForm()
+    await user.type(inputFor('members.firstName'), 'Ada')
+    await user.type(inputFor('members.lastName'), 'Lovelace')
+    await user.type(inputFor('members.phone'), '12345')
+    await chooseChurch(user)
+    submitForm()
+    await waitFor(() => { expect(screen.getByText('members.outcome.phoneInvalid')).toBeInTheDocument() })
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+  })
+
+  it('accepts a blank email and sends null in the payload', async () => {
+    mockCreateAsync.mockResolvedValueOnce({
+      id: 1, firstName: 'Ada', lastName: 'Lovelace', tel: '08012345678',
+      credentialStatus: 'PENDING', credential: null,
+    })
+    const user = await openAddForm()
+    await user.type(inputFor('members.firstName'), 'Ada')
+    await user.type(inputFor('members.lastName'), 'Lovelace')
+    await user.type(inputFor('members.phone'), '08012345678')
+    await chooseChurch(user)
+    submitForm()
+    await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })
+    expect(mockCreateAsync).toHaveBeenCalledWith(expect.objectContaining({ emailAddress: null }))
+  })
 });

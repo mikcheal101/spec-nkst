@@ -57,12 +57,15 @@ export interface NavItem {
   labelKey: string
   permission?: string | string[]
 }
-export const navItems: NavItem[] = [
-  { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
-  { to: '/churches', icon: 'church', labelKey: 'nav.churches', permission: 'can_read_church' },
+export const leadershipNavItems: NavItem[] = [
   { to: '/pastors', icon: 'cross', labelKey: 'nav.pastors', permission: 'can_read_pastor' },
   { to: '/elders', icon: 'user', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: 'handshake', labelKey: 'nav.deacons', permission: 'can_read_deacons' },
+]
+export const navItems: NavItem[] = [
+  { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
+  { to: '/churches', icon: 'church', labelKey: 'nav.churches', permission: 'can_read_church' },
+  ...leadershipNavItems,
   { to: '/members', icon: 'users', labelKey: 'nav.members', permission: 'can_read_members' },
   { to: '/projects', icon: 'clipboard', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },

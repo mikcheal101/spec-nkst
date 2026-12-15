@@ -10,6 +10,7 @@ import com.mikkytrionze.churchmanagement.church.domain.repository.UserChurchScop
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.repository.SubChurchAdminAssignmentRepository;
 import com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository;
 import com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository;
+import com.mikkytrionze.churchmanagement.member.application.validation.MemberContactValidator;
 import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
@@ -26,6 +27,7 @@ import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.security.TierScopeResolver;
 import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -81,6 +83,7 @@ class CovPushMemberServiceRound4GuestTest {
     private void stubGuestPersisted() {
         when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
         when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("08030000000")).thenReturn("08030000000");
         when(memberRepository.existsByTel("08030000000")).thenReturn(false);
         lenient().when(transactionManager.getTransaction(any()))
                 .thenReturn(mock(TransactionStatus.class));
@@ -155,5 +158,65 @@ class CovPushMemberServiceRound4GuestTest {
         assertEquals("FAILED", response.getCredentialStatus());
         assertNull(response.getCredential());
         assertNotNull(response.getCredentialError());
+    }
+
+    @Test
+    void createGuestRejectsLetterPhoneBeforeAnyWrite() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
+                () -> memberService().createGuest(7L, "0803ABC0000", "Ada", "Obi"));
+
+        assertEquals(Map.of("tel", "MEMBER_PHONE_INVALID"), thrown.getFieldErrors());
+        verify(memberRepository, never()).existsByTel(anyString());
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createGuestRejectsShortPhoneBeforeAnyWrite() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
+                () -> memberService().createGuest(7L, "123", "Ada", "Obi"));
+
+        assertEquals(Map.of("tel", "MEMBER_PHONE_INVALID"), thrown.getFieldErrors());
+        verify(memberRepository, never()).existsByTel(anyString());
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createGuestDetectsCanonicalDuplicateBeforeAnyWrite() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("0803 000 0000")).thenReturn("08030000000");
+        when(memberRepository.existsByTel("08030000000")).thenReturn(true);
+
+        ConflictException thrown = assertThrows(ConflictException.class,
+                () -> memberService().createGuest(7L, "0803 000 0000", "Ada", "Obi"));
+
+        assertEquals("MEMBER_PHONE_CONFLICT", thrown.getCode());
+        verify(memberRepository).existsByTel("08030000000");
+        verify(memberRepository, never()).saveAndFlush(any());
+        verify(credentialProvisioningClient, never()).provision(anyLong(), anyString(), anyList());
+    }
+
+    @Test
+    void createGuestRejectsUnnormalizablePhoneWithFieldError() {
+        when(tierScopeResolver.currentActor(7L)).thenReturn(ACTOR);
+        when(churchRepository.findById(7L)).thenReturn(Optional.of(church(7L, "ACTIVE")));
+        when(phoneNumberNormalizer.normalize("0803000\n000"))
+                .thenThrow(new IllegalArgumentException("Phone number must contain digits only"));
+
+        MemberContactValidator.ValidationException thrown = assertThrows(
+                MemberContactValidator.ValidationException.class,
+                () -> memberService().createGuest(7L, "0803000\n000", "Ada", "Obi"));
+
+        assertEquals(Map.of("tel", "MEMBER_PHONE_INVALID"), thrown.getFieldErrors());
+        verify(memberRepository, never()).existsByTel(anyString());
+        verify(memberRepository, never()).saveAndFlush(any());
     }
 }

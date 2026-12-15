@@ -29,4 +29,5 @@
     <include file="v2/022-member-verification-ledger-guards.xml" relativeToChangelogFile="true"/>
     <include file="v2/023-member-verification-queue-view-event.xml" relativeToChangelogFile="true"/>
     <include file="v2/024-member-verification-queue-view-roles-width.xml" relativeToChangelogFile="true"/>
+    <include file="v2/025-member-verification-version-backfill.xml" relativeToChangelogFile="true"/>
 </databaseChangeLog>

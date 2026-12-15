@@ -38,7 +38,7 @@ class MemberGuestCredentialSupportDirectTest {
 
     private static final TierScopeResolver.Actor ACTOR = new TierScopeResolver.Actor(2L, "clerk", "CLERK", "7");
     private static final String RAW_TEL = "08030000000";
-    private static final String SECRET_PWD = "Tmp-S3cret-9zq";
+    private static final String TEST_CREDENTIAL = "TestCredential-Password-0000";
 
     @Mock private MemberRepository memberRepository;
     @Mock private ChurchRepository churchRepository;
@@ -64,7 +64,7 @@ class MemberGuestCredentialSupportDirectTest {
     }
 
     private static void assertNoSecretEcho(Object value) {
-        assertFalse(String.valueOf(value).contains(SECRET_PWD),
+        assertFalse(String.valueOf(value).contains(TEST_CREDENTIAL),
                 "secret material leaked into message/exception output");
     }
 
@@ -90,7 +90,7 @@ class MemberGuestCredentialSupportDirectTest {
     void issuesCredentialWhenPasswordPresent() {
         stubGuestPersisted();
         var issued = new CredentialProvisioningClient.ProvisionResult(
-                "ISSUED", RAW_TEL, SECRET_PWD, Instant.now(), false, null);
+                "ISSUED", RAW_TEL, TEST_CREDENTIAL, Instant.now(), false, null);
         when(credentialProvisioningClient.provision(eq(78L), eq(RAW_TEL), anyList()))
                 .thenReturn(issued);
 

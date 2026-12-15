@@ -30,7 +30,7 @@ Do these steps in order:
 Steps:
 
 1. Sign in as Clerk A.
-2. Send `GET /verifications/queue` with Church A scope.
+2. Send `GET /api/v1/churches/{churchId}/verifications` with Church A identifier as `{churchId}`.
 3. Read all rows in the response.
 
 Expect:
@@ -45,8 +45,8 @@ Expect:
 Steps:
 
 1. Sign in as Clerk A.
-2. Send `GET /verifications/queue?state=pending_verification`.
-3. Send `GET /verifications/queue?page=1&pageSize=1`.
+2. Send `GET /api/v1/churches/{churchId}/verifications?state=pending_verification` with Church A identifier as `{churchId}`.
+3. Send `GET /api/v1/churches/{churchId}/verifications?page=1&size=1` with Church A identifier as `{churchId}`.
 4. Compare `total` with the row count.
 
 Expect:

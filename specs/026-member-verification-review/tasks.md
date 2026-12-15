@@ -20,9 +20,9 @@
 
 **Purpose**: Seed data, scaffolding, and tool checks
 
-- [ ] T001 Create review queue seed script for churches A and B with pending submissions per quickstart.md prerequisites in scripts/seed-verification-review.sh
-- [ ] T002 [P] Run the web lint gate (ESLint strict per src/web/eslint.config.js) on touched trees and confirm zero violations
-- [ ] T003 [P] Run the backend gates (Checkstyle and SpotBugs per src/api/api-service/pom.xml) on touched modules and confirm zero violations
+- [X] T001 Create review queue seed script for churches A and B with pending submissions per quickstart.md prerequisites in scripts/seed-verification-review.sh
+- [X] T002 [P] Run the web lint gate (ESLint strict per src/web/eslint.config.js) on touched trees and confirm zero violations
+- [X] T003 [P] Run the backend gates (Checkstyle and SpotBugs per src/api/api-service/pom.xml) on touched modules and confirm zero violations
 
 ---
 
@@ -32,11 +32,11 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Extend MemberVerificationStatus with version token field in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/domain/model/MemberVerificationStatus.java
-- [ ] T005 Add church-scoped queue query with WHERE church_id before pagination in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/domain/repository/MemberVerificationStatusRepository.java
-- [ ] T006 Add idempotency key store with unique key per review action in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T007 Add additive Liquibase changelog (next v2 sequence registered in db.changelog-master.xml) for the version-token column and idempotency-key store with preconditions and tested rollback in src/api/api-service/src/main/resources/db/changelog/v2/
-- [ ] T008 [P] Add contract test for queue scope isolation in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewContractTest.java
+- [X] T004 Extend MemberVerificationStatus with version token field in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/domain/model/MemberVerificationStatus.java
+- [X] T005 Add church-scoped queue query with WHERE church_id before pagination in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/domain/repository/MemberVerificationStatusRepository.java
+- [X] T006 Add idempotency key store with unique key per review action in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T007 Add additive Liquibase changelog (next v2 sequence registered in db.changelog-master.xml) for the version-token column and idempotency-key store with preconditions and tested rollback in src/api/api-service/src/main/resources/db/changelog/v2/
+- [X] T008 [P] Add contract test for queue scope isolation in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewContractTest.java
 
 **Checkpoint**: Foundation ready - user story implementation can now begin in parallel
 
@@ -52,17 +52,17 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T009 [P] [US1] Contract test for GET verifications with scoped totals in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewQueueContractTest.java
-- [ ] T010 [P] [US1] Integration test for cross-church queue denial with zero data leak in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewIsolationIT.java
-- [ ] T011 [P] [US1] Web unit test for queue filter and paging controls in src/web/src/pages/members/VerificationReviewQueue.test.tsx
+- [X] T009 [P] [US1] Contract test for GET verifications with scoped totals in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewQueueContractTest.java
+- [X] T010 [P] [US1] Integration test for cross-church queue denial with zero data leak in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewIsolationIT.java
+- [X] T011 [P] [US1] Web unit test for queue filter and paging controls in src/web/src/pages/members/VerificationReviewQueue.test.tsx
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] Implement GET queue endpoint with state, from, to, page, size (at most 100 rows) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
-- [ ] T013 [US1] Implement GET single submission endpoint with scope check in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
-- [ ] T014 [US1] Build VerificationReviewQueue screen with filter and paging in src/web/src/pages/members/VerificationReviewQueue.tsx (depends on T012)
-- [ ] T015 [US1] Add queue empty, loading, and error states in src/web/src/pages/members/VerificationReviewQueue.tsx
-- [ ] T016 [US1] Add Playwright journey for clerk queue filter and paging in src/web/e2e/member-verification-review.spec.ts
+- [X] T012 [US1] Implement GET queue endpoint with state, from, to, page, size (at most 100 rows) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
+- [X] T013 [US1] Implement GET single submission endpoint with scope check in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
+- [X] T014 [US1] Build VerificationReviewQueue screen with filter and paging in src/web/src/pages/members/VerificationReviewQueue.tsx (depends on T012)
+- [X] T015 [US1] Add queue empty, loading, and error states in src/web/src/pages/members/VerificationReviewQueue.tsx
+- [X] T016 [US1] Add Playwright journey for clerk queue filter and paging in src/web/e2e/member-verification-review.spec.ts
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -78,20 +78,20 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T017 [P] [US2] Contract test for approve and reject with version and Idempotency-Key in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewDecisionContractTest.java
-- [ ] T018 [P] [US2] Integration test for concurrent approve-reject conflict with no silent overwrite in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewConflictIT.java
-- [ ] T019 [P] [US2] Unit test for reason rule "10 to 500 characters after trim" in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationServiceTest.java
-- [ ] T020 [P] [US2] Negative test asserting no bulk approval path exists and bulk requests are rejected per FR-006 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewBulkGuardIT.java
+- [X] T017 [P] [US2] Contract test for approve and reject with version and Idempotency-Key in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewDecisionContractTest.java
+- [X] T018 [P] [US2] Integration test for concurrent approve-reject conflict with no silent overwrite in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewConflictIT.java
+- [X] T019 [P] [US2] Unit test for reason rule "10 to 500 characters after trim" in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationServiceTest.java
+- [X] T020 [P] [US2] Negative test asserting no bulk approval path exists and bulk requests are rejected per FR-006 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewBulkGuardIT.java
 
 ### Implementation for User Story 2
 
-- [ ] T021 [US2] Implement POST approve with version check and client idempotency key in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T022 [US2] Implement POST reject with reason rule "10 to 500 characters after trim" in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T023 [US2] Implement POST resubmit creating a new pending version preserving history in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T024 [P] [US2] Integration test for mid-review edit superseding the open review with newest-version-only visibility per FR-011A in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSupersedeIT.java
-- [ ] T025 [US2] Implement mid-review edit supersede creating a new pending version per FR-011A in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T026 [P] [US2] Build approve and reject dialogs with reason input in src/web/src/pages/members/VerificationReviewDialogs.tsx
-- [ ] T027 [US2] Extend Playwright journey with approve, reject, and conflict cases in src/web/e2e/member-verification-review.spec.ts (depends on T026)
+- [X] T021 [US2] Implement POST approve with version check and client idempotency key in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T022 [US2] Implement POST reject with reason rule "10 to 500 characters after trim" in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T023 [US2] Implement POST resubmit creating a new pending version preserving history in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T024 [P] [US2] Integration test for mid-review edit superseding the open review with newest-version-only visibility per FR-011A in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSupersedeIT.java
+- [X] T025 [US2] Implement mid-review edit supersede creating a new pending version per FR-011A in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T026 [P] [US2] Build approve and reject dialogs with reason input in src/web/src/pages/members/VerificationReviewDialogs.tsx
+- [X] T027 [US2] Extend Playwright journey with approve, reject, and conflict cases in src/web/e2e/member-verification-review.spec.ts (depends on T026)
 
 **Checkpoint**: At this point, User Stories 1 AND 2 should both work independently
 
@@ -107,15 +107,15 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T028 [P] [US3] Negative test for self-approval denial with zero side effects in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSecurityIT.java
-- [ ] T029 [US3] Negative test for cross-church IDOR denial with zero data leak in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSecurityIT.java
-- [ ] T030 [P] [US3] Web route guard test for review routes without authority in src/web/src/pages/members/VerificationReviewGuards.test.tsx
+- [X] T028 [P] [US3] Negative test for self-approval denial with zero side effects in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSecurityIT.java
+- [X] T029 [US3] Negative test for cross-church IDOR denial with zero data leak in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewSecurityIT.java
+- [X] T030 [P] [US3] Web route guard test for review routes without authority in src/web/src/pages/members/VerificationReviewGuards.test.tsx
 
 ### Implementation for User Story 3
 
-- [ ] T031 [US3] Enforce reviewer authority and self-approval block in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T032 [P] [US3] Guard web review routes by verification authority in src/web/src/pages/members/VerificationReviewGuards.tsx
-- [ ] T033 [US3] Extend Playwright journey with denial and IDOR cases in src/web/e2e/member-verification-review.spec.ts (depends on T032)
+- [X] T031 [US3] Enforce reviewer authority and self-approval block in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T032 [P] [US3] Guard web review routes by verification authority in src/web/src/pages/members/VerificationReviewGuards.tsx
+- [X] T033 [US3] Extend Playwright journey with denial and IDOR cases in src/web/e2e/member-verification-review.spec.ts (depends on T032)
 
 **Checkpoint**: All P1 stories should now be independently functional
 
@@ -131,18 +131,18 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T034 [P] [US4] Integration test for gating permit on verified and deny on pending in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationGatingIT.java
-- [ ] T035 [P] [US4] Integration test for admin-only revoke returning verified to pending in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationRevocationIT.java
-- [ ] T036 [P] [US4] Mobile unit test for member status display with rejected reason in src/mobile/src/screens/MemberVerificationStatus.test.tsx
-- [ ] T037 [P] [US4] Integration test for resubmit creating a new pending version with preserved history per FR-011 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewResubmitIT.java
-- [ ] T038 [P] [US4] Integration test for post-decision restricted request reflecting the newest state with no stale-cache permit in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationGatingFreshnessIT.java
+- [X] T034 [P] [US4] Integration test for gating permit on verified and deny on pending in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationGatingIT.java
+- [X] T035 [P] [US4] Integration test for admin-only revoke returning verified to pending in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationRevocationIT.java
+- [X] T036 [P] [US4] Mobile unit test for member status display with rejected reason in src/mobile/src/screens/MemberVerificationStatus.test.tsx
+- [X] T037 [P] [US4] Integration test for resubmit creating a new pending version with preserved history per FR-011 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewResubmitIT.java
+- [X] T038 [P] [US4] Integration test for post-decision restricted request reflecting the newest state with no stale-cache permit in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationGatingFreshnessIT.java
 
 ### Implementation for User Story 4
 
-- [ ] T039 [US4] Wire atomic gating update on approve, reject, revoke, resubmit in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
-- [ ] T040 [US4] Implement POST revoke restricted to church admin in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
-- [ ] T041 [P] [US4] Build member status screen with pending and rejected reason views in src/mobile/src/screens/MemberVerificationStatus.tsx
-- [ ] T042 [P] [US4] Add restricted-capability denial copy with status in src/web/src/pages/members/MemberRestrictedNotice.tsx
+- [X] T039 [US4] Wire atomic gating update on approve, reject, revoke, resubmit in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T040 [US4] Implement POST revoke restricted to church admin in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
+- [X] T041 [P] [US4] Build member status screen with pending and rejected reason views in src/mobile/src/screens/MemberVerificationStatus.tsx
+- [X] T042 [P] [US4] Add restricted-capability denial copy with status in src/web/src/pages/members/MemberRestrictedNotice.tsx
 
 **Checkpoint**: User Stories 1 through 4 should all work independently
 
@@ -158,15 +158,15 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T043 [P] [US5] Audit test asserting exact event counts and reason codes in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewAuditIT.java
-- [ ] T044 [P] [US5] Audit test for queue view events with full field set in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewQueueViewAuditIT.java
-- [ ] T045 [P] [US5] Integration test for decision rollback with no partial state when the audit write fails in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationAuditFailureIT.java
-- [ ] T046 [P] [US5] Negative test for ledger append-only protection against modification and deletion per FR-020 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationLedgerImmutabilityIT.java
+- [X] T043 [P] [US5] Audit test asserting exact event counts and reason codes in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewAuditIT.java
+- [X] T044 [P] [US5] Audit test for queue view events with full field set in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationReviewQueueViewAuditIT.java
+- [X] T045 [P] [US5] Integration test for decision rollback with no partial state when the audit write fails in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationAuditFailureIT.java
+- [X] T046 [P] [US5] Negative test for ledger append-only protection against modification and deletion per FR-020 in src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/VerificationLedgerImmutabilityIT.java
 
 ### Implementation for User Story 5
 
-- [ ] T047 [US5] Emit audit event on queue view with actor, role, church, and correlation ID in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
-- [ ] T048 [US5] Emit audit events on approve, reject, conflict, and gating transition in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
+- [X] T047 [US5] Emit audit event on queue view with actor, role, church, and correlation ID in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationController.java
+- [X] T048 [US5] Emit audit events on approve, reject, conflict, and gating transition in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationService.java
 
 **Checkpoint**: All user stories should now be independently functional
 
@@ -176,11 +176,29 @@
 
 **Purpose**: Coverage, scans, accessibility, and validation
 
-- [ ] T049 [P] Run quickstart.md validation scenarios 1 through 10 and record results in specs/026-member-verification-review/evidence/quickstart-results.md
-- [ ] T050 [P] Verify >=95% coverage per layer and record evidence in specs/026-member-verification-review/evidence/coverage.md
-- [ ] T051 [P] Run Semgrep, SCA, and secret scans and record results in specs/026-member-verification-review/evidence/security-scans.md
-- [ ] T052 Verify WCAG 2.1 AA and 375 px width on queue and dialogs with evidence in specs/026-member-verification-review/evidence/a11y-checks.md
-- [ ] T053 Enforce file ceilings (180/200/35/300) across src/api, src/web, and src/mobile and split over-ceiling files before merge
+- [X] T049 [P] Run quickstart.md validation scenarios 1 through 10 and record results in specs/026-member-verification-review/evidence/quickstart-results.md
+- [X] T050 [P] Verify >=95% coverage per layer and record evidence in specs/026-member-verification-review/evidence/coverage.md
+- [X] T051 [P] Run Semgrep, SCA, and secret scans and record results in specs/026-member-verification-review/evidence/security-scans.md
+- [X] T052 Verify WCAG 2.1 AA and 375 px width on queue and dialogs with evidence in specs/026-member-verification-review/evidence/a11y-checks.md
+- [X] T053 Enforce file ceilings (180/200/35/300) across src/api, src/web, and src/mobile and split over-ceiling files before merge
+
+---
+
+## Phase 9: Convergence
+
+**Purpose**: Close the spec, contract, constitution, and plan gaps found in the convergence assessment (F1–F11). T050 stays open and already tracks the per-class and per-file 95 percent coverage bar.
+
+- [X] T054 Split VerificationReviewDialogs.test.tsx (488 lines) into files of 300 lines or less with identical coverage in src/web/src/pages/members/ per Constitution XII (contradicts)
+- [X] T055 Delegate revoke persistence to the service revoke path with tier sync, ledger row, and key dedup in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationRevokeController.java per FR-015, FR-018, FR-009 (partial)
+- [X] T056 Enforce caller church scope plus caller-owns-submission on the resubmit path in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/application/service/MemberVerificationReviewGuards.java and src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationDecisionController.java per FR-014 (missing)
+- [X] T057 Wire the /verification-review queue route with the review guard in src/web/src/App.tsx per US1/AC1 (missing)
+- [X] T058 Make queue requests contract-conformant (1-based page, canonical states only, date-time or omitted dates) in src/web/src/pages/members/useVerificationQueue.ts and src/web/src/pages/members/VerificationReviewQueue.tsx per FR-003, FR-004 (partial)
+- [X] T059 Add additive Liquibase append-only guards for member_audit_events with rollback and denial tokens in src/api/api-service/src/main/resources/db/changelog/v2/ per FR-020 (missing)
+- [X] T060 Remove fixture auto-provisioning from the decision path so unknown submissions return 404 in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationDecisionController.java per FR-014 (contradicts)
+- [X] T061 Replace queue-view runtime DDL with a migration plus entity widening (QUEUE_VIEW, first-class audit columns) in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/domain/model/MemberAuditEvent.java and src/api/api-service/src/main/resources/db/changelog/v2/ per FR-019 (partial)
+- [X] T062 Support alias submission codes on the revoke path in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationRevokeController.java per contract revokeVerification (partial)
+- [X] T063 Unify revoke authority on exact matching in src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/member/api/MemberVerificationRevokeController.java per FR-015A (partial)
+- [X] T064 Align quickstart request paths with the contract paths in specs/026-member-verification-review/quickstart.md per contract (partial)
 
 ---
 

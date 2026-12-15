@@ -8,6 +8,7 @@ import static com.mikkytrionze.churchmanagement.member.api.MemberVerificationReq
 import static com.mikkytrionze.churchmanagement.member.api.MemberVerificationRequestCoercion.toTextList;
 import static com.mikkytrionze.churchmanagement.member.api.MemberVerificationRequestCoercion.submissionAliasIndex;
 
+import com.mikkytrionze.churchmanagement.member.application.service.MemberProfileService;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationService;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -97,16 +99,46 @@ public class MemberVerificationDecisionController {
             @PathVariable("submissionId") String submissionIdRaw,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
             @RequestBody(required = false) Map<String, Object> payload) {
+        requireResubmitPrincipal();
         Long churchId = toChurchId(churchIdRaw);
-        Long memberId = scopedReviewMemberId(churchId, submissionIdRaw, key);
-        if (!securityUtils.hasChurchScope(churchId, true)
-                && !isSelfResubmission(churchId, memberId)) {
-            throw new AccessDeniedException("Church scope denied");
+        Long memberId;
+        if (securityUtils.hasChurchScope(churchId, true)) {
+            memberId = scopedReviewMemberId(churchId, submissionIdRaw, key);
+        } else {
+            memberId = scopedSelfMemberId(churchId, submissionIdRaw);
+            if (!isSelfResubmission(churchId, memberId)) {
+                throw new AccessDeniedException("Church scope denied");
+            }
         }
         Map<String, Object> fields = payload == null ? Map.of() : payload;
         Map<String, Object> result = verificationService.resubmitReview(memberId,
                 churchId, toReviewPayload(fields.get("payload")), key);
         return ResponseEntity.ok(toReviewSubmission(result, churchId));
+    }
+
+    private void requireResubmitPrincipal() {
+        try {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            boolean anonymous = auth == null || !auth.isAuthenticated()
+                    || auth.getAuthorities().stream().anyMatch(granted ->
+                            String.valueOf(granted.getAuthority())
+                                    .contains("ANONYMOUS"));
+            if (anonymous) {
+                throw new MemberProfileService.UnauthenticatedException();
+            }
+        } catch (MemberProfileService.UnauthenticatedException missing) {
+            throw missing;
+        } catch (RuntimeException lookupFailed) {
+            throw new MemberProfileService.UnauthenticatedException();
+        }
+    }
+
+    private Long scopedSelfMemberId(Long churchId, String submissionIdRaw) {
+        try {
+            return scopedReviewMemberId(churchId, submissionIdRaw, null);
+        } catch (ResourceNotFoundException notFound) {
+            throw new AccessDeniedException("Church scope denied");
+        }
     }
 
     private boolean isSelfResubmission(Long churchId, Long memberId) {
@@ -130,6 +162,7 @@ public class MemberVerificationDecisionController {
     }
 
     private Long scopedReviewMemberId(Long churchId, String submissionIdRaw, String key) {
+        Integer aliasIndex = submissionAliasIndex(submissionIdRaw);
         Long memberId = numericOrAliasMemberId(churchId, submissionIdRaw);
         if (memberId == null) {
             throw new ResourceNotFoundException("Submission not found");
@@ -143,7 +176,19 @@ public class MemberVerificationDecisionController {
         if (!churchId.equals(view.get("churchId"))) {
             throw new ResourceNotFoundException("Submission not found");
         }
+        if (aliasIndex != null) {
+            verifyAliasStable(churchId, submissionIdRaw, memberId);
+        }
         return memberId;
+    }
+
+    private void verifyAliasStable(Long churchId, String submissionIdRaw,
+            Long memberId) {
+        Long fresh = aliasMemberId(churchId, submissionIdRaw);
+        if (!memberId.equals(fresh)) {
+            throw new MemberVerificationService.VerificationConflictException(
+                    "pending_verification", "verified", null, -1);
+        }
     }
 
     private Long numericOrAliasMemberId(Long churchId, String submissionIdRaw) {

@@ -40,6 +40,16 @@ public class MemberVerificationReviewGuards extends MemberVerificationGuards {
         requireNotSelfReview(member);
     }
 
+    /**
+     * Review authority for approve/reject decisions.
+     *
+     * <p>H6 (intended): a super-admin holding only a super-admin grant
+     * (e.g. {@code ROLE_SUPER_ADMIN}) without a church review role
+     * ({@code ADMIN}/{@code PASTOR}/{@code CHURCH_ADMIN}/{@code CLERK}
+     * family) gets {@code ADMIN_ONLY} here. Super-admin status grants
+     * church scope, never review authority, so elevation without an
+     * explicit review role fails closed.
+     */
     public void requireReviewAuthority() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || isAnonymousReviewer(authentication)) {
@@ -145,6 +155,16 @@ public class MemberVerificationReviewGuards extends MemberVerificationGuards {
         requireCallerScope(churchId);
     }
 
+    /**
+     * Revoke authority for verified-status revocations.
+     *
+     * <p>H6 (intended): a super-admin holding only a super-admin grant
+     * (e.g. {@code ROLE_SUPER_ADMIN}) without a church admin role
+     * ({@code ADMIN}/{@code PASTOR}/{@code CHURCH_ADMIN} family) gets
+     * {@code ADMIN_ONLY} here. Super-admin status grants church scope,
+     * never revoke authority, so elevation without an explicit admin
+     * role fails closed.
+     */
     public void requireRevokeAuthority() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || isAnonymousReviewer(authentication)) {

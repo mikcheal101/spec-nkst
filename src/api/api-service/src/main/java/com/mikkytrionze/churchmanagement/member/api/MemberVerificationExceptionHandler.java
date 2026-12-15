@@ -113,9 +113,10 @@ public class MemberVerificationExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleSubjectNotFound(
             MemberVerificationService.VerificationSubjectNotFoundException ex,
             HttpServletRequest request) {
+        log.warn("Verification subject not found for memberId={}", ex.getMemberId());
         return contractError(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED",
-                ex.getMessage(), request,
-                Map.of("fields", Map.of("memberId", ex.getMessage())));
+                "Verification input validation failed", request,
+                Map.of("fields", Map.of("memberId", "memberId is invalid")));
     }
 
     @ExceptionHandler(MemberProfileService.ProfileValidationException.class)

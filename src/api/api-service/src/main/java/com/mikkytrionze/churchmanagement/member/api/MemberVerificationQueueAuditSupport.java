@@ -1,5 +1,6 @@
 package com.mikkytrionze.churchmanagement.member.api;
 
+import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.sql.Timestamp;
@@ -79,7 +80,10 @@ public class MemberVerificationQueueAuditSupport {
             return;
         }
         try {
-            Long subject = queueAuditSubject(churchId);
+            Long subject = actorMemberSubject();
+            if (subject == null) {
+                subject = queueAuditSubject(churchId);
+            }
             if (subject == null) {
                 return;
             }
@@ -124,6 +128,33 @@ public class MemberVerificationQueueAuditSupport {
                 + ";page=" + page + ";size=" + size + ";total=" + total;
     }
 
+    /**
+     * ASD-STE100 M5: the truthful subject of a queue-view read receipt is the
+     * viewing actor's own member row, resolved best-effort from the verified
+     * principal. Returns null when the caller has no member row (for example a
+     * global operator); the caller then falls back to {@link #queueAuditSubject}
+     * below, which is documented there.
+     */
+    private Long actorMemberSubject() {
+        try {
+            Member actor = securityUtils.getCurrentMemberOrNull();
+            return actor == null ? null : actor.getId();
+        } catch (RuntimeException unresolved) {
+            return null;
+        }
+    }
+
+    /**
+     * Legacy fallback subject: {@code MIN(id)} in the church.
+     *
+     * <p>Kept deliberately, not silently: {@code subject_member_id} is
+     * {@code NOT NULL} with a foreign key to {@code members}
+     * (003-member-onboarding), so a caller with no member row (a global
+     * operator / super-admin read) would otherwise fail the insert and lose
+     * the append-only read receipt entirely. The fallback preserves exactly
+     * one ledger row per list call; whenever the actor resolves to a member,
+     * {@link #actorMemberSubject} above is used instead.
+     */
     private Long queueAuditSubject(Long churchId) {
         try {
             return jdbcTemplate.queryForObject("SELECT MIN(id) FROM members"

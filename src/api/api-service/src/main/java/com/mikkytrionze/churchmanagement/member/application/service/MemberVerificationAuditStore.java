@@ -2,6 +2,7 @@ package com.mikkytrionze.churchmanagement.member.application.service;
 
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationExceptions.AuditDuplicateReplayException;
 import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationExceptions.VerificationAuditWriteFailedException;
+import com.mikkytrionze.churchmanagement.member.application.service.MemberVerificationExceptions.VerificationConflictException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -104,6 +105,9 @@ public class MemberVerificationAuditStore {
                 throw new IllegalStateException("Conflict audit did not generate an event id");
             }
             return generated.longValue();
+        } catch (DataIntegrityViolationException duplicate) {
+            throw new VerificationConflictException(priorStatus, requestedStatus,
+                    currentVersion, expectedVersion);
         } catch (RuntimeException auditFailed) {
             throw new VerificationAuditWriteFailedException(auditFailed);
         }

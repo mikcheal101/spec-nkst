@@ -5,6 +5,7 @@ import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundExcept
 import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationStatus;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -114,12 +115,22 @@ public final class MemberVerificationRequestCoercion {
         throw new BadRequestException("Invalid state filter");
     }
 
+    /**
+     * Parses a queue date bound and normalises it to the UTC instant it names.
+     *
+     * <p>ASD-STE100 M6: {@code OffsetDateTime.toLocalDateTime()} drops the
+     * offset, so a bound such as {@code 12:00+05:00} filtered by the 12:00
+     * wall time instead of the 07:00 UTC instant it names (an off-by-hours
+     * window). Converting through the instant on a single UTC clock keeps the
+     * accepted contract format identical while filtering by instant.
+     */
     public static LocalDateTime toQueueBound(String raw, String name) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
         try {
-            return OffsetDateTime.parse(raw.trim()).toLocalDateTime();
+            return OffsetDateTime.parse(raw.trim()).toInstant()
+                    .atOffset(ZoneOffset.UTC).toLocalDateTime();
         } catch (DateTimeParseException notDateTime) {
             throw new BadRequestException("Invalid " + name + " filter");
         }

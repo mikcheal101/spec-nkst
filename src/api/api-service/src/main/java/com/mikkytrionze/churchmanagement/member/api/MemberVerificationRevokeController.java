@@ -135,8 +135,8 @@ public class MemberVerificationRevokeController {
                 verificationStatusRepository.findById(memberId).orElse(null);
         String current = row == null ? null : row.getStatus();
         if (!MemberVerificationStatus.VERIFIED.equals(current)) {
-            return revokeError(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_TRANSITION",
-                    "Only a verified submission can be revoked", request);
+            return replayRevoke(memberId, churchId, expected, reason, key,
+                    request);
         }
         if (row.getVersion() != null && row.getVersion() != expected) {
             return revokeError(HttpStatus.CONFLICT, "VERSION_CONFLICT",
@@ -153,6 +153,33 @@ public class MemberVerificationRevokeController {
         Long actor = toActor(result.get("actor"));
         auditSupport.emitRevokeAudit(churchId, memberId, actor,
                 (Integer) result.get("version"), request);
+        return ResponseEntity.ok(revokeBody(memberId, actor, reason, result));
+    }
+
+    /**
+     * HTTP-level same-key retry after a successful revoke.
+     *
+     * <p>Scope and admin gates already ran before this point and the service
+     * re-checks them first, so unauthorized callers never reach the replay
+     * read. A stored {@code SUCCESS} replay for {@code (memberId, key)} is
+     * returned with the success envelope and no second write; an unknown key
+     * throws and the existing {@code 422 INVALID_TRANSITION} handler fails
+     * it closed.
+     */
+    private ResponseEntity<Map<String, Object>> replayRevoke(Long memberId,
+            Long churchId, int expected, String reason, String key,
+            HttpServletRequest request) {
+        Map<String, Object> result = verificationService.revoke(memberId,
+                churchId, expected, reason, key);
+        Long actor = toActor(result.get("actor"));
+        auditSupport.emitRevokeAudit(churchId, memberId, actor,
+                (Integer) result.get("version"), request);
+        return ResponseEntity.ok(revokeBody(memberId, actor,
+                String.valueOf(result.get("reason")), result));
+    }
+
+    private Map<String, Object> revokeBody(Long memberId, Long actor,
+            String reason, Map<String, Object> result) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("submissionId", String.valueOf(memberId));
         body.put("outcome", MemberVerificationStatus.PENDING_VERIFICATION);
@@ -160,7 +187,7 @@ public class MemberVerificationRevokeController {
         body.put("decidedAt", String.valueOf(result.get("effectiveTime")));
         body.put("version", result.get("version"));
         body.put("reasons", List.of(reason));
-        return ResponseEntity.ok(body);
+        return body;
     }
 
     private Long toActor(Object raw) {

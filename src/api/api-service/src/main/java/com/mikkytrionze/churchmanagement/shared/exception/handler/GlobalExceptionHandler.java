@@ -36,13 +36,12 @@ public class GlobalExceptionHandler {
     /**
      * Fixed response vocabulary for the messaging failure path, whose exception text is
      * otherwise unbounded (HYG-US3-LEAK-004). Broker detail stays in the server log line
-     * only; the client body never echoes raw exception text. The not-found, bad-request,
-     * and illegal-argument handlers intentionally keep echoing their service-constructed
+     * only; the client body never echoes raw exception text. The not-found and
+     * bad-request handlers intentionally keep echoing their service-constructed
      * messages: every current throw site uses fixed vocabulary (resource names, fixed
-     * rule text), which the contract tests and the route baseline pin (FR-010). Silent
-     * unification to fixed text would break those gates with no new redaction benefit;
-     * hardening the residual framework-IAE cases needs boundary validation, which is a
-     * contract change for owner approval, not hygiene cleanup.
+     * rule text), which the contract tests and the route baseline pin (FR-010). The
+     * illegal-argument handler returns the fixed message "Request is malformed" with
+     * raw text server-side only (F5), since framework IAE text is unbounded.
      */
     private static final String MESSAGING_UNAVAILABLE_MESSAGE =
             "Messaging service temporarily unavailable. Please try again later.";
@@ -114,7 +113,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
-        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", ex.getMessage(), request, null);
+        log.warn("Illegal argument rejected: {}", ex.getMessage());
+        return build(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "Request is malformed", request, null);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

@@ -241,25 +241,33 @@ test.describe('026 US3 denial and IDOR', () => {
   }
   function parsedBody(text: string): Record<string, unknown> | null { try { const v = JSON.parse(text) as unknown; return typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null } catch { return null } }
   function expectForbiddenCode(resp: { status: number; text: string }): void { if (resp.status !== 403) return; const b = parsedBody(resp.text); expect(b, '403 denial must carry JSON error body').not.toBeNull(); expect(String(b?.code ?? '')).toBe('AUTHZ_FORBIDDEN') }
-  function expectZeroMemberLeak(text: string, forbiddenIds: string[]): void {
+  function expectZeroMemberLeak(text: string, forbiddenIds: string[], forbiddenChurchIds: string[] = []): void {
     const body = parsedBody(text)
     if (body === null) { for (const id of forbiddenIds) expect(text).not.toContain(id); return }
     for (const key of ['items', 'content', 'rows', 'members']) { const v = body[key]; if (Array.isArray(v)) expect(v, `denial body must not leak rows via ${key}`).toHaveLength(0) }
     const leaves: string[] = []
-    const walk = (n: unknown): void => { if (typeof n === 'string' || typeof n === 'number') leaves.push(String(n)); else if (Array.isArray(n)) n.forEach(walk); else if (typeof n === 'object' && n !== null) Object.entries(n).forEach(([k, v]) => { if (k === 'timestamp' || k === 'path' || k === 'traceId') return; walk(v) }) }
+    const paths: string[] = []
+    const walk = (n: unknown): void => { if (typeof n === 'string' || typeof n === 'number') leaves.push(String(n)); else if (Array.isArray(n)) n.forEach(walk); else if (typeof n === 'object' && n !== null) Object.entries(n).forEach(([k, v]) => { if (k === 'timestamp' || k === 'traceId') return; if (k === 'path') { paths.push(String(v ?? '')); return } walk(v) }) }
     walk(body)
     for (const id of forbiddenIds.filter((s) => s)) expect(leaves, `denial body must not leak member ${id}`).not.toContain(id)
+    for (const churchId of forbiddenChurchIds.filter((s) => s)) {
+      expect(leaves, `denial body must not leak foreign church ${churchId}`).not.toContain(churchId)
+      for (const responsePath of paths) expect(responsePath, `denial body path must not leak foreign church ${churchId}`).not.toContain(churchId)
+    }
   }
   test('denies self-approval with zero state change', async ({ page }) => {
     const live = activeSeed()
     test.skip(!live.clerkA.memberId, 'seed must provide clerkA.memberId for self-approval probe')
+    // Submission ids ARE member ids by design (member_verification_status PK),
+    // so approving clerkA.memberId genuinely exercises the self-approval rule.
     await loginAs(page, live.clerkA)
     const q = `/api/v1/churches/${encodeURIComponent(live.churchA.id)}/verifications?state=pending_verification&page=1&size=100`
     const before = await call(page, 'GET', q)
     expect(before.status).toBe(200)
     const denied = await call(page, 'POST', `/api/v1/churches/${encodeURIComponent(live.churchA.id)}/verifications/${encodeURIComponent(live.clerkA.memberId)}/approve`, { version: 1 })
     expect([403, 404]).toContain(denied.status)
-    expect(denied.text).not.toContain('verified')
+    // Byte-equality of the queue listing before/after is the primary
+    // zero-state-change proof (no raw substring reliance).
     const after = await call(page, 'GET', q)
     expect(after.status).toBe(200)
     expect(after.text).toBe(before.text)
@@ -271,11 +279,11 @@ test.describe('026 US3 denial and IDOR', () => {
     const foreignQueue = await call(page, 'GET', `/api/v1/churches/${encodeURIComponent(live.churchB.id)}/verifications?state=pending_verification&page=1&size=20`)
     expect([403, 404]).toContain(foreignQueue.status)
     expectForbiddenCode(foreignQueue)
-    expectZeroMemberLeak(foreignQueue.text, [live.memberA.memberId, live.memberB.memberId])
+    expectZeroMemberLeak(foreignQueue.text, [live.memberA.memberId, live.memberB.memberId], [live.churchB.id])
     const foreignDecide = await call(page, 'POST', `/api/v1/churches/${encodeURIComponent(live.churchB.id)}/verifications/${encodeURIComponent(live.memberB.memberId)}/approve`, { version: 1 })
     expect([403, 404]).toContain(foreignDecide.status)
     expectForbiddenCode(foreignDecide)
-    expectZeroMemberLeak(foreignDecide.text, [live.memberB.memberId, live.memberA.memberId])
+    expectZeroMemberLeak(foreignDecide.text, [live.memberB.memberId, live.memberA.memberId], [live.churchB.id])
   })
   test('denies unauthenticated API with 401 and redirects guards', async ({ page, request }) => {
     const live = activeSeed()

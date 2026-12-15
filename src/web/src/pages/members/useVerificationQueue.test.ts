@@ -47,19 +47,25 @@ describe('resolveChurchId', () => {
     expect(resolveChurchId(null)).toBe('66')
   })
 
-  it('defaults to 1 when nothing is stored', () => {
-    expect(resolveChurchId(null)).toBe('1')
+  it('prefers the session tier over a conflicting stored hint', () => {
+    sessionStorage.setItem('churchId', '999')
+    expect(resolveChurchId('7')).toBe('7')
   })
 
-  it('returns null-safe default when storage throws', () => {
+  it('returns empty when tier and all stored keys are empty', () => {
+    expect(resolveChurchId(null)).toBe('')
+    expect(resolveChurchId('   ')).toBe('')
+  })
+
+  it('returns empty default when storage throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied') })
-    expect(resolveChurchId(null)).toBe('1')
+    expect(resolveChurchId(null)).toBe('')
   })
 
-  it('handles missing storage globals', () => {
+  it('returns empty default with missing storage globals', () => {
     vi.stubGlobal('sessionStorage', undefined)
     vi.stubGlobal('localStorage', undefined)
-    expect(resolveChurchId(null)).toBe('1')
+    expect(resolveChurchId(null)).toBe('')
   })
 })
 
@@ -124,6 +130,33 @@ describe('buildQueueUrl', () => {
     const url = lastFetchUrl(fetchMock)
     expect(url).toContain('/api/v1/churches/a%2Fb/verifications?')
     expect(url).toContain('size=7')
+    unmount()
+  })
+
+  it('scopes the request to the tier church id over a conflicting stored hint', async () => {
+    sessionStorage.setItem('churchId', '999')
+    const churchId = resolveChurchId('7')
+    expect(churchId).toBe('7')
+    const fetchMock = vi.fn(async () => okResponse({ content: [], totalElements: 0, totalPages: 0 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { unmount } = renderHook(() => useVerificationQueue(baseQuery({ churchId })))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(lastFetchUrl(fetchMock)).toContain('/churches/7/')
+    unmount()
+  })
+
+  it.each([
+    [0, 'size=1'],
+    [-5, 'size=1'],
+    [Number.NaN, 'size=1'],
+    [100, 'size=100'],
+    [500, 'size=100'],
+  ])('clamps size %s to %s (contract cap 100)', async (size, expected) => {
+    const fetchMock = vi.fn(async () => okResponse({ content: [], totalElements: 0, totalPages: 0 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { unmount } = renderHook(() => useVerificationQueue(baseQuery({ size })))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(lastFetchUrl(fetchMock)).toContain(expected)
     unmount()
   })
 })

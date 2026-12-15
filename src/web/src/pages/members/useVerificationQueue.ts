@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 
 export const PAGE_SIZE = 20
+/** Contract cap: the queue query builder clamps page size into 1..100. */
+export const MAX_PAGE_SIZE = 100
+/** Shown when a 401 expires the session; render with a link to /login. */
+export const EXPIRED_SESSION_MESSAGE = 'Your session has expired. Please log in again.'
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const STATE_ALLOWLIST = new Set([
   'pending_verification',
@@ -37,6 +41,7 @@ interface QueueControls {
   setTotalPages: (value: number) => void
   setLoading: (value: boolean) => void
   setFailed: (value: boolean) => void
+  setSessionExpired: (value: boolean) => void
 }
 
 function readStoredChurchId(): string | null {
@@ -58,12 +63,24 @@ function readStoredChurchId(): string | null {
   return null
 }
 
+/**
+ * Tier-first church scope: the authenticated session's tier.churchId is the
+ * source of truth. Stored keys are an untrusted hint (a stale value from a
+ * previous session must never widen scope), so a non-blank tier id always
+ * wins over stored values. Returns '' when neither yields an id so callers
+ * fail fast instead of requesting a default church.
+ */
 export function resolveChurchId(tierChurchId: string | number | null): string {
   if (tierChurchId !== null && tierChurchId !== undefined) {
     const text = String(tierChurchId).trim()
     if (text) return text
   }
-  return readStoredChurchId() ?? '1'
+  return readStoredChurchId() ?? ''
+}
+
+function clampQueueSize(size: number): number {
+  if (!Number.isFinite(size)) return 1
+  return Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(size)))
 }
 
 function buildQueueUrl(query: Omit<QueueQuery, 'retry'>): string {
@@ -72,7 +89,7 @@ function buildQueueUrl(query: Omit<QueueQuery, 'retry'>): string {
   if (DATE_PATTERN.test(query.from)) params.set('from', `${query.from}T00:00:00Z`)
   if (DATE_PATTERN.test(query.to)) params.set('to', `${query.to}T23:59:59Z`)
   params.set('page', String(Math.max(1, Math.floor(query.page) || 1)))
-  params.set('size', String(query.size))
+  params.set('size', String(clampQueueSize(query.size)))
   return `/api/v1/churches/${encodeURIComponent(query.churchId)}/verifications?${params.toString()}`
 }
 
@@ -108,12 +125,28 @@ function readAccessToken(): string | null {
   }
 }
 
+/** Thrown when the queue API reports 401: the session has expired. */
+export class QueueUnauthorizedError extends Error {
+  constructor() {
+    super('Queue request unauthorized: session expired')
+    this.name = 'QueueUnauthorizedError'
+  }
+}
+
 async function loadQueue(url: string, size: number, signal: AbortSignal): Promise<NormalizedQueue> {
   const token = readAccessToken()
   const init: RequestInit = token
     ? { signal, headers: { Authorization: `Bearer ${token}` } }
     : { signal }
   const response = await fetch(url, init)
+  if (response.status === 401) {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.removeItem('accessToken')
+    } catch {
+      /* storage unavailable: nothing to purge */
+    }
+    throw new QueueUnauthorizedError()
+  }
   if (!response.ok) throw new Error(`Queue request failed with status ${response.status}`)
   return normalizeQueuePayload(await response.json(), size)
 }
@@ -133,6 +166,11 @@ function applyQueueFailure(controls: QueueControls): void {
   controls.setFailed(true)
 }
 
+function applyQueueUnauthorized(controls: QueueControls): void {
+  applyQueueFailure(controls)
+  controls.setSessionExpired(true)
+}
+
 function startQueueLoad(query: QueueQuery, controls: QueueControls): () => void {
   let active = true
   const controller = new AbortController()
@@ -142,10 +180,14 @@ function startQueueLoad(query: QueueQuery, controls: QueueControls): () => void 
   }
   controls.setLoading(true)
   controls.setFailed(false)
-  loadQueue(buildQueueUrl(query), query.size, controller.signal).then((result) => {
+  controls.setSessionExpired(false)
+  const size = clampQueueSize(query.size)
+  loadQueue(buildQueueUrl({ ...query, size }), size, controller.signal).then((result) => {
     if (active) applyQueueResult(controls, result)
-  }).catch(() => {
-    if (active && !controller.signal.aborted) applyQueueFailure(controls)
+  }).catch((error: unknown) => {
+    if (!active || controller.signal.aborted) return
+    if (error instanceof QueueUnauthorizedError) applyQueueUnauthorized(controls)
+    else applyQueueFailure(controls)
   })
   return () => {
     active = false
@@ -153,16 +195,22 @@ function startQueueLoad(query: QueueQuery, controls: QueueControls): () => void 
   }
 }
 
-export function useVerificationQueue(query: QueueQuery): NormalizedQueue & { loading: boolean; failed: boolean } {
+/**
+ * Church-scoped review queue. On 401 the stale accessToken is purged and
+ * `sessionExpired` is set (rows cleared, failed:true). Consumers render
+ * EXPIRED_SESSION_MESSAGE with a link to /login when it is true.
+ */
+export function useVerificationQueue(query: QueueQuery): NormalizedQueue & { loading: boolean; failed: boolean; sessionExpired: boolean } {
   const [rows, setRows] = useState<QueueRow[]>([])
   const [totalElements, setTotalElements] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const { churchId, state, from, to, page, size, retry } = query
   useEffect(() => startQueueLoad(
     { churchId, state, from, to, page, size, retry },
-    { setRows, setTotalElements, setTotalPages, setLoading, setFailed },
+    { setRows, setTotalElements, setTotalPages, setLoading, setFailed, setSessionExpired },
   ), [churchId, state, from, to, page, size, retry])
-  return { rows, totalElements, totalPages, loading, failed }
+  return { rows, totalElements, totalPages, loading, failed, sessionExpired }
 }

@@ -14,9 +14,10 @@
  *   `queue-next-page` (also reachable as Previous/Next buttons),
  *   `queue-loading`, `queue-empty`, `queue-error` (+ Retry button).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { resetMemberTier, setMemberTier } from '../../hooks/useMemberTier'
 import { VerificationReviewQueue } from './VerificationReviewQueue'
 
 interface QueueRow {
@@ -111,6 +112,13 @@ function getError(): HTMLElement | null {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  resetMemberTier()
+})
+
+beforeEach(() => {
+  // Seed the session tier scope: resolveChurchId('') fails fast with no
+  // fetch, so every render below runs against an explicit church scope.
+  setMemberTier({ churchId: '1' })
 })
 
 describe('VerificationReviewQueue (US1, T011)', () => {

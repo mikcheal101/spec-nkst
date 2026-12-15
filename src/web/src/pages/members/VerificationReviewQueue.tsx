@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMemberTier } from '../../hooks/useMemberTier'
 import {
+  EXPIRED_SESSION_MESSAGE,
   PAGE_SIZE,
   resolveChurchId,
   useVerificationQueue,
@@ -69,7 +70,7 @@ function QueuePager(props: { page: number; totalPages: number; loading: boolean;
   )
 }
 
-function QueueStateViews(props: { loading: boolean; failed: boolean; rows: QueueRow[]; onRetry: () => void }) {
+function QueueStateViews(props: { loading: boolean; failed: boolean; sessionExpired: boolean; rows: QueueRow[]; onRetry: () => void }) {
   return (
     <>
       {props.loading ? (
@@ -79,7 +80,13 @@ function QueueStateViews(props: { loading: boolean; failed: boolean; rows: Queue
       ) : null}
       {props.failed && !props.loading ? (
         <div data-testid="queue-error" role="alert">
-          <p>Failed to load the review queue.</p>
+          {props.sessionExpired ? (
+            <p data-testid="queue-expired">
+              {EXPIRED_SESSION_MESSAGE} <a href="/login">Log in again</a>
+            </p>
+          ) : (
+            <p>Failed to load the review queue.</p>
+          )}
           <button type="button" data-testid="queue-retry" onClick={props.onRetry}>
             Retry
           </button>
@@ -118,7 +125,7 @@ export function VerificationReviewQueue() {
       <p data-testid="queue-totals">
         Showing {queue.rows.length} of {queue.totalElements} submissions
       </p>
-      <QueueStateViews loading={queue.loading} failed={queue.failed} rows={queue.rows} onRetry={() => setRetry((value) => value + 1)} />
+      <QueueStateViews loading={queue.loading} failed={queue.failed} sessionExpired={queue.sessionExpired} rows={queue.rows} onRetry={() => setRetry((value) => value + 1)} />
       <QueuePager page={page} totalPages={queue.totalPages} loading={queue.loading} onPrev={() => setPage((value) => Math.max(1, value - 1))} onNext={() => setPage((value) => value + 1)} />
     </section>
   )

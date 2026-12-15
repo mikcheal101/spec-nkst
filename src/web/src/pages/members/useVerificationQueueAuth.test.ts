@@ -52,4 +52,34 @@ describe('useVerificationQueue auth header (F1)', () => {
     expect(result.current.rows).toEqual([])
     unmount()
   })
+
+  it('purges the stale token and flags the session expired on 401', async () => {
+    localStorage.setItem('accessToken', 'stale-token')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }) as Response))
+    const { result, unmount } = renderHook(() => useVerificationQueue(baseQuery()))
+    await waitFor(() => expect(result.current.sessionExpired).toBe(true))
+    expect(result.current.failed).toBe(true)
+    expect(result.current.loading).toBe(false)
+    expect(result.current.rows).toEqual([])
+    expect(localStorage.getItem('accessToken')).toBeNull()
+    unmount()
+  })
+
+  it('clears the expired-session flag when the next load succeeds', async () => {
+    localStorage.setItem('accessToken', 'stale-token')
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, json: async () => ({}) }) as Response))
+    const { result, unmount, rerender } = renderHook(
+      ({ retry }: { retry: number }) => useVerificationQueue(baseQuery({ retry })),
+      { initialProps: { retry: 0 } },
+    )
+    await waitFor(() => expect(result.current.sessionExpired).toBe(true))
+    const okFetch = vi.fn(async () => okResponse({ content: [], totalElements: 0, totalPages: 0 }))
+    vi.stubGlobal('fetch', okFetch)
+    rerender({ retry: 1 })
+    await waitFor(() => expect(okFetch).toHaveBeenCalled())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.sessionExpired).toBe(false)
+    expect(result.current.failed).toBe(false)
+    unmount()
+  })
 })

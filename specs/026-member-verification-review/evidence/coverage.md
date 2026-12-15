@@ -345,3 +345,32 @@ Playwright `member-verification-review.spec.ts`, chromium: 9 passed, 0 failed. S
 ### 8.5 Verdict
 
 **T050 PASS.** Every §7.6 condition holds: full backend suite green with every in-scope class ≥95% branch, member per-CLASS rule enforced and met, web per-file gates met, E2E 9/9 executed on quiescent tree, MySQL proof recorded. No commit or push is requested or authorized by this report.
+
+## 9. Post-odin closeout — PASS (2026-12-15 UTC, F6 + IT-rename + final gates)
+
+Odin BLOCKED items F1–F9 closed; final gates re-proved after the F6 replay branches and the `*IT`-never-runs rename.
+
+### 9.1 Backend — 2343/0/0/0, BUILD SUCCESS, `jacoco:check` met, zero violations
+
+`cd src/api/api-service && mvn clean verify -DskipTests=false` (exclusive, quiescent, 11:18 min, full log teed 6.49 MB). Tests 2343, failures 0, errors 0, skipped 0 (316 surefire TXTs cross-check exact). JaCoCo tripwire 0 `does not match`. `jacoco:check`: all coverage checks met (BUNDLE INSTRUCTION+BRANCH ≥0.95, CLASS `member.*` BRANCH ≥0.95). Checkstyle 0, SpotBugs 0.
+
+- `MemberVerificationRevokeService`: **18/18 branch (100%)** — F6 replay branches closed by `MemberVerificationRevokeBranchCloseoutTest` (280 lines, 7/7) + `MemberVerificationRevokeReplayIdempotencyTest` (3/3) = 10/10 scoped green. Missed-in-full-gate-1 branches (race-fallback throw, isOutcome-true leg, stored!=null x2, return-stored, null/blank key guard, empty-reasons ternary) all pinned both sides with `never()` on writes for denial paths.
+- Every other member class ≥95.1% (tightest: MemberProfileService 95.1%, DecisionController 95.3%, VerificationController 95.5%, StatusStore 95.8%, QueueAuditSupport 95.8%).
+- `revokeNotVerifiedAndStaleGuards` PASS (12/0/0/0 XML-verified). `VerificationRevokeHttpReplayTest` 2/2 PASS via real advice (422 `INVALID_TRANSITION` proven live) — rename `VerificationRevokeHttpReplayIT` → `VerificationRevokeHttpReplayTest` fixed surefire silent-skip (no failsafe in pom; `*IT` never executes under plain `verify` — repo-level follow-up, not in this PR).
+- Tx-poisoning reconciliation: catch-inside-`@Transactional` reverted (rollback-only → 500); controller delegates to service throw, test asserts throw, HTTP 422 mapping proven by HttpReplay.
+
+### 9.2 Web — 236 files / 2289 tests, exit 0, all 7 files ≥95%
+
+`npx vitest run --coverage` exit 0, zero threshold errors. Global 98.89 / 97.56 / 98.91 / 99.31. `useVerificationQueue.ts` 97.84% branch, `VerificationReviewQueue.tsx` 96.29%, other five 026 files 100%. tsc 0, eslint 0, ceilings ≤300. Targeted 5-file 55/55 green (subset exit 1 non-blocking — global thresholds vs subset).
+
+### 9.3 Mobile — 7/7 PASS
+
+`MemberVerificationStatus.test.tsx` 7/7, tsc 0, eslint 0, no secret leak, verified/unknown/SafeArea/rejected-reason confirmed, ceilings 164/167.
+
+### 9.4 E2E — spec 9/9 + `test:e2e:ci` exit 0
+
+Rebuilt with e2e overrides, fresh reseed (2×A + 1×B pendings: A/10, B/11, clerkA 13, memberA 17, memberA2 19, memberB 21). Spec chromium 9/9 PASS (11.8s). Full `npm run test:e2e:ci` 56 passed, 12 skipped (pre-existing conditional skips), 0 failed (8.1m, exit 0). Fail-closed + zero-leak + byte-equality + [200,409] concurrency confirmed. Env note: fresh-volume Liquibase 022 trigger needs `log_bin_trust_function_creators=1` (runtime-only workaround, backend follow-up). Out-of-scope: `GET /api/v1/auth/me/permissions` 500 with valid bearer (auth-service follow-up).
+
+### 9.5 Verdict
+
+**Post-odin closeout PASS.** F1–F9 done, backend/web/mobile/E2E all green on quiescent exclusive runs. No commit or push authorized by this report.

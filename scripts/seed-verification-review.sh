@@ -118,6 +118,24 @@ MEMBER_A_ID="$(ensure_member "$MEMBER_A_TEL" "Review" "Member A" "verify-member-
 MEMBER_A2_ID="$(ensure_member "$MEMBER_A2_TEL" "Review" "Member A2" "verify-member-a2@example.test" "$CHURCH_A_ID" true false 910104)"
 MEMBER_B_ID="$(ensure_member "$MEMBER_B_TEL" "Review" "Member B" "verify-member-b@example.test" "$CHURCH_B_ID" true false 910105)"
 
+# IDs below are interpolated into SQL and jq --argjson (both assume numbers).
+# Fail closed when an API-derived ID is empty, "null", or non-numeric.
+require_id() {
+  local label="$1" value="$2"
+  if ! [[ "$value" =~ ^[0-9]+$ ]]; then
+    echo "error: $label is not a numeric id: [$value]." >&2
+    exit 1
+  fi
+}
+
+require_id "CHURCH_A_ID" "$CHURCH_A_ID"
+require_id "CHURCH_B_ID" "$CHURCH_B_ID"
+require_id "CLERK_A_ID" "$CLERK_A_ID"
+require_id "ADMIN_A_ID" "$ADMIN_A_ID"
+require_id "MEMBER_A_ID" "$MEMBER_A_ID"
+require_id "MEMBER_A2_ID" "$MEMBER_A2_ID"
+require_id "MEMBER_B_ID" "$MEMBER_B_ID"
+
 # Wait for the linked auth user. Member rows link async via events.
 member_user_id() {
   api -H "authorization: Bearer $SUPER_TOKEN" "$API_URL/api/v1/members/$1" \

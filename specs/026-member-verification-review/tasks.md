@@ -202,6 +202,24 @@
 
 ---
 
+## Phase 10: Odin PR #24 findings (BLOCKED -> fix, then re-verify)
+
+**Purpose**: Close every odin finding on PR #24. Owner: Hirekaan Micheal Hemen (sole decision-maker).
+
+- [X] F1 [C1/M3/H6] Scope-first resubmit with 401 for anonymous and super-admin pin in MemberVerificationDecisionController.java (plus H6 doc note in MemberVerificationReviewGuards.java)
+- [X] F2 [C2] Duplicate FAILED conflict insert rethrows 409 in MemberVerificationAuditStore.java
+- [X] F3 [C3/M4] Backfill version 0->1 via new v2/025 changeset plus 021 H2-gap doc and seed ID note
+- [X] F4 [H3] Alias position re-verification inside the write path in MemberVerificationDecisionController.java
+- [X] F5 [H2/M2] Fixed vocabularies in MemberVerificationExceptionHandler.java and GlobalExceptionHandler.java
+- [X] F6 [M1] Same-key revoke replay in MemberVerificationRevokeService.java — closeout 18/18 (MemberVerificationRevokeBranchCloseoutTest 7/7 + idempotency 3/3)
+- [X] F7 [M5/M6] Queue-audit subject provenance plus UTC bounds in MemberVerificationQueueAuditSupport.java and MemberVerificationRequestCoercion.java
+- [X] F8 [web] Hook fail-fast default, tier-first scope, size clamp, 401 purge, route guard, e2e asserts in src/web (236 files / 2289 tests, 7 files ≥95%)
+- [X] F9 [mobile] Verified state plus safe-area in MemberVerificationStatus.tsx (7/7, tsc+eslint clean)
+
+---
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

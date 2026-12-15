@@ -14,6 +14,8 @@ import Deacons from './pages/Deacons'
 import PersonDetail from './pages/PersonDetail'
 import Announcements from './pages/Announcements'
 import CommunicantApprovals from './pages/CommunicantApprovals'
+import { VerificationReviewGuard } from './pages/members/VerificationReviewGuards'
+import { VerificationReviewQueue } from './pages/members/VerificationReviewQueue'
 import Contributions from './pages/Contributions'
 import Projects from './pages/Projects'
 import Churches from './pages/Churches'
@@ -138,6 +140,7 @@ function PortalRoutes() {
       <Route path="/announcements" element={<Protected permission="can_read_announcements"><Announcements /></Protected>} />
       <Route path="/contributions" element={<Protected permission="can_read_contribution"><TierGate blockedTiers={['GUEST', 'NONE']}><Contributions /></TierGate></Protected>} />
       <Route path="/communicant-approvals" element={<Protected anyPermission={['can_update_members', 'MEMBERS:UPDATE', 'MEMBERS:VIEW']}><CommunicantApprovals /></Protected>} />
+      <Route path="/verification-review" element={<VerificationReviewGuard><VerificationReviewQueue /></VerificationReviewGuard>} />
       <Route path="/churches" element={<Protected permission="can_read_church"><Churches /></Protected>} />
       <Route path="/churches/:id" element={<Protected permission="can_view_church"><ChurchDetail /></Protected>} />
       <Route path="/pastors" element={<Protected permission="can_read_pastor"><Pastors /></Protected>} />
@@ -152,8 +155,7 @@ function PortalRoutes() {
       <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />
       <Route path="/settings" element={<Protected permission="can_read_settings"><Settings /></Protected>} />
       <Route path="/profile" element={<Protected><Profile /></Protected>} />
-      <Route path="/admins" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/invite-admin" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/admins" element={<Navigate to="/dashboard" replace />} /><Route path="/invite-admin" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   )

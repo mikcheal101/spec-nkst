@@ -1,0 +1,343 @@
+openapi: 3.0.3
+info:
+  title: Member Contributions API
+  version: 1.0.0
+  description: Member contribution discovery, submission, history, and receipts. The gateway adds the /api/v1 prefix. Guest accounts receive 403 on every path.
+servers:
+  - url: /
+paths:
+  /api/v1/contributions/categories:
+    get:
+      operationId: listCategories
+      summary: List active church-scoped categories
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/contributions:
+    post:
+      operationId: createContribution
+      summary: Start one contribution payment
+      description: The same idempotency key from the same member returns the first intent. A duplicate never creates a second intent.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContributionRequest'
+      responses:
+        '201':
+          description: The created or replayed intent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribution'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The category is inactive or the key is in use with a different payload.
+    get:
+      operationId: listMyContributions
+      summary: Paginated personal history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: categoryId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, SETTLED, FAILED]
+        - name: currency
+          in: query
+          schema:
+            type: string
+            enum: [NGN, USD, GBP]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of history with per-currency totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/contributions/{id}:
+    get:
+      operationId: getMyContribution
+      summary: Read one contribution
+      description: The owner check returns the same denial for a missing row and a foreign row.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The contribution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribution'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/contributions/{id}/receipt:
+    get:
+      operationId: getMyReceipt
+      summary: Read the receipt of a settled contribution
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The contribution is not settled.
+  /api/v1/contributions/bank-transfer/initiate:
+    post:
+      operationId: initiateBankTransfer
+      summary: Get Dedicated Virtual Account details for one intent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankTransferRequest'
+      responses:
+        '200':
+          description: The account details to show the member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VirtualAccount'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    Forbidden:
+      description: Not an eligible member, or a foreign resource. No state change.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: No such resource in scope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: A field failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Category:
+      type: object
+      required: [id, name, type, active]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        type:
+          type: string
+        active:
+          type: boolean
+    CreateContributionRequest:
+      type: object
+      required: [categoryId, amountMinor, currency, idempotencyKey, channel]
+      additionalProperties: false
+      properties:
+        categoryId:
+          type: integer
+          format: int64
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        idempotencyKey:
+          type: string
+          minLength: 16
+          maxLength: 64
+        channel:
+          type: string
+          enum: [PAYSTACK_CHECKOUT, DEDICATED_VIRTUAL_ACCOUNT]
+    BankTransferRequest:
+      type: object
+      required: [contributionId]
+      additionalProperties: false
+      properties:
+        contributionId:
+          type: integer
+          format: int64
+    Contribution:
+      type: object
+      required: [id, categoryId, amountMinor, currency, status, channel, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        categoryId:
+          type: integer
+          format: int64
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        status:
+          type: string
+          enum: [PENDING, SETTLED, FAILED]
+        channel:
+          type: string
+          enum: [PAYSTACK_CHECKOUT, DEDICATED_VIRTUAL_ACCOUNT]
+        gatewayReference:
+          type: string
+          nullable: true
+        checkoutUrl:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        settledAt:
+          type: string
+          format: date-time
+          nullable: true
+    VirtualAccount:
+      type: object
+      required: [bankName, accountNumber, accountName]
+      properties:
+        bankName:
+          type: string
+        accountNumber:
+          type: string
+        accountName:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+    Totals:
+      type: object
+      description: One entry per currency. Amounts are never added across currencies.
+      additionalProperties:
+        type: integer
+        format: int64
+    HistoryPage:
+      type: object
+      required: [items, page, size, totalItems, totals]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contribution'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+          format: int64
+        totals:
+          $ref: '#/components/schemas/Totals'
+    Receipt:
+      type: object
+      required: [reference, amountMinor, currency, settledAt, status, shareText]
+      properties:
+        reference:
+          type: string
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        settledAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [SETTLED]
+        shareText:
+          type: string
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

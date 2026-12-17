@@ -1,0 +1,230 @@
+openapi: 3.0.3
+info:
+  title: Audit Ledger API
+  version: 1.0.0
+  description: Append-only audit ledger. Reads require the AUDIT_READ permission and scope to the principal church subtree. The append path is internal. No update and no delete exists.
+servers:
+  - url: /
+paths:
+  /audit:
+    get:
+      operationId: listLedger
+      summary: Read one page of ledger entries in scope
+      description: The scope predicate runs in the query before pagination. Entries are deduplicated by event id.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: churchId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerPage'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /audit/integrity:
+    get:
+      operationId: verifyIntegrity
+      summary: Verify the hash chain
+      description: Read-only. It recomputes each entry hash and compares each previous hash. It changes no row.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The integrity report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityReport'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /internal/audit/append:
+    post:
+      operationId: appendLedgerEntry
+      summary: Append one event to the ledger
+      description: Internal path. The caller is a trusted producer or the Kafka consumer. A repeated event id returns the first entry.
+      security:
+        - mtlsAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppendRequest'
+      responses:
+        '201':
+          description: The appended or replayed entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerEntry'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /audit/{sequence}:
+    put:
+      operationId: updateLedgerEntry
+      summary: Not allowed
+      responses:
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    patch:
+      operationId: patchLedgerEntry
+      summary: Not allowed
+      responses:
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+    delete:
+      operationId: deleteLedgerEntry
+      summary: Not allowed
+      responses:
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    mtlsAuth:
+      type: mutualTLS
+  responses:
+    Forbidden:
+      description: Missing AUDIT_READ permission or out-of-scope resource. No data leak.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: A field failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    MethodNotAllowed:
+      description: The ledger is append-only. Update and delete are rejected.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    LedgerEntry:
+      type: object
+      required: [sequence, eventId, occurredAt, tenantId, actor, action, target, payload, previousHash, entryHash]
+      properties:
+        sequence:
+          type: integer
+          format: int64
+        eventId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        tenantId:
+          type: integer
+          format: int64
+        actor:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        payload:
+          type: object
+        previousHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        entryHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    LedgerPage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LedgerEntry'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+          format: int64
+    IntegrityReport:
+      type: object
+      required: [verified, checkedEntries]
+      properties:
+        verified:
+          type: boolean
+        checkedEntries:
+          type: integer
+          format: int64
+        firstBadSequence:
+          type: integer
+          format: int64
+          nullable: true
+    AppendRequest:
+      type: object
+      required: [eventId, occurredAt, tenantId, actor, action, target, payload]
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        tenantId:
+          type: integer
+          format: int64
+        actor:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        payload:
+          type: object
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

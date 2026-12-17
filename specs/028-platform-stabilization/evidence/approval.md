@@ -1,0 +1,260 @@
+# US5 Evidence - Owner Approval Record (T119, T120; T121 pending owner)
+
+Date: 2026-12-16
+Scope: T119+T120 only. This file (`specs/028-platform-stabilization/evidence/approval.md`) is the sole file created. No source files touched. No commit, no push (this task proves that). T121 (owner decision) is out of scope for this worker and left as HOLD pending the owner.
+
+## T119 - Approval Record Format
+
+Every 028 commit/push authorization MUST be recorded in this file using the record template below before any `git commit` or `git push` for the feature is executed.
+
+### Record template
+
+```markdown
+## Decision Record - <YYYY-MM-DD>
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED | HOLD
+- Date: <YYYY-MM-DD>
+- Scope: <exact paths authorized, e.g. `src/web/src/features/members/**`; or ALL if whole tree>
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `<base-sha>..<head-sha>` (filled after the authorized commits land; empty while HOLD)
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+```
+
+### Decision states
+
+- `APPROVED with scope`: the owner has explicitly authorized commit/push. The Scope and Commit range authorized fields MUST be filled. Any commit or push outside the recorded scope is unauthorized and fails SC-014.
+- `HOLD`: default state. Zero commits and zero pushes for `028-platform-stabilization`. No `git commit`, `git push`, `git reset`, `git revert`, `git tag`, or any history-writing or remote-updating command is permitted for the feature while HOLD is in effect.
+
+### Required fields (all mandatory per record)
+
+1. Date - the calendar date the decision was made.
+2. Scope - the exact file/tree scope the decision covers.
+3. Approver - MUST read `Hirekaan Micheal Hemen`. Squad personas advise only; no persona, worker, or automation may approve.
+4. Commit range authorized - the SHA range the approval covers. Empty while HOLD.
+
+### Verify commands
+
+```bash
+git branch --show-current
+git log origin/028-platform-stabilization..HEAD --oneline
+git status --short | wc -l
+git ls-remote origin 'refs/heads/028-platform-stabilization'
+```
+
+Pass criteria for "zero commits, zero pushes": the log range shows no feature-branch commits ahead of the remote ref, `ls-remote` shows no unexpected pushed ref state, and no commit/push command has been executed (reflog contains no commit/clone/push entries for the feature).
+
+## T120 - Zero-Commit / Zero-Push Verification (2026-12-16)
+
+Status: VERIFIED HOLD-CONSISTENT with one notation: the canonical range command cannot resolve because the remote ref `origin/028-platform-stabilization` does not exist (remote reachable, ref absent; no local `028*` branch either). This is recorded exactly below and is NOT treated as a silent pass — the supporting local evidence (branch, HEAD, reflog, no history-writing commands run) corroborates zero feature commits and zero pushes.
+
+### Exact command outputs
+
+Command:
+
+```bash
+git branch --show-current
+```
+
+Output:
+
+```
+staging
+```
+
+(exit 0; HEAD is on `staging`, not on a feature branch — no `028-platform-stabilization` branch has been created anywhere.)
+
+Command:
+
+```bash
+git log origin/028-platform-stabilization..HEAD --oneline
+```
+
+Output:
+
+```
+fatal: ambiguous argument 'origin/028-platform-stabilization..HEAD': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+```
+
+(exit 128. Cause: no remote-tracking ref `origin/028-platform-stabilization` exists locally. NOT counted as a pass on its own; see corroborating evidence below.)
+
+Command:
+
+```bash
+git ls-remote origin 'refs/heads/028-platform-stabilization'
+```
+
+Output:
+
+```
+(empty — no output lines)
+```
+
+(exit 0. The remote IS reachable — this is not an offline failure — but origin holds no `refs/heads/028-platform-stabilization` ref, i.e. nothing for this feature has ever been pushed.)
+
+Command:
+
+```bash
+git ls-remote origin 'refs/heads/028*'
+```
+
+Output:
+
+```
+(empty — no output lines)
+```
+
+(exit 0. No `028*` branch of any spelling exists on origin.)
+
+Command:
+
+```bash
+git branch --list '028*'
+```
+
+Output:
+
+```
+(empty — no output lines)
+```
+
+(exit 0. No local `028*` branch exists.)
+
+Command:
+
+```bash
+git log --oneline -3
+```
+
+Output:
+
+```
+cf6b4c0 Merge pull request #24 from mikcheal101/026-member-verification-review
+c1e7374 fix(026): allow MySQL trigger creation via log-bin-trust-function-creators
+ddcad36 fix(026-backend): replace secret-like test password to clear gitleaks gate
+```
+
+(HEAD is the pre-existing 026 merge. No 028 commit exists on top.)
+
+Command:
+
+```bash
+git status --short | wc -l
+```
+
+Output:
+
+```
+     506
+```
+
+(506 working-tree paths are modified/untracked. These are uncommitted working-tree changes only — `git status` proves nothing has been committed from them, and no commit command was run in this task. Uncommitted changes are not commits and not pushes.)
+
+Command:
+
+```bash
+git status --short -- specs/028-platform-stabilization/evidence/approval.md
+```
+
+Output (before this file was written):
+
+```
+(empty — file absent from tree)
+```
+
+Command:
+
+```bash
+git reflog --date=iso | head -20
+```
+
+Output (head entries):
+
+```
+cf6b4c0 HEAD@{2026-12-15 19:41:33 +0100}: pull origin: Fast-forward
+93e68e6 HEAD@{2026-12-15 19:41:16 +0100}: checkout: moving from 026-member-verification-review to staging
+c1e7374 HEAD@{2026-12-15 17:52:49 +0100}: commit: fix(026): allow MySQL trigger creation via log-bin-trust-function-creators
+ddcad36 HEAD@{2026-12-15 16:42:00 +0100}: commit: fix(026-backend): replace secret-like test password to clear gitleaks gate
+b9718d8 HEAD@{2026-12-15 14:41:16 +0100}: commit: docs(026): mark Phase 10 closeout and record final gate evidence
+```
+
+(No reflog entry references `028-platform-stabilization`, no commit/checkout/branch entry for the feature. Latest entries are 026-era, dated 2026-12-15.)
+
+### Conclusion (T120)
+
+Zero feature commits and zero pushes for `028-platform-stabilization`: no local branch, no remote ref, HEAD unchanged from the 026 merge, reflog clean of feature activity, and this worker executed read-only git commands only (`git branch`, `git log`, `git status`, `git ls-remote`, `git reflog`). Consistent with SC-014 (0 commits and 0 pushes before owner approval).
+
+## T121 - Owner Decision (RECORDED 2026-12-17)
+
+## Decision Record - 2026-12-17
+
+- Feature branch: `028-platform-stabilization` (commits land on `staging`)
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit only, no push
+- Date: 2026-12-17
+- Scope: `src/api/**`, `src/web/**`, `src/mobile/**`, `e2e/contributions/mobile-api-bridge.js`, `deploy/**`, `config/checkstyle/**`, `docker-compose.yaml`, `specs/028-platform-stabilization/**`. EXCLUDED: `specs/027-constitution-governance-update/**` (unrelated untracked tree) and `docker-compose.e2e.yaml` (edited outside this feature session).
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `cf6b4c0..ea865aa` for the eight code/deploy commits; the ninth commit carries this record (its SHA cannot be self-referential)
+- Owner instructions (verbatim): "finish first then i can commit" (2026-12-16); "when all tasks and tests complete then you can run /commit-batch" (2026-12-17)
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+> T121 is now complete: the owner's decision is recorded. No push is authorized - the batch stops at local commits on `staging`.
+
+## Threat Notes (governance reviewer)
+
+- The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.
+- The 506 uncommitted working-tree paths are a hygiene flag, not a violation: they are uncommitted and unpushed. Risk: an over-broad `git add -A && git commit` under a narrow approval could sweep unrelated paths into the feature range. Mitigation: any APPROVED scope MUST name exact paths, and the commit-range field MUST be reconciled against `git status` before committing.
+- Remote reachability was confirmed (exit 0 on `ls-remote`), so "offline, could not verify pushes" does not apply — the empty ref listing is positive evidence of zero pushes, not an absence of evidence.
+
+## Blockers
+
+- BLOCKED (T121): owner decision required. Decision section above is HOLD pending Hirekaan Micheal Hemen's explicit APPROVED/HOLD ruling with scope. This worker leaves it unfilled by design.
+
+## T132 - Final Approval-Hold Audit (2026-12-17)
+
+Exact command outputs at audit time, before the owner's commit decision:
+
+```bash
+git branch --show-current
+# staging
+
+git log --oneline -1
+# cf6b4c0 Merge pull request #24 from mikcheal101/026-member-verification-review
+
+git branch --list '028*'
+# (empty)
+
+git ls-remote origin 'refs/heads/028*'
+# (empty; remote reachable)
+
+git reflog --date=iso | head -5
+# cf6b4c0 HEAD@{2026-12-15 19:41:33 +0100}: pull origin: Fast-forward
+# 93e68e6 HEAD@{2026-12-15 19:41:16 +0100}: checkout: moving from 026-member-verification-review to staging
+# c1e7374 HEAD@{2026-12-15 17:52:49 +0100}: commit: fix(026): allow MySQL trigger creation via log-bin-trust-function-creators
+# ddcad36 HEAD@{2026-12-15 16:42:00 +0100}: commit: fix(026-backend): replace secret-like test password to clear gitleaks gate
+# b9718d8 HEAD@{2026-12-15 14:41:16 +0100}: commit: docs(026): mark Phase 10 closeout and record final gate evidence
+
+git status --short | wc -l
+# 566
+```
+
+Result: zero 028 commits and zero 028 pushes. HEAD is still the pre-028 026 merge; no branch, remote ref, or reflog entry references the feature. The 566 working-tree paths are uncommitted changes only.
+
+T117 size results confirmed at audit time:
+
+- Web `src/web/src/test/fileCeilings.test.ts`: 1 file, 8 tests passed.
+- Mobile `src/mobile/src/__tests__/importBoundaries.test.ts`: 1 suite, 6 tests passed.
+- Tightest gated files (effective/ceiling): web view `MembersPage.tsx` 171/180, web logic `usePersonDetail.ts` 183/200, web test `ContributionsGiveDialog.test.tsx` 281/300, web function `useFocusTrap` 35/35; mobile view `ProfileView.tsx` 180/180, mobile logic `contributionSubmitApi.ts` 177/200, mobile test `clientRequestBranches.test.ts` 295/300. No gated file is over its ceiling. Full tables in `us4.md`.

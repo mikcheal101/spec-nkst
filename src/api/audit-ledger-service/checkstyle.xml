@@ -17,6 +17,9 @@
             <property name="max" value="35"/>
             <property name="countEmpty" value="false"/>
         </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="10"/>
+        </module>
         <module name="AvoidStarImport"/>
         <module name="UnusedImports"/>
         <module name="OuterTypeFilename"/>

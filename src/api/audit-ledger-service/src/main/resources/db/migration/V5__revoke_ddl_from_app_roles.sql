@@ -11,16 +11,20 @@
 -- Each REVOKE is preceded by its GRANT so the statement never fails on a
 -- schema where the DDL privilege was never granted; the net effect keeps
 -- zero DDL privilege for the application roles. Deterministic.
+-- Grantee rule (see V2): the runtime identity is USER 'audit_app'@'%'
+-- (named explicitly); 'audit_writer'/'audit_reader' are pure roles and stay
+-- bare, because roles cannot carry a host part and the migration identity
+-- cannot create login users.
 
-GRANT ALTER, DROP, TRIGGER ON audit_event TO 'audit_app';
-REVOKE ALTER, DROP, TRIGGER ON audit_event FROM 'audit_app';
+GRANT ALTER, DROP, TRIGGER ON audit_event TO 'audit_app'@'%';
+REVOKE ALTER, DROP, TRIGGER ON audit_event FROM 'audit_app'@'%';
 GRANT ALTER, DROP, TRIGGER ON audit_event TO 'audit_writer';
 REVOKE ALTER, DROP, TRIGGER ON audit_event FROM 'audit_writer';
 GRANT ALTER, DROP, TRIGGER ON audit_event TO 'audit_reader';
 REVOKE ALTER, DROP, TRIGGER ON audit_event FROM 'audit_reader';
 
-GRANT ALTER, DROP, TRIGGER ON fallback_buffer TO 'audit_app';
-REVOKE ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_app';
+GRANT ALTER, DROP, TRIGGER ON fallback_buffer TO 'audit_app'@'%';
+REVOKE ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_app'@'%';
 GRANT ALTER, DROP, TRIGGER ON fallback_buffer TO 'audit_writer';
 REVOKE ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_writer';
 GRANT ALTER, DROP, TRIGGER ON fallback_buffer TO 'audit_reader';

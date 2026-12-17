@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import javax.sql.DataSource;
 import ledger.config.FlywayMigrationConfig;
 import ledger.domain.RedactionService;
 import ledger.service.RedactionEgressHook;
@@ -75,10 +74,21 @@ class EgressHookFlywayBranchesTest {
 
   @Test
   void flywayBeanBuildsNonNullWithLedgerLocations() {
-    Flyway flyway = new FlywayMigrationConfig().flyway(mock(DataSource.class));
+    org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails details =
+        mock(org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails.class);
+    when(details.getJdbcUrl()).thenReturn(
+        "jdbc:mysql://localhost:3311/church_audit_ledger_db");
+    when(details.getUsername()).thenReturn("audit_app");
+    when(details.getPassword()).thenReturn("runtime-only");
+    org.springframework.mock.env.MockEnvironment env =
+        new org.springframework.mock.env.MockEnvironment();
+    env.setProperty("spring.flyway.user", "audit_migrator");
+    env.setProperty("spring.flyway.password", "test-only-password");
+    Flyway flyway = new FlywayMigrationConfig().flyway(env, details);
 
     assertNotNull(flyway);
     assertNotNull(flyway.getConfiguration());
+    assertEquals("audit_migrator", flyway.getConfiguration().getUser());
     assertEquals(1, flyway.getConfiguration().getLocations().length);
     assertEquals("classpath:db/migration",
         flyway.getConfiguration().getLocations()[0].getDescriptor());

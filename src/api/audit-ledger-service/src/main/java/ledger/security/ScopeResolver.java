@@ -24,7 +24,7 @@ public final class ScopeResolver {
      * Verified caller identity produced server-side by authentication.
      *
      * @param subject   the authenticated subject identifier, never blank
-     * @param churchIds the verified church set, exactly one entry for scoped reads
+     * @param churchIds the verified church subtree for scoped reads
      * @param verified  true only when authentication fully verified the caller
      */
     public record VerifiedCaller(String subject, Set<String> churchIds, boolean verified) {
@@ -79,6 +79,24 @@ public final class ScopeResolver {
             throw new ScopeDeniedException();
         }
         return churches.iterator().next();
+    }
+
+    /**
+     * Resolves the verified church subtree for the verified caller.
+     *
+     * @param caller the verified caller, never null in valid flows
+     * @return the normalized verified church identifiers, never empty
+     * @throws ScopeDeniedException when scope is missing, blank, or unverified
+     */
+    public static Set<String> resolveChurchSubtree(VerifiedCaller caller) {
+        if (caller == null || !caller.verified()) {
+            throw new ScopeDeniedException();
+        }
+        Set<String> churches = normalizedChurches(caller.churchIds());
+        if (churches.isEmpty()) {
+            throw new ScopeDeniedException();
+        }
+        return churches;
     }
 
     /**

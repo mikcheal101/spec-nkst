@@ -178,8 +178,8 @@ class AppendOnlyContractTest {
     }
 
     private TestingAuthenticationToken caller() {
-        TestingAuthenticationToken token =
-                new TestingAuthenticationToken("contract-test", null, "ROLE_CHURCH_7");
+        TestingAuthenticationToken token = new TestingAuthenticationToken(
+                "contract-test", null, "ROLE_CHURCH_7", "AUDIT:READ");
         token.setAuthenticated(true);
         return token;
     }

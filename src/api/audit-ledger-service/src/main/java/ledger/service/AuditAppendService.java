@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import ledger.config.ErrorHandler;
 import ledger.domain.AuditEvent;
 import ledger.domain.LedgerClock;
@@ -124,45 +126,67 @@ public class AuditAppendService {
   }
   private AppendCommand commandFrom(JsonNode body, String key, String subject) {
     try {
-      UUID id = body.hasNonNull("event_id") ? UUID.fromString(body.path("event_id").asText().trim()) : null;
-      UUID corr = body.hasNonNull("correlation_id") ? UUID.fromString(body.path("correlation_id").asText().trim()) : UUID.randomUUID();
-      Long church = body.hasNonNull("church_id") ? body.path("church_id").asLong() : null;
-      Integer version = body.hasNonNull("event_schema_version") ? body.path("event_schema_version").asInt() : null;
-      AuditEvent.TargetType tt = body.hasNonNull("target_type") ? AuditEvent.TargetType.valueOf(body.path("target_type").asText().trim().toUpperCase()) : null;
-      AuditEvent.Category cat = body.hasNonNull("category") ? AuditEvent.Category.valueOf(body.path("category").asText().trim().toUpperCase()) : null;
-      AuditEvent.Outcome out = body.hasNonNull("outcome") ? AuditEvent.Outcome.valueOf(body.path("outcome").asText().trim().toUpperCase()) : null;
-      Instant occurred = body.hasNonNull("occurred_at") ? Instant.parse(body.path("occurred_at").asText().trim()) : null;
-      String producer = body.hasNonNull("producer") ? body.path("producer").asText().trim() : subject;
-      String source = body.hasNonNull("source_service") ? body.path("source_service").asText().trim() : producer;
-      String eventType = body.hasNonNull("event_type") ? body.path("event_type").asText().trim() : "";
-      String action = body.hasNonNull("action") ? body.path("action").asText().trim() : eventType;
+      UUID id = read(body, "event_id", node -> UUID.fromString(node.asText().trim()));
+      UUID corr = orDefault(read(body, "correlation_id", node -> UUID.fromString(node.asText().trim())), UUID::randomUUID);
+      Long church = read(body, "church_id", JsonNode::asLong);
+      Integer version = read(body, "event_schema_version", JsonNode::asInt);
+      AuditEvent.TargetType tt = read(body, "target_type", node -> AuditEvent.TargetType.valueOf(node.asText().trim().toUpperCase()));
+      AuditEvent.Category cat = read(body, "category", node -> AuditEvent.Category.valueOf(node.asText().trim().toUpperCase()));
+      AuditEvent.Outcome out = read(body, "outcome", node -> AuditEvent.Outcome.valueOf(node.asText().trim().toUpperCase()));
+      Instant occurred = read(body, "occurred_at", node -> Instant.parse(node.asText().trim()));
+      String producer = textOr(body, "producer", subject);
+      String source = textOr(body, "source_service", producer);
+      String eventType = textOr(body, "event_type", "");
+      String action = textOr(body, "action", eventType);
       JsonNode payload = body.path("payload");
       if (payload.isMissingNode() || payload.isNull()) throw new ErrorHandler.ValidationFailedException("payload");
-      String before = payload.hasNonNull("before") ? payload.path("before").toString() : null;
+      String before = stringOrNull(payload, "before");
       String after = payload.path("after").isMissingNode() ? payload.toString() : payload.path("after").toString();
       return new AppendCommand(id, church, producer, eventType, req(body, "actor_id"), req(body, "actor_role"), req(body, "actor_scope"), tt, req(body, "target_id"), cat, action.isEmpty() ? null : action, blank(source) ? null : source, corr, out, occurred, version, key, before, after);
     } catch (IllegalArgumentException | java.time.DateTimeException ex) {
       throw new ErrorHandler.ValidationFailedException("body");
     }
   }
+
+  private static <T> T read(JsonNode body, String name, Function<JsonNode, T> extractor) {
+    return body.hasNonNull(name) ? extractor.apply(body.path(name)) : null;
+  }
+  private static String textOr(JsonNode body, String name, String fallback) {
+    return body.hasNonNull(name) ? body.path(name).asText().trim() : fallback;
+  }
+  private static String stringOrNull(JsonNode node, String name) {
+    return node.hasNonNull(name) ? node.path(name).toString() : null;
+  }
+  private static <T> T orDefault(T value, Supplier<T> fallback) {
+    return value == null ? fallback.get() : value;
+  }
+
   private void require(AppendCommand cmd) {
     if (cmd == null) throw new ErrorHandler.ValidationFailedException("request");
-    if (cmd.churchId() == null) throw new ErrorHandler.ValidationFailedException("churchId");
-    if (blank(cmd.producerName())) throw new ErrorHandler.ValidationFailedException("producer");
-    if (blank(cmd.eventType())) throw new ErrorHandler.ValidationFailedException("eventType");
-    if (blank(cmd.actorId())) throw new ErrorHandler.ValidationFailedException("actorId");
-    if (blank(cmd.actorRole())) throw new ErrorHandler.ValidationFailedException("actorRole");
-    if (blank(cmd.actorScope())) throw new ErrorHandler.ValidationFailedException("actorScope");
-    if (cmd.targetType() == null) throw new ErrorHandler.ValidationFailedException("targetType");
-    if (blank(cmd.targetId())) throw new ErrorHandler.ValidationFailedException("targetId");
-    if (cmd.category() == null) throw new ErrorHandler.ValidationFailedException("category");
-    if (blank(cmd.action())) throw new ErrorHandler.ValidationFailedException("action");
-    if (blank(cmd.sourceService())) throw new ErrorHandler.ValidationFailedException("sourceService");
-    if (cmd.correlationId() == null) throw new ErrorHandler.ValidationFailedException("correlationId");
-    if (cmd.outcome() == null) throw new ErrorHandler.ValidationFailedException("outcome");
-    if (cmd.occurredAt() == null) throw new ErrorHandler.ValidationFailedException("occurredAt");
-    if (cmd.schemaVersion() == null) throw new ErrorHandler.ValidationFailedException("schemaVersion");
-    if (blank(cmd.idempotencyKey())) throw new ErrorHandler.ValidationFailedException("idempotencyKey");
+    requirePresent(cmd.churchId(), "churchId");
+    requireText(cmd.producerName(), "producer");
+    requireText(cmd.eventType(), "eventType");
+    requireText(cmd.actorId(), "actorId");
+    requireText(cmd.actorRole(), "actorRole");
+    requireText(cmd.actorScope(), "actorScope");
+    requirePresent(cmd.targetType(), "targetType");
+    requireText(cmd.targetId(), "targetId");
+    requirePresent(cmd.category(), "category");
+    requireText(cmd.action(), "action");
+    requireText(cmd.sourceService(), "sourceService");
+    requirePresent(cmd.correlationId(), "correlationId");
+    requirePresent(cmd.outcome(), "outcome");
+    requirePresent(cmd.occurredAt(), "occurredAt");
+    requirePresent(cmd.schemaVersion(), "schemaVersion");
+    requireText(cmd.idempotencyKey(), "idempotencyKey");
+  }
+
+  private static void requirePresent(Object value, String name) {
+    if (value == null) throw new ErrorHandler.ValidationFailedException(name);
+  }
+
+  private static void requireText(String value, String name) {
+    if (blank(value)) throw new ErrorHandler.ValidationFailedException(name);
   }
   private static String req(final JsonNode body, final String name) {
     String raw = body.path(name).asText(null);

@@ -33,7 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // Church A reads its own scope and sees only church A events. Church A
 // reading church B scope gets 403 with zero events and zero side effects.
 // Scope derives server-side from the verified caller on every read.
-// Missing, ambiguous, or unverified scope also gets a denial.
+// Per FR-043a a verified multi-church principal reads its whole subtree,
+// while missing, unverified, empty, or non-numeric scope still denies.
 // Setup runs the real Flyway migrations (V1 schema plus V2 guards) and
 // boots real JPA, so the scoped WHERE runs against production SQL.
 @Testcontainers
@@ -48,6 +49,7 @@ class ScopeIsolationTest {
 
   static final String CHURCH_A = "101";
   static final String CHURCH_B = "202";
+  static final String CHURCH_C = "303";
 
   static final ScopeResolver.VerifiedCaller CALLER_A =
       new ScopeResolver.VerifiedCaller("admin-a", Set.of(CHURCH_A), true);
@@ -72,6 +74,7 @@ class ScopeIsolationTest {
     insertEvent(CHURCH_A, "admin-a", "member.create");
     insertEvent(CHURCH_A, "admin-a", "role.update");
     insertEvent(CHURCH_B, "admin-b", "member.create");
+    insertEvent(CHURCH_C, "admin-c", "member.create");
   }
 
   @AfterAll
@@ -137,14 +140,59 @@ class ScopeIsolationTest {
   }
 
   @Test
-  void ambiguousScopeDeniedWith403AndZeroEvents() {
-    ScopeResolver.VerifiedCaller twoChurches = new ScopeResolver.VerifiedCaller(
+  void multiChurchSubtreePrincipalIsScopedToSubtree() {
+    ScopeResolver.VerifiedCaller subtree = new ScopeResolver.VerifiedCaller(
         "admin-a", Set.of(CHURCH_A, CHURCH_B), true);
 
-    ResponseEntity<JsonNode> response = controller().list(CHURCH_A, twoChurches);
+    ResponseEntity<JsonNode> response = controller().list(CHURCH_A, subtree);
+
+    assertEquals(200, response.getStatusCode().value());
+    JsonNode body = response.getBody();
+    assertEquals(3, body.path("total").asInt());
+    assertEquals(3, body.path("events").size());
+    for (JsonNode item : body.path("events")) {
+      assertTrue(Set.of(CHURCH_A, CHURCH_B).contains(item.path("church_id").asText()),
+          "subtree read must not leak church C");
+    }
+  }
+
+  @Test
+  void requestedChurchOutsideSubtreeDeniedWith403AndZeroEvents() throws Exception {
+    ScopeResolver.VerifiedCaller subtree = new ScopeResolver.VerifiedCaller(
+        "admin-a", Set.of(CHURCH_A, CHURCH_B), true);
+    int before = totalRowCount();
+
+    ResponseEntity<JsonNode> response = controller().list(CHURCH_C, subtree);
 
     assertEquals(403, response.getStatusCode().value());
     assertZeroEvents(response.getBody());
+    assertEquals(before, totalRowCount(), "denial must cause zero side effects");
+  }
+
+  @Test
+  void unverifiedScopeDeniedWith403AndZeroEvents() throws Exception {
+    ScopeResolver.VerifiedCaller unverified = new ScopeResolver.VerifiedCaller(
+        "admin-a", Set.of(CHURCH_A), false);
+    int before = totalRowCount();
+
+    ResponseEntity<JsonNode> response = controller().list(CHURCH_A, unverified);
+
+    assertEquals(403, response.getStatusCode().value());
+    assertZeroEvents(response.getBody());
+    assertEquals(before, totalRowCount(), "denial must cause zero side effects");
+  }
+
+  @Test
+  void nonNumericScopeDeniedWith403AndZeroEvents() throws Exception {
+    ScopeResolver.VerifiedCaller bad = new ScopeResolver.VerifiedCaller(
+        "admin-a", Set.of(CHURCH_A, "not-a-church"), true);
+    int before = totalRowCount();
+
+    ResponseEntity<JsonNode> response = controller().list(CHURCH_A, bad);
+
+    assertEquals(403, response.getStatusCode().value());
+    assertZeroEvents(response.getBody());
+    assertEquals(before, totalRowCount(), "denial must cause zero side effects");
   }
 
   @Test

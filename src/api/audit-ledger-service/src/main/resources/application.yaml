@@ -10,7 +10,7 @@ spring:
 
   # MySQL is the system of record for Audit Events and the fallback_buffer table.
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3310/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3311/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
     username: ${SPRING_DATASOURCE_USERNAME:sa}
     # Mandatory placeholder (no default): fail fast when unset, per repo
     # secrets rule (NoCommittedSecretsTest). Tests override via test resources.
@@ -44,6 +44,13 @@ spring:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     validate-on-migrate: true
+    # Migration identity. DDL runs as the migrator, never the runtime user:
+    # compose sets SPRING_FLYWAY_USER/PASSWORD to the migrator secret.
+    # Blank fails closed in FlywayMigrationConfig; the URL falls back to
+    # the runtime data source when SPRING_FLYWAY_URL is unset.
+    url: ${SPRING_FLYWAY_URL:}
+    user: ${SPRING_FLYWAY_USER:}
+    password: ${SPRING_FLYWAY_PASSWORD}
 
   # Tolerant reader lives in JacksonConfig (FAIL_ON_UNKNOWN_PROPERTIES false,
   # ISO-8601 instants, UTC). No spring.jackson block: Jackson 3 moved date
@@ -69,7 +76,7 @@ spring:
         enable.idempotence: true
 
 server:
-  port: ${SERVER_PORT:84}
+  port: ${SERVER_PORT:86}
   forward-headers-strategy: framework
   # Mutual TLS terminates with verified service identity on ingestion paths.
   # Key/trust material arrives via mounted files only; passwords via env only.

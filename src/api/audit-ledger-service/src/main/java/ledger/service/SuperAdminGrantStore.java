@@ -63,21 +63,49 @@ public class SuperAdminGrantStore {
   /** Returns the valid grant for one admin, or denies with 403 semantics. */
   public SuperAdminGrant requireGrant(String admin, Set<String> requested) {
     SuperAdminGrant grant = grants.get(admin);
-    LocalDate today = LocalDate.now(ZoneOffset.UTC);
-    String owner = grant == null || grant.superAdminId() == null ? ""
-        : grant.superAdminId().trim();
-    if (grant == null || !admin.equals(owner) || grant.churchIds() == null
-        || grant.churchIds().isEmpty() || grant.purpose() == null
-        || grant.purpose().isBlank() || grant.expiryDate() == null
-        || grant.expiryDate().isBefore(today) || grant.revoked()
-        || !GRANT_ISSUER.equals(grant.issuer())) {
+    if (!isValid(grant, admin)) {
       throw new ErrorHandler.ScopeDeniedException();
     }
-    if (requested != null && (requested.isEmpty() || !grant.churchIds()
-        .containsAll(requested.stream().map(r -> r == null ? "" : r.trim()).toList()))) {
+    if (!coversRequested(grant, requested)) {
       throw new ErrorHandler.ScopeDeniedException();
     }
     return grant;
+  }
+
+  // Read-time decision table: owner, live window, issuer, and non-revoked.
+  private static boolean isValid(SuperAdminGrant grant, String admin) {
+    if (grant == null || admin == null || !admin.equals(ownerOf(grant))) {
+      return false;
+    }
+    LocalDate today = LocalDate.now(ZoneOffset.UTC);
+    return hasLiveWindow(grant, today) && GRANT_ISSUER.equals(grant.issuer());
+  }
+
+  private static boolean hasLiveWindow(SuperAdminGrant grant, LocalDate today) {
+    if (grant.churchIds() == null || grant.churchIds().isEmpty()
+        || grant.purpose() == null || grant.purpose().isBlank()
+        || grant.expiryDate() == null || grant.expiryDate().isBefore(today)) {
+      return false;
+    }
+    return !grant.revoked();
+  }
+
+  private static String ownerOf(SuperAdminGrant grant) {
+    return grant.superAdminId() == null ? "" : grant.superAdminId().trim();
+  }
+
+  // A null request asks for no breadth check. An empty request asks for nothing.
+  private static boolean coversRequested(SuperAdminGrant grant, Set<String> requested) {
+    if (requested == null) {
+      return true;
+    }
+    if (requested.isEmpty()) {
+      return false;
+    }
+    Set<String> wanted = requested.stream()
+        .map(role -> role == null ? "" : role.trim())
+        .collect(Collectors.toSet());
+    return grant.churchIds().containsAll(wanted);
   }
 
   /** Reports whether the stored grant still passes the read-time decision table. */

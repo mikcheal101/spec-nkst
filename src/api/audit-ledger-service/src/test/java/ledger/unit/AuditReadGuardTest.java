@@ -3,6 +3,7 @@ package ledger.unit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import ledger.config.ErrorHandler;
@@ -10,12 +11,77 @@ import ledger.security.ScopeResolver;
 import ledger.security.ScopeResolver.VerifiedCaller;
 import ledger.service.AuditReadGuard;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 
 // Guard tests for 021-audit-log-ledger. No Spring, no Docker.
 class AuditReadGuardTest {
 
   private static VerifiedCaller caller() {
     return new VerifiedCaller("reader-1", Set.of("7"), true);
+  }
+
+  @Test
+  void auditReadAuthorityIsRequired() {
+    AuditReadGuard.requireAuditRead(auth("AUDIT:READ"));
+    AuditReadGuard.requireAuditRead(auth("ROLE_CHURCH_7", " audit:read "));
+    AuditReadGuard.requireAuditRead(auth("AUDIT:READ", "AUDIT:READ"));
+
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> AuditReadGuard.requireAuditRead(null));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> AuditReadGuard.requireAuditRead(auth()));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> AuditReadGuard.requireAuditRead(auth("ROLE_CHURCH_7")));
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> AuditReadGuard.requireAuditRead(auth("AUDIT:WRITE")));
+  }
+
+  @Test
+  void nullAuthorityNameDenies() {
+    TestingAuthenticationToken token = new TestingAuthenticationToken(
+        "reader-1", null, List.of((GrantedAuthority) () -> null));
+    token.setAuthenticated(true);
+
+    assertThrows(ErrorHandler.ForbiddenException.class,
+        () -> AuditReadGuard.requireAuditRead(token));
+  }
+
+  @Test
+  void verifiedSubtreeKeepsEveryChurch() {
+    VerifiedCaller multi =
+        new VerifiedCaller(" reader-1 ", Set.of(" 9 ", "7", "8"), true);
+
+    VerifiedCaller subtree = AuditReadGuard.verifiedSubtree(multi);
+
+    assertEquals("reader-1", subtree.subject());
+    assertEquals(Set.of("7", "8", "9"), subtree.churchIds());
+    assertEquals(true, subtree.verified());
+  }
+
+  @Test
+  void verifiedSubtreeDeniesUnverifiedAndEmptyScope() {
+    assertThrows(ErrorHandler.NoIdentityException.class,
+        () -> AuditReadGuard.verifiedSubtree(null));
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
+        () -> AuditReadGuard.verifiedSubtree(
+            new VerifiedCaller("reader-1", Set.of("7"), false)));
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
+        () -> AuditReadGuard.verifiedSubtree(
+            new VerifiedCaller("reader-1", Set.of(), true)));
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
+        () -> AuditReadGuard.verifiedSubtree(
+            new VerifiedCaller("reader-1", Set.of("  "), true)));
+    assertThrows(ErrorHandler.ScopeDeniedException.class,
+        () -> AuditReadGuard.verifiedSubtree(
+            new VerifiedCaller("reader-1", Set.of("7", "not-a-church"), true)));
+  }
+
+  private static TestingAuthenticationToken auth(String... authorities) {
+    TestingAuthenticationToken token =
+        new TestingAuthenticationToken("reader-1", null, authorities);
+    token.setAuthenticated(true);
+    return token;
   }
 
   @Test

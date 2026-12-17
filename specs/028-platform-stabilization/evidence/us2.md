@@ -108,3 +108,45 @@ Scope: gate runs and evidence capture only. No source, test, task, plan, spec, o
 - Latency measured on the stale stack would not represent the current code, even after the gateway fix.
 - One mobile suite timed out under load. Later runs passed. Flakiness remains possible.
 - The Surefire self-kill shutdown warning remains in the backend log even though the build succeeded.
+
+## T069 - Paystack stub allowlist and Android reference device (2026-12-17)
+
+This section records the work done on the two T069 blockers. T069 stays OPEN:
+the SC-003 median contribution time is still not measured.
+
+### Paystack stub URL (fixed and deployed, not yet proven by a giving run)
+
+- Root cause (recorded earlier): `PAYSTACK_BASE_URL=http://paystack-stub:8080`
+  was rejected by `PaystackClient.assertAllowlisted` (loopback or
+  `*.paystack.co` only).
+- Fix: `PaystackHostAllowlist` accepts an explicitly listed stub host over
+  `http` on port 8080 only. The list comes from
+  `PAYSTACK_ALLOWED_STUB_HOSTS` (property `paystack.allowed-stub-hosts`,
+  default empty). Only `docker-compose.e2e.yaml` sets it to `paystack-stub`.
+  Production compose and Helm never set it, so production validation is
+  unchanged: an unset list rejects the stub host exactly as before.
+- Gate: `src/api/contributions-service` `../api-service/mvnw -f pom.xml verify`
+  -> 661 tests, 0 failures, "All coverage checks have been met",
+  BUILD SUCCESS. Bundle coverage: LINE 98.40%, BRANCH 96.69%.
+- Deployed: the container was rebuilt and now reports
+  `PAYSTACK_ALLOWED_STUB_HOSTS=paystack-stub`; the mobile-api-bridge was
+  restarted.
+- LIMIT: no giving submission reached the service after the rebuild, so
+  `PAYSTACK_BASE_URL_REJECTED` is proven gone only by the unit tests, not by
+  a live run. The iOS giving specs stop at `contributions-screen` (60 s
+  timeout), and the Android giving specs stop at sign-in (30 s timeout). A
+  direct API probe stopped at mTLS identity (`NO_IDENTITY`).
+
+### Android reference device (SC-003)
+
+- `adb` is present at `~/Library/Android/sdk/platform-tools/adb` (it was not
+  on PATH). One AVD exists: `Pixel_T086_API34` (API 34, x86_64, 1080x1920,
+  420 dpi, Pixel profile). It boots and the debug APK is installed.
+- It is not the exact Pixel 6 reference profile named in `.detoxrc.js`
+  (`Pixel_6_API_34`), so any timing from it carries a device-profile caveat.
+- SC-003 needs the median of 5 timed runs from category open to receipt
+  visible. The giving UI does not reach the contributions screen on either
+  platform, so no timed run exists and no median is reported.
+- Decision needed from the owner: provide the reference device and a working
+  member giving path, or accept a documented waiver. This section does not
+  assume a waiver.

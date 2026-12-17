@@ -140,3 +140,79 @@ Scope: T042 gate run only. No source, test, task, plan, or spec file was changed
 
 - BLOCKER: the full mobile suite is not reliably green. It failed in 2 of 3 full runs and in 2 of 2 diagnostic runs, with 5000 ms timeouts (for example `OnboardingScreenSubmit.test.tsx:158` and `ContributionsScreenHistory.test.tsx:74`). One plain full run passed 1021 of 1021 tests.
 - BLOCKER: no automated rendered WCAG 2.1 AA audit exists for the mobile member surfaces. The existing axe harness cannot reach them.
+
+## T021 / T022 - Mobile Detox E2E on iOS and Android (2026-12-17)
+
+Supersedes the earlier line "No Detox/mobile E2E run was executed for US1": the
+Detox suites were executed on both platforms on 2026-12-17.
+
+### Environment
+
+- iOS simulator: `Detox-iPhone-15-262` (iPhone 15, iOS 26.2), app
+  `com.anonymous.church-management-mobile` installed from the existing
+  Debug-iphonesimulator build.
+- Android emulator: AVD `Pixel_T086_API34` (API 34, x86_64, 1080x1920,
+  420 dpi), debug APK from `android/app/build/outputs/apk/debug/app-debug.apk`.
+- Metro dev mode with `EXPO_PUBLIC_API_BASE_URL=http://localhost:8088` (E2E
+  bridge), `EXPO_PUBLIC_AUTH_BASE_URL` (`localhost:81` on iOS,
+  `10.0.2.2:81` on Android), and `EXPO_PUBLIC_E2E_VERIFICATION_STATUS=verified`.
+- `ADMIN_TOKEN` and `E2E_CHURCH_A_ID=6` come from the E2E seed. The token has a
+  15 minute TTL and is minted immediately before each run.
+
+### Exact results (final combined run)
+
+Command (from `src/mobile`):
+`npx detox test -c ios.sim.debug --reuse --config e2e/jest.config.js e2e/member-core.e2e.js e2e/member-profile-api.e2e.js`
+
+Result: 8 tests, 4 passed, 4 failed.
+
+| Task | Spec | Passed | Failed |
+|---|---|---|---|
+| T021 | `member-core.e2e.js` | 1/4 | announcements feed, profile update, photo upload |
+| T022 | `member-profile-api.e2e.js` | 3/4 | profile update with normalized values |
+
+T022 passes the empty-phone rejection, the wrong-password denial, and the
+password change with an active session.
+
+### Recorded variants
+
+- Metro production bundle (`--no-dev --minify`, dev support and live reload
+  off): T021 1/4 and T022 2/4. The profile editor stays gated because the E2E
+  verification override is dev-only by design (`__DEV__` check in
+  `src/mobile/src/hooks/useVerificationStatus.ts`).
+- Android, T021: 0/4 in two runs. One run was blocked by a SystemUI ANR
+  overlay (`has-window-focus=false`); the other run had four 20 s element
+  timeouts with the app on the signed-out status view.
+
+### Changes made (all local, no push)
+
+- `src/mobile/src/navigation/MemberStatusTab.tsx`: the status region is capped
+  at 240 px while the profile editor mounts. Measured effect: the
+  `profile-scroll` viewport grew from 222 px (y=534) to 445 px (y=152).
+  `MemberStatusTab.test.tsx` passes 7/7 with 100% coverage of the file.
+- `src/mobile/e2e/member-core.e2e.js` and `member-profile-api.e2e.js`: the
+  scroll helper uses a checked downward search (60 pt steps, 30% visibility,
+  `startPositionY=0.1`), an upward variant for top-rendered errors, and a
+  keyboard dismissal after each text entry. Detox computes the gesture start
+  point from the ScrollView's full content height (1918 pt), so a start
+  position of 0.3 lands outside the visible area.
+
+### Remaining blockers (not closed)
+
+- BLOCKER: the member announcements feed cannot load. The app sends
+  `GET /api/v1/announcements` to api-service `:82`, which returns 404. The
+  announcement service `:83` returns 403 `AUTHZ_FORBIDDEN` for a standard
+  member token (200 for an admin token). This needs an owner decision on the
+  member announcements origin and authorization.
+- BLOCKER: the profile save button is not reachable at 30% visibility from the
+  final scroll position, so the T021/T022 profile-update cases still fail.
+
+### Threat notes
+
+- The E2E verification override is dev-only and requires an explicit env var.
+  No production path reads it.
+- The admin token lives only in `~/.local/share/opencode/e2e-admin-token`
+  (mode 600, outside the repo). No secret is written to the repository.
+- Scrolling into view can mask a layout defect. The visibility assertion still
+  requires the control on screen, and the API cross-checks still validate
+  state.

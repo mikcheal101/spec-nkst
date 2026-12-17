@@ -14,6 +14,13 @@ import lombok.experimental.SuperBuilder;
 @Table(name = "permissions")
 public class Permission extends Auditable {
 
+    /**
+     * Canonical key of the read-only audit permission. It grants read and view only:
+     * no create, no update, and no delete. No default role holds it; an administrator
+     * assigns it.
+     */
+    public static final String AUDIT_READ = "AUDIT:READ";
+
     @Column(name = "name", unique = true, nullable = false, length = 50)
     private String name; // legacy alias
 

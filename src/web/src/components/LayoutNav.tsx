@@ -57,7 +57,7 @@ export interface NavItem {
   labelKey: string
   permission?: string | string[]
 }
-export const leadershipNavItems: NavItem[] = [
+const leadershipNavItems: NavItem[] = [
   { to: '/pastors', icon: 'cross', labelKey: 'nav.pastors', permission: 'can_read_pastor' },
   { to: '/elders', icon: 'user', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: 'handshake', labelKey: 'nav.deacons', permission: 'can_read_deacons' },

@@ -1387,6 +1387,7 @@ export interface AuditLogPage {
 }
 
 export const auditApi = {
+  /** Auth-local audit log read. Auth owns this endpoint for its own operations. */
   list(params?: { page?: number; size?: number; action?: string; actor?: string; correlationId?: string }) {
     const qs = new URLSearchParams()
     if (params?.page !== undefined) qs.set('page', String(params.page))
@@ -1397,8 +1398,9 @@ export const auditApi = {
     const q = qs.toString() ? `?${qs}` : ''
     return request<AuditLogPage | AuditLogEntry[]>(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
   },
+  /** Canonical portal audit read. The append-only ledger owns this path and the AUDIT_READ scope. */
   listEvents() {
-    return request('/api/v1/audit-events', {}, AUDIT_API_BASE)
+    return request('/api/v1/audit', {}, AUDIT_API_BASE)
   },
 }
 

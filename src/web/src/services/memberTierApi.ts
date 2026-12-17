@@ -5,7 +5,7 @@
 
 export type MemberTier = 'GUEST' | 'STANDARD_MEMBER' | 'VERIFIED_COMMUNICANT'
 
-export type TierTransitionOperation =
+type TierTransitionOperation =
   | 'UPGRADE_TO_STANDARD'
   | 'APPROVE_TO_VERIFIED'
   | 'SUSPEND'

@@ -1,5 +1,5 @@
 // Loading, error, and empty states for the approval queue.
-import Skeleton from '../shared/components/Skeleton'
+import Skeleton from '../../../shared/components/Skeleton'
 
 interface CommunicantApprovalsStatesProps {
   isLoading: boolean

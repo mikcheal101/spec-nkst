@@ -119,6 +119,3 @@ const base = Swal.mixin({
   buttonsStyling: true,
   didOpen: (popup) => { popup.style.height = 'auto' },
 })
-
-const swal = base
-export default swal

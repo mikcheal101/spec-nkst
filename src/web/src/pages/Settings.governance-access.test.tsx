@@ -10,7 +10,7 @@ vi.mock('react-router-dom', async () => {
 })
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../shared/utils/swal', () => ({ showSuccessToast: vi.fn(), showErrorToast: vi.fn(), showConfirm: vi.fn().mockResolvedValue(true) }))
-vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { list: vi.fn().mockResolvedValue({ data: [] }) } } })
+vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { listEvents: vi.fn().mockResolvedValue({ data: [] }) } } })
 
 const mockAuthUser: any = { username: 'limited', permissions: [], churchId: '1', roles: ['CHURCH_ADMIN'] }
 vi.mock('../context/AuthContext', () => ({

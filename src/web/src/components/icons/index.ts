@@ -1,4 +1,4 @@
-export { IconBase, type IconProps } from './IconBase';
+export { type IconProps } from './IconBase';
 export {
   DashboardIcon,
   ChurchIcon,

@@ -14,7 +14,7 @@ import { ArrowLeftIcon } from '../components/icons'
 
 const POSITIONS = ['pastors', 'elders', 'deacons'] as const
 const positionPerms: Record<PositionKey, string> = { pastors: 'can_read_pastor', elders: 'can_read_elders', deacons: 'can_read_deacons' }
-export type DetailActions = ReturnType<typeof useChurchActions>
+type DetailActions = ReturnType<typeof useChurchActions>
 function PositionDialogs({ target, excludeIds, holder, actions, onCloseTarget, onCloseHolder }: {
   target: PositionKey | null
   excludeIds: Set<number>

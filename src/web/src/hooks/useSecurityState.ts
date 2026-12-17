@@ -10,19 +10,10 @@ import {
 import { unwrap } from './useApi'
 import {
   parseAccessTokenSecurityState,
-  parseSecurityState,
-  parseSignInSecurityState,
   type ParsedSecurityState,
-  type SecurityState,
 } from '../shared/utils/securityState'
 
-export {
-  parseAccessTokenSecurityState,
-  parseSecurityState,
-  parseSignInSecurityState,
-  type ParsedSecurityState,
-  type SecurityState,
-}
+export { type ParsedSecurityState }
 
 /** Parse the current session token's canonical security claims (fails closed). */
 export function useSecurityState(): ParsedSecurityState {

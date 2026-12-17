@@ -5,13 +5,13 @@
 
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../context/AuthContext'
-import { showErrorToast, showSuccessToast } from '../shared/utils/swal'
+import { useAuth } from '../../../context/AuthContext'
+import { showErrorToast, showSuccessToast } from '../../../shared/utils/swal'
 import {
   memberTierApi,
   TierVersionConflict,
   type CommunicantApprovalItem,
-} from '../services/memberTierApi'
+} from '../../../services/memberTierApi'
 import CommunicantApprovalsHeader from './CommunicantApprovalsHeader'
 import CommunicantApprovalsStates from './CommunicantApprovalsStates'
 import CommunicantApprovalsTable from './CommunicantApprovalsTable'

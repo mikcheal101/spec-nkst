@@ -1,7 +1,7 @@
 /** Map server policy violations to localized guidance strings. */
 import { ApiError } from '../shared/utils/error'
 
-export const VIOLATION_KEYS = [
+const VIOLATION_KEYS = [
   'TOO_SHORT',
   'MISSING_UPPER',
   'MISSING_LOWER',
@@ -35,7 +35,7 @@ export function classifyRotationError(
 }
 
 /** Map raw server violations to localized guidance strings. */
-export function localizeViolations(
+function localizeViolations(
   rawViolations: unknown[],
   t: (key: string) => string,
 ): string[] {

@@ -8,7 +8,7 @@ import { NavIcon, type NavItem } from './LayoutNav'
 const REMOVED_ROUTES = new Set(['/admins', '/invite-admin'])
 
 /** Returns the nav items visible in the sidebar (legacy routes excluded). */
-export function visibleSidebarItems(items: NavItem[]): NavItem[] {
+function visibleSidebarItems(items: NavItem[]): NavItem[] {
   return items.filter((item) => !REMOVED_ROUTES.has(item.to))
 }
 

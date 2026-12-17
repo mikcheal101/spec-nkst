@@ -1,6 +1,6 @@
 // Approval queue table. One row per pending member.
-import { CheckIcon, ShieldIcon, UserIcon } from '../components/icons'
-import type { CommunicantApprovalItem } from '../services/memberTierApi'
+import { CheckIcon, ShieldIcon, UserIcon } from '../../../components/icons'
+import type { CommunicantApprovalItem } from '../../../services/memberTierApi'
 
 interface CommunicantApprovalsTableProps {
   items: CommunicantApprovalItem[]

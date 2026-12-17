@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import { usePendingTasks, useTakeAction } from '../hooks/useWorkflows'
 import DataTable from '../shared/components/DataTable'
+import { Badge } from '../components/ui/Badge'
 import {
   CheckIcon,
   XIcon,
@@ -79,7 +80,7 @@ export default function Projects() {
     { key: 'id', header: 'ID' },
     { key: 'requestType', header: 'Type', render: (w: WorkflowInstance) => w.requestType.replace(/_/g, ' ') },
     { key: 'status', header: t('common.status'), render: (w: WorkflowInstance) => (
-      <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${w.status === 'APPROVED' ? ' bg-success-surface text-success' : w.status === 'REJECTED' ? ' bg-danger-surface text-danger' : ' border border-line bg-surface-muted text-ink-secondary'}`}>{w.status}</span>
+      <Badge tone={w.status === 'APPROVED' ? 'success' : w.status === 'REJECTED' ? 'danger' : 'neutral'}>{w.status}</Badge>
     )},
     { key: 'currentStepOrder', header: 'Step' },
     { key: 'createdAt', header: 'Created', render: (w: WorkflowInstance) => new Date(w.createdAt).toLocaleDateString() },

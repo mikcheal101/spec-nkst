@@ -11,7 +11,7 @@ import {
 type SearchResult = ReturnType<typeof useChurchSearch>
 
 /** Input prop bundle: query editing, focus behavior, keyboard, and ARIA. */
-export function useComboboxInputProps(
+function useComboboxInputProps(
   ui: ComboboxUi,
   search: SearchResult,
   view: ComboboxView,
@@ -33,7 +33,7 @@ export function useComboboxInputProps(
 }
 
 /** Top-section prop bundle: label, badge, and input. */
-export function useComboboxTopProps(
+function useComboboxTopProps(
   ui: ComboboxUi,
   selection: SelectionCtx,
   inputProps: ComboboxInputProps,
@@ -49,7 +49,7 @@ export function useComboboxTopProps(
 }
 
 /** Menu prop bundle, or null while the listbox is closed. */
-export function useComboboxMenuProps(
+function useComboboxMenuProps(
   ui: ComboboxUi,
   search: SearchResult,
   view: ComboboxView,

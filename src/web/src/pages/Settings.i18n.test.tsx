@@ -61,7 +61,7 @@ vi.mock('../context/AuthContext', () => ({
   }),
   AuthProvider: ({ children }: any) => <>{children}</>,
 }))
-vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { list: vi.fn().mockResolvedValue({ data: [] }) } } })
+vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { listEvents: vi.fn().mockResolvedValue({ data: [] }) } } })
 vi.mock('../shared/utils/swal', () => ({
   showSuccessToast: vi.fn(),
   showErrorToast: vi.fn(),
@@ -133,7 +133,7 @@ async function openUsersPanel() {
   return user
 }
 
-describe('Settings i18n copy (T092)', () => {
+describe('Settings i18n copy hints', () => {
   it('renders the manage-users hint from the en bundle, not a literal', async () => {
     await openUsersPanel()
     expect(screen.getByText(en.settings.manageUsersHint)).toBeInTheDocument()
@@ -163,7 +163,9 @@ describe('Settings i18n copy (T092)', () => {
       confirmSpy.mockRestore()
     }
   })
+})
 
+describe('Settings i18n copy confirms', () => {
   it('confirms credential reset with the en bundle text', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
     try {
@@ -199,7 +201,9 @@ describe('Settings i18n copy (T092)', () => {
     await user.click(screen.getByText('Save'))
     await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith(en.settings.roleAssignSeparate))
   })
+})
 
+describe('Settings i18n copy role picker', () => {
   it('labels the gated role picker with the en bundle text', async () => {
     mockAuthUser.permissions = ['CAN_UPDATE_USERS']
     const user = userEvent.setup()

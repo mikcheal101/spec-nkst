@@ -3,6 +3,7 @@
 {{- $root := . -}}
 {{- $ns := include "church-platform.namespace" . -}}
 {{- $mysqlHost := printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) $ns -}}
+{{- $auditDbHost := default (printf "audit-db.%s.svc.cluster.local" $ns) .Values.auditDb.host -}}
 {{- $redisHost := printf "%s.%s.svc.cluster.local" (include "church-platform.redisServiceName" .) $ns -}}
 {{- $apiHost := printf "http://%s.%s.svc.cluster.local:%v" (include "church-platform.apiServiceName" .) $ns .Values.workloads.apiService.port -}}
 {{- $authHost := printf "http://%s.%s.svc.cluster.local:%v" (include "church-platform.authServiceName" .) $ns .Values.workloads.auth.port -}}
@@ -106,3 +107,26 @@ data:
   {{- end }}
   AUTH_BACKFILL_CREDENTIALS_ENABLED: "false"
   AUTH_BACKFILL_CREDENTIALS_PAGE_SIZE: "500"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger-config
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+data:
+  SERVER_PORT: {{ .Values.workloads.auditLedger.port | quote }}
+  SPRING_APPLICATION_NAME: "audit-ledger-service"
+  OTEL_SERVICE_NAME: "audit-ledger-service"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,prometheus,metrics"
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_METRICS_TAGS_APPLICATION: "church-platform"
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+  # The audit database is a separate MySQL instance. The ledger runtime user is
+  # read/append only; DDL belongs to the migration identity. The password is
+  # never rendered here: it comes from the ExternalSecret.
+  SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" $auditDbHost .Values.auditDb.port .Values.auditDb.database $sslParams | quote }}
+  SPRING_DATASOURCE_USERNAME: {{ .Values.auditDb.username | quote }}
+  SPRING_FLYWAY_ENABLED: "true"

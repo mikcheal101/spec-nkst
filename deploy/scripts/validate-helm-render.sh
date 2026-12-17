@@ -94,6 +94,7 @@ for env_name in ${ENVIRONMENTS}; do
       --set "images.web.digest=sha256:$(printf 'a%.0s' {1..64})"
       --set "images.apiService.digest=sha256:$(printf 'b%.0s' {1..64})"
       --set "images.auth.digest=sha256:$(printf 'c%.0s' {1..64})"
+      --set "images.auditLedger.digest=sha256:$(printf 'd%.0s' {1..64})"
     )
   fi
 
@@ -124,7 +125,7 @@ for env_name in ${ENVIRONMENTS}; do
 
   # 3. Production-specific hardening.
   if [[ "${env_name}" == "production" ]]; then
-    for component in web api-service auth; do
+    for component in web api-service auth audit-ledger-service; do
       grep -q "image: .*${component}@sha256:" "${rendered}" \
         || fail "production render must pin ${component} by digest"
     done

@@ -231,7 +231,8 @@
         "pullPolicy",
         "web",
         "apiService",
-        "auth"
+        "auth",
+        "auditLedger"
       ],
       "additionalProperties": true,
       "properties": {
@@ -254,6 +255,9 @@
           "$ref": "#/definitions/image"
         },
         "auth": {
+          "$ref": "#/definitions/image"
+        },
+        "auditLedger": {
           "$ref": "#/definitions/image"
         }
       }
@@ -581,7 +585,8 @@
       "required": [
         "web",
         "apiService",
-        "auth"
+        "auth",
+        "auditLedger"
       ],
       "additionalProperties": true,
       "properties": {
@@ -592,6 +597,9 @@
           "$ref": "#/definitions/workload"
         },
         "auth": {
+          "$ref": "#/definitions/workload"
+        },
+        "auditLedger": {
           "$ref": "#/definitions/workload"
         }
       }
@@ -1176,6 +1184,14 @@
                 }
               },
               "auth": {
+                "properties": {
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[a-f0-9]{64}$"
+                  }
+                }
+              },
+              "auditLedger": {
                 "properties": {
                   "digest": {
                     "type": "string",

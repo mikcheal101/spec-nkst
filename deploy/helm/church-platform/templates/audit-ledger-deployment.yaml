@@ -1,0 +1,148 @@
+{{- /*
+Dedicated workload identity for the ledger. The shared serviceaccount.yaml
+template is outside this change's file scope, so the identity is declared here
+with the same conventions (component annotations merge on top of global ones).
+*/ -}}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "audit-ledger") }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+  {{- $annotations := dict "church-platform/workload-identity" "audit-ledger" }}
+  {{- $annotations = mergeOverwrite $annotations (default (dict) .Values.serviceAccount.annotations) }}
+  {{- $componentCfg := default (dict) (get (default (dict) .Values.serviceAccount.components) "auditLedger") }}
+  {{- $annotations = mergeOverwrite $annotations (default (dict) (get $componentCfg "annotations")) }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+spec:
+  replicas: {{ .Values.workloads.auditLedger.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: audit-ledger
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: audit-ledger
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-app.yaml") . | sha256sum }}
+        {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
+        sidecar.istio.io/inject: "true"
+        {{- end }}
+        {{- if .Values.observability.metrics.podAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: {{ .Values.observability.metrics.path | quote }}
+        prometheus.io/port: {{ .Values.workloads.auditLedger.port | quote }}
+        {{- end }}
+        {{- with .Values.workloads.auditLedger.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "audit-ledger") }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: audit-ledger
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.workloads.auditLedger.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-config
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-audit-ledger-config
+          env:
+            # Runtime append/read credential only. It is synced by the
+            # ExternalSecret in externalsecret-audit.yaml.
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
+                  key: AUDIT_DB_PASSWORD
+          # Actuator health probes are the only unauthenticated paths. Startup
+          # fails fast when the datasource is unreachable (Flyway plus Hibernate
+          # schema validation), so an unready pod never enters the endpoints.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.startup.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auditLedger.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auditLedger.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auditLedger.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auditLedger.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.workloads.auditLedger.resources | nindent 12 }}
+          securityContext:
+            # Strengthen the chart default for this read-mostly service: the
+            # root filesystem is immutable and only /tmp is writable.
+            {{- $containerSecurityContext := mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "readOnlyRootFilesystem" true) }}
+            {{- toYaml $containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with (default .Values.scheduling.nodeSelector .Values.workloads.auditLedger.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.workloads.auditLedger.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.workloads.auditLedger.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.workloads.auditLedger.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

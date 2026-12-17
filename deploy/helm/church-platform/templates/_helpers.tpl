@@ -271,7 +271,7 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- fail "production requires observability.alerts.certificateExpiryDays >= 14" }}
 {{- end }}
 {{- $missing := list }}
-{{- range $name := list "web" "apiService" "auth" }}
+{{- range $name := list "web" "apiService" "auth" "auditLedger" }}
 {{- $img := index $.Values.images $name }}
 {{- if or (not $img.digest) (not (regexMatch "^sha256:[a-f0-9]{64}$" $img.digest)) }}
 {{- $missing = append $missing $name }}

@@ -6,12 +6,23 @@
     <property name="charset" value="UTF-8"/>
     <property name="severity" value="error"/>
 
+    <module name="FileLength">
+        <property name="max" value="200"/>
+    </module>
     <module name="NewlineAtEndOfFile"/>
     <module name="SuppressionFilter">
         <property name="file" value="${config_loc}/suppressions.xml"/>
     </module>
 
     <module name="TreeWalker">
+        <!-- Blank lines do not hide logic. The gate counts code lines only. -->
+        <module name="MethodLength">
+            <property name="max" value="35"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="10"/>
+        </module>
         <module name="AvoidStarImport"/>
         <module name="RedundantImport"/>
         <module name="UnusedImports"/>

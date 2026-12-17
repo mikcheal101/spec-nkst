@@ -133,6 +133,8 @@ contrib:
 # tests point base-url at a local stub and inject test-only identity.
 paystack:
   base-url: ${PAYSTACK_BASE_URL:https://api.paystack.co}
+  # Empty by default: no stub host is trusted. E2E lists the compose stub.
+  allowed-stub-hosts: ${PAYSTACK_ALLOWED_STUB_HOSTS:}
   dedicated-account:
     preferred-bank: ${PAYSTACK_DVA_PREFERRED_BANK:}
     country: ${PAYSTACK_DVA_COUNTRY:NG}

@@ -31,16 +31,19 @@ public class PaystackClient {
   private final String secretKey;
   private final int maxAttempts;
   private final long backoffMs;
+  private final PaystackHostAllowlist allowlist;
 
   public PaystackClient(@Value("${paystack.base-url:}") String baseUrl,
       @Value("${paystack.secret-key:}") String secretKey,
       @Value("${paystack.timeout-ms:750}") int timeoutMs,
       @Value("${paystack.max-attempts:3}") int maxAttempts,
-      @Value("${paystack.backoff-ms:200}") long backoffMs, ObjectMapper mapper) {
+      @Value("${paystack.backoff-ms:200}") long backoffMs,
+      @Value("${paystack.allowed-stub-hosts:}") String allowedStubHosts, ObjectMapper mapper) {
     this.baseUrl = Objects.requireNonNullElse(baseUrl, "").trim().replaceAll("/+$", "");
     this.secretKey = Objects.requireNonNullElse(secretKey, "");
     this.maxAttempts = maxAttempts;
     this.backoffMs = backoffMs;
+    this.allowlist = new PaystackHostAllowlist(allowedStubHosts);
     this.mapper = Objects.requireNonNull(mapper, "mapper");
     SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
     factory.setConnectTimeout(Duration.ofMillis(Math.max(1, timeoutMs)));
@@ -129,13 +132,9 @@ public class PaystackClient {
     return base;
   }
 
-  /** Rejects non-https bases except loopback stubs; rejects non-Paystack hosts. */
+  /** Rejects bases outside the gateway allowlist; stub hosts are http:8080 only. */
   private void assertAllowlisted(URI base) {
-    String host = base.getHost();
-    boolean loopback = "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host);
-    boolean allowed = loopback || "api.paystack.co".equals(host) || (host != null && host.endsWith(".paystack.co"));
-    String scheme = base.getScheme();
-    if (!allowed || !("https".equalsIgnoreCase(scheme) || ("http".equalsIgnoreCase(scheme) && loopback))) {
+    if (!allowlist.permits(base)) {
       LOG.warn("code=PAYSTACK_BASE_URL_REJECTED correlation=unknown");
       throw new ErrorHandler.RetryableFaultException();
     }

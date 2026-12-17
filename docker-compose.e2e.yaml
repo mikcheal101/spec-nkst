@@ -41,6 +41,8 @@ services:
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration,org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration
       # Deterministic Paystack stub (WireMock) instead of the real gateway.
       PAYSTACK_BASE_URL: http://paystack-stub:8080
+      # E2E-only: trust the stub host over http on port 8080. Never set outside E2E.
+      PAYSTACK_ALLOWED_STUB_HOSTS: paystack-stub
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-TEST-ONLY-sk_test_e2e_stub}
       PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-TEST-ONLY-whsec_test_e2e_stub}
       PAYSTACK_TIMEOUT_MS: 2000

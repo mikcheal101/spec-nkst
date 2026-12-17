@@ -102,3 +102,31 @@ services:
       - ./e2e/contributions/mobile-api-bridge.js:/app/mobile-api-bridge.js:ro
     command: ["node", "/app/mobile-api-bridge.js"]
     restart: unless-stopped
+
+  # Ledger stack for the E2E shape. The base file already defines both
+  # services; these entries keep the E2E wiring explicit: the ledger waits for
+  # the audit database and Kafka, reads through the runtime identity, and runs
+  # Flyway as the migration identity.
+  audit-ledger-service:
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 86
+      SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_FLYWAY_USER: audit_migrator
+      SPRING_FLYWAY_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  audit-db:
+    container_name: identity-audit-db
+    environment:
+      MYSQL_DATABASE: church_audit_ledger_db
+    volumes:
+      - church_audit_ledger_db:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3311:3306"

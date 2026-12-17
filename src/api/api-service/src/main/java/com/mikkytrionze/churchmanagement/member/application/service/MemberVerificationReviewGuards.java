@@ -51,16 +51,20 @@ public class MemberVerificationReviewGuards extends MemberVerificationGuards {
      * explicit review role fails closed.
      */
     public void requireReviewAuthority() {
+        requireAuthority(MemberVerificationReviewGuards::hasReviewAuthority);
+    }
+
+    private static void requireAuthority(java.util.function.Predicate<String> permitted) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || isAnonymousReviewer(authentication)) {
             throw new MemberProfileService.UnauthenticatedException();
         }
-        boolean permitted = authentication.getAuthorities().stream()
+        boolean allowed = authentication.getAuthorities().stream()
                 .map(granted -> granted.getAuthority())
                 .filter(authority -> authority != null)
                 .map(authority -> authority.toUpperCase(java.util.Locale.ROOT))
-                .anyMatch(MemberVerificationReviewGuards::hasReviewAuthority);
-        if (!permitted) {
+                .anyMatch(permitted);
+        if (!allowed) {
             throw new VerificationAdminOnlyException();
         }
     }
@@ -166,22 +170,7 @@ public class MemberVerificationReviewGuards extends MemberVerificationGuards {
      * role fails closed.
      */
     public void requireRevokeAuthority() {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || isAnonymousReviewer(authentication)) {
-            throw new MemberProfileService.UnauthenticatedException();
-        }
-        boolean admin = authentication.getAuthorities().stream()
-                .map(granted -> granted.getAuthority())
-                .filter(authority -> authority != null)
-                .map(authority -> authority.toUpperCase(java.util.Locale.ROOT))
-                .anyMatch(MemberVerificationReviewGuards::hasRevokeAuthority);
-        if (!admin) {
-            throw new VerificationAdminOnlyException();
-        }
-    }
-
-    private static boolean hasRevokeAuthority(String authority) {
-        return ADMIN_AUTHORITIES.contains(authority);
+        requireAuthority(ADMIN_AUTHORITIES::contains);
     }
 
     public void requireVerifiedForRevoke(Long memberId, String current, int expected) {

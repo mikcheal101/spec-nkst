@@ -1,7 +1,10 @@
 package com.mikkytrionze.churchmanagement.member.application.service;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.domain.enums.Gender;

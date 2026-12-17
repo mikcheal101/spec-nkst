@@ -4,7 +4,11 @@ import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Domain rule tests for ENGR-003 member baptised/non-baptised transitions.

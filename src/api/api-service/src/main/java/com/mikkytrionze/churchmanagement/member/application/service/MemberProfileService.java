@@ -1320,4 +1320,199 @@ public class MemberProfileService {
             return fields;
         }
     }
+
+    // ---------------------------------------------------------------------------------
+    // Self-service profile update (028 US1: PATCH /api/v1/members/me/profile)
+    // ---------------------------------------------------------------------------------
+
+    private static final java.util.Set<String> SELF_EDITABLE_FIELDS =
+            java.util.Set.of("phone", "email", "address");
+
+    private static final java.util.Set<String> ADMIN_CONTROLLED_FIELDS = java.util.Set.of(
+            "firstName", "lastName", "middleName", "memberClass", "role", "churchId",
+            "church", "status", "tier", "isAdmin", "userId", "userType", "gender",
+            "verificationStatus", "suspended", "revoked");
+
+    private static final int MAX_ADDRESS = 500;
+
+    /**
+     * Member self-service update of the admin-created base profile (FR-016).
+     *
+     * <p>Only {@code phone}, {@code email}, and {@code address} are accepted.
+     * Every other key is rejected before any write: administered identity
+     * fields (name, member class, role, church, status) cannot be mass
+     * assigned, and unknown fields are not silently ignored. Phone stays
+     * mandatory and is stored in one canonical form. A blank email stores
+     * null. Address is optional free text with the 500-character limit.
+     *
+     * <p>Scope is the principal's own member row from server claims
+     * ({@link #requireMember()}); the request carries no member or church
+     * identifier. Contact uniqueness reuses the global canonical checks, and
+     * the database constraints arbitrate races through the shared conflict
+     * attribution.
+     *
+     * @param body raw JSON-compatible request map
+     * @return the updated MemberProfile view for the caller
+     */
+    public Map<String, Object> updateSelfProfile(Map<String, Object> body) {
+        Member member = requireMember();
+        Map<String, Object> request = body == null ? Map.of() : body;
+        rejectNonEditableFields(request);
+        ParsedFields parsed = new ParsedFields();
+        String phone = request.containsKey("phone") ? selfPhone(request.get("phone"), parsed) : null;
+        boolean emailPresent = request.containsKey("email");
+        String email = emailPresent ? selfEmail(request.get("email"), parsed) : null;
+        boolean addressPresent = request.containsKey("address");
+        String address = addressPresent ? selfAddress(request.get("address"), parsed) : null;
+        if (!parsed.fieldErrors.isEmpty()) {
+            throw new ProfileValidationException(parsed.fieldErrors);
+        }
+        checkGlobalUniqueness(member, phone, email);
+        try {
+            applySelfUpdate(member, phone, emailPresent, email, addressPresent, address);
+            memberRepository.saveAndFlush(member);
+            return selfView(member);
+        } catch (DataIntegrityViolationException duplicate) {
+            log.warn("Self-update conflict for member {}", member.getId());
+            throw attributeConflict(member, duplicate, phone, email);
+        }
+    }
+
+    /** Allow-list gate: administered and unknown keys are field errors, never writes. */
+    private void rejectNonEditableFields(Map<String, Object> request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (String field : request.keySet()) {
+            if (SELF_EDITABLE_FIELDS.contains(field)) {
+                continue;
+            }
+            errors.put(field, ADMIN_CONTROLLED_FIELDS.contains(field)
+                    ? field + " is admin-controlled and cannot be changed"
+                    : field + " is not an allowed profile field");
+        }
+        if (!errors.isEmpty()) {
+            throw new ProfileValidationException(errors);
+        }
+    }
+
+    private String selfPhone(Object raw, ParsedFields parsed) {
+        if (raw == null || (raw instanceof String text && text.isBlank())) {
+            parsed.fieldErrors.putIfAbsent("phone", "phone is required");
+            return null;
+        }
+        if (!(raw instanceof String text)) {
+            parsed.fieldErrors.putIfAbsent("phone", "phone must be a string");
+            return null;
+        }
+        try {
+            String canonical = phoneNumberNormalizer.normalize(text);
+            if (canonical.length() < 7 || canonical.length() > 50) {
+                parsed.fieldErrors.putIfAbsent("phone", "phone must be 7 to 50 digits");
+                return null;
+            }
+            return canonical;
+        } catch (IllegalArgumentException malformed) {
+            parsed.fieldErrors.putIfAbsent("phone",
+                    "phone must contain digits and formatting only");
+            return null;
+        }
+    }
+
+    private String selfEmail(Object raw, ParsedFields parsed) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof String text)) {
+            parsed.fieldErrors.putIfAbsent("email", "email must be a string or null");
+            return null;
+        }
+        String canonical = text.trim().toLowerCase(Locale.ROOT);
+        if (canonical.isEmpty()) {
+            return null;
+        }
+        if (canonical.length() > MAX_EMAIL || !EMAIL_PATTERN.matcher(canonical).matches()) {
+            parsed.fieldErrors.putIfAbsent("email", "email must be a valid email address");
+            return null;
+        }
+        return canonical;
+    }
+
+    private String selfAddress(Object raw, ParsedFields parsed) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof String text)) {
+            parsed.fieldErrors.putIfAbsent("address", "address must be a string or null");
+            return null;
+        }
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_ADDRESS) {
+            parsed.fieldErrors.putIfAbsent("address",
+                    "address must be at most " + MAX_ADDRESS + " characters");
+            return null;
+        }
+        return trimmed;
+    }
+
+    private void applySelfUpdate(Member member, String phone, boolean emailPresent, String email,
+            boolean addressPresent, String address) {
+        if (phone != null && !phone.equals(member.getTel())) {
+            member.setTel(phone);
+        }
+        if (emailPresent && !Objects.equals(email, member.getEmailAddress())) {
+            member.setEmailAddress(email);
+        }
+        if (addressPresent && !Objects.equals(address, member.getAddress())) {
+            member.setAddress(address);
+        }
+    }
+
+    /**
+     * Renders the contract MemberProfile view. Administered fields are
+     * read-only outputs: member class is the stored tier, role is the stored
+     * user type (or the admin flag), status is the verification state, and the
+     * photo id comes from the member's own profile row.
+     */
+    private Map<String, Object> selfView(Member member) {
+        MemberProfile profile = profileRepository.findByMemberId(member.getId()).orElse(null);
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("id", member.getId());
+        view.put("firstName", member.getFirstName());
+        view.put("lastName", member.getLastName());
+        view.put("memberClass", member.getTier() == null ? null : member.getTier().name());
+        view.put("role", selfRole(member));
+        view.put("churchId", member.getChurch().getId());
+        view.put("status", currentStatus(member.getId()));
+        view.put("phone", member.getTel());
+        view.put("email", member.getEmailAddress());
+        view.put("address", member.getAddress());
+        view.put("photoId", profile == null ? null : profile.getPhotoAssetId());
+        return view;
+    }
+
+    private static String selfRole(Member member) {
+        String userType = member.getUserType();
+        if (userType != null && !userType.isBlank()) {
+            return userType.trim().toUpperCase(Locale.ROOT);
+        }
+        return member.isAdmin() ? "ADMIN" : "MEMBER";
+    }
+
+    /**
+     * Reads the caller's own profile (FR-016): the read counterpart of
+     * {@link #updateSelfProfile}. Scope is the principal's member row from
+     * server claims ({@link #requireMember()}); no member or church identifier
+     * is accepted from the client, and the view is the same contract
+     * MemberProfile shape the update returns (administered fields read-only,
+     * no secrets, no raw storage paths).
+     *
+     * @return the contract MemberProfile view for the caller
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getSelfProfile() {
+        Member member = requireMember();
+        return selfView(member);
+    }
 }

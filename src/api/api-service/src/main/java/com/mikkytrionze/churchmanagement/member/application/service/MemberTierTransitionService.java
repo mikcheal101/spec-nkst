@@ -4,7 +4,6 @@ import com.mikkytrionze.churchmanagement.member.api.request.TierTransitionReques
 import com.mikkytrionze.churchmanagement.member.api.response.MeTierResponse;
 import com.mikkytrionze.churchmanagement.member.api.response.TierTransitionResponse;
 import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
-import com.mikkytrionze.churchmanagement.member.domain.enums.TierOperation;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.tier.TierAuditEmitter;
@@ -49,12 +48,12 @@ public class MemberTierTransitionService {
                     case APPROVE_TO_VERIFIED -> applier.applyApprove(request.getTargetMemberId(),
                             request.getChurchId(), request.getExpectedVersion(), request.getEvidence(), actor);
                     case SUSPEND -> applier.applySuspend(request.getTargetMemberId(), request.getChurchId(),
-                            request.getExpectedVersion(), effectiveReason(request), actor);
+                            request.getExpectedVersion(), TierRequestFields.effectiveReason(request), actor);
                     case DOWNGRADE -> applier.applyDowngrade(request.getTargetMemberId(), request.getChurchId(),
-                            request.getExpectedVersion(), effectiveReason(request),
-                            effectiveTargetTier(request), actor);
+                            request.getExpectedVersion(), TierRequestFields.effectiveReason(request),
+                            TierRequestFields.effectiveTargetTier(request), actor);
                     case REVOKE -> applier.applyRevoke(request.getTargetMemberId(), request.getChurchId(),
-                            request.getExpectedVersion(), effectiveReason(request), actor);
+                            request.getExpectedVersion(), TierRequestFields.effectiveReason(request), actor);
                     case REINSTATE -> applier.applyReinstate(request.getTargetMemberId(),
                             request.getChurchId(), request.getExpectedVersion(), actor);
                 });
@@ -166,34 +165,5 @@ public class MemberTierTransitionService {
                 || request.getExpectedVersion() == null) {
             throw new TierValidationException("targetMemberId, churchId, operation, and expectedVersion are required");
         }
-    }
-
-    private String effectiveReason(TierTransitionRequest request) {
-        String reason = request.getReason();
-        if ((reason == null || reason.isBlank()) && request.getEvidence() != null) {
-            Object nested = request.getEvidence().get("reason");
-            if (nested instanceof String text && !text.isBlank()) {
-                reason = text;
-            }
-        }
-        if (reason == null || reason.isBlank()) {
-            if (request.getOperation() == TierOperation.SUSPEND
-                    || request.getOperation() == TierOperation.DOWNGRADE
-                    || request.getOperation() == TierOperation.REVOKE) {
-                throw new TierValidationException("A reason is required for this operation");
-            }
-            return null;
-        }
-        return reason;
-    }
-
-    private String effectiveTargetTier(TierTransitionRequest request) {
-        if (request.getEvidence() != null) {
-            Object nested = request.getEvidence().get("targetTier");
-            if (nested instanceof String text && !text.isBlank()) {
-                return text;
-            }
-        }
-        return null;
     }
 }

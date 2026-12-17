@@ -37,12 +37,28 @@ public class SearchQueryService {
         long started = System.nanoTime();
         SearchQuery query = normalizer.normalize(q, types, limit, page, includeEmpty);
         SearchPermissionResolver.SearchScope scope = permissionResolver.resolve(query.types());
+        Collected collected = collectGroups(query, scope);
+        if (collected.completedTypes() == 0) {
+            throw new SearchException(SearchErrorCode.SEARCH_UNAVAILABLE);
+        }
+        List<SearchGroup> assembled = assembler.assemble(query, collected.groups());
+        if (includeEmpty) {
+            assembled = withEmptyGroups(query, scope, assembled);
+        }
+        long tookMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
+        metrics.recordQueryDuration(Duration.ofMillis(tookMs));
+        // A failed type means at least one group could not be served by Elasticsearch,
+        // so report the degraded/fallback backend even if the remaining types succeeded.
+        boolean fallbackBackend = collected.degraded() || collected.fallbackUsed();
+        return new SearchServiceResult(query, fallbackBackend ? "MYSQL_FALLBACK" : "ELASTICSEARCH",
+                fallbackBackend, tookMs, assembled);
+    }
 
+    private Collected collectGroups(SearchQuery query, SearchPermissionResolver.SearchScope scope) {
         List<SearchGroup> groups = new ArrayList<>();
         boolean degraded = false;
         boolean fallbackUsed = false;
         int completedTypes = 0;
-
         if (!scope.unrestricted() && scope.scopedChurchIds().isEmpty()) {
             // Fail closed: a non-super-admin with no scope sees nothing.
             for (SearchEntityType type : scope.types()) {
@@ -63,22 +79,10 @@ public class SearchQueryService {
                 }
             }
         }
+        return new Collected(groups, degraded, fallbackUsed, completedTypes);
+    }
 
-        if (completedTypes == 0) {
-            throw new SearchException(SearchErrorCode.SEARCH_UNAVAILABLE);
-        }
-
-        List<SearchGroup> assembled = assembler.assemble(query, groups);
-        if (includeEmpty) {
-            assembled = withEmptyGroups(query, scope, assembled);
-        }
-        long tookMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
-        metrics.recordQueryDuration(Duration.ofMillis(tookMs));
-        // A failed type means at least one group could not be served by Elasticsearch,
-        // so report the degraded/fallback backend even if the remaining types succeeded.
-        boolean fallbackBackend = degraded || fallbackUsed;
-        return new SearchServiceResult(query, fallbackBackend ? "MYSQL_FALLBACK" : "ELASTICSEARCH",
-                fallbackBackend, tookMs, assembled);
+    private record Collected(List<SearchGroup> groups, boolean degraded, boolean fallbackUsed, int completedTypes) {
     }
 
     private List<SearchGroup> withEmptyGroups(SearchQuery query,

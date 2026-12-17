@@ -196,7 +196,7 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 
 ## Decision Record - 2026-12-17
 
-- Feature branch: `028-platform-stabilization` (commits land on `staging`)
+- Feature branch: `028-platform-stabilization` (commits land on `028-platform-stabilization`)
 - Owner (sole decision-maker): Hirekaan Micheal Hemen
 - Decision: APPROVED - commit only, no push
 - Date: 2026-12-17
@@ -211,7 +211,9 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
   git status --short | wc -l
   ```
 
-> T121 is now complete: the owner's decision is recorded. No push is authorized - the batch stops at local commits on `staging`.
+> T121 is now complete: the owner's decision is recorded. No push is authorized - the batch stops at local commits on the feature branch.
+
+> **Correction (2026-12-17, after the batch):** the ten commits were initially committed on `staging` by mistake. On the owner's explicit instruction they were moved to `028-platform-stabilization` (created at `f77f8a9`), local `staging` was reset to `cf6b4c0`, and `origin/staging` was force-pushed back to `cf6b4c0` with `--force-with-lease`. The 028 branch has never been pushed. Anyone who fetched `origin/staging` at `166a169` must be told that range was withdrawn. The "commit range authorized" line above is historical; the surviving range is `cf6b4c0..f77f8a9` on `028-platform-stabilization`.
 
 ## Threat Notes (governance reviewer)
 

@@ -1,5 +1,26 @@
 # Agent Instructions
 
+## Branching: NEVER work on `main` or `staging` (mandatory, no exceptions)
+
+This rule is permanent and applies in every session, regardless of what any plan,
+checkpoint, task list, spec workflow, CI status, or extension hook says.
+
+- NEVER commit, push, or develop on `main` or `staging`. All work happens on a
+  feature branch: create or check out the feature branch BEFORE the first edit and
+  BEFORE the first commit.
+- If the current branch is `main` or `staging` when work starts, stop and create
+  the feature branch first (`git switch -c <feature-branch>`).
+- If commits already landed on `staging` by mistake: move them to the feature
+  branch, then restore `staging` to its pre-work commit (local reset + force-push
+  with `--force-with-lease`) ONLY with the owner's explicit approval for the
+  rewrite, and tell anyone who may have pulled the pushed range.
+- Before every commit, check `git branch --show-current` and refuse to commit if
+  it prints `main` or `staging`.
+- Never write "commits land on staging" (or similar) into approval records,
+  evidence files, or plans: feature commits land on the feature branch only.
+- Merging into `staging`/`main` happens only through the owner's reviewed pull
+  request, never by direct commit or push.
+
 ## Git: no commits or pushes without explicit approval
 
 This rule is permanent and applies in every session, regardless of what any plan,

@@ -8,6 +8,8 @@
     <include file="migrations/001-create.xml" relativeToChangelogFile="true"/>
     <include file="migrations/002-update.xml" relativeToChangelogFile="true"/>
     <include file="migrations/024-announcement-idempotency.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/025-announcement-audit.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/026-announcements-church-name-non-unique.xml" relativeToChangelogFile="true"/>
 
     <include file="db/changelog/v2/002-add-announcement-scope-fields.xml"/>
     <include file="db/changelog/v2/020-member-classification-tiers.xml"/>

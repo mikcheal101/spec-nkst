@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!-- church_name is a denormalized display value, not an identity. The legacy
+         inline unique from 001-create.xml allowed one announcement per church.
+         The composite uniques uk_announcement_church_title and
+         uk_announcement_church_idempotency stay authoritative. -->
+    <changeSet id="026-drop-announcements-church-name-unique" author="opencode-eng" dbms="mysql">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="announcements" />
+            <columnExists tableName="announcements" columnName="church_name" />
+        </preConditions>
+
+        <dropUniqueConstraint tableName="announcements" constraintName="church_name" />
+
+        <rollback>
+            <!-- Recreates the legacy unique index. It fails when duplicate
+                 church_name rows already exist, so export or reconcile them
+                 before rolling back. -->
+            <addUniqueConstraint tableName="announcements"
+                                 columnNames="church_name"
+                                 constraintName="church_name" />
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

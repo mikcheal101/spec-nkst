@@ -34,8 +34,8 @@
  * - The member password-change view has no UI or testIDs yet (only
  *   useChangePassword and the password adapter exist). That leg lives in
  *   member-profile-api.e2e.js at the API level.
- * - ProfileView's ScrollView carries no testID, so long-form scrolling cannot
- *   be targeted explicitly; fields are filled in layout order.
+ * - ProfileView's ScrollView carries the `profile-scroll` testID, so every
+ *   clipped field or action is scrolled into view before it is tapped.
  *
  * Fixtures (no secret is hard-coded):
  * - ADMIN_TOKEN and E2E_CHURCH_A_ID provision one Standard Member through
@@ -94,6 +94,29 @@ async function tapWhenHittable(tap) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
+}
+
+/**
+ * Scrolls the profile form until the target is on screen before it is tapped.
+ * The form is taller than an iPhone viewport, so a clipped field or action
+ * would otherwise make its tap wait and time out. Detox computes the gesture
+ * start point from the ScrollView's full content height, which overflows the
+ * visible area: startPositionY 0.1 keeps the gesture inside the viewport.
+ * Fields are visited top to bottom, so the search only moves down.
+ */
+async function scrollProfileTo(testID) {
+  await waitFor(element(by.id(testID)))
+    .toBeVisible(30)
+    .whileElement(by.id('profile-scroll'))
+    .scroll(60, 'down', NaN, 0.1);
+}
+
+/** Scrolls the announcements feed until the target row content is on screen. */
+async function scrollAnnouncementsTo(testID) {
+  await waitFor(element(by.id(testID)))
+    .toBeVisible()
+    .whileElement(by.id('announcements-list'))
+    .scroll(120, 'down', NaN, 0.3);
 }
 
 /**
@@ -179,8 +202,8 @@ async function waitForPhotoId(token) {
 }
 
 /**
- * The profile ScrollView has no testID. On iOS, tapping the non-interactive
- * label of the last field container dismisses the keyboard because the
+ * Dismisses the keyboard so it cannot cover the next field or action. On iOS,
+ * tapping the scroll container's left padding dismisses it because the
  * ScrollView uses keyboardShouldPersistTaps="handled".
  */
 async function dismissProfileKeyboard() {
@@ -188,7 +211,7 @@ async function dismissProfileKeyboard() {
     await device.pressBack();
     return;
   }
-  await element(by.id('profile-address')).tapAtPoint({ x: 6, y: 6 });
+  await element(by.id('profile-scroll')).tapAtPoint({ x: 5, y: 5 });
 }
 
 describe('028 US1 member core (iOS + Android)', () => {
@@ -219,8 +242,9 @@ describe('028 US1 member core (iOS + Android)', () => {
       .toBeVisible()
       .withTimeout(NETWORK_TIMEOUT_MS);
     await waitFor(element(by.id(`announcement-row-${announcement.id}`)))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollAnnouncementsTo(`announcement-row-${announcement.id}`);
     await expect(element(by.id(`announcement-audience-${announcement.id}-label`))).toHaveText(
       'General',
     );
@@ -229,19 +253,26 @@ describe('028 US1 member core (iOS + Android)', () => {
   it('updates phone, email, and address with success feedback', async () => {
     await tapTab(NAV.status);
     await waitFor(element(by.id('profile-phone-input')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
     const stamp = Date.now();
     const phone = `+2348${String(stamp).slice(-8)}`;
     const email = `e2e-core-${stamp}@example.com`;
+    await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).replaceText(phone);
+    await dismissProfileKeyboard();
+    await scrollProfileTo('profile-email');
     await element(by.id('profile-email-input')).replaceText(email.toUpperCase());
+    await dismissProfileKeyboard();
+    await scrollProfileTo('profile-address');
     await element(by.id('profile-address-input')).replaceText('12 Adeola Odeku Street, Lagos');
     await dismissProfileKeyboard();
+    await scrollProfileTo('profile-save');
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
     await waitFor(element(by.id('profile-feedback-title')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollProfileTo('profile-feedback-title');
     await expect(element(by.id('profile-feedback-title'))).toHaveText('Profile saved');
     const profile = await readProfile(member.token);
     valueExpect(profile.phone).toBe(phone.replace('+', ''));
@@ -252,8 +283,9 @@ describe('028 US1 member core (iOS + Android)', () => {
   it('uploads a passport photo from the E2E picker stub', async () => {
     await tapTab(NAV.status);
     await waitFor(element(by.id('profile-photo-pick')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollProfileTo('profile-photo-pick');
     await tapWhenHittable(() => element(by.id('profile-photo-pick')).tap());
     await waitFor(element(by.id('profile-photo-preview')))
       .toBeVisible()

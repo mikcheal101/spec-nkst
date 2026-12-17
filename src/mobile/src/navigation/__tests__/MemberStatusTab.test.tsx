@@ -63,12 +63,14 @@ describe('MemberStatusTab: verification gate', () => {
     render(<MemberStatusTab status={STATUS} verified client={profileClient()} />);
     expect(screen.getByTestId('status-scroll')).toBeTruthy();
     expect(screen.getByTestId('verified-access')).toBeTruthy();
+    expect(screen.getByTestId('status-region')).toHaveStyle({ maxHeight: 240 });
     expect(await screen.findByDisplayValue(PROFILE.phone)).toBeTruthy();
   });
 
   it('keeps the profile editor hidden until verified', () => {
     render(<MemberStatusTab status={STATUS} verified={false} />);
     expect(screen.getByTestId('status-scroll')).toBeTruthy();
+    expect(screen.getByTestId('status-region')).toHaveStyle({ flex: 1 });
     expect(screen.queryByTestId('profile-phone-input')).toBeNull();
   });
 

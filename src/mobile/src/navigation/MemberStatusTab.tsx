@@ -12,6 +12,7 @@
 import { ProfileView, useMemberProfileContainer, type ProfileRequest } from '../features/profile';
 import { StatusScreen } from '../features/status';
 import type { VerificationStatusObject } from '../api/types';
+import { StyleSheet, View } from 'react-native';
 
 export interface MemberStatusTabProps {
   /** Verification object for the status branches; null while loading. */
@@ -42,12 +43,14 @@ export function MemberStatusTab(props: MemberStatusTabProps) {
   });
   return (
     <>
-      <StatusScreen
-        status={props.status}
-        onSignIn={props.onSignIn}
-        onResubmit={props.onResubmit}
-        onStartOnboarding={props.onStartOnboarding}
-      />
+      <View testID="status-region" style={canEditProfile ? styles.statusCompact : styles.statusFull}>
+        <StatusScreen
+          status={props.status}
+          onSignIn={props.onSignIn}
+          onResubmit={props.onResubmit}
+          onStartOnboarding={props.onStartOnboarding}
+        />
+      </View>
       {canEditProfile ? (
         <ProfileView
           profile={profile.profile}
@@ -63,3 +66,10 @@ export function MemberStatusTab(props: MemberStatusTabProps) {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  // The profile editor owns the tab once it mounts: the status branches keep
+  // a short, scrollable region so the form keeps a usable viewport.
+  statusCompact: { maxHeight: 240 },
+  statusFull: { flex: 1 },
+});

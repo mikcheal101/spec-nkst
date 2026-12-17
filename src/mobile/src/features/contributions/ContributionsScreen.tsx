@@ -55,7 +55,7 @@ function ContributionsContent({ client }: { client: ContributionTransport }) {
   return (
     <View testID="contributions-screen" style={styles.screen}>
       <ContributionTabBar tab={tab} onTab={setTab} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="contributions-scroll" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {receiptVisible && (
           <ReceiptDetail
             receipt={receipt.receipt}

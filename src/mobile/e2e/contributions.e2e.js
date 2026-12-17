@@ -85,6 +85,20 @@ async function tapWhenHittable(tap) {
   }
 }
 
+/**
+ * Scrolls the contributions ScrollView until the target is fully on screen.
+ * Give and History share one long scroll area, so every clipped tap or deep
+ * assertion first brings its target into view. The search restarts at the top
+ * so a leftover offset from the previous step cannot hide the target above it.
+ */
+async function scrollContributionsTo(testID) {
+  await element(by.id('contributions-scroll')).scrollTo('top');
+  await waitFor(element(by.id(testID)))
+    .toBeVisible()
+    .whileElement(by.id('contributions-scroll'))
+    .scroll(120, 'down', NaN, 0.3);
+}
+
 async function reachSignInForm() {
   try {
     await waitFor(element(by.id('sign-in-button'))).toBeVisible().withTimeout(3000);
@@ -183,24 +197,28 @@ async function waitForCheckoutSince(since) {
 }
 
 /**
- * Amount entry opens the numeric keypad (no return key). The amount header is
- * the app's E2E dismiss seam, enabled by EXPO_PUBLIC_E2E_VERIFICATION_STATUS.
+ * Amount entry opens the numeric keypad (no return key). Tapping the amount
+ * field's label area is a non-interactive hit, so the ScrollView's
+ * keyboardShouldPersistTaps ("handled") dismisses the keyboard.
  */
 async function dismissKeyboard() {
   if (device.getPlatform() === 'android') {
     await device.pressBack();
     return;
   }
-  await element(by.id('contributions-amount-header')).tap();
+  await element(by.id('contribution-form-amount')).tapAtPoint({ x: 5, y: 5 });
 }
 
 async function fillAndSubmit(categoryId, amount) {
   await element(by.id('contributions-tab-give')).tap();
   const category = `contribution-form-categories-item-${categoryId}`;
-  await waitFor(element(by.id(category))).toBeVisible().withTimeout(NETWORK_TIMEOUT_MS);
+  await waitFor(element(by.id(category))).toExist().withTimeout(NETWORK_TIMEOUT_MS);
+  await scrollContributionsTo(category);
   await element(by.id(category)).tap();
+  await scrollContributionsTo('contribution-form-amount');
   await element(by.id('contribution-form-amount-input')).typeText(amount);
   await dismissKeyboard();
+  await scrollContributionsTo('contribution-form-submit');
   await tapWhenHittable(() => element(by.id('contribution-form-submit')).tap());
 }
 
@@ -240,21 +258,28 @@ describe('028 US2 member contributions journey (iOS + Android)', () => {
     // History: one row, settled badge, one currency total, one page.
     await element(by.id('contributions-tab-history')).tap();
     await waitFor(element(by.id(`history-item-${created.id}`)))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollContributionsTo(`history-item-${created.id}`);
     await expect(element(by.id(`history-status-${created.id}-label`))).toHaveText('Settled');
+    await scrollContributionsTo('history-totals');
     await expect(element(by.id('history-totals'))).toBeVisible();
     // The page readout is asserted as present only: the shared E2E member
     // keeps older rows, so the page count is not fixed at one.
+    await scrollContributionsTo('history-page');
     await expect(element(by.id('history-page'))).toBeVisible();
 
     // Receipt detail from the settled row, then close.
+    await scrollContributionsTo(`history-receipt-${created.id}`);
     await element(by.id(`history-receipt-${created.id}`)).tap();
     await waitFor(element(by.id('receipt-detail')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollContributionsTo('receipt-status-label');
     await expect(element(by.id('receipt-status-label'))).toHaveText('Settled');
+    await scrollContributionsTo('receipt-settled-at');
     await expect(element(by.id('receipt-settled-at'))).toBeVisible();
+    await scrollContributionsTo('receipt-close');
     await element(by.id('receipt-close')).tap();
     await waitFor(element(by.id('receipt-detail'))).not.toBeVisible().withTimeout(SIGN_IN_TIMEOUT_MS);
   });

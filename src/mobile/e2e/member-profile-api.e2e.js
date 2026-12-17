@@ -78,6 +78,29 @@ async function tapWhenHittable(tap) {
   }
 }
 
+/**
+ * Scrolls the profile form until the target is fully on screen. The form is
+ * taller than an iPhone viewport, so a clipped field or action would time out
+ * on tap. Detox computes the gesture start point from the ScrollView's full
+ * content height, which overflows the visible area: startPositionY 0.1 keeps
+ * the gesture inside the viewport. Fields are visited top to bottom, so the
+ * search only moves down; the error banner above them gets its own up search.
+ */
+async function scrollProfileTo(testID) {
+  await waitFor(element(by.id(testID)))
+    .toBeVisible(30)
+    .whileElement(by.id('profile-scroll'))
+    .scroll(60, 'down', NaN, 0.1);
+}
+
+/** Same checked search towards the top, for content rendered above the fields. */
+async function scrollProfileUpTo(testID) {
+  await waitFor(element(by.id(testID)))
+    .toBeVisible(30)
+    .whileElement(by.id('profile-scroll'))
+    .scroll(60, 'up', NaN, 0.1);
+}
+
 async function reachSignInForm() {
   try {
     await waitFor(element(by.id('sign-in-button'))).toBeVisible().withTimeout(3000);
@@ -169,7 +192,9 @@ async function dismissProfileKeyboard() {
     await device.pressBack();
     return;
   }
-  await element(by.id('profile-address')).tapAtPoint({ x: 6, y: 6 });
+  // Tap the scroll container's left padding: with keyboardShouldPersistTaps
+  // "handled", a tap outside any handler dismisses the keyboard.
+  await element(by.id('profile-scroll')).tapAtPoint({ x: 5, y: 5 });
 }
 
 describe('028 US1 member profile and password API (iOS + Android)', () => {
@@ -185,19 +210,26 @@ describe('028 US1 member profile and password API (iOS + Android)', () => {
     await signIn(member.username, member.password);
     await tapWhenHittable(() => element(by.id(NAV.status)).tap());
     await waitFor(element(by.id('profile-phone-input')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
     const stamp = Date.now();
     const phone = `+2348${String(stamp).slice(-8)}`;
     const email = `e2e-profile-${stamp}@example.com`;
+    await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).replaceText(phone);
+    await dismissProfileKeyboard();
+    await scrollProfileTo('profile-email');
     await element(by.id('profile-email-input')).replaceText(`  ${email.toUpperCase()}  `);
+    await dismissProfileKeyboard();
+    await scrollProfileTo('profile-address');
     await element(by.id('profile-address-input')).replaceText('  7 Marina Road, Lagos  ');
     await dismissProfileKeyboard();
+    await scrollProfileTo('profile-save');
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
     await waitFor(element(by.id('profile-feedback-title')))
-      .toBeVisible()
+      .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
+    await scrollProfileTo('profile-feedback-title');
     await expect(element(by.id('profile-feedback-title'))).toHaveText('Profile saved');
     const profile = await readProfile(member.token);
     valueExpect(profile.phone).toBe(phone.replace('+', ''));
@@ -207,11 +239,14 @@ describe('028 US1 member profile and password API (iOS + Android)', () => {
 
   it('rejects an empty phone locally and leaves the API value unchanged', async () => {
     const before = await readProfile(member.token);
+    await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).clearText();
+    await dismissProfileKeyboard();
+    await scrollProfileTo('profile-address');
+    await scrollProfileTo('profile-save');
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
-    await waitFor(element(by.id('profile-phone-error')))
-      .toBeVisible()
-      .withTimeout(SIGN_IN_TIMEOUT_MS);
+    await waitFor(element(by.id('profile-phone-error'))).toExist().withTimeout(SIGN_IN_TIMEOUT_MS);
+    await scrollProfileUpTo('profile-phone-error');
     await expect(element(by.id('profile-phone-error'))).toHaveText('Phone number is required.');
     const after = await readProfile(member.token);
     valueExpect(after.phone).toBe(before.phone);

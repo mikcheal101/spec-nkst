@@ -177,7 +177,7 @@ export function ProfileView(props: ProfileViewProps) {
     );
   }
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="profile-scroll" style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">
           My profile

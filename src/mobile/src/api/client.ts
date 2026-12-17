@@ -19,7 +19,12 @@
 // authoritative: stale `011` B1 names are historical only and must NOT trigger the
 // rotation redirect (contracts win over research).
 
-import { errorCodeOf, retryAfterSecondsOf, type AuthSession, type CredentialState } from './types';
+import { errorCodeOf, retryAfterSecondsOf, type AuthSession } from './types';
+import { isCredentialState } from './session';
+
+// Re-exported for existing call sites (kept stable while the parsing lives in
+// session.ts to stay inside the 200-line logic ceiling).
+export { sessionPersistOf, sessionTokensOf } from './session';
 
 /** Navigation route for the forced-rotation screen. */
 export const ROTATION_ROUTE = '/rotation';
@@ -34,29 +39,17 @@ export const ROTATION_OPERATION_PATH = '/api/v1/auth/first-login/change-password
 export const ROTATION_STATUS_PATH = '/api/v1/auth/onboarding/status';
 
 /** Paths reachable while the session is rotation-gated (A2 + status read). */
-export const LIMITED_SESSION_ALLOWLIST: readonly string[] = [
+const LIMITED_SESSION_ALLOWLIST: readonly string[] = [
   ROTATION_OPERATION_PATH,
   ROTATION_STATUS_PATH,
 ];
 
-/** Request init accepted by the injectable fetcher (no network in tests). */
-export interface ApiRequestInit {
-  method?: string;
-  headers?: Record<string, string>;
-  /** JSON payloads send a string; the P3 photo upload sends multipart `FormData`. */
-  body?: string | FormData;
-}
+// Re-exported transport types keep every existing import site stable while
+// the adapter lives in globalFetcher.ts.
+export type { ApiFetcher, ApiFetcherResponse, ApiRequestInit } from './globalFetcher';
+export { createGlobalFetcher } from './globalFetcher';
 
-/** Minimal response shape produced by the injectable fetcher. */
-export interface ApiFetcherResponse {
-  status: number;
-  /** Raw response headers (names preserved as sent); used for `Retry-After`. */
-  headers?: Record<string, string>;
-  body: unknown;
-}
-
-/** Injectable transport; `(url, init) => response`. */
-export type ApiFetcher = (url: string, init?: ApiRequestInit) => Promise<ApiFetcherResponse>;
+import type { ApiFetcher, ApiFetcherResponse } from './globalFetcher';
 
 /** Per-request options. */
 export interface ApiRequestOptions {
@@ -120,128 +113,8 @@ export function isSessionExpiredError(value: unknown): boolean {
   return record.status === 401 && errorCodeOf(record) === 'UNAUTHENTICATED';
 }
 
-function isCredentialState(value: unknown): value is CredentialState {
-  return value === 'TEMPORARY' || value === 'ACTIVE' || value === 'EXPIRED';
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
-}
-
-/**
- * Extracts a persistable session (token pair plus rotation gate) from an
- * auth-success body (T133/T134): any 2xx response body whose body carries
- * non-empty `accessToken`/`refreshToken` strings (A1/A2/A3 shapes). Returns
- * null otherwise — notably for every P1–P4 draft/profile/photo body, which
- * carries no tokens and must not touch the keystore. Callers persist the
- * result via `CredentialStore.saveSession`, which drops every non-session
- * field (never stores passwords).
- *
- * Gate fail-closed defaults (T134): an absent/non-boolean
- * `rotationRequired` restores as `true` (LIMITED) and an absent/invalid
- * `credentialState` restores as `'TEMPORARY'`, so a partial body can never
- * escalate a session client-side; the server corrects drift with
- * authoritative `403 ROTATION_REQUIRED`.
- */
-export function sessionPersistOf(value: unknown): {
-  accessToken: string;
-  refreshToken: string;
-  rotationRequired: boolean;
-  credentialState: CredentialState;
-} | null {
-  if (!isRecord(value)) return null;
-  const tokens = sessionTokensOf(value);
-  if (tokens === null) return null;
-  // T186 invariant: a non-ACTIVE credentialState always pairs with
-  // `rotationRequired: true`, so a partial/mismatched auth body can never
-  // persist as full access.
-  const credentialState = isCredentialState(value.credentialState) ? value.credentialState : 'TEMPORARY';
-  return {
-    ...tokens,
-    rotationRequired:
-      credentialState === 'ACTIVE'
-        ? (typeof value.rotationRequired === 'boolean' ? value.rotationRequired : true)
-        : true,
-    credentialState,
-  };
-}
-
-/**
- * Extracts a persistable token pair from an auth-success body (T106): any
- * 2xx response whose body carries non-empty `accessToken`/`refreshToken`
- * strings (A1/A2/A3 shapes). Returns null otherwise — notably for every P1–P4
- * draft/profile/photo body, which carries no tokens and must not touch the
- * keystore. Callers persist the pair via `CredentialStore.saveSession`, which
- * drops every non-token field (never stores passwords).
- */
-export function sessionTokensOf(value: unknown): { accessToken: string; refreshToken: string } | null {
-  if (!isRecord(value)) return null;
-  const { accessToken, refreshToken } = value;
-  if (typeof accessToken !== 'string' || accessToken.length === 0) return null;
-  if (typeof refreshToken !== 'string' || refreshToken.length === 0) return null;
-  return { accessToken, refreshToken };
-}
-
-interface GlobalFetchResponse {
-  readonly status: number;
-  readonly headers?: unknown;
-  json(): Promise<unknown>;
-}
-
-type GlobalFetchFn = (
-  input: string,
-  init?: { method?: string; headers?: Record<string, string>; body?: string | FormData },
-) => Promise<GlobalFetchResponse>;
-
-function headersOf(value: unknown): Record<string, string> | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const out: Record<string, string> = {};
-  const candidate = value as { forEach?: unknown } & Record<string, unknown>;
-  if (typeof candidate.forEach === 'function') {
-    (candidate.forEach as (callback: (itemValue: unknown, key: unknown) => void) => void)(
-      (itemValue, key) => {
-        if (typeof key === 'string' && typeof itemValue === 'string') {
-          out[key] = itemValue;
-        }
-      },
-    );
-    return out;
-  }
-  for (const [key, itemValue] of Object.entries(candidate)) {
-    if (typeof itemValue === 'string') {
-      out[key] = itemValue;
-    }
-  }
-  return out;
-}
-
-/**
- * Default transport adapting the platform `fetch` to the `ApiFetcher` shape
- * (T106): resolves `{ status, headers, body }` with the body JSON-parsed
- * (unparseable bodies become `{}`), and rejects with `Network unavailable`
- * when no `fetch` transport exists. Lets rotation-gated screens
- * (`OnboardingScreen`, `PhotoUpload`) route P1–P4/P3 through `ApiClient`
- * without each screen reimplementing auth headers or the 401 intercept.
- */
-export function createGlobalFetcher(): ApiFetcher {
-  return async (url: string, init?: ApiRequestInit): Promise<ApiFetcherResponse> => {
-    const slot = globalThis as unknown as { fetch?: GlobalFetchFn };
-    if (typeof slot.fetch !== 'function') {
-      return Promise.reject(new Error('Network unavailable.'));
-    }
-    const response = await slot.fetch(url, {
-      method: init?.method,
-      headers: init?.headers,
-      body: init?.body,
-    });
-    let body: unknown = {};
-    try {
-      body = await response.json();
-    } catch {
-      body = {};
-    }
-    return { status: response.status, headers: headersOf(response.headers), body };
-  };
 }
 
 /**
@@ -254,28 +127,32 @@ export function createGlobalFetcher(): ApiFetcher {
  */
 function withRateLimitWait(response: ApiFetcherResponse): unknown {
   if (response.status !== 429) return response.body;
-  if (typeof response.body !== 'object' || response.body === null) return response.body;
-  const record = response.body as Record<string, unknown>;
-  if (typeof record.retryAfterSeconds === 'number') return response.body;
-  let wait = retryAfterSecondsOf(record);
-  const headers = response.headers;
-  if (headers !== undefined) {
-    for (const [name, value] of Object.entries(headers)) {
-      if (name.toLowerCase() !== 'retry-after') continue;
-      const parsed = Number.parseInt(value, 10);
-      if (Number.isFinite(parsed) && parsed > 0) {
-        wait = parsed;
-        break;
-      }
-    }
-  }
+  if (!isRecord(response.body)) return response.body;
+  if (typeof response.body.retryAfterSeconds === 'number') return response.body;
+  const wait = retryAfterFromHeaders(response.headers) ?? retryAfterSecondsOf(response.body);
   if (wait === undefined) return response.body;
-  return { ...record, retryAfterSeconds: wait };
+  return { ...response.body, retryAfterSeconds: wait };
+}
+
+/** Positive integer `Retry-After` header value, or undefined. */
+function retryAfterFromHeaders(headers: Record<string, string> | undefined): number | undefined {
+  if (headers === undefined) return undefined;
+  for (const [name, value] of Object.entries(headers)) {
+    if (name.toLowerCase() !== 'retry-after') continue;
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return undefined;
 }
 
 function isAllowedWhileLimited(path: string): boolean {
   const pathname = path.split('?')[0];
   return LIMITED_SESSION_ALLOWLIST.includes(pathname);
+}
+
+/** Path without query string or fragment. */
+function pathnameOf(path: string): string {
+  return path.split('?')[0]?.split('#')[0] ?? path;
 }
 
 /**
@@ -285,8 +162,19 @@ function isAllowedWhileLimited(path: string): boolean {
  * (`:82`); every other path stays on the API origin.
  */
 function isAuthPath(path: string): boolean {
-  const pathname = path.split('?')[0]?.split('#')[0] ?? path;
+  const pathname = pathnameOf(path);
   return pathname === '/api/v1/auth' || pathname.startsWith('/api/v1/auth/');
+}
+
+/** Paths whose response bodies may move the rotation gate (T187). */
+const GATE_SYNC_PATHS: readonly string[] = [
+  FIRST_LOGIN_OPERATION_PATH,
+  ROTATION_OPERATION_PATH,
+  ROTATION_STATUS_PATH,
+];
+
+function isSuccessStatus(status: number): boolean {
+  return status >= 200 && status < 300;
 }
 
 /**
@@ -355,63 +243,70 @@ export class ApiClient {
       return undefined as T;
     }
 
-    const headers: Record<string, string> = { ...(options.headers ?? {}) };
-    if (this.session !== null && headers['Authorization'] === undefined) {
-      headers['Authorization'] = `Bearer ${this.session.accessToken}`;
-    }
     const origin = isAuthPath(path) ? this.authBaseUrl : this.baseUrl;
     const response = await this.fetcher(`${origin}${path}`, {
       method: options.method ?? 'GET',
-      headers,
+      headers: this.requestHeaders(options),
       body: options.body,
     });
 
-    if (isRotationRequiredError(response.body)) {
-      this.onRotationRequired(ROTATION_ROUTE);
-      throw response.body;
-    }
-    if (isSessionExpiredError(response.body)) {
-      this.onSessionExpired?.();
-      throw response.body;
-    }
-    if (response.status < 200 || response.status >= 300) {
-      throw withRateLimitWait(response);
-    }
+    this.throwForDenial(response.body);
+    if (!isSuccessStatus(response.status)) throw withRateLimitWait(response);
     this.syncGateFromBody(path, response.body);
     return response.body as T;
   }
 
+  /** Copies caller headers and adds the bearer token when none is set. */
+  private requestHeaders(options: ApiRequestOptions): Record<string, string> {
+    const headers: Record<string, string> = { ...(options.headers ?? {}) };
+    if (this.session !== null && headers['Authorization'] === undefined) {
+      headers['Authorization'] = `Bearer ${this.session.accessToken}`;
+    }
+    return headers;
+  }
+
+  /** Fires the gate callbacks for an authoritative denial, then throws it. */
+  private throwForDenial(body: unknown): void {
+    if (isRotationRequiredError(body)) {
+      this.onRotationRequired(ROTATION_ROUTE);
+      throw body;
+    }
+    if (isSessionExpiredError(body)) {
+      this.onSessionExpired?.();
+      throw body;
+    }
+  }
+
   /**
    * T187 auth-only gate sync: only auth-operation responses (first-login,
-   * rotation, rotation-status) may move the gate. Draft/profile/photo (P1–P4)
-   * 2xx bodies — which carry no gate authority — are ignored, so a stray
+   * rotation, rotation-status) may move the gate. Draft/profile/photo (P1-P4)
+   * 2xx bodies - which carry no gate authority - are ignored, so a stray
    * `rotationRequired` field on a non-auth body can neither clear nor set the
    * gate. T186 invariant is enforced on the applied pair: a non-ACTIVE
    * `credentialState` always pairs with `rotationRequired: true`.
    */
   private syncGateFromBody(path: string, body: unknown): void {
     if (this.session === null) return;
-    const pathname = path.split('?')[0]?.split('#')[0];
-    if (
-      pathname !== FIRST_LOGIN_OPERATION_PATH &&
-      pathname !== ROTATION_OPERATION_PATH &&
-      pathname !== ROTATION_STATUS_PATH
-    ) {
-      return;
-    }
-    if (typeof body !== 'object' || body === null) return;
-    const record = body as Record<string, unknown>;
-    const nextCredentialState = isCredentialState(record.credentialState)
-      ? record.credentialState
-      : this.session.credentialState;
-    const nextRotationRequired =
-      typeof record.rotationRequired === 'boolean'
-        ? record.rotationRequired
-        : this.session.rotationRequired;
-    this.session = {
-      ...this.session,
-      rotationRequired: nextCredentialState === 'ACTIVE' ? nextRotationRequired : true,
-      credentialState: nextCredentialState,
-    };
+    if (!GATE_SYNC_PATHS.includes(pathnameOf(path))) return;
+    if (!isRecord(body)) return;
+    this.session = { ...this.session, ...gatePairOf(this.session, body) };
   }
+}
+
+/** Next gate pair, keeping the T186 invariant (non-ACTIVE is always limited). */
+function gatePairOf(
+  session: AuthSession,
+  body: Record<string, unknown>,
+): { rotationRequired: boolean; credentialState: AuthSession['credentialState'] } {
+  const credentialState = isCredentialState(body.credentialState)
+    ? body.credentialState
+    : session.credentialState;
+  const rotationRequired =
+    typeof body.rotationRequired === 'boolean'
+      ? body.rotationRequired
+      : session.rotationRequired;
+  return {
+    credentialState,
+    rotationRequired: credentialState === 'ACTIVE' ? rotationRequired : true,
+  };
 }

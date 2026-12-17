@@ -16,7 +16,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { ApiClient } from '../../api/client';
 import type { ApiFetcher } from '../../api/client';
-import { OnboardingScreen } from '../OnboardingScreen';
+import { OnboardingScreen } from '../../features/onboarding';
 
 jest.mock(
   'expo-secure-store',
@@ -24,8 +24,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -93,18 +92,45 @@ function makeGatedClient(
   return { client, calls };
 }
 
-describe('OnboardingScreen gated transport (T106, FR-113)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+beforeEach(() => {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+});
+
+async function renderSaveWithFreshTokens(): Promise<{ calls: unknown[] }> {
+    const { fetcher, calls } = makeStubFetcher([
+      { status: 200, body: emptyDraftBody() },
+      {
+        status: 200,
+        body: {
+          draft: null,
+          saved: true,
+          accessToken: 'fresh-access-token-t106',
+          refreshToken: 'fresh-refresh-token-t106',
+        },
+      },
+    ]);
+    const client = new ApiClient({
+      baseUrl: 'https://api.test',
+      fetcher,
+      onRotationRequired: () => undefined,
+    });
+    client.setSession({ ...LIMITED_SESSION });
+    render(<OnboardingScreen client={client} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    });
+  return { calls };
+}
+
+describe('OnboardingScreen gated transport (T106, FR-113)', () => {
 
   it('sends the Authorization bearer header on resume (P2) and save (P1) through the gated client', async () => {
     const { fetcher, calls } = makeStubFetcher([
@@ -130,7 +156,10 @@ describe('OnboardingScreen gated transport (T106, FR-113)', () => {
     expect(calls[1].headers?.Authorization).toBe('Bearer limited-access-token-t106');
   });
 
-  it('fires expiry fail-closed on 401 UNAUTHENTICATED with no success state', async () => {
+  });
+
+describe('OnboardingScreen gated transport 2', () => {
+it('fires expiry fail-closed on 401 UNAUTHENTICATED with no success state', async () => {
     const expiries: string[] = [];
     const { client } = makeGatedClient(
       [
@@ -154,29 +183,11 @@ describe('OnboardingScreen gated transport (T106, FR-113)', () => {
     expect(screen.queryByText(/verification has started/i)).toBeNull();
   });
 
-  it('persists the token pair via saveSession when a success body carries an auth session', async () => {
-    const { fetcher, calls } = makeStubFetcher([
-      { status: 200, body: emptyDraftBody() },
-      {
-        status: 200,
-        body: {
-          draft: null,
-          saved: true,
-          accessToken: 'fresh-access-token-t106',
-          refreshToken: 'fresh-refresh-token-t106',
-        },
-      },
-    ]);
-    const client = new ApiClient({
-      baseUrl: 'https://api.test',
-      fetcher,
-      onRotationRequired: () => undefined,
-    });
-    client.setSession({ ...LIMITED_SESSION });
-    render(<OnboardingScreen client={client} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
-    });
+  });
+
+describe('OnboardingScreen gated transport 3', () => {
+it('persists the token pair via saveSession when a success body carries an auth session', async () => {
+    const { calls } = await renderSaveWithFreshTokens();
     fireEvent.press(screen.getByTestId('save-draft-button'));
     await waitFor(() => {
       expect(screen.getByText('Draft saved.')).toBeTruthy();

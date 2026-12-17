@@ -35,8 +35,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -112,6 +111,43 @@ describe('Phase 12 shell routes (T151/T156/T157)', () => {
     });
     expect(screen.getByText(/temporary password must be replaced/i)).toBeTruthy();
   });
+});
+
+async function expireWithRecordedCalls(): Promise<Array<{ url: string; init?: unknown }>> {
+  await saveSession({ accessToken: 'phase12-access', refreshToken: 'phase12-refresh' });
+  const calls: Array<{ url: string; init?: unknown }> = [];
+  const fetcher: ApiFetcher = async (url, init) => {
+    calls.push({ url, init });
+    return expired();
+  };
+  let shared: ApiClient | null = null;
+  render(
+    <App
+      verificationStatus="verified"
+      fetcher={fetcher}
+      onClientReady={(client) => {
+        shared = client;
+      }}
+    />,
+  );
+  if (shared === null) {
+    throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
+  }
+  const client: ApiClient = shared;
+  await act(async () => {
+    await expect(client.request('/restricted/contributions')).rejects.toBeDefined();
+  });
+  await waitFor(() => {
+    expect(screen.getByTestId('session-expired')).toBeTruthy();
+  });
+  return calls;
+}
+
+describe('Phase 12 shell sign-in route (T156)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
+  });
 
   it('T156: the shell sign-in route renders the real SignInScreen', async () => {
     const fetcher: ApiFetcher = async () => expired();
@@ -141,34 +177,16 @@ describe('Phase 12 shell routes (T151/T156/T157)', () => {
     });
     expect(screen.getByTestId('signin-submit')).toBeTruthy();
   });
+});
+
+describe('Phase 12 shell expiry revocation (T157)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
+  });
 
   it('T157: session-expiry revocation posts through the App injected fetcher', async () => {
-    await saveSession({ accessToken: 'phase12-access', refreshToken: 'phase12-refresh' });
-    const calls: Array<{ url: string; init?: unknown }> = [];
-    const fetcher: ApiFetcher = async (url, init) => {
-      calls.push({ url, init });
-      return expired();
-    };
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={fetcher}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
-    );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
-    await act(async () => {
-      await expect(client.request('/restricted/contributions')).rejects.toBeDefined();
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
+    const calls = await expireWithRecordedCalls();
     const revocation = calls.find(({ url }) => url.endsWith(SIGN_OUT_PATH));
     expect(revocation).toBeDefined();
     const body = (revocation?.init as { body?: string } | undefined)?.body ?? '';

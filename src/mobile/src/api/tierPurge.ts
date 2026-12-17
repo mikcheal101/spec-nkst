@@ -15,7 +15,6 @@ import { canViewAnnouncement, type TierAnnouncement, type TierPrincipal } from '
 export const RESTRICTED_CACHE_KEYS: readonly string[] = [
   'nkst.tier.announcements.targeted',
   'nkst.tier.announcements.communicant',
-  'nkst.tier.sermons',
   'nkst.tier.contributions',
 ];
 

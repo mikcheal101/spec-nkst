@@ -25,8 +25,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -36,18 +35,21 @@ const deleteItemMock = SecureStore.deleteItemAsync as unknown as jest.Mock;
 const ACCESS_TOKEN = 'signout-access-t143';
 const REFRESH_TOKEN = 'signout-refresh-t143';
 
-describe('useSignOut injectable revocation transport (T143, US1)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+/** In-memory SecureStore so key completeness is observable. */
+function resetKeystore(): void {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
+describe('useSignOut injectable revocation transport (T143, US1)', () => {
+  beforeEach(resetKeystore);
 
   it('posts revocation through the injected fetcher prefixed with the baseUrl', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
@@ -70,6 +72,10 @@ describe('useSignOut injectable revocation transport (T143, US1)', () => {
     expect(body).toContain(ACCESS_TOKEN);
     expect(body).toContain(REFRESH_TOKEN);
   });
+});
+
+describe('useSignOut revocation is best-effort on fetcher rejection (T143)', () => {
+  beforeEach(resetKeystore);
 
   it('still clears the keystore when the injected fetcher rejects (best-effort)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
@@ -86,6 +92,10 @@ describe('useSignOut injectable revocation transport (T143, US1)', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('useSignOut revocation skips without a session (T143)', () => {
+  beforeEach(resetKeystore);
 
   it('skips revocation with no stored session and still clears safely', async () => {
     const fetcher = jest.fn(async (): Promise<ApiFetcherResponse> => ({
@@ -102,6 +112,11 @@ describe('useSignOut injectable revocation transport (T143, US1)', () => {
 
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+});
+
+describe('useSignOut fires onCleared (T163, FR-006)', () => {
+  beforeEach(resetKeystore);
 
   it('fires onCleared on both explicit sign-out and session expiry (T163, FR-006)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
@@ -130,6 +145,10 @@ describe('useSignOut injectable revocation transport (T143, US1)', () => {
     expect(calls).toEqual(['cleared', 'cleared']);
     expect(result.current.sessionExpired).toBe(true);
   });
+});
+
+describe('useSignOut revocation auth origin (mobile-matrix §10.3)', () => {
+  beforeEach(resetKeystore);
 
   it('routes revocation through authBaseUrl when provided, else baseUrl (§10.3)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });

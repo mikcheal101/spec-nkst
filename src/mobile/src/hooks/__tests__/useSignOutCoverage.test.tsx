@@ -24,8 +24,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -35,18 +34,21 @@ const deleteItemMock = SecureStore.deleteItemAsync as unknown as jest.Mock;
 const ACCESS_TOKEN = 'coverage-access-t081c';
 const REFRESH_TOKEN = 'coverage-refresh-t081c';
 
-describe('useSignOut branch coverage (T081-C)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+/** In-memory SecureStore so key completeness is observable. */
+function resetKeystore(): void {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
+describe('useSignOut branch coverage (T081-C): no fetch transport', () => {
+  beforeEach(resetKeystore);
 
   it('resolves with a local clear when no fetch transport exists (best-effort revoke skips)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
@@ -65,6 +67,10 @@ describe('useSignOut branch coverage (T081-C)', () => {
       slot.fetch = originalFetch;
     }
   });
+});
+
+describe('useSignOut branch coverage (T081-C): locked read and clearExpiry', () => {
+  beforeEach(resetKeystore);
 
   it('falls through to the local clear when the keystore read throws (revocation skipped, no reject)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });

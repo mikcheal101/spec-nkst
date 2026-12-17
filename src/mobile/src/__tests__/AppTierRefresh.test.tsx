@@ -15,7 +15,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import App from '../../App';
 import type { ApiFetcher, ApiFetcherResponse } from '../../src/api/client';
-import { FIRST_LOGIN_PATH, SIGN_IN_PATH } from '../../src/screens/SignInScreen';
+import { FIRST_LOGIN_PATH, SIGN_IN_PATH } from '../../src/features/sign-in';
 import { TIER_STATUS_PATH } from '../../src/security/tierSession';
 
 jest.mock('../../global.css', () => ({}), { virtual: true });
@@ -35,8 +35,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -115,7 +114,7 @@ function revokedSignInFetcher(): ApiFetcher {
 /**
  * Verified returning-user transport: A1 rejects, A3 succeeds, and the
  * authoritative tier read returns VERIFIED_COMMUNICANT — the shell snapshot
- * must surface it so the approval route renders content, not denial.
+ * must surface it so member content renders, not denial.
  */
 function verifiedSignInFetcher(): ApiFetcher {
   return async (url): Promise<ApiFetcherResponse> => {
@@ -168,9 +167,11 @@ describe('App shell tier refresh (020, N4)', () => {
       expect(screen.getByTestId('announcements-denial')).toBeTruthy();
     });
     expect(screen.queryByTestId('announcements-content')).toBeNull();
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
   });
+});
 
+describe('App shell tier refresh: GUEST and revoked principals', () => {
   it('keeps the GUEST default for a fresh session: no redirect before any tier read', () => {
     render(<App verificationStatus={null} />);
 
@@ -190,10 +191,12 @@ describe('App shell tier refresh (020, N4)', () => {
       expect(screen.getByTestId('announcements-denial')).toBeTruthy();
     });
     expect(screen.queryByTestId('nav-contributions')).toBeNull();
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
   });
+});
 
-  it('opens approval content after sign-in when /me/tier reads VERIFIED', async () => {
+describe('App shell tier refresh: verified after sign-in', () => {
+  it('surfaces VERIFIED member navigation after sign-in when /me/tier reads VERIFIED', async () => {
     render(<App verificationStatus={null} fetcher={verifiedSignInFetcher()} />);
 
     fireEvent.press(screen.getByTestId('sign-in-button'));
@@ -206,18 +209,13 @@ describe('App shell tier refresh (020, N4)', () => {
 
     // The post-sign-in refresh persists VERIFIED before routing: the
     // contributions tab (STANDARD/VERIFIED-only) proves the shell snapshot
-    // upgraded, so the approval tap below lands deterministically.
+    // upgraded, and the removed leadership tabs stay absent.
     await waitFor(() => {
       expect(screen.getByTestId('nav-contributions')).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId('nav-communicant-approval'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('communicant-approval-scroll')).toBeTruthy();
-    });
-    expect(screen.getByTestId('communicant-tier-status')).toHaveTextContent(
-      'Current tier: VERIFIED_COMMUNICANT',
-    );
+    expect(screen.queryByTestId('nav-tier-upgrade')).toBeNull();
+    expect(screen.queryByTestId('nav-communicant-approval')).toBeNull();
+    expect(screen.queryByTestId('nav-notifications')).toBeNull();
     expect(screen.queryByTestId('announcements-denial')).toBeNull();
   });
 });

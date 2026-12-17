@@ -7,7 +7,7 @@ const DEFAULT_TEST_ID = 'icon-lock';
  * 24x24 outline paths: shackle, body.
  * Stroke: `color`. Rendered by `IconBase`.
  */
-export const LOCK_PATHS: readonly string[] = ['M8 11V7a4 4 0 0 1 8 0v4', 'M4 11h16v9H4z'];
+const LOCK_PATHS: readonly string[] = ['M8 11V7a4 4 0 0 1 8 0v4', 'M4 11h16v9H4z'];
 
 /**
  * LockIcon adorns the password field.

@@ -13,21 +13,27 @@ import { getApiBaseUrl, getAuthBaseUrl } from '../config';
 const KEY = 'EXPO_PUBLIC_API_BASE_URL';
 const AUTH_KEY = 'EXPO_PUBLIC_AUTH_BASE_URL';
 
+const previousEnv: { api?: string; auth?: string } = {};
+
+beforeEach(() => {
+  previousEnv.api = process.env[KEY];
+  previousEnv.auth = process.env[AUTH_KEY];
+});
+
+afterEach(() => {
+  restoreEnv(KEY, previousEnv.api);
+  restoreEnv(AUTH_KEY, previousEnv.auth);
+});
+
+function restoreEnv(key: string, previous: string | undefined): void {
+  if (previous === undefined) {
+    delete process.env[key];
+  } else {
+    process.env[key] = previous;
+  }
+}
+
 describe('api origin config (T164, FR-010)', () => {
-  let previous: string | undefined;
-
-  beforeEach(() => {
-    previous = process.env[KEY];
-  });
-
-  afterEach(() => {
-    if (previous === undefined) {
-      delete process.env[KEY];
-    } else {
-      process.env[KEY] = previous;
-    }
-  });
-
   it('returns empty when no origin is configured', () => {
     delete process.env[KEY];
     expect(getApiBaseUrl()).toBe('');
@@ -40,27 +46,6 @@ describe('api origin config (T164, FR-010)', () => {
 });
 
 describe('auth origin config (mobile-matrix §10.3)', () => {
-  let previousApi: string | undefined;
-  let previousAuth: string | undefined;
-
-  beforeEach(() => {
-    previousApi = process.env[KEY];
-    previousAuth = process.env[AUTH_KEY];
-  });
-
-  afterEach(() => {
-    if (previousApi === undefined) {
-      delete process.env[KEY];
-    } else {
-      process.env[KEY] = previousApi;
-    }
-    if (previousAuth === undefined) {
-      delete process.env[AUTH_KEY];
-    } else {
-      process.env[AUTH_KEY] = previousAuth;
-    }
-  });
-
   it('prefers the explicit auth origin override and strips trailing slashes', () => {
     process.env[KEY] = 'http://localhost:82';
     process.env[AUTH_KEY] = 'https://auth.test///';

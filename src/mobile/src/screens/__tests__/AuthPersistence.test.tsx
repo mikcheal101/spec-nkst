@@ -15,8 +15,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { readSession } from '../../security/CredentialStore';
 import type { ApiClient } from '../../api/client';
-import { ForcedRotationScreen } from '../ForcedRotationScreen';
-import { SignInScreen } from '../SignInScreen';
+import { ForcedRotationScreen } from '../../features/rotation';
+import { SignInScreen } from '../../features/sign-in';
 
 jest.mock(
   'expo-secure-store',
@@ -24,8 +24,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -46,18 +45,19 @@ const FULL_SESSION = {
   credentialState: 'ACTIVE',
 };
 
-describe('A1/A2 session persistence (T133, FR-010)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+beforeEach(() => {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+});
+
+describe('A1/A2 session persistence (T133, FR-010)', () => {
 
   it('persists the A1 limited session on sign-in success so restart hydration finds it', async () => {
     const request = jest.fn(<T,>(_path: string, _options?: unknown): Promise<T> =>
@@ -85,7 +85,10 @@ describe('A1/A2 session persistence (T133, FR-010)', () => {
     });
   });
 
-  it('persists the A2 full session on rotation success so restart hydration finds it', async () => {
+  });
+
+describe('A1/A2 session persistence 2', () => {
+it('persists the A2 full session on rotation success so restart hydration finds it', async () => {
     const request = jest.fn(<T,>(_path: string, _options?: unknown): Promise<T> =>
       Promise.resolve({ ...FULL_SESSION } as unknown as T),
     );

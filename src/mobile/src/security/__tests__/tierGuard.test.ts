@@ -12,7 +12,6 @@
 import {
   canOpenCommunicant,
   canOpenContributions,
-  canOpenSermons,
   canViewAnnouncement,
   effectiveTier,
   hasTierAtLeast,
@@ -125,31 +124,28 @@ describe('canViewAnnouncement', () => {
   });
 });
 
-describe('sermon, contribution, and communicant gates', () => {
-  it('denies Guests all sermons and contributions', () => {
+describe('contribution and communicant gates', () => {
+  it('denies Guests contributions and communicant screens', () => {
     const guest = { tier: 'GUEST' as const, churchId: CHURCH_A };
-    expect(canOpenSermons(guest, { churchId: CHURCH_A }, true)).toBe(false);
     expect(canOpenContributions(guest, { churchId: CHURCH_A }, true)).toBe(false);
     expect(canOpenCommunicant(guest, { churchId: CHURCH_A })).toBe(false);
   });
 
   it('grants Standard Members only eligible items and never communicant-only', () => {
     const standard = { tier: 'STANDARD_MEMBER' as const, churchId: CHURCH_A };
-    expect(canOpenSermons(standard, { churchId: CHURCH_A }, true)).toBe(true);
+    expect(canOpenContributions(standard, { churchId: CHURCH_A }, true)).toBe(true);
     expect(canOpenContributions(standard, { churchId: CHURCH_A }, false)).toBe(false);
     expect(canOpenCommunicant(standard, { churchId: CHURCH_A })).toBe(false);
   });
 
   it('grants Verified Communicants every same-church restricted feature', () => {
     const verified = { tier: 'VERIFIED_COMMUNICANT' as const, churchId: CHURCH_A };
-    expect(canOpenSermons(verified, { churchId: CHURCH_A }, false)).toBe(true);
     expect(canOpenContributions(verified, { churchId: CHURCH_A }, false)).toBe(true);
     expect(canOpenCommunicant(verified, { churchId: CHURCH_A })).toBe(true);
   });
 
   it('denies cross-church restricted reads for every tier', () => {
     const verified = { tier: 'VERIFIED_COMMUNICANT' as const, churchId: CHURCH_A };
-    expect(canOpenSermons(verified, { churchId: CHURCH_B }, true)).toBe(false);
     expect(canOpenContributions(verified, { churchId: CHURCH_B }, true)).toBe(false);
     expect(canOpenCommunicant(verified, { churchId: CHURCH_B })).toBe(false);
   });
@@ -178,10 +174,10 @@ describe('isTierDeniedError', () => {
 });
 
 describe('route guard decisions', () => {
-  it('blocks Guests from sermons, contributions, and communicant screens', () => {
+  it('blocks Guests from contributions and communicant screens', () => {
     const guest = { tier: 'GUEST' as const, churchId: CHURCH_A };
-    expect(isRouteBlockedForTier('/sermons/s-77', guest)).toBe(true);
     expect(isRouteBlockedForTier('/contributions', guest)).toBe(true);
+    expect(isRouteBlockedForTier('/announcements/targeted', guest)).toBe(true);
     expect(isRouteBlockedForTier('/communicant', guest)).toBe(true);
     expect(isRouteBlockedForTier('/announcements', guest)).toBe(false);
   });
@@ -189,15 +185,15 @@ describe('route guard decisions', () => {
   it('blocks Standard Members only from communicant screens', () => {
     const standard = { tier: 'STANDARD_MEMBER' as const, churchId: CHURCH_A };
     expect(isRouteBlockedForTier('/communicant/queue', standard)).toBe(true);
-    expect(isRouteBlockedForTier('/sermons', standard)).toBe(false);
+    expect(isRouteBlockedForTier('/contributions', standard)).toBe(false);
   });
 
   it('redirects blocked routes but never loops on the denial route', () => {
     const guest = { tier: 'GUEST' as const, churchId: CHURCH_A };
-    expect(shouldRedirectToDenial(guest, '/sermons/s-77')).toBe(true);
+    expect(shouldRedirectToDenial(guest, '/contributions')).toBe(true);
     expect(shouldRedirectToDenial(guest, '/announcements')).toBe(false);
     expect(shouldRedirectToDenial(guest, TIER_DENIAL_ROUTE)).toBe(false);
-    expect(shouldRedirectToDenial(guest, '/sermons?churchId=a')).toBe(true);
+    expect(shouldRedirectToDenial(guest, '/contributions?churchId=a')).toBe(true);
     const verified = { tier: 'VERIFIED_COMMUNICANT' as const, churchId: CHURCH_A };
     expect(shouldRedirectToDenial(verified, '/communicant')).toBe(false);
   });

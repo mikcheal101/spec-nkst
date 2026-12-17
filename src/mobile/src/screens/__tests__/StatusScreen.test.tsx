@@ -52,7 +52,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { StatusScreen } from '../StatusScreen';
+import { StatusScreen } from '../../features/status';
 import type { VerificationStatusObject } from '../../api/types';
 import {
   canAccessRestricted,
@@ -60,10 +60,10 @@ import {
   shouldRedirectToStatus,
   STATUS_ROUTE,
 } from '../../hooks/useVerificationStatus';
-
-// --- Narrow-viewport layout contract (FR-122, SC-008). ---
-const NARROW_VIEWPORT_WIDTH = 375;
-const MIN_TOUCH_TARGET = 44;
+import {
+  expectAccessibleTouchTarget,
+  expectFitsViewport,
+} from '../testSupport/layoutAssertions';
 
 // --- Fixtures (shapes mirror verification-contract 2.1 status object). ---
 const CHURCH_ID = 'church-019-a';
@@ -95,42 +95,23 @@ function pressButton(testID: string): void {
   fireEvent.press(screen.getByTestId(testID));
 }
 
-function mergedStyle(element: unknown): Record<string, unknown> {
-  const props = (element as { props: Record<string, unknown> }).props;
-  const merged: Record<string, unknown> = {};
-  const raw = props.style;
-  const entries: unknown[] = Array.isArray(raw) ? raw : [raw];
-  for (const entry of entries) {
-    if (typeof entry === 'object' && entry !== null) {
-      Object.assign(merged, entry);
-    }
-  }
-  return merged;
-}
-
-function numericStyle(style: Record<string, unknown>, key: string): number | null {
-  const value = style[key];
-  return typeof value === 'number' ? value : null;
-}
-
 function expectFitsNarrowViewport(): void {
-  const scrollView = screen.getByTestId('status-scroll');
-  expect(scrollView.props.horizontal === true).toBe(false);
-  const content = screen.getByTestId('status-content');
-  expect(content).toBeDefined();
-  const maxWidth = numericStyle(mergedStyle(content), 'maxWidth');
-  expect(maxWidth === null || maxWidth <= NARROW_VIEWPORT_WIDTH).toBe(true);
+  expectFitsViewport('status-scroll', 'status-content');
 }
 
-function expectAccessibleTouchTarget(testID: string): void {
-  const target = screen.getByTestId(testID);
-  const minHeight = numericStyle(mergedStyle(target), 'minHeight');
-  expect(minHeight !== null && minHeight >= MIN_TOUCH_TARGET).toBe(true);
-}
+const LEGACY_STATUS_VALUES: readonly string[] = [
+      'legacy',
+      'v0',
+      'grandfathered',
+      'VERIFIED',
+      'Verified',
+      'verified_pending',
+      '',
+    ];
+
 
 // --- Tests. ---
-describe('StatusScreen (T051, US3 verification status screens)', () => {
-  describe('loading state (V1 status read in flight)', () => {
+describe('loading state (V1 status read in flight)', () => {
     it('shows the loading indicator while status is null', () => {
       render(<StatusScreen status={null} />);
       expect(screen.getByTestId('status-loading')).toBeTruthy();
@@ -227,7 +208,9 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
       expectFitsNarrowViewport();
       expectAccessibleTouchTarget('resubmit-button');
     });
+});
 
+describe('rejected state: resubmit action', () => {
     it('invokes the resubmit action once per press (V5 idempotent intent)', () => {
       const onResubmit: jest.Mock = jest.fn();
       render(
@@ -244,7 +227,9 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
       expect(onResubmit).toHaveBeenCalledTimes(1);
       expect(screen.queryByText(/your profile is under review/i)).toBeNull();
     });
+});
 
+describe('rejected state: resubmit in flight', () => {
     it('disables resubmit with a loading indicator while resubmitting', () => {
       const onResubmit: jest.Mock = jest.fn();
       render(
@@ -267,7 +252,9 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
       }
       expectFitsNarrowViewport();
     });
+});
 
+describe('rejected state: resubmit error', () => {
     it('shows the resubmit error verbatim while keeping reasons and steps', () => {
       render(
         <StatusScreen
@@ -311,15 +298,6 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
     // missing status values — including anything a future server version
     // might add — fail closed, and restricted routes redirect to the status
     // screen instead of opening.
-    const LEGACY_STATUS_VALUES: readonly string[] = [
-      'legacy',
-      'v0',
-      'grandfathered',
-      'VERIFIED',
-      'Verified',
-      'verified_pending',
-      '',
-    ];
 
     it('grants nothing to legacy, unknown, or missing statuses (only exact verified passes)', () => {
       for (const legacy of LEGACY_STATUS_VALUES) {
@@ -329,7 +307,9 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
       expect(canAccessRestricted(undefined)).toBe(false);
       expect(canAccessRestricted('verified')).toBe(true);
     });
+});
 
+describe('old-app-version gate: restricted redirects', () => {
     it('redirects every restricted route to the status screen for outdated clients', () => {
       for (const route of RESTRICTED_ROUTES) {
         for (const legacy of LEGACY_STATUS_VALUES) {
@@ -389,4 +369,3 @@ describe('StatusScreen (T051, US3 verification status screens)', () => {
       unmount();
     });
   });
-});

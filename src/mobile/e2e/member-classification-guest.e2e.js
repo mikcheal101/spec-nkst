@@ -20,16 +20,16 @@
  * navigation shell. Product decision (T086 run6): Guests must not know
  * contributions exist, so for a Guest session `nav-contributions` is
  * ABSENT (asserted via waitFor().not.toBeVisible); `nav-announcements`
- * stays visible. Sermon/communicant nav IDs are out of scope for this
- * worker (auth + contributions + announcements + notifications) and are
- * not asserted here.
+ * stays visible. Leadership and approval nav IDs are out of scope for
+ * this worker (auth + contributions + announcements) and are not asserted
+ * here.
  *
  * Backend routes seeded over HTTP from this spec (never by hand-inserting data):
  * - Guest create: POST /api/v1/members/guests { churchId, tel, firstName, lastName } (api-service :82)
  * - List:         GET  /api/v1/announcements?churchId=<id> (announcement-service :83)
  * - Direct reads: GET  /api/v1/contributions/<id> (api-service :82),
  *                  GET  /api/v1/announcements/<id> (announcement-service :83)
- *   (sermon/media direct reads are out of scope; see N2 below).
+ *   (media direct reads are out of scope; see N2 below).
  *
  * Fixtures (quickstart section 1): church A plus church B, one church-A
  * admin, seeded announcements (all / targeted), one contribution.
@@ -55,9 +55,8 @@ const NAV = {
   announcements: 'nav-announcements',
   contributions: 'nav-contributions',
 };
-// NOTE (scope): nav-sermons / nav-communicant are owned by the
-// sermons/communicant workers; Guest assertions on those routes are
-// intentionally absent here.
+// NOTE (scope): leadership and approval nav IDs are out of scope; Guest
+// assertions on those routes are intentionally absent here.
 
 function adminHeaders() {
   return { 'content-type': 'application/json', authorization: `Bearer ${ADMIN_TOKEN}` };
@@ -274,8 +273,8 @@ describe('020 Guest tier gating (quickstart Scenario 1, N1, N2, N5)', () => {
     // Product decision (Hirekaan Micheal Hemen, T086 run6): a Guest must not
     // even know contributions exist — the shell omits `nav-contributions`
     // for Guest-level sessions instead of rendering a denial. Scoped to
-    // contributions: sermon/communicant nav denials belong to their feature
-    // workers and are not asserted here.
+    // contributions: leadership and approval nav denials belong to their
+    // feature workers and are not asserted here.
     // Fail-closed intent is preserved, not weakened: the tab is absent (no
     // affordance to tap), and every restricted path stays server-closed —
     // N2 (direct restricted IDs 401/403/404, no data) and N5 (cross-church
@@ -296,8 +295,8 @@ describe('020 Guest tier gating (quickstart Scenario 1, N1, N2, N5)', () => {
   });
 
   it('N2: direct restricted IDs return identical 403 denial with no data', async () => {
-    // Scoped to contributions + announcements reads: the sermon/media
-    // direct-read variant lives with the sermons worker.
+    // Scoped to contributions + announcements reads; the media direct-read
+    // variant lives with the media worker.
     const denied = await api(`/api/v1/contributions/seeded-contribution-id?churchId=${CHURCH_A_ID}`, {});
     expect([401, 403, 404]).toContain(denied.httpStatus);
     // Fail-closed proof checks payload fields only: the 401/403 envelope

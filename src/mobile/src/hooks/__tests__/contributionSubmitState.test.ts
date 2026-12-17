@@ -16,7 +16,7 @@ import {
   isSupportedCurrency,
   newIdempotencyKey,
   receiptOf,
-} from '../contributionSubmitState';
+} from '../../features/contributions/api/contributionSubmitState';
 
 // --- Fixtures. ---
 
@@ -161,7 +161,9 @@ describe('receiptOf', () => {
       gatewayReference: null,
     });
   });
+});
 
+describe('receiptOf: rejections', () => {
   it('returns null when the id is missing, empty, or not a string', () => {
     expect(receiptOf(receiptBody({ id: undefined }))).toBeNull();
     expect(receiptOf(receiptBody({ id: '' }))).toBeNull();

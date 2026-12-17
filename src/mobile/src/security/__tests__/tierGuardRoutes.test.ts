@@ -21,12 +21,12 @@ import { TIER_DENIAL_ROUTE } from '../tierGuard';
 
 describe('stripRoutePath', () => {
   it('leaves a bare pathname unchanged', () => {
-    expect(stripRoutePath('/sermons/s-77')).toBe('/sermons/s-77');
+    expect(stripRoutePath('/contributions/c-77')).toBe('/contributions/c-77');
     expect(stripRoutePath('/announcements')).toBe('/announcements');
   });
 
   it('strips a query string from the decision pathname', () => {
-    expect(stripRoutePath('/sermons/s-77?churchId=a')).toBe('/sermons/s-77');
+    expect(stripRoutePath('/contributions/c-77?churchId=a')).toBe('/contributions/c-77');
   });
 
   it('strips a hash fragment from the decision pathname', () => {
@@ -34,14 +34,14 @@ describe('stripRoutePath', () => {
   });
 
   it('strips a query and hash together, keeping the bare subpath', () => {
-    expect(stripRoutePath('/sermons/s-77?churchId=a#player')).toBe('/sermons/s-77');
+    expect(stripRoutePath('/contributions/c-77?churchId=a#receipt')).toBe('/contributions/c-77');
   });
 });
 
 describe('isPathBlockedForTier fail-closed core', () => {
   it('blocks every route for a null tier, including open and denial routes', () => {
     expect(isPathBlockedForTier(null, '/announcements')).toBe(true);
-    expect(isPathBlockedForTier(null, '/sermons')).toBe(true);
+    expect(isPathBlockedForTier(null, '/contributions')).toBe(true);
     expect(isPathBlockedForTier(null, TIER_DENIAL_ROUTE)).toBe(true);
   });
 
@@ -49,7 +49,7 @@ describe('isPathBlockedForTier fail-closed core', () => {
     const verified: RouteTier = 'VERIFIED_COMMUNICANT';
     expect(isPathBlockedForTier(verified, '/communicant')).toBe(false);
     expect(isPathBlockedForTier(verified, '/communicant/queue')).toBe(false);
-    expect(isPathBlockedForTier(verified, '/sermons/s-77')).toBe(false);
+    expect(isPathBlockedForTier(verified, '/announcements/targeted')).toBe(false);
     expect(isPathBlockedForTier(verified, '/contributions')).toBe(false);
     expect(isPathBlockedForTier(verified, '/announcements/targeted')).toBe(false);
   });
@@ -67,8 +67,8 @@ describe('isPathBlockedForTier per-tier tables', () => {
   });
 
   it('matches blocked prefixes on segment boundaries, not string prefixes', () => {
-    expect(isPathBlockedForTier('GUEST', '/sermons2')).toBe(false);
-    expect(isPathBlockedForTier('GUEST', '/sermon')).toBe(false);
+    expect(isPathBlockedForTier('GUEST', '/contributions2')).toBe(false);
+    expect(isPathBlockedForTier('GUEST', '/contribution')).toBe(false);
     expect(isPathBlockedForTier('GUEST', '/communicant-extra')).toBe(false);
   });
 
@@ -77,8 +77,7 @@ describe('isPathBlockedForTier per-tier tables', () => {
       expect(isPathBlockedForTier('STANDARD_MEMBER', route)).toBe(true);
       expect(isPathBlockedForTier('STANDARD_MEMBER', `${route}/queue`)).toBe(true);
     }
-    expect(isPathBlockedForTier('STANDARD_MEMBER', '/sermons')).toBe(false);
-    expect(isPathBlockedForTier('STANDARD_MEMBER', '/sermons/s-77')).toBe(false);
+    expect(isPathBlockedForTier('STANDARD_MEMBER', '/announcements/targeted')).toBe(false);
     expect(isPathBlockedForTier('STANDARD_MEMBER', '/contributions')).toBe(false);
     expect(isPathBlockedForTier('STANDARD_MEMBER', '/announcements/targeted')).toBe(false);
     expect(isPathBlockedForTier('STANDARD_MEMBER', '/announcements')).toBe(false);

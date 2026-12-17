@@ -28,7 +28,7 @@ export interface TierSnapshot {
 }
 
 /** Minimal request transport (the rotation-gated `ApiClient` in the shell). */
-export interface TierRequestOptions {
+interface TierRequestOptions {
   readonly method?: string;
   readonly headers?: Record<string, string>;
   readonly body?: string | FormData;

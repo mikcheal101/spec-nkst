@@ -28,7 +28,7 @@ import * as SecureStore from 'expo-secure-store';
 import { act, render, renderHook, screen } from '@testing-library/react-native';
 
 import { readSession, saveSession } from '../../security/CredentialStore';
-import { StatusScreen } from '../../screens/StatusScreen';
+import { StatusScreen } from '../../features/status';
 import type { VerificationStatusObject } from '../../api/types';
 import { useSignOut } from '../useSignOut';
 
@@ -43,7 +43,6 @@ jest.mock(
   // backed by native code that is not installed/resolvable in this runner,
   // and the mock fully stands in for it. Virtual mocking keeps the fail-first
   // signal focused on the missing `../useSignOut` module (T035).
-  { virtual: true },
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -63,18 +62,21 @@ function deletedKeys(): string[] {
   return deleteItemMock.mock.calls.map((call: Array<unknown>) => String(call[0]));
 }
 
-describe('useSignOut (FR-010/FR-011, US1)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+/** In-memory SecureStore so key completeness is observable. */
+function resetKeystore(): void {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
+describe('useSignOut (FR-010/FR-011, US1)', () => {
+  beforeEach(resetKeystore);
 
   it('exposes signOut and handleSessionExpiry callbacks', () => {
     const { result } = renderHook(() => useSignOut());
@@ -100,6 +102,11 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     expect(await readSession()).toBeNull();
   });
 
+});
+
+describe('useSignOut: expiry clears every key', () => {
+  beforeEach(resetKeystore);
+
   it('handleSessionExpiry removes every CredentialStore key written by saveSession', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     const keys = writtenKeys();
@@ -116,6 +123,11 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     }
     expect(await readSession()).toBeNull();
   });
+
+});
+
+describe('useSignOut: empty store and expiry state', () => {
+  beforeEach(resetKeystore);
 
   it('signOut and handleSessionExpiry are safe when no session is stored', async () => {
     expect(await readSession()).toBeNull();
@@ -150,6 +162,11 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     expect(await readSession()).toBeNull();
   });
 
+});
+
+describe('useSignOut: T177 always-cleanup', () => {
+  beforeEach(resetKeystore);
+
   it('T177 always-cleanup: store delete failure still calls onCleared, resolves, and marks sessionExpired', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     const onCleared = jest.fn();
@@ -161,6 +178,11 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(result.current.sessionExpired).toBe(true);
   });
+
+});
+
+describe('useSignOut: session-expired no-leak proof', () => {
+  beforeEach(resetKeystore);
 
   it('sessionExpired renders the sign-in branch with no restricted data (T092 no-leak proof)', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });

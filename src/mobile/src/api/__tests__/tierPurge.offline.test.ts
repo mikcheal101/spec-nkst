@@ -65,9 +65,9 @@ describe('purgeRestrictedCache (US4, FR-022)', () => {
   });
 
   it('never throws on a locked offline store and still purges the rest', async () => {
-    const { store, remaining } = makeStore([...RESTRICTED_CACHE_KEYS], ['nkst.tier.sermons']);
+    const { store, remaining } = makeStore([...RESTRICTED_CACHE_KEYS], ['nkst.tier.contributions']);
     await expect(purgeRestrictedCache(store)).resolves.toBe(RESTRICTED_CACHE_KEYS.length - 1);
-    expect(remaining()).toEqual(['nkst.tier.sermons']);
+    expect(remaining()).toEqual(['nkst.tier.contributions']);
   });
 });
 

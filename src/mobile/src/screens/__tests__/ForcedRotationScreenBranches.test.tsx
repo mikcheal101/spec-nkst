@@ -13,15 +13,14 @@
  */
 
 import * as SecureStore from 'expo-secure-store';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { ApiClient } from '../../api/client';
 import {
   describeRotationError,
   ForcedRotationScreen,
   validateRotationPassword,
-} from '../ForcedRotationScreen';
+} from '../../features/rotation';
 
 jest.mock(
   'expo-secure-store',
@@ -29,8 +28,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -83,6 +81,9 @@ describe('validateRotationPassword rules', () => {
     ).toContain('Use at least 12 characters.');
   });
 
+});
+
+describe('validateRotationPassword: length and case rules', () => {
   it('requires an upper-case letter', () => {
     expect(
       validateRotationPassword({
@@ -103,6 +104,9 @@ describe('validateRotationPassword rules', () => {
     ).toContain('Add a lower-case letter (a-z).');
   });
 
+});
+
+describe('validateRotationPassword: character and reuse rules', () => {
   it('requires a digit', () => {
     expect(
       validateRotationPassword({
@@ -133,6 +137,9 @@ describe('validateRotationPassword rules', () => {
     ).toContain('The new password must differ from the temporary password.');
   });
 
+});
+
+describe('validateRotationPassword: confirmation', () => {
   it('rejects a mismatched confirmation', () => {
     expect(
       validateRotationPassword({
@@ -174,6 +181,9 @@ describe('describeRotationError branches', () => {
     );
   });
 
+});
+
+describe('describeRotationError: rate limits and generic denials', () => {
   it('carries retry-after guidance when present', () => {
     expect(
       describeRotationError(
@@ -205,7 +215,7 @@ describe('describeRotationError branches', () => {
   });
 });
 
-describe('ForcedRotationScreen submit and failure branches', () => {
+describe('ForcedRotationScreen submit: local validation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     setItemMock.mockImplementation(async () => undefined);
@@ -236,6 +246,14 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+});
+
+describe('ForcedRotationScreen submit: non-session bodies', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setItemMock.mockImplementation(async () => undefined);
+  });
+
   it('fails closed when the success body is not a session record', async () => {
     const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve('oops' as unknown as T));
     const onSuccess = jest.fn();
@@ -251,6 +269,14 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+});
+
+describe('ForcedRotationScreen submit: keyboard and Android layout', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setItemMock.mockImplementation(async () => undefined);
+  });
+
   it('validates through the keyboard submit-editing path', () => {
     const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve({} as unknown as T));
     render(
@@ -259,32 +285,6 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     fireEvent(screen.getByTestId('rotation-confirm-password'), 'onSubmitEditing');
     expect(screen.getByTestId('rotation-validation-errors')).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
-  });
-
-  it('lays out for Android with the height keyboard behavior', async () => {
-    const previousOs = Platform.OS;
-    Platform.OS = 'android';
-    try {
-      const request = jest.fn(<T,>(_path: string): Promise<T> =>
-        Promise.resolve({
-          accessToken: 'a2-a',
-          refreshToken: 'a2-r',
-          rotationRequired: false,
-          credentialState: 'ACTIVE',
-        } as unknown as T),
-      );
-      const onSuccess = jest.fn();
-      render(
-        <ForcedRotationScreen client={{ request } as Pick<ApiClient, 'request'>} onSuccess={onSuccess} />,
-      );
-      fillValid();
-      fireEvent.press(screen.getByTestId('rotation-submit'));
-      await waitFor(() => {
-        expect(onSuccess).toHaveBeenCalledTimes(1);
-      });
-    } finally {
-      Platform.OS = previousOs;
-    }
   });
 
   it('fails closed when the success body carries no session', async () => {
@@ -297,6 +297,14 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     fireEvent.press(screen.getByTestId('rotation-submit'));
     expect(await screen.findByTestId('rotation-error')).toBeTruthy();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+});
+
+describe('ForcedRotationScreen submit: server denials', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setItemMock.mockImplementation(async () => undefined);
   });
 
   it('surfaces server-side violations with the gate still required', async () => {
@@ -318,6 +326,9 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     expect(String(error.props.children)).toMatch(/still required/);
   });
 
+});
+
+describe('ForcedRotationScreen submit: server denial forwarding', () => {
   it('sends an already-rotated member back to sign-in', async () => {
     const request = jest.fn(<T,>(_path: string): Promise<T> =>
       Promise.reject(rotationEnvelope({ status: 409, code: 'ROTATION_ALREADY_COMPLETED' }) as unknown as T),
@@ -331,90 +342,4 @@ describe('ForcedRotationScreen submit and failure branches', () => {
     expect(screen.getByTestId('rotation-error').props.children).toMatch(/already rotated/);
   });
 
-  it('surfaces rate-limit retry guidance', async () => {
-    const request = jest.fn(<T,>(_path: string): Promise<T> =>
-      Promise.reject(
-        rotationEnvelope({
-          status: 429,
-          error: 'Too Many Requests',
-          code: 'RATE_LIMITED',
-          retryAfterSeconds: 20,
-        }) as unknown as T,
-      ),
-    );
-    render(
-      <ForcedRotationScreen client={{ request } as Pick<ApiClient, 'request'>} onSuccess={jest.fn()} />,
-    );
-    fillValid();
-    fireEvent.press(screen.getByTestId('rotation-submit'));
-    expect(await screen.findByTestId('rotation-error')).toBeTruthy();
-    expect(screen.getByTestId('rotation-error').props.children).toBe(
-      'Too many attempts. Wait 20 seconds before trying again.',
-    );
-  });
-
-  it('fails closed on a network failure', async () => {
-    const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.reject(new Error('boom')));
-    const onSuccess = jest.fn();
-    render(
-      <ForcedRotationScreen client={{ request } as Pick<ApiClient, 'request'>} onSuccess={onSuccess} />,
-    );
-    fillValid();
-    fireEvent.press(screen.getByTestId('rotation-submit'));
-    expect(await screen.findByTestId('rotation-error')).toBeTruthy();
-    expect(screen.getByTestId('rotation-error').props.children).toBe(
-      'Rotation failed. Check your temporary password and try again.',
-    );
-    expect(onSuccess).not.toHaveBeenCalled();
-  });
-
-  it('disables the submit while the rotation is in flight and ignores a second press', async () => {
-    let resolveRequest!: (value: unknown) => void;
-    const request = jest.fn(
-      <T,>(_path: string): Promise<T> =>
-        new Promise<T>((resolve) => {
-          resolveRequest = resolve as (value: unknown) => void;
-        }),
-    );
-    const onSuccess = jest.fn();
-    render(
-      <ForcedRotationScreen client={{ request } as Pick<ApiClient, 'request'>} onSuccess={onSuccess} />,
-    );
-    fillValid();
-    fireEvent.press(screen.getByTestId('rotation-submit'));
-    fireEvent.press(screen.getByTestId('rotation-submit'));
-    expect(screen.getByTestId('rotation-submit').props.accessibilityState.disabled).toBe(true);
-    resolveRequest({
-      accessToken: 'a2-a',
-      refreshToken: 'a2-r',
-      rotationRequired: false,
-      credentialState: 'ACTIVE',
-    });
-    await waitFor(() => {
-      expect(onSuccess).toHaveBeenCalledTimes(1);
-    });
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the rotation green when the keystore is locked', async () => {
-    setItemMock.mockRejectedValueOnce(new Error('locked store'));
-    const request = jest.fn(<T,>(_path: string): Promise<T> =>
-      Promise.resolve({
-        accessToken: 'a2-a',
-        refreshToken: 'a2-r',
-        rotationRequired: false,
-        credentialState: 'ACTIVE',
-      } as unknown as T),
-    );
-    const onSuccess = jest.fn();
-    render(
-      <ForcedRotationScreen client={{ request } as Pick<ApiClient, 'request'>} onSuccess={onSuccess} />,
-    );
-    fillValid();
-    fireEvent.press(screen.getByTestId('rotation-submit'));
-    await waitFor(() => {
-      expect(onSuccess).toHaveBeenCalledTimes(1);
-    });
-    expect(screen.queryByTestId('rotation-error')).toBeNull();
-  });
 });

@@ -98,6 +98,13 @@ describe('refreshTierSession privilege-loss purge wiring', () => {
     expect(removed).toHaveBeenCalledTimes(RESTRICTED_CACHE_KEYS.length);
   });
 
+});
+
+describe('refreshTierSession privilege-loss purge: denials and malformed bodies', () => {
+  beforeEach(() => {
+    installKeystore();
+  });
+
   it('fires once and purges on revocation denial with a previous snapshot', async () => {
     const { removed, onPrivilegeLost } = purgeHarness();
     const client = {
@@ -124,6 +131,13 @@ describe('refreshTierSession privilege-loss purge wiring', () => {
     expect(onPrivilegeLost).toHaveBeenCalledTimes(1);
     await flushPurge();
     expect(removed).toHaveBeenCalledTimes(RESTRICTED_CACHE_KEYS.length);
+  });
+
+});
+
+describe('refreshTierSession privilege-loss purge: no purge cases', () => {
+  beforeEach(() => {
+    installKeystore();
   });
 
   it('stays silent with no purge on same-tier refresh', async () => {

@@ -2,9 +2,9 @@
  * T081 residual — SignInScreen interaction-function coverage.
  *
  * Scope: the inline handlers the branch suites never fire (focus and
- * blur on both fields, the password-visibility toggle in both
- * directions, and the continue-as-guest link). Each test renders the
- * screen with an inert transport and asserts visible behaviour.
+ * blur on both fields, and the password-visibility toggle in both
+ * directions). Each test renders the screen with an inert transport and
+ * asserts visible behaviour.
  *
  * Runner: Jest plus React Native Testing Library. Strict TS.
  */
@@ -12,7 +12,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { ApiClient } from '../../api/client';
-import { SignInScreen } from '../SignInScreen';
+import { SignInScreen } from '../../features/sign-in';
 
 function inertClient(): Pick<ApiClient, 'request'> {
   const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve({} as unknown as T));
@@ -46,12 +46,5 @@ describe('SignInScreen residual interactions', () => {
     ).toBeTruthy();
     fireEvent.press(screen.getByTestId('signin-toggle-password'));
     expect(screen.getByTestId('signin-eye-icon', { includeHiddenElements: true })).toBeTruthy();
-  });
-
-  it('forwards the continue-as-guest tap to the guest hook', () => {
-    const onContinueAsGuest: jest.Mock = jest.fn();
-    render(<SignInScreen client={inertClient()} onSuccess={jest.fn()} onContinueAsGuest={onContinueAsGuest} />);
-    fireEvent.press(screen.getByTestId('signin-continue-guest'));
-    expect(onContinueAsGuest).toHaveBeenCalledTimes(1);
   });
 });

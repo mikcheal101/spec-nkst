@@ -71,7 +71,3 @@ export const badge = {
   info: colors.infoBg,
 } as const;
 
-/** Font stack mirroring web --font-sans. */
-export const fontFamily = {
-  sans: "Inter, 'Plus Jakarta Sans', 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif",
-} as const;

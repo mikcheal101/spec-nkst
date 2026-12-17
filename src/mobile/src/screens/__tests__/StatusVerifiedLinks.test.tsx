@@ -11,7 +11,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { VerificationStatusObject } from '../../api/types';
-import { StatusScreen } from '../StatusScreen';
+import { StatusScreen } from '../../features/status';
 
 function verifiedStatus(): VerificationStatusObject {
   return {

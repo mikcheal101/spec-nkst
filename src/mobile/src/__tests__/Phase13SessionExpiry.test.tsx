@@ -39,8 +39,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -125,6 +124,33 @@ function fillSignIn(): void {
   fireEvent.press(screen.getByTestId('signin-submit'));
 }
 
+function renderShell(fetcher: ApiFetcher, apiBaseUrl?: string): ApiClient {
+  let shared: ApiClient | null = null;
+  render(
+    <App
+      verificationStatus="verified"
+      apiBaseUrl={apiBaseUrl}
+      fetcher={fetcher}
+      onClientReady={(client) => {
+        shared = client;
+      }}
+    />,
+  );
+  if (shared === null) {
+    throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
+  }
+  return shared;
+}
+
+async function expireSession(client: ApiClient, path: string): Promise<void> {
+  await act(async () => {
+    await expect(client.request(path)).rejects.toBeDefined();
+  });
+  await waitFor(() => {
+    expect(screen.getByTestId('session-expired')).toBeTruthy();
+  });
+}
+
 describe('Phase 13 shell convergence (T163, T164, T167)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -133,79 +159,61 @@ describe('Phase 13 shell convergence (T163, T164, T167)', () => {
 
   it('T163: session expiry clears the shared client session', async () => {
     const calls: CapturedCall[] = [];
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={routeFetcher({ '/api/v1/auth/onboarding/status': expired('/s') }, calls)}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
-    );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
+    const client = renderShell(routeFetcher({ '/api/v1/auth/onboarding/status': expired('/s') }, calls));
     client.setSession({ ...LIMITED_STORED });
     expect(client.requiresRotation()).toBe(true);
 
-    await act(async () => {
-      await expect(client.request('/api/v1/auth/onboarding/status')).rejects.toBeDefined();
-    });
+    await expireSession(client, '/api/v1/auth/onboarding/status');
 
     expect(client.requiresRotation()).toBe(false);
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
+  });
+});
+
+async function signInAfterExpiry(): Promise<void> {
+  fireEvent.press(screen.getByTestId('sign-in-button'));
+  await waitFor(() => {
+    expect(screen.getByTestId('signin-username')).toBeTruthy();
+  });
+  fillSignIn();
+  await waitFor(() => {
+    expect(screen.getByTestId('rotation-current-password')).toBeTruthy();
+  });
+}
+
+describe('Phase 13 A1 after expiry (T163)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
   });
 
   it('T163: A1 first-login works post-expiry through the fresh client with no stale Authorization', async () => {
     const calls: CapturedCall[] = [];
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={routeFetcher(
-          {
-            '/api/v1/auth/first-login/change-password': expired('/change-password'),
-            '/api/v1/auth/first-login': limitedA1Success(),
-            '/api/v1/auth/onboarding/status': expired('/status'),
-            '/api/v1/members/me/profile/draft': emptyDraft(),
-          },
-          calls,
-        )}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
+    const client = renderShell(
+      routeFetcher(
+        {
+          '/api/v1/auth/first-login/change-password': expired('/change-password'),
+          '/api/v1/auth/first-login': limitedA1Success(),
+          '/api/v1/auth/onboarding/status': expired('/status'),
+          '/api/v1/members/me/profile/draft': emptyDraft(),
+        },
+        calls,
+      ),
     );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
     // A stale LIMITED session (e.g. hydrated before expiry) must not block A1.
     client.setSession({ ...LIMITED_STORED });
+    await expireSession(client, '/api/v1/auth/onboarding/status');
 
-    await act(async () => {
-      await expect(client.request('/api/v1/auth/onboarding/status')).rejects.toBeDefined();
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByTestId('sign-in-button'));
-    await waitFor(() => {
-      expect(screen.getByTestId('signin-username')).toBeTruthy();
-    });
-    fillSignIn();
-
-    await waitFor(() => {
-      expect(screen.getByTestId('rotation-current-password')).toBeTruthy();
-    });
+    await signInAfterExpiry();
     const a1 = calls.find(({ url }) => url.endsWith('/api/v1/auth/first-login'));
     expect(a1).toBeDefined();
     expect(a1?.headers?.Authorization).toBeUndefined();
+  });
+});
+
+describe('Phase 13 revocation origin and expiry precedence (T164, T167)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
   });
 
   it('T164: sign-out revocation uses the injected apiBaseUrl origin', async () => {
@@ -216,54 +224,29 @@ describe('Phase 13 shell convergence (T163, T164, T167)', () => {
       credentialState: 'ACTIVE',
     });
     const calls: CapturedCall[] = [];
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        apiBaseUrl="https://api.test"
-        fetcher={routeFetcher({ '/restricted/contributions': expired('/restricted') }, calls)}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
+    const client = renderShell(
+      routeFetcher({ '/restricted/contributions': expired('/restricted') }, calls),
+      'https://api.test',
     );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
-    await act(async () => {
-      await expect(client.request('/restricted/contributions')).rejects.toBeDefined();
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
+    await expireSession(client, '/restricted/contributions');
 
     const revocation = calls.find(({ url }) => url.endsWith(SIGN_OUT_PATH));
     expect(revocation?.url).toBe(`https://api.test${SIGN_OUT_PATH}`);
   });
+});
+
+describe('Phase 13 expiry precedence (T167)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
+  });
 
   it('T167: expiry keeps precedence over the sign-in route shell (no restricted nav)', async () => {
     const calls: CapturedCall[] = [];
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={routeFetcher({ '/restricted/contributions': expired('/restricted') }, calls)}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
+    const client = renderShell(
+      routeFetcher({ '/restricted/contributions': expired('/restricted') }, calls),
     );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
-    await act(async () => {
-      await expect(client.request('/restricted/contributions')).rejects.toBeDefined();
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
+    await expireSession(client, '/restricted/contributions');
 
     fireEvent.press(screen.getByTestId('sign-in-button'));
 

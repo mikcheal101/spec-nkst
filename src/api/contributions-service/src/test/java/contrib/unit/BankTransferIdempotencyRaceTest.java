@@ -53,7 +53,7 @@ class BankTransferIdempotencyRaceTest {
         .thenReturn(Optional.of(new ContributionCategory(7L, "Tithe",
             ContributionCategory.CategoryType.TITHE, ContributionCategory.Currency.NGN,
             true, null, null)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.empty());
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.empty());
     when(accounts.issue(any(), any(), anyLong(), anyString(), anyString()))
         .thenReturn(new VirtualAccountService.VirtualAccount("0123456789", "Example Bank",
             5000L, "NGN", "ref-001", 11L));

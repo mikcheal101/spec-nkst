@@ -43,13 +43,20 @@ public class VirtualAccountService {
   public record VirtualAccount(
       String accountNumber,
       String bankName,
+      String accountName,
       long amountMinor,
       String currency,
       String reference,
       long contributionId) {
+    public VirtualAccount(String accountNumber, String bankName, long amountMinor,
+        String currency, String reference, long contributionId) {
+      this(accountNumber, bankName, "", amountMinor, currency, reference, contributionId);
+    }
+
     public VirtualAccount {
       Objects.requireNonNull(accountNumber, "accountNumber");
       Objects.requireNonNull(bankName, "bankName");
+      Objects.requireNonNull(accountName, "accountName");
       Objects.requireNonNull(currency, "currency");
       Objects.requireNonNull(reference, "reference");
     }

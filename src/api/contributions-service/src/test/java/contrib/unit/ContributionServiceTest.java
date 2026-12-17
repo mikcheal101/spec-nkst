@@ -12,6 +12,7 @@ import contrib.service.ContributionService;
 import contrib.service.ContributionService.SettleCommand;
 import contrib.service.ContributionService.SubmitCommand;
 import contrib.service.IdempotencyService;
+import contrib.gateway.CheckoutGateway;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
@@ -40,7 +41,7 @@ class ContributionServiceTest {
   private ContributionAuditEventRepository audits;
   private IdempotencyService idempotency;
   private OutboxRelay outbox;
-  private PaystackClient gateway;
+  private CheckoutGateway gateway;
   private VirtualAccountService accounts;
   private ContributionService service;
 
@@ -52,7 +53,7 @@ class ContributionServiceTest {
     audits = mock(ContributionAuditEventRepository.class);
     idempotency = mock(IdempotencyService.class);
     outbox = mock(OutboxRelay.class);
-    gateway = mock(PaystackClient.class);
+    gateway = mock(CheckoutGateway.class);
     accounts = mock(VirtualAccountService.class);
     service = new ContributionService(contributions, categories, reconciliations, audits,
         idempotency, outbox, gateway, accounts);
@@ -96,7 +97,7 @@ class ContributionServiceTest {
 
   private void stubSubmit() {
     when(categories.findByChurchIdAndId(CHURCH, CATEGORY)).thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(CHURCH, KEY)).thenReturn(Optional.empty());
+    when(idempotency.findExisting(CHURCH, MEMBER, KEY)).thenReturn(Optional.empty());
     when(gateway.initialize(anyString(), anyLong(), anyString(), anyString(), anyMap(),
         anyString())).thenReturn(new PaystackClient.InitializeResult("https://pay.test/1", REF));
     when(contributions.save(any(Contribution.class))).thenAnswer(invocation -> {
@@ -154,7 +155,7 @@ class ContributionServiceTest {
   void submitReplaysOrConflictsOnExistingKey() {
     Contribution original = contribution(REF);
     when(categories.findByChurchIdAndId(CHURCH, CATEGORY)).thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(CHURCH, KEY)).thenReturn(Optional.of(original));
+    when(idempotency.findExisting(CHURCH, MEMBER, KEY)).thenReturn(Optional.of(original));
     when(idempotency.replayOrThrow(eq(CHURCH), eq(KEY),
         any(IdempotencyService.Attempt.class), eq(CORR))).thenReturn(Optional.of(original));
     ContributionService.SubmitResult result = service.submit(submit("NGN", 5_000L, null, null));

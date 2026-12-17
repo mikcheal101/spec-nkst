@@ -20,7 +20,7 @@ class BankTransferGatewayConfigTest {
   @Test
   void gatewayAssignsAccountAndEchoesContributionFields() {
     when(paystack.assignDedicatedAccount(any(), eq("test-bank"), eq("ref-001")))
-        .thenReturn(new PaystackClient.DedicatedAccount("0123456789", "Wema Bank"));
+        .thenReturn(new PaystackClient.DedicatedAccount("0123456789", "Wema Bank", "Member Test"));
     VirtualAccountService.Gateway gateway = gateway("member@example.test", "test-bank");
 
     VirtualAccountService.VirtualAccount account =

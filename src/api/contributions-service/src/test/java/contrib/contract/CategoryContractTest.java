@@ -211,13 +211,15 @@ class CategoryContractTest {
         .andExpect(jsonPath("$.correlationId").exists());
   }
 
+  // GBP joins the money vocabulary in FR-021, so the admin surface accepts it.
   @Test
-  void createWithGbpCurrency_rejected400() throws Exception {
+  void createWithGbpCurrency_isAccepted() throws Exception {
     mvc.perform(post("/admin/categories")
             .headers(headers(ADMIN_TOKEN))
             .contentType(MediaType.APPLICATION_JSON)
             .content(categoryJson("Harvest Giving", "custom-other", "GBP", null)))
-        .andExpect(status().isBadRequest());
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.currency").value("GBP"));
   }
 
   private ContributionAuditEvent captureAudit() {

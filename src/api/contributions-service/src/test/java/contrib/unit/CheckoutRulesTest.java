@@ -179,7 +179,7 @@ class CheckoutRulesTest {
   @Test
   void idempotencySamePayloadReturnsOriginal() {
     ContributionRepository repository = mock(ContributionRepository.class);
-    when(repository.findByChurchIdAndIdempotencyKey(1L, "key-1"))
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "key-1"))
         .thenReturn(Optional.of(stored()));
     IdempotencyService service = new IdempotencyService(repository);
     Optional<Contribution> replayed = service.replayOrThrow(1L, "key-1", attempt(), "corr-1");
@@ -190,7 +190,7 @@ class CheckoutRulesTest {
   @Test
   void idempotencyDifferentPayloadConflicts409() {
     ContributionRepository repository = mock(ContributionRepository.class);
-    when(repository.findByChurchIdAndIdempotencyKey(1L, "key-1"))
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "key-1"))
         .thenReturn(Optional.of(stored()));
     IdempotencyService service = new IdempotencyService(repository);
     IdempotencyService.Attempt changed = new IdempotencyService.Attempt(2L, 3L, 9_999L,
@@ -202,14 +202,14 @@ class CheckoutRulesTest {
   @Test
   void idempotencyScopedPerChurch() {
     ContributionRepository repository = mock(ContributionRepository.class);
-    when(repository.findByChurchIdAndIdempotencyKey(1L, "key-1"))
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "key-1"))
         .thenReturn(Optional.of(stored()));
-    when(repository.findByChurchIdAndIdempotencyKey(2L, "key-1"))
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(2L, 3L, "key-1"))
         .thenReturn(Optional.empty());
     IdempotencyService service = new IdempotencyService(repository);
     assertTrue(service.replayOrThrow(2L, "key-1", attempt(), "corr-1").isEmpty());
-    assertTrue(service.findExisting(2L, "key-1").isEmpty());
-    assertTrue(service.findExisting(1L, "key-1").isPresent());
+    assertTrue(service.findExisting(2L, 3L, "key-1").isEmpty());
+    assertTrue(service.findExisting(1L, 3L, "key-1").isPresent());
   }
 
   @Test
@@ -217,7 +217,7 @@ class CheckoutRulesTest {
     Contribution settled = stored();
     settled.transitionTo(Contribution.Status.SETTLED);
     ContributionRepository repository = mock(ContributionRepository.class);
-    when(repository.findByChurchIdAndIdempotencyKey(1L, "key-1"))
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "key-1"))
         .thenReturn(Optional.of(settled));
     IdempotencyService service = new IdempotencyService(repository);
     assertTrue(service.replayOrThrow(1L, "key-1", attempt(), "corr-1").isPresent());

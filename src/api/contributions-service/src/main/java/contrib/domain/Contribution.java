@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
 // One member gift to one category in one church.
 @Entity
 @Table(name = "contribution",
-    uniqueConstraints = @UniqueConstraint(name = "uk_contrib_church_key",
-        columnNames = {"church_id", "idempotency_key"}),
+    uniqueConstraints = @UniqueConstraint(name = "uk_contrib_member_key",
+        columnNames = {"church_id", "member_id", "idempotency_key"}),
     indexes = {
       @Index(name = "idx_contrib_church_status", columnList = "church_id,status"),
       @Index(name = "idx_contrib_church_category", columnList = "church_id,category_id"),
@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
 public class Contribution {
 
   // Allowed settlement currencies. It must match the category currency.
-  public enum Currency {NGN, USD}
+  public enum Currency {NGN, USD, GBP}
 
   // Lifecycle states. Webhooks apply forward transitions only.
   public enum Status {PENDING, SETTLED, REVERSED, FAILED}
@@ -71,6 +71,10 @@ public class Contribution {
   @Column(name = "gateway_reference")
   private String gatewayReference;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "channel", nullable = false)
+  private ContributionChannel channel;
+
   // Optimistic lock. Concurrent settles collide here; callers catch the
   // lock exception and re-read before retrying. Backed by V2 version.
   @Version
@@ -86,13 +90,21 @@ public class Contribution {
   protected Contribution() {
   }
 
-  // Build one pending gift. The caller checks church sameness first.
+  // Build one pending checkout gift. The caller checks church sameness first.
   public Contribution(Long churchId, Long categoryId, Long memberId, long amountMinor,
       Currency currency, String idempotencyKey, String gatewayReference) {
+    this(churchId, categoryId, memberId, amountMinor, currency, idempotencyKey,
+        gatewayReference, ContributionChannel.PAYSTACK_CHECKOUT);
+  }
+
+  public Contribution(Long churchId, Long categoryId, Long memberId, long amountMinor,
+      Currency currency, String idempotencyKey, String gatewayReference,
+      ContributionChannel channel) {
     this.churchId = Objects.requireNonNull(churchId, "churchId");
     this.categoryId = Objects.requireNonNull(categoryId, "categoryId");
     this.memberId = Objects.requireNonNull(memberId, "memberId");
     this.currency = Objects.requireNonNull(currency, "currency");
+    this.channel = Objects.requireNonNull(channel, "channel");
     setAmount(amountMinor);
     setIdempotencyKey(idempotencyKey);
     this.status = Status.PENDING;
@@ -180,6 +192,7 @@ public class Contribution {
   public String getIdempotencyKey() {return idempotencyKey;}
   public Status getStatus() {return status;}
   public String getGatewayReference() {return gatewayReference;}
+  public ContributionChannel getChannel() {return channel;}
   public Long getVersion() {return version;}
   public Instant getCreatedAt() {return createdAt;}
   public Instant getUpdatedAt() {return updatedAt;}

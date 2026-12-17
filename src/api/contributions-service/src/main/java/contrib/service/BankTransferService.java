@@ -4,9 +4,11 @@ import contrib.config.ErrorHandler;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionAuditEvent;
 import contrib.domain.ContributionCategory;
+import contrib.domain.ContributionChannel;
 import contrib.domain.ContributionValidator;
 import contrib.domain.ContributionValidator.SubmitRequest;
 import contrib.domain.ContributionValidator.Violation;
+import contrib.gateway.PaystackVirtualAccountAdapter;
 import contrib.messaging.OutboxRelay;
 import contrib.repository.ContributionAuditEventRepository;
 import contrib.repository.ContributionCategoryRepository;
@@ -17,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,7 +69,8 @@ public class BankTransferService {
     }
     throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)));
     Contribution.Currency currency = parseCurrency(cmd.currency());
-    Optional<Contribution> existing = idempotency.findExisting(cmd.churchId(), cmd.key());
+    Optional<Contribution> existing =
+        idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
     if (existing.isPresent()) {
       Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
       return replay(original);
@@ -76,7 +78,7 @@ public class BankTransferService {
     String reference = "c-" + UUID.randomUUID().toString().replace("-", "");
     Contribution saved;
     try {
-      saved = persist(new Contribution(cmd.churchId(), cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference));
+      saved = persist(new Contribution(cmd.churchId(), cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference, ContributionChannel.DEDICATED_VIRTUAL_ACCOUNT));
     } catch (DataIntegrityViolationException conflict) {
       Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, reference), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
       return replay(original);
@@ -133,19 +135,7 @@ public class BankTransferService {
         @Value("${paystack.dedicated-account.customer-phone:}") String phone,
         @Value("${paystack.dedicated-account.country:NG}") String country) {
       PaystackClient.DedicatedCustomer customer = new PaystackClient.DedicatedCustomer(email, firstName, lastName, phone, country);
-      return (churchId, contributionId, amountMinor, currency, reference) -> {
-        requireConfigured(customer, preferredBank);
-        PaystackClient.DedicatedAccount assigned = paystack.assignDedicatedAccount(customer, preferredBank, reference);
-        return new VirtualAccountService.VirtualAccount(assigned.accountNumber(), assigned.bankName(), amountMinor, currency, reference, contributionId);
-      };
-    }
-
-    /** Fails closed when deployment configuration is incomplete. */
-    private static void requireConfigured(PaystackClient.DedicatedCustomer customer, String preferredBank) {
-      boolean missing = Stream.of(customer.email(), customer.firstName(), customer.lastName(), customer.phone(), customer.country(), preferredBank).anyMatch(value -> value == null || value.isBlank());
-      if (missing) {
-        throw new ErrorHandler.RetryableFaultException();
-      }
+      return PaystackVirtualAccountAdapter.forCustomer(paystack, preferredBank, customer);
     }
   }
 

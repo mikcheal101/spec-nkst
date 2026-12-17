@@ -25,7 +25,7 @@ public class ContributionCategory {
   public enum CategoryType {TITHE, OFFERING, CUSTOM_OTHER}
 
   // Allowed settlement currencies. No conversion happens between them.
-  public enum Currency {NGN, USD}
+  public enum Currency {NGN, USD, GBP}
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

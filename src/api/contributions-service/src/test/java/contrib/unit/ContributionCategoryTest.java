@@ -53,7 +53,7 @@ class ContributionCategoryTest {
     assertNotNull(saved.getCreatedAt());
     assertNotNull(saved.getUpdatedAt());
     assertEquals(3, CategoryType.values().length);
-    assertEquals(2, Currency.values().length);
+    assertEquals(3, Currency.values().length);
   }
 
   @Test

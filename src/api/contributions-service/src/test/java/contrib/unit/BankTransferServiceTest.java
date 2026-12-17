@@ -163,7 +163,7 @@ class BankTransferServiceTest {
         Contribution.Currency.NGN, "key-001", "ref-001");
     when(categories.findByChurchIdAndId(7L, 3L))
         .thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.of(original));
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.of(original));
     when(idempotency.replayOrThrow(eq(7L), eq("key-001"), any(), eq("corr-1")))
         .thenReturn(Optional.of(original));
     when(accounts.issue(anyLong(), anyLong(), anyLong(), anyString(), anyString()))
@@ -184,7 +184,7 @@ class BankTransferServiceTest {
     settled.transitionTo(Contribution.Status.SETTLED);
     when(categories.findByChurchIdAndId(7L, 3L))
         .thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.of(settled));
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.of(settled));
     when(idempotency.replayOrThrow(eq(7L), eq("key-001"), any(), eq("corr-1")))
         .thenReturn(Optional.of(settled));
 
@@ -203,7 +203,7 @@ class BankTransferServiceTest {
         Contribution.Currency.NGN, "key-001", "ref-001");
     when(categories.findByChurchIdAndId(7L, 3L))
         .thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.of(original));
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.of(original));
     when(idempotency.replayOrThrow(eq(7L), eq("key-001"), any(), eq("corr-1")))
         .thenReturn(Optional.empty());
 
@@ -216,7 +216,7 @@ class BankTransferServiceTest {
   void submit_gatewayRejectsIssuanceAsValidationFailure() {
     when(categories.findByChurchIdAndId(7L, 3L))
         .thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.empty());
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.empty());
     Contribution saved = savedContribution();
     when(contributions.save(any())).thenReturn(saved);
     when(accounts.issue(anyLong(), anyLong(), anyLong(), anyString(), anyString()))
@@ -238,7 +238,7 @@ class BankTransferServiceTest {
   private void stubNewSubmission() {
     when(categories.findByChurchIdAndId(7L, 3L))
         .thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(7L, "key-001")).thenReturn(Optional.empty());
+    when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.empty());
     Contribution saved = savedContribution();
     when(contributions.save(any())).thenReturn(saved);
     when(accounts.issue(anyLong(), anyLong(), anyLong(), anyString(), anyString()))

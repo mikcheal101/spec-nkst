@@ -50,7 +50,7 @@ class ContributionTest {
     assertNull(saved.getId());
     assertNotNull(saved.getCreatedAt());
     assertNotNull(saved.getUpdatedAt());
-    assertEquals(2, Currency.values().length);
+    assertEquals(3, Currency.values().length);
     assertEquals(4, Status.values().length);
   }
 

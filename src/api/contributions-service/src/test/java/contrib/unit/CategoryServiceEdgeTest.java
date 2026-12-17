@@ -105,6 +105,15 @@ class CategoryServiceEdgeTest {
   }
 
   @Test
+  void createAcceptsGbpCurrency() {
+    ContributionCategory saved = service.create(caller("admin-1", "1"),
+        Set.of("church-admin"), 1L,
+        input("Harvest Giving", "tithe", "GBP", true, null, null), "SETUP");
+
+    assertEquals(ContributionCategory.Currency.GBP, saved.getCurrency());
+  }
+
+  @Test
   void createAsSuperAdminRoleOrGrantSkipsScopeCheck() {
     assertTrue(service.create(caller("root-1", "9"), Set.of("super-admin"), 1L,
         input("Tithe", "tithe", "USD", true, null, null), null).isActive());
@@ -148,7 +157,6 @@ class CategoryServiceEdgeTest {
     assertCreateRejected(input("Harvest", " ", "NGN", null, null, null), "type");
     assertCreateRejected(input("Harvest", "weekly", "NGN", null, null, null), "type");
     assertCreateRejected(input("Harvest", "tithe", null, null, null, null), "currency");
-    assertCreateRejected(input("Harvest", "tithe", "GBP", null, null, null), "currency");
     assertCreateRejected(input("Harvest", "tithe", "NGN", null, -1L, null), "minAmountMinor");
     assertCreateRejected(input("Harvest", "tithe", "NGN", null, null, -1L), "minAmountMinor");
     assertCreateRejected(input("Harvest", "tithe", "NGN", null, 200L, 100L), "maxAmountMinor");

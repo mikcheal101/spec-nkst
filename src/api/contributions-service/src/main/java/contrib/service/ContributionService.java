@@ -8,6 +8,7 @@ import contrib.domain.ContributionValidator;
 import contrib.domain.ContributionValidator.SubmitRequest;
 import contrib.domain.ContributionValidator.Violation;
 import contrib.domain.PaymentReconciliation;
+import contrib.gateway.CheckoutGateway;
 import contrib.messaging.OutboxRelay;
 import contrib.repository.ContributionAuditEventRepository;
 import contrib.repository.ContributionCategoryRepository;
@@ -43,11 +44,11 @@ public class ContributionService {
   private final ContributionAuditEventRepository audits;
   private final IdempotencyService idempotency;
   private final OutboxRelay outbox;
-  private final PaystackClient gateway;
+  private final CheckoutGateway gateway;
   private final VirtualAccountService accounts;
   public ContributionService(ContributionRepository contributions, ContributionCategoryRepository cats,
       PaymentReconciliationRepository recons, ContributionAuditEventRepository audits, IdempotencyService idempotency,
-      OutboxRelay outbox, PaystackClient gateway, VirtualAccountService accounts) {
+      OutboxRelay outbox, CheckoutGateway gateway, VirtualAccountService accounts) {
     this.contributions = Objects.requireNonNull(contributions, "contributions");
     this.categories = Objects.requireNonNull(cats, "categories");
     this.reconciliations = Objects.requireNonNull(recons, "reconciliations");
@@ -68,7 +69,8 @@ public class ContributionService {
     }
     throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)));
     Contribution.Currency currency = parseCurrency(cmd.currency());
-    Optional<Contribution> existing = idempotency.findExisting(cmd.churchId(), cmd.key());
+    Optional<Contribution> existing =
+        idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
     if (existing.isPresent()) {
       Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
       return new SubmitResult(original, null, true);

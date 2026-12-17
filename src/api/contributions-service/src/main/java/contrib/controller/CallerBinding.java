@@ -2,10 +2,9 @@ package contrib.controller;
 
 import contrib.config.ErrorHandler;
 import contrib.config.ExceptionScrubber;
+import contrib.security.AuthorityReader;
 import contrib.security.ScopeResolver;
 import java.security.Principal;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -13,7 +12,6 @@ import java.util.regex.Pattern;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 
 /** Server-side caller binding plus fail-closed request parsing. Owns no rules. */
 public final class CallerBinding {
@@ -89,49 +87,7 @@ public final class CallerBinding {
 
   // Collects verified church identifiers from authorities and details.
   static Set<String> churchIdsOf(Authentication caller) {
-    Set<String> churches = new HashSet<>();
-    if (caller.getAuthorities() != null) {
-      for (GrantedAuthority authority : caller.getAuthorities()) {
-        String church = churchOf(authority == null ? null : authority.getAuthority());
-        if (church != null) {
-          churches.add(church);
-        }
-      }
-    }
-    Object details = caller.getDetails();
-    if (details instanceof Map<?, ?> map) {
-      Object many = map.get("churchIds");
-      if (many instanceof Collection<?> items) {
-        for (Object item : items) {
-          if (item != null && !item.toString().isBlank()) {
-            churches.add(item.toString().trim());
-          }
-        }
-      }
-      for (String key : new String[] {"churchId", "church_id", "church"}) {
-        Object one = map.get(key);
-        if (one != null && !one.toString().isBlank()) {
-          churches.add(one.toString().trim());
-        }
-      }
-    }
-    return churches;
-  }
-
-  // Strips the church prefix from one authority name. Only a numeric
-  // suffix scopes: ROLE_CHURCH_ADMIN is a role, never church "ADMIN".
-  static String churchOf(String authority) {
-    if (authority == null || authority.isBlank()) {
-      return null;
-    }
-    String upper = authority.trim().toUpperCase();
-    for (String prefix : new String[] {"ROLE_CHURCH_", "ROLE_MEMBER_", "CHURCH_"}) {
-      if (upper.startsWith(prefix)) {
-        String church = authority.trim().substring(prefix.length()).trim();
-        return church.matches("\\d+") ? church : null;
-      }
-    }
-    return null;
+    return AuthorityReader.churchesOf(caller);
   }
 
   // Resolves the single caller church. Anything else fails closed.

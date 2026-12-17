@@ -30,7 +30,7 @@ class IdempotencyServiceTest {
   }
 
   private void storedFor(String key, Contribution stored) {
-    when(repository.findByChurchIdAndIdempotencyKey(1L, key)).thenReturn(Optional.of(stored));
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, key)).thenReturn(Optional.of(stored));
   }
 
   @Test
@@ -42,7 +42,7 @@ class IdempotencyServiceTest {
 
   @Test
   void missingKeyReturnsEmpty() {
-    when(repository.findByChurchIdAndIdempotencyKey(1L, "absent")).thenReturn(Optional.empty());
+    when(repository.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "absent")).thenReturn(Optional.empty());
     assertTrue(service.replayOrThrow(1L, "absent", attempt(), "corr-1").isEmpty());
   }
 
@@ -55,11 +55,11 @@ class IdempotencyServiceTest {
   }
 
   @Test
-  void memberMismatchConflicts() {
+  void memberMismatchIsIsolatedNotConflicted() {
     storedFor("key-1", stored());
-    Attempt changed = new Attempt(2L, 9L, 5_000L, Contribution.Currency.NGN, "ref-1");
-    assertThrows(ErrorHandler.ReferenceConflictException.class,
-        () -> service.replayOrThrow(1L, "key-1", changed, "corr-1"));
+    Attempt otherMember = new Attempt(2L, 9L, 5_000L, Contribution.Currency.NGN, "ref-1");
+    assertTrue(service.replayOrThrow(1L, "key-1", otherMember, "corr-1").isEmpty(),
+        "D8 scopes the key per member, so another member never sees it");
   }
 
   @Test
@@ -104,8 +104,8 @@ class IdempotencyServiceTest {
   @Test
   void findExistingForwardsChurchScope() {
     storedFor("key-1", stored());
-    assertTrue(service.findExisting(1L, "key-1").isPresent());
-    verify(repository).findByChurchIdAndIdempotencyKey(1L, "key-1");
+    assertTrue(service.findExisting(1L, 3L, "key-1").isPresent());
+    verify(repository).findByChurchIdAndMemberIdAndIdempotencyKey(1L, 3L, "key-1");
   }
 
   @Test
@@ -117,8 +117,8 @@ class IdempotencyServiceTest {
   @Test
   void nullGuards() {
     assertThrows(NullPointerException.class, () -> new IdempotencyService(null));
-    assertThrows(NullPointerException.class, () -> service.findExisting(null, "k"));
-    assertThrows(NullPointerException.class, () -> service.findExisting(1L, null));
+    assertThrows(NullPointerException.class, () -> service.findExisting(null, 3L, "k"));
+    assertThrows(NullPointerException.class, () -> service.findExisting(1L, 3L, null));
     assertThrows(NullPointerException.class,
         () -> service.replayOrThrow(null, "k", attempt(), "c"));
     assertThrows(NullPointerException.class,

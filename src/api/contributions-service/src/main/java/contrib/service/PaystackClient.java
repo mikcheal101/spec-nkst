@@ -54,7 +54,7 @@ public class PaystackClient {
     }
   }
   public record DedicatedCustomer(String email, String firstName, String lastName, String phone, String country) {}
-  public record DedicatedAccount(String accountNumber, String bankName) {}
+  public record DedicatedAccount(String accountNumber, String bankName, String accountName) {}
   /** Initializes one checkout: email, minor amount, currency, reference, metadata. */
   public InitializeResult initialize(String email, long amountMinor, String currency,
       String reference, Map<String, String> metadata, String correlationId) {
@@ -100,7 +100,7 @@ public class PaystackClient {
       throw new ErrorHandler.ValidationFailedException("gateway");
     }
     LOG.info("code=PAYSTACK_DVA_ASSIGNED correlation={}", safe(correlationId));
-    return new DedicatedAccount(number, bank);
+    return new DedicatedAccount(number, bank, data.path("account_name").asText(""));
   }
 
   /** Builds a gateway URI; template variables encode as single segment values. */
@@ -132,10 +132,10 @@ public class PaystackClient {
   /** Rejects non-https bases except loopback stubs; rejects non-Paystack hosts. */
   private void assertAllowlisted(URI base) {
     String host = base.getHost();
-    boolean loopback = host != null && (host.equals("127.0.0.1") || host.equalsIgnoreCase("localhost") || host.equals("::1"));
-    boolean allowed = host != null && (loopback || host.equals("api.paystack.co") || host.endsWith(".paystack.co"));
-    boolean https = "https".equalsIgnoreCase(base.getScheme());
-    if (!allowed || !(https || ("http".equalsIgnoreCase(base.getScheme()) && loopback))) {
+    boolean loopback = "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host) || "::1".equals(host);
+    boolean allowed = loopback || "api.paystack.co".equals(host) || (host != null && host.endsWith(".paystack.co"));
+    String scheme = base.getScheme();
+    if (!allowed || !("https".equalsIgnoreCase(scheme) || ("http".equalsIgnoreCase(scheme) && loopback))) {
       LOG.warn("code=PAYSTACK_BASE_URL_REJECTED correlation=unknown");
       throw new ErrorHandler.RetryableFaultException();
     }

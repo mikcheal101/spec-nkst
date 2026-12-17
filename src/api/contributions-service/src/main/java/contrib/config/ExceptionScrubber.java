@@ -80,10 +80,7 @@ public final class ExceptionScrubber {
 
     /** Maps one failure to its fixed deterministic error code. */
     public static String codeFor(Throwable failure) {
-        if (failure instanceof ErrorHandler.ValidationFailedException
-                || failure instanceof MethodArgumentNotValidException
-                || failure instanceof ConstraintViolationException
-                || failure instanceof HttpMessageNotReadableException) {
+        if (isValidationFailure(failure)) {
             return "VALIDATION_FAILED";
         }
         if (failure instanceof ErrorHandler.NoIdentityException) {
@@ -105,6 +102,13 @@ public final class ExceptionScrubber {
             return "RATE_EXCEEDED";
         }
         return "RETRYABLE_FAULT";
+    }
+
+    private static boolean isValidationFailure(Throwable failure) {
+        return failure instanceof ErrorHandler.ValidationFailedException
+                || failure instanceof MethodArgumentNotValidException
+                || failure instanceof ConstraintViolationException
+                || failure instanceof HttpMessageNotReadableException;
     }
 
     /** Extracts one safe field name from a failure without its value. */

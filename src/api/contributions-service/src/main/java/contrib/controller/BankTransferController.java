@@ -1,5 +1,6 @@
 package contrib.controller;
 
+import contrib.security.MemberEligibilityGuard;
 import contrib.security.ScopeResolver;
 import contrib.service.BankTransferService;
 import java.security.Principal;
@@ -30,6 +31,7 @@ public class BankTransferController {
       Principal principal,
       @RequestHeader(value = "Authorization", required = false) String authorization,
       @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+    MemberEligibilityGuard.requireEligible(principal);
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
     BankTransferService.BankTransferCommand command =
@@ -50,6 +52,7 @@ public class BankTransferController {
     row.put("contribution_id", String.valueOf(result.contribution().getId()));
     row.put("account_number", result.account().accountNumber());
     row.put("bank_name", result.account().bankName());
+    row.put("account_name", result.account().accountName());
     row.put("amountMinor", result.account().amountMinor());
     row.put("currency", result.account().currency());
     row.put("reference", result.account().reference());

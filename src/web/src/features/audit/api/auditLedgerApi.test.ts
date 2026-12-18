@@ -31,6 +31,29 @@ describe('toAuditRows', () => {
     expect(toAuditRows('nope')).toEqual([])
     expect(toAuditRows({ total: 0 })).toEqual([])
   })
+
+  it('maps the ledger snake_case contract payload to display fields', () => {
+    expect(toAuditRows({
+      events: [{
+        event_id: 'evt-1',
+        occurred_at: '2026-01-02T03:04:05Z',
+        actor_id: 7,
+        target_type: 'MEMBER',
+        target_id: 42,
+        action: 'MEMBER_UPDATE',
+        outcome: 'SUCCESS',
+      }],
+      total: 1,
+    })).toEqual([{
+      id: 'evt-1',
+      occurredAt: '2026-01-02T03:04:05Z',
+      actorUserId: 7,
+      action: 'MEMBER_UPDATE',
+      resourceType: 'MEMBER',
+      resourceId: '42',
+      outcome: 'SUCCESS',
+    }])
+  })
 })
 
 describe('fetchAuditEvents', () => {

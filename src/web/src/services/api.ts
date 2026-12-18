@@ -17,7 +17,6 @@ const ANNOUNCEMENT_API_BASE = import.meta.env.VITE_ANNOUNCEMENT_API_URL || API_B
 const MEDIA_API_BASE = import.meta.env.VITE_MEDIA_API_URL || API_BASE
 const MESSAGING_API_BASE = import.meta.env.VITE_MESSAGING_API_URL || API_BASE
 const NOTIFICATION_API_BASE = import.meta.env.VITE_NOTIFICATION_API_URL || API_BASE
-const AUDIT_API_BASE = import.meta.env.VITE_AUDIT_API_URL || API_BASE
 const DASHBOARD_API_BASE = import.meta.env.VITE_DASHBOARD_API_URL || API_BASE
 const PAYMENT_API_BASE = import.meta.env.VITE_PAYMENT_API_URL || API_BASE
 const WORKFLOW_API_BASE = import.meta.env.VITE_WORKFLOW_API_URL || API_BASE
@@ -1398,15 +1397,20 @@ export const auditApi = {
     const q = qs.toString() ? `?${qs}` : ''
     return request<AuditLogPage | AuditLogEntry[]>(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
   },
-  /** Canonical portal audit read. The append-only ledger owns this path and the AUDIT_READ scope. */
+  /**
+   * Portal audit read. The auth service owns this endpoint for the portal and
+   * authenticates the signed-in member; the ledger read API stays service-only
+   * until it can translate a verified member session into AUDIT:READ plus
+   * church authorities. The hook's page is one-based, the server's is zero.
+   */
   listEvents(params?: { page?: number; size?: number; action?: string; actor_id?: string }) {
     const qs = new URLSearchParams()
-    if (params?.page !== undefined) qs.set('page', String(params.page))
+    if (params?.page !== undefined) qs.set('page', String(Math.max(params.page - 1, 0)))
     if (params?.size !== undefined) qs.set('size', String(params.size))
     if (params?.action) qs.set('action', params.action)
-    if (params?.actor_id) qs.set('actor_id', params.actor_id)
+    if (params?.actor_id) qs.set('actor', params.actor_id)
     const q = qs.toString() ? `?${qs}` : ''
-    return request(`/api/v1/audit${q}`, {}, AUDIT_API_BASE)
+    return request(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
   },
 }
 

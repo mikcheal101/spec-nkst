@@ -46,6 +46,10 @@ data:
         root /usr/share/nginx/html;
         index index.html;
 
+        # Never forward client-supplied proxy-identity headers to any upstream.
+        proxy_set_header X-Ssl-Client-Verified "";
+        proxy_set_header X-Ssl-Client-CN "";
+
         location /api/v1/auth {
             proxy_pass http://auth_service;
             proxy_set_header Host {{ "$host" }};
@@ -125,17 +129,10 @@ data:
             return 503 '{"error":"announcement service is not part of this release"}';
         }
 
-        # The ledger is the canonical portal audit read path. It serves
-        # /audit, so strip the /api/v1 gateway prefix. The longer
-        # /api/v1/audit-logs prefix below keeps going to auth.
-        location /api/v1/audit {
-            proxy_pass http://audit_ledger_service/audit;
-            proxy_set_header Host {{ "$host" }};
-            proxy_set_header X-Real-IP {{ "$remote_addr" }};
-            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
-            proxy_set_header X-Forwarded-Proto {{ "$forwarded_proto" }};
-            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
-        }
+        # The ledger read API is service-to-service only: the ledger cannot yet
+        # translate a verified member session into AUDIT:READ plus church
+        # authorities, so the portal reads its audit trail from auth below.
+        # Never expose the ledger through this gateway without that bridge.
 
         location /api/ {
             proxy_pass http://api_service;

@@ -2,7 +2,7 @@
 // loading/error, and clear on close. Late responses after unmount are dropped.
 // Strict TS: no `any`.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { getReceipt, outcomeMessageOf } from '../api/contributionsApi';
 import type { ContributionTransport } from '../api/contributionsApi';
@@ -31,12 +31,15 @@ export function useContributionReceipt(
 ): UseContributionReceiptResult {
   const [state, setState] = useState<ReceiptState>(CLOSED);
   const mounted = useMountedRef();
+  const latestOpen = useRef(0);
 
   const open = useCallback(
     async (id: string): Promise<void> => {
+      latestOpen.current += 1;
+      const requestId = latestOpen.current;
       setState({ receipt: null, loading: true, error: null });
       const outcome = await getReceipt(client, id);
-      if (!mounted.current) return;
+      if (!mounted.current || requestId !== latestOpen.current) return;
       if (outcome.kind === 'ok') {
         setState({ receipt: outcome.data, loading: false, error: null });
         return;
@@ -46,7 +49,10 @@ export function useContributionReceipt(
     [client, mounted],
   );
 
-  const close = useCallback((): void => setState(CLOSED), []);
+  const close = useCallback((): void => {
+    latestOpen.current += 1;
+    setState(CLOSED);
+  }, []);
 
   return { ...state, open, close };
 }

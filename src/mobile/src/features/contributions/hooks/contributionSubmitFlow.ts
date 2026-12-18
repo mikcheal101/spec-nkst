@@ -73,6 +73,21 @@ export async function runSubmitFlow(
   return finishPoll(poll, actions);
 }
 
+/** One guarded attempt: keeps one key until the attempt settles successfully. */
+export async function runKeyedSubmitFlow(
+  transport: ContributionRequest,
+  input: ContributionSubmitInput,
+  defaults: SubmitDefaults,
+  actions: SubmitFlowActions,
+  keyRef: { current: string | null },
+): Promise<ContributionReceipt | null> {
+  keyRef.current ??= input.idempotencyKey ?? newIdempotencyKey();
+  const keyed = { ...input, idempotencyKey: keyRef.current };
+  const outcome = await runSubmitFlow(transport, keyed, defaults, actions);
+  if (outcome !== null) keyRef.current = null;
+  return outcome;
+}
+
 /** One silent retry on transport loss; a denial or receipt returns at once. */
 async function postWithRetry(
   transport: ContributionRequest,

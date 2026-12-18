@@ -182,3 +182,48 @@ describe('useSubmitContribution unmount', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useSubmitContribution payload binding', () => {
+  it('mints a new key when the payload changes after a denial', async () => {
+    const request = jest
+      .fn()
+      .mockRejectedValueOnce({ status: 403, code: 'AUTHZ_FORBIDDEN', message: 'Access denied' })
+      .mockResolvedValueOnce(contributionBody());
+    const createKey = jest.fn().mockReturnValueOnce(KEY_A).mockReturnValueOnce(KEY_B);
+    const { result } = renderHook(() =>
+      useSubmitContribution({ client: transportWith(request), createKey }),
+    );
+    await act(async () => {
+      await result.current.submit(INPUT);
+    });
+    await act(async () => {
+      await result.current.submit({ ...INPUT, amountMinor: 9999 });
+    });
+    expect(result.current.phase).toBe('settled');
+    expect(createKey).toHaveBeenCalledTimes(2);
+    expect(sentKey(request, 0)).toBe(KEY_A);
+    expect(sentKey(request, 1)).toBe(KEY_B);
+  });
+});
+
+describe('useSubmitContribution key reuse', () => {
+  it('reuses the key after transport loss for the same payload', async () => {
+    const request = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('socket closed'))
+      .mockResolvedValueOnce(contributionBody());
+    const createKey = jest.fn(() => KEY_A);
+    const { result } = renderHook(() =>
+      useSubmitContribution({ client: transportWith(request), createKey }),
+    );
+    await act(async () => {
+      await result.current.submit(INPUT);
+    });
+    await act(async () => {
+      await result.current.submit(INPUT);
+    });
+    expect(createKey).toHaveBeenCalledTimes(1);
+    expect(sentKey(request, 0)).toBe(KEY_A);
+    expect(sentKey(request, 1)).toBe(KEY_A);
+  });
+});

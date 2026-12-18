@@ -2,7 +2,7 @@
 // and the loading/error surface. A filter change resets to the first page; an
 // invalid date range blocks the call until it is fixed. Strict TS: no `any`.
 
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { listContributions, outcomeMessageOf } from '../api/contributionsApi';
 import type { ContributionTransport } from '../api/contributionsApi';
@@ -57,16 +57,19 @@ function useHistoryLoader(
 ): HistoryLoader {
   const [state, setState] = useState<HistoryState>(LOADING);
   const mounted = useMountedRef();
+  const requestSeq = useRef(0);
   const rangeError = useMemo(() => dateRangeError(filters), [filters]);
   const reload = useCallback(async (): Promise<void> => {
     if (rangeError !== null) return;
+    requestSeq.current += 1;
+    const requestId = requestSeq.current;
     setState((current) => ({ ...current, loading: true, error: null }));
     const outcome = await listContributions(client, {
       ...historyQueryOf(filters),
       page,
       size: HISTORY_DEFAULT_SIZE,
     });
-    if (!mounted.current) return;
+    if (!mounted.current || requestId !== requestSeq.current) return;
     if (outcome.kind === 'ok') {
       setState({ pageData: outcome.data, loading: false, error: null });
       return;

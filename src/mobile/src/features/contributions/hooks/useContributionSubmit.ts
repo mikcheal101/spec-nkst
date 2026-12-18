@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { runSubmitFlow } from './contributionSubmitFlow';
+import { runKeyedSubmitFlow } from './contributionSubmitFlow';
 import type { SubmitDefaults, SubmitFlowActions } from './contributionSubmitFlow';
 import {
   DEFAULT_MAX_POLL_ATTEMPTS,
@@ -115,6 +115,25 @@ function useCancelledRef() {
   return cancelledRef;
 }
 
+/** Binds the flow actions to the hook setters and the unmount flag. */
+function flowActionsOf(
+  flags: SubmitFlags,
+  cancelledRef: { current: boolean },
+  actions: SubmitActions,
+): SubmitFlowActions {
+  return {
+    fail: actions.fail,
+    beginAttempt: actions.beginAttempt,
+    settle: actions.settle,
+    isCancelled: () => cancelledRef.current,
+    setOffline: flags.setOffline,
+    setReceipt: flags.setReceipt,
+    setTransfer: flags.setTransfer,
+    setPhase: flags.setPhase,
+    setTimedOut: flags.setTimedOut,
+  };
+}
+
 function resultOf(
   flags: SubmitFlags,
   submit: (input: ContributionSubmitInput) => Promise<ContributionReceipt | null>,
@@ -145,27 +164,24 @@ export function useContributionSubmit(options: UseContributionSubmitOptions): Us
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const maxPollAttempts = options.maxPollAttempts ?? DEFAULT_MAX_POLL_ATTEMPTS;
   const cancelledRef = useCancelledRef();
+  const inFlightRef = useRef(false);
+  const attemptKeyRef = useRef<string | null>(null);
   const flags = useSubmitFlags();
   const { reset, fail, beginAttempt, settle } = useSubmitActions(flags);
-  const { setOffline, setPhase, setReceipt, setTimedOut, setTransfer } = flags;
+  const flowActions = flowActionsOf(flags, cancelledRef, { fail, beginAttempt, settle });
 
   const submit = useCallback(
     async (input: ContributionSubmitInput): Promise<ContributionReceipt | null> => {
-      const defaults: SubmitDefaults = { channel: defaultChannel, pollIntervalMs, maxPollAttempts };
-      const actions: SubmitFlowActions = {
-        fail,
-        beginAttempt,
-        settle,
-        isCancelled: () => cancelledRef.current,
-        setOffline,
-        setReceipt,
-        setTransfer,
-        setPhase,
-        setTimedOut,
-      };
-      return runSubmitFlow(client, input, defaults, actions);
+      if (inFlightRef.current) return null;
+      inFlightRef.current = true;
+      try {
+        const defaults: SubmitDefaults = { channel: defaultChannel, pollIntervalMs, maxPollAttempts };
+        return await runKeyedSubmitFlow(client, input, defaults, flowActions, attemptKeyRef);
+      } finally {
+        inFlightRef.current = false;
+      }
     },
-    [beginAttempt, cancelledRef, client, defaultChannel, fail, maxPollAttempts, pollIntervalMs, setOffline, setPhase, setReceipt, setTimedOut, setTransfer, settle],
+    [client, defaultChannel, flowActions, maxPollAttempts, pollIntervalMs],
   );
 
   return resultOf(flags, submit, reset);

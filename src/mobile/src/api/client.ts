@@ -21,6 +21,7 @@
 
 import { errorCodeOf, retryAfterSecondsOf, type AuthSession } from './types';
 import { isCredentialState } from './session';
+import { originForPath, pathnameOf } from './originRouting';
 
 // Re-exported for existing call sites (kept stable while the parsing lives in
 // session.ts to stay inside the 200-line logic ceiling).
@@ -71,6 +72,13 @@ export interface ApiClientOptions {
    * on api-service itself (mobile-matrix §10.3, corr `00a89748-…`).
    */
   authBaseUrl?: string;
+  /**
+   * Origin for the `/api/v1/announcements*` member reads, which live on the
+   * announcement service in the local/E2E stack. Defaults to `baseUrl`
+   * (single-gateway behavior); the App shell injects the resolved origin
+   * (`getAnnouncementsBaseUrl()`).
+   */
+  announcementsBaseUrl?: string;
   fetcher: ApiFetcher;
   onRotationRequired: (route: string) => void;
   /**
@@ -150,22 +158,6 @@ function isAllowedWhileLimited(path: string): boolean {
   return LIMITED_SESSION_ALLOWLIST.includes(pathname);
 }
 
-/** Path without query string or fragment. */
-function pathnameOf(path: string): string {
-  return path.split('?')[0]?.split('#')[0] ?? path;
-}
-
-/**
- * True iff the request targets the auth service (`/api/v1/auth/*`:
- * first-login, sign-in, rotation, sign-out revocation). The shell routes
- * these to the auth origin (`:81`) instead of the api-service origin
- * (`:82`); every other path stays on the API origin.
- */
-function isAuthPath(path: string): boolean {
-  const pathname = pathnameOf(path);
-  return pathname === '/api/v1/auth' || pathname.startsWith('/api/v1/auth/');
-}
-
 /** Paths whose response bodies may move the rotation gate (T187). */
 const GATE_SYNC_PATHS: readonly string[] = [
   FIRST_LOGIN_OPERATION_PATH,
@@ -191,6 +183,7 @@ function isSuccessStatus(status: number): boolean {
 export class ApiClient {
   private readonly baseUrl: string;
   private readonly authBaseUrl: string;
+  private readonly announcementsBaseUrl: string;
   private readonly fetcher: ApiFetcher;
   private readonly onRotationRequired: (route: string) => void;
   private readonly onSessionExpired: (() => void) | undefined;
@@ -199,6 +192,7 @@ export class ApiClient {
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl;
     this.authBaseUrl = options.authBaseUrl ?? options.baseUrl;
+    this.announcementsBaseUrl = options.announcementsBaseUrl ?? options.baseUrl;
     this.fetcher = options.fetcher;
     this.onRotationRequired = options.onRotationRequired;
     this.onSessionExpired = options.onSessionExpired;
@@ -243,7 +237,11 @@ export class ApiClient {
       return undefined as T;
     }
 
-    const origin = isAuthPath(path) ? this.authBaseUrl : this.baseUrl;
+    const origin = originForPath(path, {
+      baseUrl: this.baseUrl,
+      authBaseUrl: this.authBaseUrl,
+      announcementsBaseUrl: this.announcementsBaseUrl,
+    });
     const response = await this.fetcher(`${origin}${path}`, {
       method: options.method ?? 'GET',
       headers: this.requestHeaders(options),

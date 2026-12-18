@@ -5,7 +5,7 @@
 import { useCallback, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ApiClient, createGlobalFetcher, type ApiFetcher } from '../api/client';
-import { getApiBaseUrl, getAuthBaseUrl } from '../api/config';
+import { getAnnouncementsBaseUrl, getApiBaseUrl, getAuthBaseUrl } from '../api/config';
 import { useSignOut, type UseSignOutResult } from '../hooks/useSignOut';
 import type { SecurityState } from '../api/types';
 
@@ -24,6 +24,7 @@ export interface ShellClients extends UseSignOutResult {
 interface ShellConstants {
   apiBaseUrl?: string;
   authBaseUrl?: string;
+  announcementsBaseUrl?: string;
   fetcher?: ApiFetcher;
   setCurrentRoute: (route: string) => void;
   setSecurityState: Dispatch<SetStateAction<SecurityState | null>>;
@@ -32,6 +33,7 @@ interface ShellConstants {
 interface ClientPairArgs extends ShellConstants {
   baseUrl: string;
   authBaseUrl: string;
+  announcementsBaseUrl: string;
   fetcherRef: { current: ApiFetcher | undefined };
   handleSessionExpiryRef: { current: () => Promise<void> };
   onRotationRequired: (route: string) => void;
@@ -41,6 +43,7 @@ function createShellClient(args: ClientPairArgs): ApiClient {
   return new ApiClient({
     baseUrl: args.baseUrl,
     authBaseUrl: args.authBaseUrl,
+    announcementsBaseUrl: args.announcementsBaseUrl,
     fetcher: (url, init) => (args.fetcherRef.current ?? createGlobalFetcher())(url, init),
     onRotationRequired: args.onRotationRequired,
     onSessionExpired: () => {
@@ -91,13 +94,16 @@ function ensureClients(
  * T105: the shell owns one shared rotation-gated client plus a fresh
  * unauthenticated client for sign-in (T163, FR-006). Both use the resolved
  * origins (`apiBaseUrl` prop, else `getApiBaseUrl()`; auth paths via
- * `authBaseUrl`, else the derived `getAuthBaseUrl()`), so the injected
- * transport observes every request. `onCleared` drops both in-memory
- * sessions on expiry and explicit sign-out (T163).
+ * `authBaseUrl`, else the derived `getAuthBaseUrl()`; announcement reads via
+ * `announcementsBaseUrl`, else the derived `getAnnouncementsBaseUrl()`), so
+ * the injected transport observes every request. `onCleared` drops both
+ * in-memory sessions on expiry and explicit sign-out (T163).
  */
 export function useShellClients(args: ShellConstants): ShellClients {
   const baseUrl = args.apiBaseUrl ?? getApiBaseUrl();
   const authBaseUrl = args.authBaseUrl ?? getAuthBaseUrl(baseUrl);
+  const announcementsBaseUrl =
+    args.announcementsBaseUrl ?? getAnnouncementsBaseUrl(baseUrl, authBaseUrl);
   const fetcherRef = useLatestRef(args.fetcher);
   const apiRef = useRef<ApiClient | null>(null);
   const signInRef = useRef<ApiClient | null>(null);
@@ -119,6 +125,7 @@ export function useShellClients(args: ShellConstants): ShellClients {
     ...args,
     baseUrl,
     authBaseUrl,
+    announcementsBaseUrl,
     fetcherRef,
     handleSessionExpiryRef,
     onRotationRequired,

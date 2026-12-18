@@ -55,3 +55,39 @@ export function getAuthBaseUrl(apiBaseUrl?: string): string {
   }
   return api;
 }
+
+/**
+ * Announcement-service origin for the `/api/v1/announcements*` member reads.
+ *
+ * The app ships one origin env (`EXPO_PUBLIC_API_BASE_URL`) but api-service
+ * (`:82`) serves no announcement list route (it answers 404); the read lives
+ * on the announcement service (`:83`). Resolution order: the explicit
+ * `EXPO_PUBLIC_ANNOUNCEMENTS_BASE_URL` override first, else the `:82` -> `:83`
+ * derivation of the resolved API origin, else the `:81` -> `:83` derivation of
+ * the auth origin (the E2E stack points the app at the mobile bridge `:8088`
+ * while auth stays on the real `:81`), else the API origin itself (single
+ * gateway).
+ *
+ * @param apiBaseUrl Resolved API origin to derive from; defaults to
+ * {@link getApiBaseUrl()}.
+ * @param authBaseUrl Resolved auth origin to derive from; defaults to
+ * {@link getAuthBaseUrl} of the API origin.
+ */
+export function getAnnouncementsBaseUrl(apiBaseUrl?: string, authBaseUrl?: string): string {
+  const slot = globalThis as unknown as {
+    process?: { env?: Record<string, string | undefined> };
+  };
+  const raw = slot.process?.env?.EXPO_PUBLIC_ANNOUNCEMENTS_BASE_URL;
+  if (typeof raw === 'string' && raw.length > 0) {
+    return raw.replace(/\/+$/, '');
+  }
+  const api = apiBaseUrl ?? getApiBaseUrl();
+  if (api.includes(':82')) {
+    return api.replace(':82', ':83');
+  }
+  const auth = authBaseUrl ?? getAuthBaseUrl(api);
+  if (auth.includes(':81')) {
+    return auth.replace(':81', ':83');
+  }
+  return api;
+}

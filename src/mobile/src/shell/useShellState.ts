@@ -88,6 +88,7 @@ function useShellTransport(
   const clients = useShellClients({
     apiBaseUrl: props.apiBaseUrl,
     authBaseUrl: props.authBaseUrl,
+    announcementsBaseUrl: props.announcementsBaseUrl,
     fetcher: props.fetcher,
     setCurrentRoute,
     setSecurityState,

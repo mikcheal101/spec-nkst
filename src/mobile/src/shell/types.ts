@@ -45,6 +45,13 @@ export interface AppProps {
    */
   authBaseUrl?: string;
   /**
+   * Announcement-service origin for the `/api/v1/announcements*` member
+   * reads, which api-service does not serve. Defaults to the derived origin
+   * (`getAnnouncementsBaseUrl(apiBaseUrl, authBaseUrl)`); tests inject a stub
+   * origin here instead of reaching the network.
+   */
+  announcementsBaseUrl?: string;
+  /**
    * Tier principal driving the T064 tier re-guard (020, US1/US2). Absent
    * (`undefined`) fails closed to Guest-level access per `tierGuard`
    * (unknown tiers deny). Embedders pass the refreshed tier snapshot

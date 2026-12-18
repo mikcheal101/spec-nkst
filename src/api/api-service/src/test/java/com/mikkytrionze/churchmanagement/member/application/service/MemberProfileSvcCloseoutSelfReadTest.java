@@ -104,12 +104,27 @@ class MemberProfileSvcCloseoutSelfReadTest {
         ReflectionTestUtils.setField(service, "searchOutboxService", search);
         org.slf4j.MDC.put("correlationId", "corr-self-update");
         try {
-            service.updateSelfProfile(Map.of("phone", "234800000001"));
+            service.updateSelfProfile(Map.of("phone", "234800000099"));
         } finally {
             org.slf4j.MDC.remove("correlationId");
         }
         verify(search).enqueueUpsert(eq(SearchEntityType.MEMBER), eq(42L), anyLong(),
                 eq("corr-self-update"));
+    }
+
+    @Test
+    void unchangedSelfUpdateSkipsTheSearchUpsert() {
+        MemberProfileRepository profiles = mock(MemberProfileRepository.class);
+        when(profiles.findByMemberId(42L)).thenReturn(Optional.empty());
+        MemberProfileService service = service(profiles, null, member());
+        SearchOutboxService search = mock(SearchOutboxService.class);
+        ReflectionTestUtils.setField(service, "searchOutboxService", search);
+
+        service.updateSelfProfile(Map.of("phone", "234800000001"));
+
+        verify(search, org.mockito.Mockito.never()).enqueueUpsert(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

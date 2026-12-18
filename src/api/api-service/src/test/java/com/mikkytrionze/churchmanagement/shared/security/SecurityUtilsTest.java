@@ -75,8 +75,9 @@ class SecurityUtilsTest {
     @Test
     void shouldReturnChurchForLoggedInUser() {
         Church church = Church.builder().id(2L).name("Main Church").address("Address").build();
+        Member member = Member.builder().id(1L).tel("user@x.com").church(church).build();
         authenticate("user@x.com");
-        when(memberRepository.findChurchIdByIdentifier("user@x.com")).thenReturn(Optional.of(2L));
+        when(memberRepository.findByIdentifier("user@x.com")).thenReturn(Optional.of(member));
         when(churchRepository.findById(2L)).thenReturn(Optional.of(church));
 
         Church result = securityUtils.getLoggedInUserChurch();
@@ -89,7 +90,7 @@ class SecurityUtilsTest {
     @Test
     void shouldThrowResourceNotFoundException_whenChurchIdNotFoundForUser() {
         authenticate("user@x.com");
-        when(memberRepository.findChurchIdByIdentifier("user@x.com")).thenReturn(Optional.empty());
+        when(memberRepository.findByIdentifier("user@x.com")).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> securityUtils.getLoggedInUserChurch());
     }
@@ -97,7 +98,9 @@ class SecurityUtilsTest {
     @Test
     void shouldThrowResourceNotFoundException_whenChurchNotFound() {
         authenticate("user@x.com");
-        when(memberRepository.findChurchIdByIdentifier("user@x.com")).thenReturn(Optional.of(2L));
+        Member member = Member.builder().id(1L).tel("user@x.com")
+                .church(Church.builder().id(2L).name("C").address("A").build()).build();
+        when(memberRepository.findByIdentifier("user@x.com")).thenReturn(Optional.of(member));
         when(churchRepository.findById(2L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> securityUtils.getLoggedInUserChurch());

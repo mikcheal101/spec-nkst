@@ -87,8 +87,9 @@ public class SecurityUtils {
      * Immutable-first identity resolution. The verified {@code uid} claim identifies the
      * account and wins over the mutable login identifier (tel/email), which a member can
      * change through self-service: a stale identifier later claimed by another member must
-     * never select that other member's row. The identifier stays the fallback for legacy
-     * tokens without {@code uid}, and for members whose row has no linked {@code userId}.
+     * never select that other member's row. When the uid has no member row, the identifier
+     * fallback is accepted only for an unlinked member - a row linked to another account is
+     * never selected, so the fallback fails closed instead of reopening the IDOR.
      */
     private Optional<Member> resolveMember(
             org.springframework.security.core.Authentication auth) {
@@ -96,6 +97,8 @@ public class SecurityUtils {
         if (uid != null) {
             Optional<Member> byUid = memberRepository.findByUserId(uid);
             if (byUid.isPresent()) return byUid;
+            return memberRepository.findByIdentifier(auth.getName())
+                    .filter(member -> member.getUserId() == null);
         }
         return memberRepository.findByIdentifier(auth.getName());
     }
@@ -294,19 +297,19 @@ public class SecurityUtils {
     }
 
     /**
-     * T120 (SC-004): resolves the caller's own church through the unscoped
-     * {@code findChurchIdByIdentifier} read. The identifier comes from the verified
-     * authentication principal (never from client input), and the result scopes the
+     * T120 (SC-004): resolves the caller's own church through the same immutable-first
+     * identity resolution as {@link #getCurrentMemberOrNull}. The identity comes from the
+     * verified authentication principal (never from client input), and the result scopes the
      * caller's own reads; it never returns another church's rows.
      */
     public Church getLoggedInUserChurch() throws ResourceNotFoundException {
         try {
-            String identifier = SecurityContextHolder.getContext().getAuthentication().getName();
-
-            Long churchId = memberRepository.findChurchIdByIdentifier(identifier)
+            Member member = resolveMember(SecurityContextHolder.getContext().getAuthentication())
                     .orElseThrow(() -> new ResourceNotFoundException("User church not found"));
-
-            return churchRepository.findById(churchId)
+            if (member.getChurch() == null || member.getChurch().getId() == null) {
+                throw new ResourceNotFoundException("User church not found");
+            }
+            return churchRepository.findById(member.getChurch().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("User church not found"));
 
         } catch (NullPointerException e) {

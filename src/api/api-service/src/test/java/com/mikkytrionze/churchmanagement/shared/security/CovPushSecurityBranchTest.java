@@ -735,10 +735,12 @@ class CovPushSecurityBranchTest {
     @Test
     void loggedInUserChurchRequiresBothRows() {
         authenticate("member@x.test");
-        when(memberRepository.findChurchIdByIdentifier("member@x.test")).thenReturn(Optional.empty());
+        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> securityUtils().getLoggedInUserChurch());
 
-        when(memberRepository.findChurchIdByIdentifier("member@x.test")).thenReturn(Optional.of(2L));
+        Member member = Member.builder().id(1L).tel("member@x.test")
+                .church(Church.builder().id(2L).name("C").address("A").build()).build();
+        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.of(member));
         when(churchRepository.findById(2L)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> securityUtils().getLoggedInUserChurch());
     }

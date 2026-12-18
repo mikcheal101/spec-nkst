@@ -1371,7 +1371,12 @@ public class MemberProfileService {
         }
         checkGlobalUniqueness(member, phone, email);
         try {
-            applySelfUpdate(member, phone, emailPresent, email, addressPresent, address);
+            boolean changed = applySelfUpdate(member, phone, emailPresent, email,
+                    addressPresent, address);
+            if (!changed) {
+                // Nothing to persist: no flush, no outbox row, no reindex churn.
+                return selfView(member);
+            }
             memberRepository.saveAndFlush(member);
         } catch (DataIntegrityViolationException duplicate) {
             log.warn("Self-update conflict for member {}", member.getId());
@@ -1392,7 +1397,10 @@ public class MemberProfileService {
                     com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
                     member.getId(), System.currentTimeMillis(),
                     org.slf4j.MDC.get("correlationId"));
+            return;
         }
+        log.warn("Search outbox is absent; member {} changed without an index update",
+                member.getId());
     }
 
     /** Allow-list gate: administered and unknown keys are field errors, never writes. */
@@ -1473,17 +1481,22 @@ public class MemberProfileService {
         return trimmed;
     }
 
-    private void applySelfUpdate(Member member, String phone, boolean emailPresent, String email,
+    private boolean applySelfUpdate(Member member, String phone, boolean emailPresent, String email,
             boolean addressPresent, String address) {
+        boolean changed = false;
         if (phone != null && !phone.equals(member.getTel())) {
             member.setTel(phone);
+            changed = true;
         }
         if (emailPresent && !Objects.equals(email, member.getEmailAddress())) {
             member.setEmailAddress(email);
+            changed = true;
         }
         if (addressPresent && !Objects.equals(address, member.getAddress())) {
             member.setAddress(address);
+            changed = true;
         }
+        return changed;
     }
 
     /**

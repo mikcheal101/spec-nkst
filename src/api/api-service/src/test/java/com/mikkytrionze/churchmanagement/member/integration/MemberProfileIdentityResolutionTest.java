@@ -142,12 +142,13 @@ class MemberProfileIdentityResolutionTest {
     }
 
     @Test
-    void unlinkedMemberKeepsReadAndUpdateAfterChangingTel() throws Exception {
+    void unlinkedMemberIsNeverTradedForAnotherAccountAfterChangingTel() throws Exception {
         long noRowUid = uid() + 99;
         String telOld = tel("c");
         Member unlinked = member(telOld, "c-" + suffix + "@example.test", null);
 
-        // uid has no member row: the current identifier still resolves the caller.
+        // While the token subject still matches the stored contact, the unlinked
+        // caller resolves and may update.
         String telNew = tel("q");
         mockMvc.perform(patch(SELF_URL)
                         .header("Authorization", bearer(telOld, noRowUid))
@@ -156,20 +157,16 @@ class MemberProfileIdentityResolutionTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is(unlinked.getId().intValue())));
 
-        // After the change, the new identifier resolves the same row (still no uid link).
-        mockMvc.perform(get(SELF_URL).header("Authorization", bearer(telNew, noRowUid)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is(unlinked.getId().intValue())));
+        // The auth username does not change with the member contact, so the token
+        // keeps the OLD subject. Another account now claims the freed number.
+        Member claimer = member(telOld, "r-" + suffix + "@example.test", uid() + 77);
 
-        mockMvc.perform(patch(SELF_URL)
-                        .header("Authorization", bearer(telNew, noRowUid))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"address\":\"Unlinked address\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.address", is("Unlinked address")));
+        // Fail closed: the stale subject must never select the claimer's row.
+        mockMvc.perform(get(SELF_URL).header("Authorization", bearer(telOld, noRowUid)))
+                .andExpect(status().isUnauthorized());
 
         Member saved = memberRepository.findById(unlinked.getId()).orElseThrow();
         org.junit.jupiter.api.Assertions.assertEquals(telNew, saved.getTel());
-        org.junit.jupiter.api.Assertions.assertEquals("Unlinked address", saved.getAddress());
+        org.junit.jupiter.api.Assertions.assertNotEquals(claimer.getId(), unlinked.getId());
     }
 }

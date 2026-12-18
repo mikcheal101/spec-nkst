@@ -1,7 +1,7 @@
-# US5 Evidence - Owner Approval Record (T119, T120; T121 pending owner)
+# US5 Evidence - Owner Approval Record (T119, T120; T121 recorded 2026-12-17)
 
 Date: 2026-12-16
-Scope: T119+T120 only. This file (`specs/028-platform-stabilization/evidence/approval.md`) is the sole file created. No source files touched. No commit, no push (this task proves that). T121 (owner decision) is out of scope for this worker and left as HOLD pending the owner.
+Scope: T119+T120 only. This file (`specs/028-platform-stabilization/evidence/approval.md`) is the sole file created. No source files touched. No commit, no push (this task proves that). T121 (owner decision) was recorded later; the Decision Records below supersede the original hold.
 
 ## T119 - Approval Record Format
 
@@ -242,7 +242,7 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 
 ## Blockers
 
-- BLOCKED (T121): owner decision required. Decision section above is HOLD pending Hirekaan Micheal Hemen's explicit APPROVED/HOLD ruling with scope. This worker leaves it unfilled by design.
+- None open. The T121 hold is superseded by the Decision Records above (2026-12-17 and 2026-12-18).
 
 ## T132 - Final Approval-Hold Audit (2026-12-17)
 

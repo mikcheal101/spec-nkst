@@ -18,7 +18,7 @@ This file records the decisions that resolve open choices in the plan. Each entr
 
 ## D3. Database account split
 
-- **Decision**: Two MySQL accounts. `audit_migrator` owns Flyway DDL. `audit_app` serves runtime reads and appends with SELECT and INSERT only. The compose init creates both accounts and grants them on `church_audit_ledger_db`.
+- **Decision**: Two MySQL accounts. `audit_migrator` owns schema DDL. `audit_app` serves runtime reads and appends with SELECT and INSERT only. The compose init creates both accounts and grants them on `church_audit_ledger_db`.
 - **Rationale**: Article III requires least privilege. V5 already revokes DDL from app roles, so the split completes that intent.
 - **Alternatives considered**: One account (rejected: it needs DDL rights at runtime). Manual DBA grants (rejected: the local stack must start clean).
 

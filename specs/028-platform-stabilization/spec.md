@@ -67,7 +67,7 @@ An authorized auditor reads the audit ledger through the portal. The ledger serv
 
 **Acceptance Scenarios**:
 
-1. **Given** the local stack, **When** it starts, **Then** audit-db listens on host port 3311, the ledger service is healthy, and Flyway V1-V5 completes with no port collision and no error.
+1. **Given** the local stack, **When** it starts, **Then** audit-db listens on host port 3311, the ledger service is healthy, and Liquibase applies the changelog with no port collision and no error.
 2. **Given** a ledger entry, **When** a client sends PUT, PATCH, or DELETE, **Then** the service returns 405.
 3. **Given** the runtime database user, **When** it runs UPDATE, DELETE, or TRUNCATE on a ledger table, **Then** the database rejects the statement by privilege or trigger.
 4. **Given** an existing entry, **When** its stored values are altered out of band, **Then** the integrity check reports a mismatch.
@@ -169,14 +169,14 @@ Hirekaan Micheal Hemen reviews all outputs. No commit and no push occurs before 
 
 - **FR-030**: The ledger API MUST allow append or ingest (Kafka consumer or internal append endpoint) and read-only GET queries only. PUT, PATCH, and DELETE MUST be rejected with 405.
 - **FR-031**: Ledger repositories MUST expose no update method and no delete method.
-- **FR-032**: Flyway DDL MUST run as a dedicated migration database user. The runtime database user MUST have only SELECT and INSERT on ledger tables. UPDATE, DELETE, and TRUNCATE MUST be revoked.
-- **FR-033**: Flyway migrations MUST define BEFORE UPDATE and BEFORE DELETE triggers that raise an SQL error on any modification or deletion attempt, including attempts by elevated sessions.
+- **FR-032**: Schema DDL MUST run as a dedicated migration database user. The runtime database user MUST have only SELECT and INSERT on ledger tables. UPDATE, DELETE, and TRUNCATE MUST be revoked.
+- **FR-033**: Migrations MUST define BEFORE UPDATE and BEFORE DELETE triggers that raise an SQL error on any modification or deletion attempt, including attempts by elevated sessions.
 - **FR-034**: Ledger entries MUST keep monotonic sequence ordering and a SHA-256 hash chain over sequence, timestamp, tenant or church, actor, action, target, payload, and previous hash.
 - **FR-035**: A read-only integrity verification endpoint MUST detect any chain mismatch.
 - **FR-036**: `src/api/audit-ledger-service/Dockerfile` MUST exist with a multi-stage build, a non-root runtime user, JVM flags, and a healthcheck that matches existing services.
 - **FR-037**: `audit-db` and a persistent volume MUST exist in `docker-compose.yaml` and `docker-compose.e2e.yaml`. The database MUST be initialized as `church_audit_ledger_db`.
 - **FR-038**: The audit database host port MUST be 3311:3306 to avoid the contributions-db port 3310. The ledger service MUST use an explicit service port.
-- **FR-039**: Ledger service startup MUST wait for the audit-db healthcheck and MUST apply Flyway V1-V5 cleanly.
+- **FR-039**: Ledger service startup MUST wait for the audit-db healthcheck and MUST apply the Liquibase changelog cleanly.
 - **FR-040**: The ledger service MUST be wired in both compose files with Kafka and datasource configuration.
 - **FR-041**: External audit forwarding MUST stay non-blocking after commit per Principle IX. A producer transaction MUST NOT wait on the audit sink.
 - **FR-042**: Read and write ownership MUST be explicit. The auth audit-log read path, the announcement post-commit outbox forwarder, and the ledger service MUST each have one stated owner duty. Auth and announcement MUST act as producers. The ledger service MUST own the canonical portal read path. The auth `/api/v1/audit-logs` endpoint MUST stay for auth-local operations.
@@ -219,7 +219,7 @@ Hirekaan Micheal Hemen reviews all outputs. No commit and no push occurs before 
 - **SC-007**: 100% of UPDATE, DELETE, and TRUNCATE attempts on ledger data are rejected by privilege or trigger.
 - **SC-008**: 100% of PUT, PATCH, and DELETE HTTP calls to the ledger API return 405.
 - **SC-009**: The integrity check detects 100% of tamper test cases.
-- **SC-010**: A fresh local start brings up audit-db on port 3311 and the ledger service with 0 port collisions and 0 Flyway errors.
+- **SC-010**: A fresh local start brings up audit-db on port 3311 and the ledger service with 0 port collisions and 0 migration errors.
 - **SC-011**: 0 source files exceed the size ceilings.
 - **SC-012**: Every in-scope test layer reports at least 95% coverage.
 - **SC-013**: 0 lint, SAST, SCA, or secret findings remain.

@@ -14,7 +14,7 @@ All work follows the 27-persona review model with up to 10 parallel workers on d
 
 **Language/Version**: Java 25 LTS with Spring Boot 4 for backend services. TypeScript strict mode for web and mobile. Node.js 26 LTS.
 
-**Primary Dependencies**: Spring Boot 4, Spring Data JPA, Flyway and Liquibase, Apache Kafka, Paystack API, React, Tailwind CSS, React Native with Expo, Helm 3, Playwright, Vitest, JUnit 5, JaCoCo.
+**Primary Dependencies**: Spring Boot 4, Spring Data JPA, Liquibase, Apache Kafka, Paystack API, React, Tailwind CSS, React Native with Expo, Helm 3, Playwright, Vitest, JUnit 5, JaCoCo.
 
 **Storage**: MySQL 8.0 (`church_api_db`, `church_auth_db`, `church_audit_ledger_db`). Apache Kafka for events. Redis for cache. Elasticsearch for derived search.
 
@@ -45,7 +45,7 @@ All work follows the 27-persona review model with up to 10 parallel workers on d
 | VII. Web UX/QA Automation | Playwright journeys cover the portal audit view and web admin flows. | PASS |
 | VIII. Cache-Safe Authorization & IDOR Defense | Ledger and contribution reads scope in the query before pagination. Denial tests use exact codes and assert zero side effects. | PASS |
 | IX. Transactional Consistency | Audit forwarding stays post-commit through the outbox. Ledger entries use one outcome per event. | PASS |
-| X. Fail-Safe Configuration & Test Integrity | Flyway migrations are deterministic and reversible. Exact invariants are asserted. Compose ports are loopback. | PASS |
+| X. Fail-Safe Configuration & Test Integrity | Liquibase migrations are deterministic and reversible. Exact invariants are asserted. Compose ports are loopback. | PASS |
 | XI. Adversarial Threat Modeling | Each part gets red-team and defensive review with negative tests. | PASS |
 | XII. Code Modularity & File Hygiene | Feature modules and layer files are the core of Part A. Size gates block merge. | PASS |
 

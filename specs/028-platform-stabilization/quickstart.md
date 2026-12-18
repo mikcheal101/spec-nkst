@@ -23,11 +23,11 @@ Wait for healthy containers. The audit database listens on host port 3311. The l
 
 ```bash
 curl -sf http://127.0.0.1:8086/actuator/health
-docker compose logs audit-ledger-service | grep -i flyway
+docker compose logs audit-ledger-service | grep -i liquibase
 docker compose logs audit-db | grep -i "ready for connections"
 ```
 
-**Expected**: Health returns 200. Flyway applies V1 to V5 with no error. No port collision appears in any log.
+**Expected**: Health returns 200. Liquibase applies the changelog with no error. No port collision appears in any log.
 
 ## Scenario 2 - Ledger is append-only
 

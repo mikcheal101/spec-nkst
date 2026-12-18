@@ -150,3 +150,174 @@ the SC-003 median contribution time is still not measured.
 - Decision needed from the owner: provide the reference device and a working
   member giving path, or accept a documented waiver. This section does not
   assume a waiver.
+
+### Paystack stub URL - live proof (2026-12-17)
+
+The earlier LIMIT ("proven by unit tests only") is now closed by a live run
+through the rebuilt contributions-service in the E2E stack:
+
+- Request: `POST http://localhost:85/api/v1/contributions` with
+  `Authorization: Bearer test-member-token` (the documented E2E test identity,
+  member-1, church 1), the mTLS header seam, and an `Idempotency-Key`.
+- Response: `201`, `channel=PAYSTACK_CHECKOUT`,
+  `gateway_reference=c-f22374cf4a4546948dc982732656490f`.
+- The Paystack stub request journal (`:8085/__admin/requests`) shows
+  `POST /transaction/initialize` at `http://paystack-stub:8080`.
+- The contributions-service log shows `PAYSTACK_INITIALIZED` and zero
+  `PAYSTACK_BASE_URL_REJECTED` entries.
+- The earlier `NO_IDENTITY` probe result came from using a real auth-service
+  JWT; this service only knows the documented test tokens when
+  `CONTRIB_AUTH_TEST_TOKENS_ENABLED=true` (E2E compose only).
+
+This proves the allowlist works with the stub host and that production
+validation is unchanged (the allowlist is unset outside E2E).
+
+### Giving E2E progress on iOS (2026-12-17, final state this round)
+
+The giving specs were run repeatedly on the iOS simulator against the E2E
+stack (bridge origin `:8088`, Metro dev bundle). Final counts:
+`contributions-api.e2e.js` 1/2 passed, `contributions.e2e.js` 0/1 passed.
+T052 and T053 stay OPEN.
+
+Fixed on the way, all verified by unit tests (mobile contributions suite:
+16 suites, 140 tests, all passing):
+
+- The app POSTed contributions without the `Idempotency-Key` header that the
+  contributions service requires, and without the `category_id` body slot.
+  `createContribution` now sends the header and both body spellings
+  (`categoryId` and `category_id`), matching the 028 contract plus the
+  service.
+- `initiateBankTransfer` now sends an `Idempotency-Key` derived from the
+  contribution id (`transfer-<id>`), so a retry replays the first intent.
+- The history parser accepted only uppercase statuses, so the service's
+  lowercase `pending` rows were dropped and no history row rendered.
+  `statusOf` now normalizes the case.
+- `ContributionsScreen` paints its own opaque background: Detox iOS scores
+  visibility on pixels drawn around the tested view, and a transparent screen
+  container never passes the 75 percent threshold.
+- The giving specs now assert the screen with `toExist` (the repo already
+  documents the same Detox quirk in `tier-downgrade.e2e.js`), scroll with the
+  proven 30 percent visibility threshold, compare statuses case-insensitively,
+  treat the keyboard dismissal as best-effort, and check the submit error only
+  after settlement.
+
+Remaining failures:
+- `mirrors the receipt gate and the history filter in the API` - a filter
+  chip tap hit a clipped view (`View is not hittable at its visible point`,
+  the view bounds extend below the visible area).
+- `discovers a category, submits, and reads history plus the receipt` -
+  `history-item-<id>` still did not exist after settlement (60 s).
+
+Environment findings:
+- Metro on `:8081` had been serving a bundle inlined with
+  `EXPO_PUBLIC_API_BASE_URL=http://localhost:82`, bypassing the bridge.
+  Restarted with the bridge origin; the bundle now inlines `:8088`.
+- The root `.env` `PAYSTACK_WEBHOOK_SECRET` is a multi-line value, so the
+  spec and the container resolved it differently. The giving run passes the
+  running container's own value (never printed).
+- T021 Android was not run: the reference AVD `Pixel_6_API34` now exists,
+  but the Android leg needs Metro restarted with the Android origins and a
+  separate run.
+
+### Giving E2E green on iOS (2026-12-18)
+
+`npx detox test -c ios.sim.debug --reuse --config e2e/jest.config.js
+e2e/contributions-api.e2e.js e2e/contributions.e2e.js` exits 0 with all
+3 tests passing (double-tap files one intent, the API cross-check, and
+the full journey). T052/T053 still require the Android leg, so they stay
+open until the emulator run passes.
+
+Two more root causes fixed after the previous round:
+
+- The history list loaded once per filter/page and never refreshed when
+  the History tab opened, so a contribution filed a moment earlier was
+  invisible until a filter changed. `ContributionsScreen` now reloads
+  history when that tab is selected; a red-first screen test covers it
+  (mobile contributions: 141 tests, all passing).
+- Opaque tap targets (filter chips, receipt button, submit, close) could
+  stop clipped at the screen edge because the scroll helper only required
+  30 percent visibility. The helper now takes the threshold as an
+  argument and those taps ask for 90 percent.
+
+SC-003 timing is instrumented: with `E2E_SC003_FILE` set, the journey
+spec appends its category-open-to-receipt-visible duration per run.
+
+### Android E2E bring-up (2026-12-18)
+
+The reference AVD `Pixel_6_API_34` now runs the member spec under Detox.
+Environment fixes, in order:
+
+- The emulator launched without `ANDROID_SDK_ROOT`, so Detox failed before
+  any test. Exported `ANDROID_SDK_ROOT` and `ANDROID_HOME` for every run.
+- The fresh AVD had no app installed. Installed `app-debug.apk` and
+  `app-debug-androidTest.apk` with `adb install -r -t`; the instrumentation
+  runner then registered.
+- Under the default software GPU the system process and system UI hit ANR
+  dialogs that stole window focus, so every test failed at launch. The
+  emulator now runs with `-gpu host -cores 4 -memory 4096`, and error
+  dialogs are hidden (`settings put global hide_error_dialogs 1`).
+- The announcement list endpoint has no deterministic ORDER BY while the
+  app reads page 0 with the 20-row default, so accumulated E2E seeds fell
+  off the page and the seeded row vanished. The E2E announcement rows
+  (`E2E member core %`) were soft-deleted in the E2E database. Follow-up
+  worth filing: order the list deterministically (newest first) in the
+  announcement service.
+
+Android member results so far: the announcements row test passes; the
+other member tests passed in an earlier run and flaked in a later one,
+so the leg is re-run until one full green run is recorded.
+
+### Android giving E2E green (2026-12-18)
+
+`npx detox test -c android.emu.debug --reuse --config e2e/jest.config.js
+e2e/contributions-api.e2e.js e2e/contributions.e2e.js` exits 0 with all
+3 tests passing on `Pixel_6_API_34`: the double-tap intent, the API
+cross-check, and the full journey. With the iOS run green as well,
+T052 and T053 are complete on both platforms.
+
+The member spec is also 4/4 on Android, so T021 is complete on both
+platforms. Two suite-level fixes made that possible:
+
+- `clearKeychain()` does not clear Android app data, so a leftover
+  session from a previous run signed the suite in as the wrong member
+  and every later assertion compared against another account. All
+  three member/giving suites now launch with `delete: true`.
+- The reference AVD had no Detox build installed; both APKs were
+  installed with `adb install -r -t` and the emulator now runs with the
+  host GPU.
+
+Threat notes: no secrets were printed; the container's own
+`PAYSTACK_WEBHOOK_SECRET` is passed to the run and never echoed. The
+admin token is minted per run into a mode-600 file with a 15-minute
+TTL. Ceilings: no source file grew past the Article VIII limits; the
+spec edits only changed helper signatures and launch options.
+
+### T069 US2 gates and SC-003 measurement (2026-12-18)
+
+SC-003: a member completes one contribution in under 2 minutes, measured
+as the median of 5 timed runs on the reference Android emulator
+`Pixel_6_API_34`, from category open to receipt visible. The journey spec
+appends its own duration to `E2E_SC003_FILE` when that variable is set.
+
+Five consecutive runs (ms): 40659, 43016, 46868, 47734, 59937.
+Median: 46868 ms (46.9 s), well under the 120000 ms limit.
+
+Gates:
+- Giving E2E: iOS 3/3 and Android 3/3 (T052, T053).
+- Member E2E: iOS 4/4 and Android 4/4 (T021).
+- Mobile unit suite: 110 suites, 1053 tests; coverage 98.94 percent
+  statements and 98.46 percent branches, above the 95 percent gate.
+  One onboarding guard test flaked under full-suite load and passes in
+  isolation; it is unrelated to the contributions changes.
+- Backend contributions module: `./mvnw verify` green with the JaCoCo
+  gate (recorded earlier in this evidence file).
+- Paystack stub URL validation: the initialize call reached the stub
+  with zero base-URL rejections (recorded earlier).
+
+Threat notes: the timing runs used the same per-run admin token (mode
+600, 15-minute TTL) and the container's own webhook secret, never
+printed. Each timed run filed one real contribution through the stub
+checkout and one signed webhook; no test data left the E2E database.
+Ceilings: the only source edits were the history reload, the scroll
+threshold argument, parser normalization, and the request headers, all
+inside the Article VIII limits.

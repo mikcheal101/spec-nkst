@@ -216,3 +216,24 @@ password change with an active session.
 - Scrolling into view can mask a layout defect. The visibility assertion still
   requires the control on screen, and the API cross-checks still validate
   state.
+
+### Final iOS counts after the fixes (2026-12-17)
+
+Command (from `src/mobile`, dev Metro with the E2E bridge origin):
+`npx detox test -c ios.sim.debug --reuse --config e2e/jest.config.js e2e/member-core.e2e.js e2e/member-profile-api.e2e.js`
+
+Result: 8 tests, 8 passed, 0 failed (T021 4/4, T022 4/4).
+
+- The announcements case passes after two fixes: the mobile app now routes
+  `/api/v1/announcements*` to a dedicated announcement origin
+  (`src/mobile/src/api/originRouting.ts`, `config.ts`), and the
+  announcement-service list read admits member accounts
+  (`@perm.has(..., 'VIEW') or @perm.isMember(...)`). Count and write gates
+  are unchanged.
+- The profile update and the photo upload pass after the profile form uses
+  `keyboardDismissMode="on-drag"`, the specs rewind the form before every
+  search, and the photo upload appends a bytes part that Expo's multipart
+  encoder accepts (the old `{uri}` part was rejected; the wait could not see
+  the failure because the fixture member already had a photo).
+- T021 stays open: the task requires iOS and Android, and the Android run is
+  still pending.

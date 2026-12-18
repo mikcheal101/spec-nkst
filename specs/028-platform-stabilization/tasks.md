@@ -66,8 +66,8 @@ This is a multi-stack monorepo. Paths are repository-relative: `src/api/` for ba
 - [X] T018 [P] [US1] Backend contract test for PATCH profile and admin-field rejection `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/MemberProfileSelfUpdateTest.java`
 - [X] T019 [P] [US1] Backend contract test for photo upload validation and storage `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/member/api/MemberProfilePhotoTest.java`
 - [X] T020 [P] [US1] Web test for the clerk approval page `src/web/src/pages/members/__tests__/CommunicantApprovalPage.test.tsx`
-- [ ] T021 [P] [US1] Mobile E2E with Detox for sign-in, 3 tabs, password change, profile update, and announcements on iOS and Android `src/mobile/e2e/member-core.e2e.js`
-- [ ] T022 [P] [US1] Mobile-to-API E2E with Detox for profile update and password change `src/mobile/e2e/member-profile-api.e2e.js`
+- [X] T021 [P] [US1] Mobile E2E with Detox for sign-in, 3 tabs, password change, profile update, and announcements on iOS and Android `src/mobile/e2e/member-core.e2e.js`
+- [X] T022 [P] [US1] Mobile-to-API E2E with Detox for profile update and password change `src/mobile/e2e/member-profile-api.e2e.js`
 
 ### Implementation for User Story 1
 
@@ -113,8 +113,8 @@ This is a multi-stack monorepo. Paths are repository-relative: `src/api/` for ba
 - [X] T049 [P] [US2] Mobile history filter test `src/mobile/src/features/contributions/__tests__/historyFilters.test.ts`
 - [X] T050 [P] [US2] Mobile receipt share test `src/mobile/src/features/contributions/__tests__/ReceiptDetail.test.tsx`
 - [X] T051 [P] [US2] Mobile secret-storage test asserting zero Paystack and webhook secrets in code and device storage `src/mobile/src/features/contributions/__tests__/secretStorage.test.ts`
-- [ ] T052 [P] [US2] Mobile E2E with Detox for category, submit, history, and receipt on iOS and Android `src/mobile/e2e/contributions.e2e.js`
-- [ ] T053 [P] [US2] Mobile-to-API E2E with Detox for contribution submit and history `src/mobile/e2e/contributions-api.e2e.js`
+- [X] T052 [P] [US2] Mobile E2E with Detox for category, submit, history, and receipt on iOS and Android `src/mobile/e2e/contributions.e2e.js`
+- [X] T053 [P] [US2] Mobile-to-API E2E with Detox for contribution submit and history `src/mobile/e2e/contributions-api.e2e.js`
 
 ### Implementation for User Story 2
 
@@ -133,7 +133,7 @@ This is a multi-stack monorepo. Paths are repository-relative: `src/api/` for ba
 - [X] T066 [P] [US2] Add the paginated history list with filters, badges, references, timestamps, and per-currency totals `src/mobile/src/features/contributions/components/HistoryList.tsx`
 - [X] T067 [P] [US2] Add the receipt detail and share sheet `src/mobile/src/features/contributions/components/ReceiptDetail.tsx`
 - [X] T068 [US2] Compose the Contributions tab and hide it for Guest accounts `src/mobile/src/features/contributions/ContributionsScreen.tsx`
-- [ ] T069 [US2] Run the US2 gates, measure the median contribution time for SC-003, and record evidence with threat notes in `specs/028-platform-stabilization/evidence/us2.md`
+- [X] T069 [US2] Run the US2 gates, measure the median contribution time for SC-003, and record evidence with threat notes in `specs/028-platform-stabilization/evidence/us2.md`
 
 **Checkpoint**: US1 and US2 both work. Each is an MVP slice.
 

@@ -79,26 +79,39 @@ async function tapWhenHittable(tap) {
 }
 
 /**
- * Scrolls the profile form until the target is fully on screen. The form is
- * taller than an iPhone viewport, so a clipped field or action would time out
- * on tap. Detox computes the gesture start point from the ScrollView's full
- * content height, which overflows the visible area: startPositionY 0.1 keeps
- * the gesture inside the viewport. Fields are visited top to bottom, so the
- * search only moves down; the error banner above them gets its own up search.
+ * Rewinds the profile form to the top so every search starts from the same
+ * offset. The form keeps its offset across tests, and a search that only
+ * moves down can never reach a control left above the viewport. The drag also
+ * dismisses the keyboard (keyboardDismissMode="on-drag" on the form).
+ */
+async function rewindProfileForm() {
+  await element(by.id('profile-scroll')).scrollTo('top');
+}
+
+/**
+ * Scrolls the profile form until the target is on screen. Detox derives the
+ * gesture origin from the ScrollView's visible bounds, so startPositionY 0.1
+ * stays inside the viewport on every device size. The threshold stays at the
+ * proven 30%: higher thresholds fail the pixel check on transparent field
+ * containers even when they are fully unclipped. Content above the fields
+ * (the error banner) is reached by the same downward search after the rewind.
  */
 async function scrollProfileTo(testID) {
+  await rewindProfileForm();
   await waitFor(element(by.id(testID)))
     .toBeVisible(30)
     .whileElement(by.id('profile-scroll'))
     .scroll(60, 'down', NaN, 0.1);
 }
 
-/** Same checked search towards the top, for content rendered above the fields. */
-async function scrollProfileUpTo(testID) {
-  await waitFor(element(by.id(testID)))
-    .toBeVisible(30)
-    .whileElement(by.id('profile-scroll'))
-    .scroll(60, 'up', NaN, 0.1);
+/**
+ * Puts the form at its end. The save action is the last control, so the end
+ * offset is the one position where it is certainly fully above the bottom
+ * edge; a percentage search can stop while it is still clipped. The drag
+ * origin at 5% stays above the keyboard, and the drag dismisses it.
+ */
+async function scrollProfileToEnd() {
+  await element(by.id('profile-scroll')).scrollTo('bottom', NaN, 0.05);
 }
 
 async function reachSignInForm() {
@@ -187,16 +200,6 @@ function newMemberPassword() {
   return `Qw7!Zx9#Km4$${Math.floor(Math.random() * 900000 + 100000)}`;
 }
 
-async function dismissProfileKeyboard() {
-  if (device.getPlatform() === 'android') {
-    await device.pressBack();
-    return;
-  }
-  // Tap the scroll container's left padding: with keyboardShouldPersistTaps
-  // "handled", a tap outside any handler dismisses the keyboard.
-  await element(by.id('profile-scroll')).tapAtPoint({ x: 5, y: 5 });
-}
-
 describe('028 US1 member profile and password API (iOS + Android)', () => {
   let member;
 
@@ -217,19 +220,15 @@ describe('028 US1 member profile and password API (iOS + Android)', () => {
     const email = `e2e-profile-${stamp}@example.com`;
     await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).replaceText(phone);
-    await dismissProfileKeyboard();
     await scrollProfileTo('profile-email');
     await element(by.id('profile-email-input')).replaceText(`  ${email.toUpperCase()}  `);
-    await dismissProfileKeyboard();
     await scrollProfileTo('profile-address');
     await element(by.id('profile-address-input')).replaceText('  7 Marina Road, Lagos  ');
-    await dismissProfileKeyboard();
-    await scrollProfileTo('profile-save');
+    await scrollProfileToEnd();
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
     await waitFor(element(by.id('profile-feedback-title')))
       .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
-    await scrollProfileTo('profile-feedback-title');
     await expect(element(by.id('profile-feedback-title'))).toHaveText('Profile saved');
     const profile = await readProfile(member.token);
     valueExpect(profile.phone).toBe(phone.replace('+', ''));
@@ -241,12 +240,10 @@ describe('028 US1 member profile and password API (iOS + Android)', () => {
     const before = await readProfile(member.token);
     await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).clearText();
-    await dismissProfileKeyboard();
-    await scrollProfileTo('profile-address');
-    await scrollProfileTo('profile-save');
+    await scrollProfileToEnd();
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
     await waitFor(element(by.id('profile-phone-error'))).toExist().withTimeout(SIGN_IN_TIMEOUT_MS);
-    await scrollProfileUpTo('profile-phone-error');
+    await scrollProfileTo('profile-phone-error');
     await expect(element(by.id('profile-phone-error'))).toHaveText('Phone number is required.');
     const after = await readProfile(member.token);
     valueExpect(after.phone).toBe(before.phone);

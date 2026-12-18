@@ -61,6 +61,10 @@ const fixture = require('./support/standardMemberFixture');
 
 const NETWORK_TIMEOUT_MS = 20000;
 const SIGN_IN_TIMEOUT_MS = 15000;
+// The photo upload reads the stub asset from Metro and can take ~30 s on a
+// loaded simulator; each attempt polls the API and the deadline bounds them.
+const PHOTO_ATTEMPT_TIMEOUT_MS = 25000;
+const PHOTO_UPLOAD_TIMEOUT_MS = 60000;
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:82';
 const ANNOUNCEMENT_BASE_URL =
   process.env.ANNOUNCEMENT_BASE_URL || API_BASE_URL.replace(':82', ':83');
@@ -97,18 +101,38 @@ async function tapWhenHittable(tap) {
 }
 
 /**
- * Scrolls the profile form until the target is on screen before it is tapped.
- * The form is taller than an iPhone viewport, so a clipped field or action
- * would otherwise make its tap wait and time out. Detox computes the gesture
- * start point from the ScrollView's full content height, which overflows the
- * visible area: startPositionY 0.1 keeps the gesture inside the viewport.
- * Fields are visited top to bottom, so the search only moves down.
+ * Rewinds the profile form to the top so every search starts from the same
+ * offset. The form keeps its offset across tests, and a search that only
+ * moves down can never reach a control left above the viewport. The drag also
+ * dismisses the keyboard (keyboardDismissMode="on-drag" on the form).
+ */
+async function rewindProfileForm() {
+  await element(by.id('profile-scroll')).scrollTo('top');
+}
+
+/**
+ * Scrolls the profile form until the target is on screen. Detox derives the
+ * gesture origin from the ScrollView's visible bounds, so startPositionY 0.1
+ * stays inside the viewport on every device size. The threshold stays at the
+ * proven 30%: higher thresholds fail the pixel check on transparent field
+ * containers even when they are fully unclipped.
  */
 async function scrollProfileTo(testID) {
+  await rewindProfileForm();
   await waitFor(element(by.id(testID)))
     .toBeVisible(30)
     .whileElement(by.id('profile-scroll'))
     .scroll(60, 'down', NaN, 0.1);
+}
+
+/**
+ * Puts the form at its end. The save action is the last control, so the end
+ * offset is the one position where it is certainly fully above the bottom
+ * edge; a percentage search can stop while it is still clipped. The drag
+ * origin at 5% stays above the keyboard, and the drag dismisses it.
+ */
+async function scrollProfileToEnd() {
+  await element(by.id('profile-scroll')).scrollTo('bottom', NaN, 0.05);
 }
 
 /** Scrolls the announcements feed until the target row content is on screen. */
@@ -190,28 +214,45 @@ async function readProfile(token) {
   return json;
 }
 
-/** Bounded poll: the photo upload is async and has no success testID. */
-async function waitForPhotoId(token) {
-  const deadline = Date.now() + NETWORK_TIMEOUT_MS;
+/**
+ * Bounded poll for the stored photo to change. The fixture member already has
+ * a photo from onboarding, so waiting for a non-null id would return before
+ * this upload lands; the previous id keeps the wait bound to this test.
+ */
+async function waitForPhotoId(token, previousPhotoId, deadline) {
   for (;;) {
     const profile = await readProfile(token);
-    if (profile.photoId !== null && profile.photoId !== undefined) return profile.photoId;
+    const stored = profile.photoId;
+    if (stored !== null && stored !== undefined && stored !== previousPhotoId) return stored;
     if (Date.now() >= deadline) throw new Error('the profile photo was not stored before the deadline');
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
 }
 
 /**
- * Dismisses the keyboard so it cannot cover the next field or action. On iOS,
- * tapping the scroll container's left padding dismisses it because the
- * ScrollView uses keyboardShouldPersistTaps="handled".
+ * Uploads the picked photo until the stored id changes and the error line is
+ * gone. A pick owns one idempotency key, so a retry replays the first photo
+ * instead of filing a duplicate; the deadline bounds the retries. The dev
+ * bundle reads the stub asset from Metro, so one upload can take ~30 s.
  */
-async function dismissProfileKeyboard() {
-  if (device.getPlatform() === 'android') {
-    await device.pressBack();
-    return;
+async function uploadPhotoUntilStored(token, previousPhotoId) {
+  const deadline = Date.now() + PHOTO_UPLOAD_TIMEOUT_MS;
+  for (;;) {
+    await tapWhenHittable(() => element(by.id('profile-photo-upload')).tap());
+    try {
+      const photoId = await waitForPhotoId(
+        token,
+        previousPhotoId,
+        Math.min(Date.now() + PHOTO_ATTEMPT_TIMEOUT_MS, deadline),
+      );
+      await waitFor(element(by.id('profile-photo-error')))
+        .not.toBeVisible()
+        .withTimeout(5000);
+      return photoId;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+    }
   }
-  await element(by.id('profile-scroll')).tapAtPoint({ x: 5, y: 5 });
 }
 
 describe('028 US1 member core (iOS + Android)', () => {
@@ -222,7 +263,9 @@ describe('028 US1 member core (iOS + Android)', () => {
     member = await fixture.provisionStandardMember('Core');
     announcement = await createAnnouncement();
     await device.clearKeychain();
-    await device.launchApp({ newInstance: true });
+    // Android keeps the session in app data that clearKeychain does not
+    // touch; deleting the app guarantees the suite starts signed out.
+    await device.launchApp({ newInstance: true, delete: true });
   });
 
   it('signs in and shows exactly the 3 member tabs', async () => {
@@ -260,19 +303,15 @@ describe('028 US1 member core (iOS + Android)', () => {
     const email = `e2e-core-${stamp}@example.com`;
     await scrollProfileTo('profile-phone');
     await element(by.id('profile-phone-input')).replaceText(phone);
-    await dismissProfileKeyboard();
     await scrollProfileTo('profile-email');
     await element(by.id('profile-email-input')).replaceText(email.toUpperCase());
-    await dismissProfileKeyboard();
     await scrollProfileTo('profile-address');
     await element(by.id('profile-address-input')).replaceText('12 Adeola Odeku Street, Lagos');
-    await dismissProfileKeyboard();
-    await scrollProfileTo('profile-save');
+    await scrollProfileToEnd();
     await tapWhenHittable(() => element(by.id('profile-save')).tap());
     await waitFor(element(by.id('profile-feedback-title')))
       .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
-    await scrollProfileTo('profile-feedback-title');
     await expect(element(by.id('profile-feedback-title'))).toHaveText('Profile saved');
     const profile = await readProfile(member.token);
     valueExpect(profile.phone).toBe(phone.replace('+', ''));
@@ -286,13 +325,17 @@ describe('028 US1 member core (iOS + Android)', () => {
       .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
     await scrollProfileTo('profile-photo-pick');
+    const before = await readProfile(member.token);
     await tapWhenHittable(() => element(by.id('profile-photo-pick')).tap());
+    // The stub pick is local: the placeholder swaps for the preview in the
+    // same commit that enables the upload action, so both waits are strict.
     await waitFor(element(by.id('profile-photo-preview')))
       .toBeVisible()
       .withTimeout(SIGN_IN_TIMEOUT_MS);
-    await tapWhenHittable(() => element(by.id('profile-photo-upload')).tap());
-    const photoId = await waitForPhotoId(member.token);
-    valueExpect(photoId).toBeGreaterThan(0);
-    await expect(element(by.id('profile-photo-error'))).not.toBeVisible();
+    await waitFor(element(by.id('profile-photo-placeholder')))
+      .not.toBeVisible()
+      .withTimeout(SIGN_IN_TIMEOUT_MS);
+    const photoId = await uploadPhotoUntilStored(member.token, before.photoId);
+    valueExpect(photoId).not.toBe(before.photoId);
   });
 });

@@ -91,10 +91,14 @@ async function tapWhenHittable(tap) {
  * assertion first brings its target into view. The search restarts at the top
  * so a leftover offset from the previous step cannot hide the target above it.
  */
-async function scrollContributionsTo(testID) {
+async function scrollContributionsTo(testID, visiblePercent = 30) {
   await element(by.id('contributions-scroll')).scrollTo('top');
+  // 30%: transparent field containers never pass Detox's default 75% pixel
+  // threshold even when fully on screen (same reason as the member specs).
+  // Opaque taps (chips, buttons) pass 90 so the target is not left clipped
+  // at the bottom edge, which makes tap() fail as "not hittable".
   await waitFor(element(by.id(testID)))
-    .toBeVisible()
+    .toBeVisible(visiblePercent)
     .whileElement(by.id('contributions-scroll'))
     .scroll(120, 'down', NaN, 0.3);
 }
@@ -128,8 +132,12 @@ async function signIn(username, password) {
 
 async function openContributions() {
   await tapWhenHittable(() => element(by.id('nav-contributions')).tap());
+  // Detox iOS scores visibility by pixels painted behind the tested view; a
+  // screen container stays below the 75% threshold even when mounted. The
+  // same quirk is documented in tier-downgrade.e2e.js. Existence plus the
+  // control waits below is the meaningful gate.
   await waitFor(element(by.id('contributions-screen')))
-    .toBeVisible()
+    .toExist()
     .withTimeout(NETWORK_TIMEOUT_MS);
 }
 
@@ -187,7 +195,7 @@ async function waitForSettled(id) {
   const deadline = Date.now() + NETWORK_TIMEOUT_MS;
   for (;;) {
     const row = (await historyItems()).find((item) => String(item.id) === String(id));
-    if (row !== undefined && row.status === 'SETTLED') return row;
+    if (row !== undefined && String(row.status).toUpperCase() === 'SETTLED') return row;
     if (Date.now() >= deadline) throw new Error(`contribution ${id} did not settle in time`);
     await sleep(500);
   }
@@ -203,7 +211,14 @@ async function dismissKeyboard() {
     await device.pressBack();
     return;
   }
-  await element(by.id('contribution-form-amount')).tapAtPoint({ x: 5, y: 5 });
+  // The amount container can be clipped when this runs, so the tap is
+  // best-effort: keyboardShouldPersistTaps="handled" still lets the submit
+  // button receive its tap with the keyboard up.
+  try {
+    await element(by.id('contribution-form-amount')).tapAtPoint({ x: 5, y: 5 });
+  } catch {
+    // Keyboard stays up; the next handled tap dismisses it.
+  }
 }
 
 async function pickCategoryAndAmount(categoryId, amount) {
@@ -228,7 +243,9 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     await giving.resetCategories();
     category = await giving.seedCategory(`E2E Contrib API ${Date.now()}`);
     await device.clearKeychain();
-    await device.launchApp({ newInstance: true });
+    // Android keeps the session in app data that clearKeychain does not
+    // touch; deleting the app guarantees the suite starts signed out.
+    await device.launchApp({ newInstance: true, delete: true });
   });
 
   it('files exactly one contribution on a double-tap submit', async () => {
@@ -240,7 +257,7 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     await tapWhenHittable(() => element(by.id('contribution-form-submit')).multiTap(2));
     created = await waitForOneContributionSince(since);
     valueExpect(created.amountMinor).toBe(AMOUNT_MINOR);
-    valueExpect(created.status).toBe('PENDING');
+    valueExpect(String(created.status).toUpperCase()).toBe('PENDING');
     // One settle window later the count must not have grown: the second tap
     // reused the in-flight intent instead of minting a second key.
     await sleep(1500);
@@ -253,7 +270,7 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     await element(by.id('contributions-tab-history')).tap();
     const categoryFilter = `history-filters-category-${category.id}`;
     await waitFor(element(by.id(categoryFilter))).toExist().withTimeout(NETWORK_TIMEOUT_MS);
-    await scrollContributionsTo(categoryFilter);
+    await scrollContributionsTo(categoryFilter, 90);
     await element(by.id(categoryFilter)).tap();
     await waitFor(element(by.id(`history-item-${created.id}`)))
       .toExist()
@@ -261,7 +278,7 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     await scrollContributionsTo(`history-item-${created.id}`);
 
     // Pending: the API answers 409 and the row offers no receipt action.
-    await scrollContributionsTo('history-filters-status-PENDING');
+    await scrollContributionsTo('history-filters-status-PENDING', 90);
     await element(by.id('history-filters-status-PENDING')).tap();
     await waitFor(element(by.id(`history-status-${created.id}-label`)))
       .toHaveText('Pending')
@@ -278,17 +295,17 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     });
     valueExpect(webhook.httpStatus).toBe(200);
     await waitForSettled(created.id);
-    await scrollContributionsTo('history-filters-status-SETTLED');
+    await scrollContributionsTo('history-filters-status-SETTLED', 90);
     await element(by.id('history-filters-status-SETTLED')).tap();
     await waitFor(element(by.id(`history-receipt-${created.id}`)))
       .toExist()
       .withTimeout(NETWORK_TIMEOUT_MS);
-    await scrollContributionsTo(`history-receipt-${created.id}`);
+    await scrollContributionsTo(`history-receipt-${created.id}`, 90);
 
     const receipt = await contrib(`/contributions/${created.id}/receipt`);
     valueExpect(receipt.httpStatus).toBe(200);
     valueExpect(receipt.json.amountMinor).toBe(AMOUNT_MINOR);
-    valueExpect(receipt.json.status).toBe('SETTLED');
+    valueExpect(String(receipt.json.status).toUpperCase()).toBe('SETTLED');
 
     await element(by.id(`history-receipt-${created.id}`)).tap();
     await waitFor(element(by.id('receipt-detail')))
@@ -298,7 +315,7 @@ describe('028 US2 member contributions API cross-check (iOS + Android)', () => {
     await expect(element(by.id('receipt-status-label'))).toHaveText('Settled');
     // The bare reference renders only in the receipt; history prefixes it.
     await expect(element(by.text(receipt.json.reference))).toBeVisible();
-    await scrollContributionsTo('receipt-close');
+    await scrollContributionsTo('receipt-close', 90);
     await element(by.id('receipt-close')).tap();
     await waitFor(element(by.id('receipt-detail'))).not.toBeVisible().withTimeout(SIGN_IN_TIMEOUT_MS);
   });

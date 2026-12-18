@@ -24,7 +24,7 @@ configs:
       #!/bin/bash
       # The MySQL image has already created MYSQL_DATABASE and MYSQL_USER (the
       # migration identity) when this runs. Create the runtime identity, keep
-      # it SELECT-only at the schema level (Flyway adds the append grants),
+      # it SELECT-only at the schema level (the migration tool adds the append grants),
       # and give the migration identity the grant option and role creation
       # V2/V5 need. Credentials come from the environment only.
       #
@@ -336,12 +336,12 @@ services:
       SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-TEST-ONLY-changeit}
       SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-TEST-ONLY-changeit}
       SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
-      # Runtime identity: reads and appends only. Flyway DDL runs as the
+      # Runtime identity: reads and appends only. Schema DDL runs as the
       # migration identity, which the audit-db init provisions.
       SPRING_DATASOURCE_USERNAME: audit_app
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
-      SPRING_FLYWAY_USER: audit_migrator
-      SPRING_FLYWAY_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_USER: audit_migrator
+      SPRING_LIQUIBASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/86' || exit 1"]
@@ -484,7 +484,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
       MYSQL_DATABASE: church_audit_ledger_db
-      # Migration identity: owns Flyway DDL and the V2/V5 role grants.
+      # Migration identity: owns schema DDL and the V2/V5 role grants.
       MYSQL_USER: audit_migrator
       MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
     ports:

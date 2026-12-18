@@ -92,8 +92,18 @@ spec:
                 secretKeyRef:
                   name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
                   key: AUDIT_DB_PASSWORD
+            # Liquibase needs the migration identity: the runtime user has no
+            # DDL grant, and SPRING_LIQUIBASE_PASSWORD has no default in the app
+            # config.
+            - name: SPRING_LIQUIBASE_USER
+              value: {{ .Values.auditDb.migratorUsername | quote }}
+            - name: SPRING_LIQUIBASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
+                  key: AUDIT_DB_MIGRATOR_PASSWORD
           # Actuator health probes are the only unauthenticated paths. Startup
-          # fails fast when the datasource is unreachable (Flyway plus Hibernate
+          # fails fast when the datasource is unreachable (Liquibase plus Hibernate
           # schema validation), so an unready pod never enters the endpoints.
           startupProbe:
             httpGet:

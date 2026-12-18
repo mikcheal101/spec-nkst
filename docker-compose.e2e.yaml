@@ -108,7 +108,7 @@ services:
   # Ledger stack for the E2E shape. The base file already defines both
   # services; these entries keep the E2E wiring explicit: the ledger waits for
   # the audit database and Kafka, reads through the runtime identity, and runs
-  # Flyway as the migration identity.
+  # schema migrations as the migration identity.
   audit-ledger-service:
     depends_on:
       audit-db:
@@ -120,8 +120,8 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
       SPRING_DATASOURCE_USERNAME: audit_app
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
-      SPRING_FLYWAY_USER: audit_migrator
-      SPRING_FLYWAY_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_USER: audit_migrator
+      SPRING_LIQUIBASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
 
   audit-db:

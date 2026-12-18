@@ -129,4 +129,4 @@ data:
   # never rendered here: it comes from the ExternalSecret.
   SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" $auditDbHost .Values.auditDb.port .Values.auditDb.database $sslParams | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.auditDb.username | quote }}
-  SPRING_FLYWAY_ENABLED: "true"
+  SPRING_LIQUIBASE_ENABLED: "true"

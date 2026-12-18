@@ -17,8 +17,17 @@ spec:
     - Egress
   ingress:
     # The edge is the only caller: the portal audit view and the internal
-    # append path both arrive through the gateway. No workload in this
-    # namespace, and no monitoring scraper, may open a connection directly.
+    # append path both arrive through the gateway. The web tier is the portal
+    # edge proxy, so it is the one in-namespace caller allowed. No other
+    # workload, and no monitoring scraper, may open a connection directly.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "church-platform.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: web
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auditLedger.port }}
     - from:
         - namespaceSelector:
             matchLabels:

@@ -1,6 +1,7 @@
 {{- $ns := include "church-platform.namespace" . -}}
 {{- $authHost := printf "%s.%s.svc.cluster.local" (include "church-platform.authServiceName" .) $ns -}}
 {{- $apiHost := printf "%s.%s.svc.cluster.local" (include "church-platform.apiServiceName" .) $ns -}}
+{{- $auditHost := printf "%s-audit-ledger.%s.svc.cluster.local" (include "church-platform.fullname" .) $ns -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -33,6 +34,10 @@ data:
 
     upstream api_service {
         server {{ $apiHost }}:{{ .Values.workloads.apiService.port }};
+    }
+
+    upstream audit_ledger_service {
+        server {{ $auditHost }}:{{ .Values.workloads.auditLedger.port }};
     }
 
     server {
@@ -118,6 +123,18 @@ data:
         location /api/v1/announcements {
             default_type application/json;
             return 503 '{"error":"announcement service is not part of this release"}';
+        }
+
+        # The ledger is the canonical portal audit read path. It serves
+        # /audit, so strip the /api/v1 gateway prefix. The longer
+        # /api/v1/audit-logs prefix below keeps going to auth.
+        location /api/v1/audit {
+            proxy_pass http://audit_ledger_service/audit;
+            proxy_set_header Host {{ "$host" }};
+            proxy_set_header X-Real-IP {{ "$remote_addr" }};
+            proxy_set_header X-Forwarded-For {{ "$proxy_add_x_forwarded_for" }};
+            proxy_set_header X-Forwarded-Proto {{ "$forwarded_proto" }};
+            proxy_set_header {{ .Values.config.correlationIdHeader }} {{ "$http_x_correlation_id" }};
         }
 
         location /api/ {

@@ -280,7 +280,9 @@ workloads:
     podAnnotations: {}
   auditLedger:
     replicas: 2
-    port: 86
+    # Unprivileged port: the pod runs as non-root with all capabilities
+    # dropped, so it cannot bind below 1024 in Kubernetes.
+    port: 8086
     resources:
       requests:
         cpu: 250m
@@ -313,8 +315,12 @@ auditDb:
   port: 3311
   database: church_audit_ledger_db
   username: audit_app
-  # External secret-manager path. Never a secret value.
+  # Migration identity used only by Liquibase at startup; it owns DDL, the
+  # runtime user does not.
+  migratorUsername: audit_migrator
+  # External secret-manager paths. Never secret values.
   passwordRef: church/audit/db/password
+  migratorPasswordRef: church/audit/db/migrator-password
 
 mysql:
   enabled: true

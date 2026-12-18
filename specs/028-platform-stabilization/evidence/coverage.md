@@ -1,6 +1,7 @@
 # Coverage and Gate Evidence (T131)
 
-Date: 2026-12-17
+Date: 2026-12-18 (final refresh after the PR-review fixes and the
+Flyway-to-Liquibase conversion)
 Scope: final branch coverage for every required layer, measured after the last
 028 code change. Coverage was never skipped or disabled for these runs.
 
@@ -8,23 +9,23 @@ Scope: final branch coverage for every required layer, measured after the last
 
 | Layer | Test command | Tests | Branch coverage | Gate result |
 |---|---|---|---|---|
-| api-service | `./mvnw verify` (T122) | 2398 | JaCoCo module gate | MET |
-| auth | `./mvnw verify` | 732 | JaCoCo module gate | MET |
-| announcement | `./mvnw verify` | 207 | JaCoCo gate on 3 classes | MET |
-| contributions-service | `../api-service/mvnw -f pom.xml verify` | 650 | 946/980 = 96.53% | MET |
-| audit-ledger-service | `../api-service/mvnw -f pom.xml verify` (T124) | 636 | 852/878 = 97.0% | MET |
-| web | `npx vitest run --coverage` | 2433 | 4941/5096 = 96.95% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1027 | 98.39% | MET (min 95) |
+| api-service | `./mvnw verify` | 2403 | JaCoCo module gate | MET |
+| auth | `./mvnw verify` | 742 | JaCoCo module gate | MET |
+| announcement | `./mvnw verify` | 221 | JaCoCo gate on 3 classes | MET |
+| contributions-service | `../api-service/mvnw -f pom.xml verify` | 661 | JaCoCo gate | MET |
+| audit-ledger-service | `mvn -B verify` | 637 | 95% instruction/branch checks | MET |
+| web | `npx vitest run --coverage` | 2451 | 96.72% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1078 | 98.24% | MET (min 95) |
 
-Web also reports statements 98.42%, functions 98.56%, lines 98.86%.
-Mobile also reports statements 98.92%, functions 98.42%, lines 99.36%.
+Web also reports statements 98.31%, functions 98.57%, lines 98.86%.
+Mobile also reports statements 98.84%, functions 98.35%, lines 99.35%.
 
 ## Notes and residual risks
 
 - The announcement JaCoCo `check` covers `AnnouncementController`,
   `AnnouncementServiceImpl`, and `AnnouncementRepository` with 95% instruction
   and branch minimums, and it passes. The module-wide bundle is lower
-  (branches 338/432 = 78.24%, lines 583/687 = 84.86%); the uncovered code is
+  (branches 342/436 = 78.44%, lines 599/703 = 85.21%); the uncovered code is
   outside the configured gate. This is a gate-coverage note for the owner, not
   a failing gate.
 - The mobile and web suites are timing-sensitive under heavy parallel host

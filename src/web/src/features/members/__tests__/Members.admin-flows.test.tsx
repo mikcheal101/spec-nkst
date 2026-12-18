@@ -134,8 +134,11 @@ describe('Members admin flows and delete states', () => {
     await user.type(phoneInput, '5551234')
     const toggle = screen.getByRole('switch')
     await user.click(toggle)
-    const serialInput = document.querySelector('input[type="number"]')!
-    fireEvent.change(serialInput, { target: { value: '999' } })
+    fireEvent.change(document.getElementById('member-serial-number')!, { target: { value: '999' } })
+    fireEvent.change(document.getElementById('member-baptism-date')!, { target: { value: '2020-06-15' } })
+    fireEvent.change(document.getElementById('member-worship-center')!, { target: { value: 'Main Hall' } })
+    fireEvent.change(document.getElementById('member-bible-verse')!, { target: { value: 'John 3:16' } })
+    fireEvent.change(document.getElementById('member-baptised-by')!, { target: { value: 'Pastor James' } })
     await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })

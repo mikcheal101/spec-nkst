@@ -188,13 +188,17 @@ describe('Members creation validation and outcomes (submit)', () => {
     await user.type(fieldInput('members.phone'), '5551234')
     await user.click(screen.getByRole('switch'))
     fireEvent.change(document.querySelector('input[type="number"]')!, { target: { value: '999' } })
+    fireEvent.change(fieldInput('Date of Baptism'), { target: { value: '2020-06-15' } })
+    fireEvent.change(fieldInput('Worship Center'), { target: { value: 'Main Hall' } })
+    fireEvent.change(fieldInput('Bible Verse'), { target: { value: 'John 3:16' } })
+    fireEvent.change(fieldInput('Baptised By'), { target: { value: 'Pastor James' } })
     await selectChurch(user)
     submitForm()
     await waitFor(() => expect(mockCreateAsync).toHaveBeenCalled())
     expect(mockCreateAsync).toHaveBeenCalledWith(expect.objectContaining({ serialNumber: 999 }))
   })
 
-  it('creates a baptised member without a serial number', async () => {
+  it('blocks a baptised member without a serial number', async () => {
     mockCreateAsync.mockResolvedValueOnce(issuedResponse({ credentialStatus: 'PENDING', credential: null, userId: null }))
     const user = userEvent.setup()
     render(<Members />)
@@ -205,8 +209,8 @@ describe('Members creation validation and outcomes (submit)', () => {
     await user.click(screen.getByRole('switch'))
     await selectChurch(user)
     submitForm()
-    await waitFor(() => expect(mockCreateAsync).toHaveBeenCalled())
-    expect(mockCreateAsync).toHaveBeenCalledWith(expect.objectContaining({ serialNumber: null, dateOfBaptism: null }))
+    expect(await screen.findByText('Serial number is required.')).toBeInTheDocument()
+    expect(mockCreateAsync).not.toHaveBeenCalled()
   })
 
   it('issues credentials with one success notification and a dismissible reveal', async () => {

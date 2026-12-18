@@ -104,7 +104,7 @@ async function selectChurch(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Members permissions and admin messaging', () => {
-  it('submits baptised form without serial number', async () => {
+  it('blocks a baptised form without a serial number', async () => {
     const user = userEvent.setup()
     render(<Members />)
     await user.click(screen.getByText('members.addMember'))
@@ -128,7 +128,8 @@ describe('Members permissions and admin messaging', () => {
     await user.click(toggle)
     await selectChurch(user)
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => { expect(mockCreateAsync).toHaveBeenCalled() })
+    expect(await screen.findByText('Serial number is required.')).toBeInTheDocument()
+    expect(mockCreateAsync).not.toHaveBeenCalled()
   })
 
   it('admin dialog shows replace message when church already has admin', async () => {

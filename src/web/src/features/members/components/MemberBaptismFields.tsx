@@ -1,16 +1,74 @@
 import { PlusIcon } from '../../../components/icons'
-import type { MemberFormData } from '../types'
+import type { MemberFieldErrors, MemberFormData } from '../types'
 
 export interface BaptismFieldsProps {
   form: MemberFormData
   setForm: React.Dispatch<React.SetStateAction<MemberFormData>>
   t: (key: string) => string
+  fieldErrors?: MemberFieldErrors
+  clearFieldError?: (field: keyof MemberFormData) => void
 }
 
 const inputCls = 'w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input'
 
+interface BaptismFieldProps {
+  id: string
+  label: string
+  value: string
+  error?: string
+  type?: string
+  onChange: (value: string) => void
+}
+
+function BaptismField({ id, label, value, error, type, onChange }: BaptismFieldProps) {
+  return (
+    <div className="flex flex-col gap-1.5 mf-field">
+      <label className="text-sm font-medium text-ink mf-label" htmlFor={id}>{label} <span className="text-danger">*</span></label>
+      <input
+        id={id}
+        className={inputCls}
+        type={type}
+        value={value}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error && <p id={`${id}-error`} role="alert" className="text-xs font-medium text-danger">{error}</p>}
+    </div>
+  )
+}
+
+interface BaptismDetailsProps {
+  form: MemberFormData
+  fieldErrors: MemberFieldErrors
+  setField: (field: keyof MemberFormData, value: string) => void
+}
+
+function BaptismDetails({ form, fieldErrors, setField }: BaptismDetailsProps) {
+  return (
+    <div className="mt-4">
+      <h4 className="text-base font-semibold text-ink text-caption!">Baptism Details</h4>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <BaptismField id="member-serial-number" label="Serial Number" type="number" value={form.serialNumber} error={fieldErrors.serialNumber} onChange={(v) => setField('serialNumber', v)} />
+        <BaptismField id="member-baptism-date" label="Date of Baptism" type="date" value={form.dateOfBaptism} error={fieldErrors.dateOfBaptism} onChange={(v) => setField('dateOfBaptism', v)} />
+        <BaptismField id="member-worship-center" label="Worship Center" value={form.worshipCenter} error={fieldErrors.worshipCenter} onChange={(v) => setField('worshipCenter', v)} />
+        <BaptismField id="member-bible-verse" label="Bible Verse" value={form.bibleVerse} error={fieldErrors.bibleVerse} onChange={(v) => setField('bibleVerse', v)} />
+        <BaptismField id="member-baptised-by" label="Baptised By" value={form.baptisedBy} error={fieldErrors.baptisedBy} onChange={(v) => setField('baptisedBy', v)} />
+        <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
+          <label className="text-sm font-medium text-ink mf-label" htmlFor="member-remark">Remark</label>
+          <textarea id="member-remark" className={inputCls} rows={2} value={form.remark} onChange={(e) => setField('remark', e.target.value)} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Baptism toggle and conditional baptism-detail fields. */
-export function MemberBaptismFields({ form, setForm, t }: BaptismFieldsProps) {
+export function MemberBaptismFields({ form, setForm, t, fieldErrors = {}, clearFieldError }: BaptismFieldsProps) {
+  const setField = (field: keyof MemberFormData, value: string) => {
+    setForm({ ...form, [field]: value })
+    clearFieldError?.(field)
+  }
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
       <h4 className="text-base font-semibold text-ink"><PlusIcon size={14} /> Baptism</h4>
@@ -23,37 +81,7 @@ export function MemberBaptismFields({ form, setForm, t }: BaptismFieldsProps) {
           <span className="text-xs text-ink">{form.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
         </span>
       </label>
-      {form.isBaptised && (
-        <div className="mt-4">
-          <h4 className="text-base font-semibold text-ink text-caption!" >Baptism Details</h4>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 mf-field">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-serial-number">Serial Number <span className="text-danger">*</span></label>
-              <input id="member-serial-number" className={inputCls} type="number" value={form.serialNumber} onChange={(e) => setForm({ ...form, serialNumber: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5 mf-field">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-baptism-date">Date of Baptism <span className="text-danger">*</span></label>
-              <input id="member-baptism-date" className={inputCls} type="date" value={form.dateOfBaptism} onChange={(e) => setForm({ ...form, dateOfBaptism: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5 mf-field">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-worship-center">Worship Center <span className="text-danger">*</span></label>
-              <input id="member-worship-center" className={inputCls} value={form.worshipCenter} onChange={(e) => setForm({ ...form, worshipCenter: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5 mf-field">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-bible-verse">Bible Verse <span className="text-danger">*</span></label>
-              <input id="member-bible-verse" className={inputCls} value={form.bibleVerse} onChange={(e) => setForm({ ...form, bibleVerse: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5 mf-field">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-baptised-by">Baptised By <span className="text-danger">*</span></label>
-              <input id="member-baptised-by" className={inputCls} value={form.baptisedBy} onChange={(e) => setForm({ ...form, baptisedBy: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
-              <label className="text-sm font-medium text-ink mf-label" htmlFor="member-remark">Remark</label>
-              <textarea id="member-remark" className={inputCls} rows={2} value={form.remark} onChange={(e) => setForm({ ...form, remark: e.target.value })} />
-            </div>
-          </div>
-        </div>
-      )}
+      {form.isBaptised && <BaptismDetails form={form} fieldErrors={fieldErrors} setField={setField} />}
     </div>
   )
 }

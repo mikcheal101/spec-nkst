@@ -10,26 +10,16 @@ import {
 } from '../../../hooks/usePeople'
 import { useAllChurches } from '../../../hooks/useChurches'
 import type { Church, Person } from '../../../services/api'
+import type { MemberFieldErrors } from '../types'
 import { buildReadonlyModel, computeAge, type PersonReadonlyModel } from '../logic/personDetail'
+import {
+  buildPersonEditPayload, editFormFromPerson, emptyPersonEditForm,
+  validatePersonEdit, type PersonEditFormState,
+} from '../logic/personEdit'
+import { focusFirstInvalid } from '../logic/memberUtils'
 
 export type { PersonReadonlyModel } from '../logic/personDetail'
-
-export interface PersonEditFormState {
-  firstName: string
-  lastName: string
-  middleName: string
-  gender: string
-  emailAddress: string
-  tel: string
-  isBaptised: boolean
-  churchId: string
-  serialNumber: string
-  dateOfBaptism: string
-  worshipCenter: string
-  bibleVerse: string
-  baptisedBy: string
-  remark: string
-}
+export type { PersonEditFormState } from '../logic/personEdit'
 
 /** Data wiring, edit state, and handlers for the person detail view. Headless. */
 export function usePersonDetail() {
@@ -60,28 +50,35 @@ export function usePersonDetail() {
   const personResult = isDeacon ? personFromDeacon : isElder ? personFromElder : personFromMember
   const { data: person, isLoading } = personResult
 
+  // Every entity mutation is mounted on every route, so a route change never
+  // reuses a hook slot for a different hook and never carries mutation state.
+  const updatePersonMut = useUpdatePerson()
+  const updateDeaconMut = useUpdateDeacon()
+  const updateElderMut = useUpdateElder()
+  const deletePersonMut = useDeletePerson()
+  const deleteDeaconMut = useDeleteDeacon()
+  const deleteElderMut = useDeleteElder()
+  const makeChurchAdminMut = useMakeChurchAdmin()
+  const updateMut = isDeacon ? updateDeaconMut : isElder ? updateElderMut : updatePersonMut
+  const deleteMut = isDeacon ? deleteDeaconMut : isElder ? deleteElderMut : deletePersonMut
+
   const entityLabel = isDeacon ? 'Deacon' : isElder ? 'Elder' : 'Member'
   const kindLabel = isDeacon ? 'Deacons' : isElder ? 'Elders' : 'Members'
-
-  const updateMut = isDeacon ? useUpdateDeacon() : isElder ? useUpdateElder() : useUpdatePerson()
-  const deleteMut = isDeacon ? useDeleteDeacon() : isElder ? useDeleteElder() : useDeletePerson()
-  const makeChurchAdminMut = useMakeChurchAdmin()
 
   const { data: churchesData } = useAllChurches(200, !isReadOnlyDirectory && !isAccountDirectory)
   const churches: Church[] = churchesData?.content ?? []
 
   const [deleteTarget, setDeleteTarget] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
-  const [editForm, setEditForm] = useState<PersonEditFormState>({
-    firstName: '', lastName: '', middleName: '', gender: 'Male',
-    emailAddress: '', tel: '',
-    isBaptised: false, churchId: '',
-    serialNumber: '', dateOfBaptism: '', worshipCenter: '',
-    bibleVerse: '', baptisedBy: '', remark: '',
-  })
+  const [editErrors, setEditErrors] = useState<MemberFieldErrors>({})
+  const [editForm, setEditFormState] = useState<PersonEditFormState>(emptyPersonEditForm)
 
   const isSelf = user?.userId !== undefined && person?.userId !== undefined
     && String(person.userId) === String(user.userId)
+  const canEdit = hasPermission(['MEMBERS:UPDATE']) && !isSelf
+  const canDelete = hasPermission(['MEMBERS:DELETE']) && !isSelf
+  const canPromoteToAdmin = hasPermission(['CHURCHES:UPDATE']) && !isSelf
+    && !isDeacon && !isElder && !!editForm.churchId
   const baptised = person?.baptised ?? person?.isBaptised ?? false
   const initials = `${(person?.firstName || '')[0] || ''}${(person?.lastName || '')[0] || ''}`
   const fullName = person
@@ -95,47 +92,29 @@ export function usePersonDetail() {
   const churchName = church?.name
   const churchId = church?.id ?? null
 
+  function setEditForm(form: PersonEditFormState) {
+    setEditFormState(form)
+    if (Object.keys(editErrors).length) setEditErrors({})
+  }
+
   function openEdit() {
-    if (!person) return
-    const rec = person.baptismRecord
-    setEditForm({
-      firstName: person.firstName,
-      lastName: person.lastName,
-      middleName: person.middleName || '',
-      gender: person.gender || 'Male',
-      emailAddress: person.emailAddress || person.email || '',
-      tel: person.tel || person.phoneNumber || '',
-      isBaptised: person.baptised ?? person.isBaptised ?? false,
-      churchId: person.church?.id ? String(person.church.id) : '',
-      serialNumber: rec?.serialNumber ? String(rec.serialNumber) : '',
-      dateOfBaptism: rec?.dateOfBaptism || '',
-      worshipCenter: rec?.worshipCenter || '',
-      bibleVerse: rec?.bibleVerse || '',
-      baptisedBy: rec?.baptizedBy || '',
-      remark: rec?.remark || '',
-    })
+    if (!person || !canEdit) return
+    setEditFormState(editFormFromPerson(person))
+    setEditErrors({})
     setShowEdit(true)
   }
 
   async function handleEdit(e: FormEvent) {
     e.preventDefault()
-    if (!person) return
+    if (!person || !canEdit) return
+    const errors = validatePersonEdit(editForm)
+    if (Object.keys(errors).length) {
+      setEditErrors(errors)
+      focusFirstInvalid(errors)
+      return
+    }
     try {
-      const payload: Record<string, unknown> = {
-        firstName: editForm.firstName, lastName: editForm.lastName,
-        middleName: editForm.middleName || null,
-        gender: editForm.gender, isBaptised: editForm.isBaptised,
-        churchId: editForm.churchId ? Number(editForm.churchId) : null,
-      }
-      if (editForm.isBaptised) {
-        payload.serialNumber = editForm.serialNumber ? Number(editForm.serialNumber) : null
-        payload.dateOfBaptism = editForm.dateOfBaptism || null
-        payload.worshipCenter = editForm.worshipCenter || null
-        payload.bibleVerse = editForm.bibleVerse || null
-        payload.baptisedBy = editForm.baptisedBy || null
-        payload.remark = editForm.remark || null
-      }
-      await updateMut.mutateAsync({ id: String(person.id), data: payload as Partial<Person> })
+      await updateMut.mutateAsync({ id: String(person.id), data: buildPersonEditPayload(editForm) as Partial<Person> })
       toast.success(entityLabel + ' updated')
       setShowEdit(false)
     } catch (err) {
@@ -144,7 +123,7 @@ export function usePersonDetail() {
   }
 
   async function handleDelete() {
-    if (!person) return
+    if (!person || !canDelete) return
     try {
       await deleteMut.mutateAsync(String(person.id))
       toast.success(entityLabel + ' deleted')
@@ -156,7 +135,7 @@ export function usePersonDetail() {
   }
 
   async function handleMakeAdmin() {
-    if (!person) return
+    if (!person || !canPromoteToAdmin) return
     try {
       await makeChurchAdminMut.mutateAsync(String(person.id))
       toast.success('Member is now church admin')
@@ -189,13 +168,13 @@ export function usePersonDetail() {
     churches,
     deleteTarget, setDeleteTarget,
     showEdit, setShowEdit,
-    editForm, setEditForm,
+    editForm, setEditForm, editErrors,
     openEdit, handleEdit, handleDelete, handleMakeAdmin,
     updatePending: updateMut.isPending,
     deletePending: deleteMut.isPending,
     makeAdminPending: makeChurchAdminMut.isPending,
-    isSelf, baptised, initials, fullName, record, age,
+    isSelf, canEdit, canDelete, canPromoteToAdmin,
+    baptised, initials, fullName, record, age,
     contactEmail, contactPhone, churchName, churchId,
-    canPromoteToAdmin: !isDeacon && !isElder && !isSelf && !!editForm.churchId,
   }
 }

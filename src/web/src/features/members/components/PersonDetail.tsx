@@ -43,6 +43,8 @@ export default function PersonDetail() {
         contactPhone={detail.contactPhone}
         churchName={detail.churchName}
         churchId={detail.churchId}
+        canEdit={detail.canEdit}
+        canDelete={detail.canDelete}
         onGoBack={detail.goBack}
         onChurch={onChurch}
         onEdit={detail.openEdit}
@@ -65,6 +67,7 @@ export default function PersonDetail() {
           entityLabel={detail.entityLabel}
           editForm={detail.editForm}
           setEditForm={detail.setEditForm}
+          fieldErrors={detail.editErrors}
           churches={detail.churches}
           canPromoteToAdmin={detail.canPromoteToAdmin}
           updatePending={detail.updatePending}

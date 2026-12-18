@@ -14,6 +14,8 @@ export interface PersonDetailHeroProps {
   contactPhone?: string
   churchName?: string
   churchId: string | number | null
+  canEdit: boolean
+  canDelete: boolean
   onGoBack: () => void
   onChurch: (id: string | number) => void
   onEdit: () => void
@@ -56,12 +58,16 @@ export function PersonDetailHero(props: PersonDetailHeroProps) {
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs" onClick={props.onEdit}>
-                <EditIcon size={14} /> Edit
-              </button>
-              <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs text-danger!"  onClick={props.onDelete}>
-                <TrashIcon size={14} /> Delete
-              </button>
+              {props.canEdit && (
+                <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs" onClick={props.onEdit}>
+                  <EditIcon size={14} /> Edit
+                </button>
+              )}
+              {props.canDelete && (
+                <button className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 border-line-strong bg-transparent text-ink-secondary hover:border-ink-muted hover:bg-surface-muted px-3 py-1.5 text-xs text-danger!" onClick={props.onDelete}>
+                  <TrashIcon size={14} /> Delete
+                </button>
+              )}
             </div>
           </div>
         </div>

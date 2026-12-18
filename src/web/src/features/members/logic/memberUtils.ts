@@ -31,7 +31,39 @@ export function creationKindFromStatus(status: MemberCreateResponse['credentialS
   return status === 'FAILED' ? 'FAILED' : 'PENDING'
 }
 
-export interface CreateFormMessages {
+export interface BaptismFormMessages {
+  serialNumberRequired: string
+  dateOfBaptismRequired: string
+  worshipCenterRequired: string
+  bibleVerseRequired: string
+  baptisedByRequired: string
+}
+
+/** English fallbacks for the required baptism fields until translations land. */
+export const BAPTISM_REQUIRED_MESSAGES: BaptismFormMessages = {
+  serialNumberRequired: 'Serial number is required.',
+  dateOfBaptismRequired: 'Date of baptism is required.',
+  worshipCenterRequired: 'Worship center is required.',
+  bibleVerseRequired: 'Bible verse is required.',
+  baptisedByRequired: 'Baptised by is required.',
+}
+
+export type BaptismFields = Pick<MemberFormData,
+  'isBaptised' | 'serialNumber' | 'dateOfBaptism' | 'worshipCenter' | 'bibleVerse' | 'baptisedBy'>
+
+/** Required baptism details, checked only while the baptism switch is on. */
+export function validateBaptismFields(form: BaptismFields, msg: BaptismFormMessages): MemberFieldErrors {
+  const errors: MemberFieldErrors = {}
+  if (!form.isBaptised) return errors
+  if (!form.serialNumber.trim()) errors.serialNumber = msg.serialNumberRequired
+  if (!form.dateOfBaptism) errors.dateOfBaptism = msg.dateOfBaptismRequired
+  if (!form.worshipCenter.trim()) errors.worshipCenter = msg.worshipCenterRequired
+  if (!form.bibleVerse.trim()) errors.bibleVerse = msg.bibleVerseRequired
+  if (!form.baptisedBy.trim()) errors.baptisedBy = msg.baptisedByRequired
+  return errors
+}
+
+export interface CreateFormMessages extends BaptismFormMessages {
   firstNameRequired: string
   lastNameRequired: string
   phoneRequired: string
@@ -44,6 +76,7 @@ export function validateCreateForm(form: MemberFormData, msg: CreateFormMessages
   if (!form.lastName.trim()) errors.lastName = msg.lastNameRequired
   if (!form.tel.trim()) errors.tel = msg.phoneRequired
   if (!form.churchId) errors.churchId = msg.churchRequired
+  Object.assign(errors, validateBaptismFields(form, msg))
   return errors
 }
 

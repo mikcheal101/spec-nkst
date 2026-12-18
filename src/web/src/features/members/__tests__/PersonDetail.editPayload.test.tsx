@@ -83,7 +83,7 @@ describe('PersonDetail edit payloads', () => {
     expect(callArg.data.churchId).toBeNull()
   })
 
-  it('edit form submits with baptism on and empty serialNumber sends null', async () => {
+  it('blocks the edit when baptism is on and the serial number is empty, focusing the field', async () => {
     vi.mocked(usePerson).mockReturnValue({
       data: {
         ...defaultPersonData,
@@ -95,13 +95,12 @@ describe('PersonDetail edit payloads', () => {
     render(<PersonDetail />)
     await user.click(screen.getByText('Edit'))
     fireEvent.submit(document.querySelector('form')!)
-    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled())
-    const callArg = mockMutateAsync.mock.calls[0][0]
-    expect(callArg.data.isBaptised).toBe(true)
-    expect(callArg.data.serialNumber).toBeNull()
+    await waitFor(() => expect(screen.getByText('Serial number is required.')).toBeInTheDocument())
+    expect(document.getElementById('member-serial-number')).toHaveFocus()
+    expect(mockMutateAsync).not.toHaveBeenCalled()
   })
 
-  it('handleEdit sends null for empty baptism fields', async () => {
+  it('handleEdit still sends null for an empty optional remark', async () => {
     vi.mocked(usePerson).mockReturnValue({
       data: {
         ...defaultPersonData,
@@ -112,20 +111,11 @@ describe('PersonDetail edit payloads', () => {
     const user = userEvent.setup()
     render(<PersonDetail />)
     await user.click(screen.getByText('Edit'))
-    await user.clear(getInputByLabel('Serial Number'))
-    await user.clear(getInputByLabel('Date of Baptism'))
-    await user.clear(getInputByLabel('Worship Center'))
-    await user.clear(getInputByLabel('Bible Verse'))
-    await user.clear(getInputByLabel('Baptised By'))
     await user.clear(getInputByLabel('Remark'))
     fireEvent.submit(document.querySelector('form')!)
     await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled())
     const callArg = mockMutateAsync.mock.calls[0][0]
-    expect(callArg.data.serialNumber).toBeNull()
-    expect(callArg.data.dateOfBaptism).toBeNull()
-    expect(callArg.data.worshipCenter).toBeNull()
-    expect(callArg.data.bibleVerse).toBeNull()
-    expect(callArg.data.baptisedBy).toBeNull()
+    expect(callArg.data.serialNumber).toBe(42)
     expect(callArg.data.remark).toBeNull()
   })
 

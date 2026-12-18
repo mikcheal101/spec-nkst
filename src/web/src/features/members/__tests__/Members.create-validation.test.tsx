@@ -238,6 +238,19 @@ describe('Member contact phone-first rules (US2)', () => {
     expect(mockCreateAsync).not.toHaveBeenCalled()
   })
 
+  it('blocks a baptised member with an empty serial number and focuses it', async () => {
+    const user = await openAddForm()
+    await user.type(inputFor('members.firstName'), 'Ada')
+    await user.type(inputFor('members.lastName'), 'Lovelace')
+    await user.type(inputFor('members.phone'), '08012345678')
+    await chooseChurch(user)
+    await user.click(screen.getByRole('switch'))
+    submitForm()
+    await waitFor(() => { expect(screen.getByText('Serial number is required.')).toBeInTheDocument() })
+    expect(document.getElementById('member-serial-number')).toHaveFocus()
+    expect(mockCreateAsync).not.toHaveBeenCalled()
+  })
+
   it('accepts a blank email and sends null in the payload', async () => {
     mockCreateAsync.mockResolvedValueOnce({
       id: 1, firstName: 'Ada', lastName: 'Lovelace', tel: '08012345678',

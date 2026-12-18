@@ -1,13 +1,16 @@
 import {
-  CheckIcon, FacebookBrandIcon, MailIcon, PhoneIcon, PlusIcon, UserIcon, XIcon,
+  CheckIcon, FacebookBrandIcon, MailIcon, PhoneIcon, UserIcon, XIcon,
 } from '../../../components/icons'
 import type { Church } from '../../../services/api'
-import type { PersonEditFormState } from '../hooks/usePersonDetail'
+import type { MemberFieldErrors } from '../types'
+import type { PersonEditFormState } from '../logic/personEdit'
+import { PersonDetailEditBaptism } from './PersonDetailEditBaptism'
 
 export interface PersonDetailEditDialogProps {
   entityLabel: string
   editForm: PersonEditFormState
   setEditForm: (form: PersonEditFormState) => void
+  fieldErrors: MemberFieldErrors
   churches: Church[]
   canPromoteToAdmin: boolean
   updatePending: boolean
@@ -112,48 +115,7 @@ export function PersonDetailEditDialog(props: PersonDetailEditDialogProps) {
                 )}
               </div>
             </div>
-            <div className="space-y-4 rounded-card border border-line bg-surface p-5 shadow-card">
-              <h4 className="text-base font-semibold text-ink"><PlusIcon size={14} /> Baptism</h4>
-              <div className="flex items-start justify-between gap-4">
-                <label className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-pill bg-line-strong">
-                  <input type="checkbox" checked={editForm.isBaptised} onChange={(e) => setEditForm({ ...editForm, isBaptised: e.target.checked })} />
-                  <span className="mf-toggle-slider inline-block h-4 w-4 translate-x-1 rounded-full bg-white transition-transform" />
-                </label>
-                <span className="text-sm font-medium text-ink">Baptised</span>
-                <span className="text-xs text-ink-muted">{editForm.isBaptised ? 'Communicant Member' : 'Non-Communicant Member'}</span>
-              </div>
-              {editForm.isBaptised && (
-                <div className="mt-4">
-                  <h4 className="text-base font-semibold text-ink text-caption!" >Baptism Details</h4>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5 mf-field">
-                      <label className="text-sm font-medium text-ink mf-label">Serial Number <span className="text-danger">*</span></label>
-                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" type="number" value={editForm.serialNumber} onChange={(e) => setEditForm({ ...editForm, serialNumber: e.target.value })} />
-                    </div>
-                    <div className="flex flex-col gap-1.5 mf-field">
-                      <label className="text-sm font-medium text-ink mf-label">Date of Baptism <span className="text-danger">*</span></label>
-                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" type="date" value={editForm.dateOfBaptism} onChange={(e) => setEditForm({ ...editForm, dateOfBaptism: e.target.value })} />
-                    </div>
-                    <div className="flex flex-col gap-1.5 mf-field">
-                      <label className="text-sm font-medium text-ink mf-label">Worship Center <span className="text-danger">*</span></label>
-                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={editForm.worshipCenter} onChange={(e) => setEditForm({ ...editForm, worshipCenter: e.target.value })} />
-                    </div>
-                    <div className="flex flex-col gap-1.5 mf-field">
-                      <label className="text-sm font-medium text-ink mf-label">Bible Verse <span className="text-danger">*</span></label>
-                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={editForm.bibleVerse} onChange={(e) => setEditForm({ ...editForm, bibleVerse: e.target.value })} />
-                    </div>
-                    <div className="flex flex-col gap-1.5 mf-field">
-                      <label className="text-sm font-medium text-ink mf-label">Baptised By <span className="text-danger">*</span></label>
-                      <input className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" value={editForm.baptisedBy} onChange={(e) => setEditForm({ ...editForm, baptisedBy: e.target.value })} />
-                    </div>
-                    <div className="flex flex-col gap-1.5 mf-field sm:col-span-2">
-                      <label className="text-sm font-medium text-ink mf-label">Remark</label>
-                      <textarea className="w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 mf-input" rows={2} value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            <PersonDetailEditBaptism editForm={editForm} setEditForm={setEditForm} fieldErrors={props.fieldErrors} />
           </div>
           <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
             <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={props.onClose}><XIcon size={13} /> Cancel</button>

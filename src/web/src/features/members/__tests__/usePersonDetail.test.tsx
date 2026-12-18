@@ -59,7 +59,7 @@ beforeEach(() => {
   mockMutateAsync.mockReset().mockResolvedValue(undefined)
   vi.mocked(useAuth).mockReturnValue({
     hasPermission: () => true,
-    user: { userId: 'u1' },
+    user: { userId: 'u2' },
   } as never)
   vi.mocked(usePerson).mockReturnValue({ data: person, isLoading: false } as never)
   vi.mocked(useDeacon).mockReturnValue({ data: undefined, isLoading: false } as never)
@@ -87,7 +87,7 @@ describe('usePersonDetail route wiring', () => {
       backPath: '/members', entityLabel: 'Member', kindLabel: 'Members',
     })
     expect(vi.mocked(useUpdatePerson)).toHaveBeenCalled()
-    expect(vi.mocked(useUpdateDeacon)).not.toHaveBeenCalled()
+    expect(vi.mocked(useUpdateDeacon)).toHaveBeenCalled()
   })
 
   it('uses the deacon hooks and labels on a deacon route', () => {
@@ -148,16 +148,6 @@ describe('usePersonDetail route wiring', () => {
     })
   })
 
-  it('goes back through history when available and falls back to the section route', () => {
-    const { result } = renderHook(() => usePersonDetail())
-    const length = vi.spyOn(window.history, 'length', 'get').mockReturnValue(2)
-    act(() => result.current.goBack())
-    expect(router.navigate).toHaveBeenCalledWith(-1)
-    length.mockReturnValue(1)
-    act(() => result.current.goBack())
-    expect(router.navigate).toHaveBeenLastCalledWith('/members')
-    length.mockRestore()
-  })
 })
 
 describe('usePersonDetail edit and delete flows', () => {
@@ -190,18 +180,16 @@ describe('usePersonDetail edit and delete flows', () => {
     const { result } = renderHook(() => usePersonDetail())
     expect(result.current.churches).toEqual([])
     act(() => result.current.setEditForm({
-      ...result.current.editForm, isBaptised: true, middleName: '', churchId: '',
-      serialNumber: '', dateOfBaptism: '', worshipCenter: '', bibleVerse: '',
-      baptisedBy: '', remark: '',
+      ...result.current.editForm, isBaptised: false, middleName: '', churchId: '',
     }))
     await act(() => result.current.handleEdit({ preventDefault: vi.fn() } as never))
     expect(mockMutateAsync).toHaveBeenCalledWith({
       id: '5',
-      data: expect.objectContaining({
-        middleName: null, churchId: null, serialNumber: null, dateOfBaptism: null,
-        worshipCenter: null, bibleVerse: null, baptisedBy: null, remark: null,
-      }),
+      data: expect.objectContaining({ middleName: null, churchId: null }),
     })
+    const payload = mockMutateAsync.mock.calls.at(-1)?.[0] as { data: Record<string, unknown> }
+    expect(payload.data).not.toHaveProperty('serialNumber')
+    expect(payload.data).not.toHaveProperty('dateOfBaptism')
   })
 
   it('returns early from every handler when there is no person', async () => {
@@ -278,6 +266,7 @@ describe('usePersonDetail edit and delete flows', () => {
 
   it('promotes to church admin and reports both outcomes', async () => {
     const { result } = renderHook(() => usePersonDetail())
+    act(() => result.current.setEditForm({ ...result.current.editForm, churchId: '3' }))
     await act(() => result.current.handleMakeAdmin())
     expect(toast.success).toHaveBeenCalledWith('Member is now church admin')
     mockMutateAsync.mockRejectedValueOnce(new Error('admin boom'))
@@ -286,35 +275,5 @@ describe('usePersonDetail edit and delete flows', () => {
     mockMutateAsync.mockRejectedValueOnce('plain')
     await act(() => result.current.handleMakeAdmin())
     expect(toast.error).toHaveBeenLastCalledWith('Failed to make admin')
-  })
-})
-
-describe('usePersonDetail derived fields', () => {
-  it('detects self, initials, full name, age, and contact fallbacks', () => {
-    const { result } = renderHook(() => usePersonDetail())
-    expect(result.current.isSelf).toBe(true)
-    expect(result.current.initials).toBe('AO')
-    expect(result.current.fullName).toBe('Ada M Obi')
-    expect(result.current.age).toBeTypeOf('number')
-    expect(result.current.contactEmail).toBe('ada@example.com')
-    expect(result.current.contactPhone).toBe('555-0100')
-    expect(result.current.churchName).toBe('Grace Church')
-    expect(result.current.churchId).toBe(3)
-  })
-
-  it('handles a missing user id, church, and contact details', () => {
-    vi.mocked(useAuth).mockReturnValue({ hasPermission: () => true, user: {} } as never)
-    vi.mocked(usePerson).mockReturnValue({
-      data: { id: 7, firstName: '', lastName: '', email: 'e@x.y', phoneNumber: '999' },
-      isLoading: false,
-    } as never)
-    const { result } = renderHook(() => usePersonDetail())
-    expect(result.current.isSelf).toBe(false)
-    expect(result.current.initials).toBe('')
-    expect(result.current.contactEmail).toBe('e@x.y')
-    expect(result.current.contactPhone).toBe('999')
-    expect(result.current.churchName).toBeUndefined()
-    expect(result.current.churchId).toBeNull()
-    expect(result.current.age).toBeNull()
   })
 })

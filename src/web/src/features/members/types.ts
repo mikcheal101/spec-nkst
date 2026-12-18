@@ -50,13 +50,21 @@ export type MemberFieldErrors = Partial<Record<keyof MemberFormData, string>>
 
 export const MEMBER_PAGE_SIZE = 12
 
-export const FIELD_ORDER: Array<keyof MemberFormData> = ['firstName', 'lastName', 'tel', 'churchId']
+export const FIELD_ORDER: Array<keyof MemberFormData> = [
+  'firstName', 'lastName', 'tel', 'churchId',
+  'serialNumber', 'dateOfBaptism', 'worshipCenter', 'bibleVerse', 'baptisedBy',
+]
 
 export const FIELD_ELEMENT_IDS: Partial<Record<keyof MemberFormData, string>> = {
   firstName: 'member-first-name',
   lastName: 'member-last-name',
   tel: 'member-phone',
   churchId: 'member-church-combobox',
+  serialNumber: 'member-serial-number',
+  dateOfBaptism: 'member-baptism-date',
+  worshipCenter: 'member-worship-center',
+  bibleVerse: 'member-bible-verse',
+  baptisedBy: 'member-baptised-by',
 }
 
 export const FOCUSABLE_SELECTOR =

@@ -66,7 +66,7 @@ export function MemberFormDialog(props: MemberFormDialogProps) {
               setSelectedChurch={props.setSelectedChurch} setChurchError={props.setChurchError}
               onPromoteEditing={props.onPromoteEditing} onChurchCleared={props.onChurchCleared}
             />
-            <MemberBaptismFields form={props.form} setForm={props.setForm} t={props.t} />
+            <MemberBaptismFields form={props.form} fieldErrors={props.fieldErrors} setForm={props.setForm} clearFieldError={props.clearFieldError} t={props.t} />
           </div>
           <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4 mf-footer">
             <button type="button" className="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-4 py-2.5 text-sm font-medium mf-btn border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted mf-btn-cancel" onClick={props.onClose}><XIcon size={13} /> {props.t('common.cancel')}</button>

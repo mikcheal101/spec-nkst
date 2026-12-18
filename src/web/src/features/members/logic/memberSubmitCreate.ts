@@ -5,6 +5,7 @@ import { findExistingMemberByPhone } from '../api/memberLookup'
 import { reportCreateError } from './memberEditFlow'
 import {
   creationKindFromStatus, focusFirstInvalid, hasHiddenByActiveFilters, looksLikeTimedOutCreate,
+  BAPTISM_REQUIRED_MESSAGES,
 } from './memberUtils'
 import { buildContactPayload, validateCreateWithContact } from '../validation/memberContactSubmit'
 
@@ -59,6 +60,7 @@ export function validateForCreate(
   handlers: Pick<CreateFlowHandlers, 'setFieldErrors' | 'setFormSummary' | 'setChurchError' | 't'>,
 ): boolean {
   const errors = validateCreateWithContact(form, {
+    ...BAPTISM_REQUIRED_MESSAGES,
     firstNameRequired: handlers.t('members.outcome.firstNameRequired'),
     lastNameRequired: handlers.t('members.outcome.lastNameRequired'),
     phoneRequired: handlers.t('members.outcome.phoneRequired'),

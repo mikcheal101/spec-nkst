@@ -16,7 +16,9 @@ public class AuditLogController {
     private final com.mikkytrionze.auth.common.application.service.RateLimitService rateLimitService;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('SETTINGS:READ') or hasAuthority('can_read_settings') or hasAuthority('ROLES:READ') or hasAuthority('can_read_roles')")
+    @PreAuthorize("hasAuthority('AUDIT:READ') or hasAuthority('SETTINGS:READ') "
+            + "or hasAuthority('can_read_settings') or hasAuthority('ROLES:READ') "
+            + "or hasAuthority('can_read_roles')")
     public Page<AuditLog> list(@RequestParam(required = false) String action,
                                @RequestParam(required = false) String actor,
                                @RequestParam(required = false) Long actorUserId,

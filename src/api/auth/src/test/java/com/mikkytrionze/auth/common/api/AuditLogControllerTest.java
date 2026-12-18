@@ -25,6 +25,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -53,7 +55,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestInfraConfig.class)
 class AuditLogControllerTest {
 
-    private static final String READ_PERMISSION = "SETTINGS:READ";
+    private static final String AUDIT_READ_PERMISSION = "AUDIT:READ";
 
     @Autowired
     private MockMvc mockMvc;
@@ -103,6 +105,45 @@ class AuditLogControllerTest {
                 .andExpect(jsonPath("$.content[0].outcome").value("SUCCESS"));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "action, USER_ROLE_ASSIGNED",
+            "actor, admin-a",
+            "actorUserId, 11",
+            "correlationId, corr-1"
+    })
+    void eachFilterAloneNarrowsToTheMatchingRow(String filter, String value) throws Exception {
+        User reader = auditReader();
+        saveRow("USER_ROLE_ASSIGNED", "USER", "7", 11L, "admin-a", "corr-1");
+        saveRow("ROLE_UPDATED", "ROLE", "9", 12L, "admin-b", "corr-2");
+
+        mockMvc.perform(get("/api/v1/audit-logs")
+                        .param(filter, value)
+                        .header("Authorization", bearer(reader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].action").value("USER_ROLE_ASSIGNED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "action, ROLE_DELETED",
+            "actor, admin-z",
+            "actorUserId, 99",
+            "correlationId, corr-9"
+    })
+    void eachFilterAloneCanExcludeEveryRow(String filter, String value) throws Exception {
+        User reader = auditReader();
+        saveRow("USER_ROLE_ASSIGNED", "USER", "7", 11L, "admin-a", "corr-1");
+        saveRow("ROLE_UPDATED", "ROLE", "9", 12L, "admin-b", "corr-2");
+
+        mockMvc.perform(get("/api/v1/audit-logs")
+                        .param(filter, value)
+                        .header("Authorization", bearer(reader)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
     @Test
     void filtersNarrowTheResultBeforePagination() throws Exception {
         User reader = auditReader();
@@ -149,7 +190,7 @@ class AuditLogControllerTest {
     }
 
     @Test
-    void pageableCapsContentButKeepsTheFullTotal() throws Exception {
+    void pageableSlicesContentButKeepsTheFullTotal() throws Exception {
         User reader = auditReader();
         saveRow("USER_ROLE_ASSIGNED", "USER", "7", 11L, "admin-a", "corr-1");
         saveRow("ROLE_UPDATED", "ROLE", "9", 12L, "admin-b", "corr-2");
@@ -183,13 +224,25 @@ class AuditLogControllerTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void endpointRejectsAnUnrelatedAuthority() throws Exception {
+        User reportsReader = userWithPermission("REPORTS:READ", "can_read_reports", "REPORTS", "READ");
+
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(reportsReader)))
+                .andExpect(status().isForbidden());
+    }
+
     private User auditReader() {
-        Permission read = permissionRepository.findByKey(READ_PERMISSION)
+        return userWithPermission(AUDIT_READ_PERMISSION, "can_read_audit", "AUDIT", "READ");
+    }
+
+    private User userWithPermission(String key, String name, String resource, String action) {
+        Permission permission = permissionRepository.findByKey(key)
                 .orElseGet(() -> permissionRepository.save(Permission.builder()
-                        .key(READ_PERMISSION)
-                        .name("can_read_settings")
-                        .resource("SETTINGS")
-                        .action("READ")
+                        .key(key)
+                        .name(name)
+                        .resource(resource)
+                        .action(action)
                         .build()));
         return userRepository.save(User.builder()
                 .username(unique("audit-reader"))
@@ -197,7 +250,7 @@ class AuditLogControllerTest {
                 .accountStatus(AccountStatus.ACTIVE)
                 .permissionEpoch(0L)
                 .credentialStateVersion(0L)
-                .permissions(new HashSet<>(Set.of(read)))
+                .permissions(new HashSet<>(Set.of(permission)))
                 .build());
     }
 

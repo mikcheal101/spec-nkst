@@ -18,6 +18,7 @@
                     SELECT COUNT(*) FROM permissions
                     WHERE key_name = 'AUDIT:READ'
                        OR legacy_alias = 'CAN_READ_AUDIT'
+                       OR name = 'CAN_READ_AUDIT'
                        OR (resource = 'AUDIT' AND action = 'READ')
                 </sqlCheck>
             </and>

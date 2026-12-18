@@ -45,7 +45,8 @@ class CredentialSchemaMigrationTest {
     static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
             .withDatabaseName("credential_schema_test")
             .withUsername("liquibase")
-            .withPassword("liquibase");
+            .withPassword("liquibase")
+            .withStartupTimeout(java.time.Duration.ofMinutes(5));
 
     @Test
     void fullChangelogAddsEverySchemaObjectAndStaysIdempotent() throws Exception {
@@ -114,6 +115,24 @@ class CredentialSchemaMigrationTest {
         assertThat(tableExists(url, "users")).isTrue();
         assertThat(count(url, "SELECT COUNT(*) FROM users WHERE username = 'legacy-member'"))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void auditReadSeedToleratesALegacyRowThatOnlyHasTheName() throws Exception {
+        String url = isolatedDatabase();
+        applyChangelog(url);
+
+        // Recreate the pre-023 state: a legacy row keyed only by its unique name.
+        execute(url, "DELETE FROM permissions WHERE key_name = 'AUDIT:READ'");
+        execute(url, "DELETE FROM DATABASECHANGELOG WHERE id = '023-audit-read-permission'");
+        execute(url, "INSERT INTO permissions (name, active) VALUES ('CAN_READ_AUDIT', true)");
+
+        applyChangelog(url);
+
+        assertThat(count(url, "SELECT COUNT(*) FROM permissions WHERE name = 'CAN_READ_AUDIT'"))
+                .isEqualTo(1);
+        assertThat(count(url, "SELECT COUNT(*) FROM permissions WHERE key_name = 'AUDIT:READ'"))
+                .isZero();
     }
 
     private void applyChangelog(String url) throws Exception {

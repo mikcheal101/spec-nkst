@@ -8,9 +8,12 @@
 #  - 000-baseline-legacy carries onFail:MARK_RAN keyed on the core audit_event
 #    table, so it is recorded without touching an existing schema;
 #  - 001-audit-event is marked ran when audit_event already exists;
-#  - 002..007 run only when 001 was recorded as EXECUTED. The check reads the
-#    changelog table directly because Liquibase's ran snapshot is stale within
-#    one update run. On an existing ledger they are marked ran, never re-run.
+#  - 002..004 are marked ran only when their own artifact already exists, so a
+#    ledger migrated only part-way still receives the missing versions;
+#  - 005..007 are re-runnable by construction (grant-then-revoke pairs, a
+#    cursor-driven revoke procedure that only removes present privileges and
+#    then verifies) and always run, so the newest security controls apply to
+#    every database, however far the legacy migrator got.
 # A fresh database has no audit_event, so every changeset executes in order.
 #
 # Contexts name each legacy version so tests can rehearse partial states
@@ -49,9 +52,10 @@ databaseChangeLog:
       context: v2
       preConditions:
         - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+        - not:
+            - sqlCheck:
+                expectedResult: 1
+                sql: SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'trg_audit_event_no_update'
       changes:
         - sqlFile:
             path: sql/v2-append-only-guards.sql
@@ -77,9 +81,10 @@ databaseChangeLog:
       context: v3
       preConditions:
         - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+        - not:
+            - columnExists:
+                tableName: fallback_buffer
+                columnName: ledger_intent_sequence
       changes:
         - sqlFile:
             path: sql/v3-fallback-column-names.sql
@@ -91,9 +96,10 @@ databaseChangeLog:
       context: v4
       preConditions:
         - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+        - not:
+            - indexExists:
+                tableName: audit_event
+                indexName: uq_audit_event_prior_hash
       changes:
         - sqlFile:
             path: sql/v4-prior-hash-unique.sql
@@ -103,11 +109,6 @@ databaseChangeLog:
       id: 005-revoke-ddl-from-app-roles
       author: audit-ledger
       context: v5
-      preConditions:
-        - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
       changes:
         - sqlFile:
             path: sql/v5-revoke-ddl-from-app-roles.sql
@@ -117,11 +118,6 @@ databaseChangeLog:
       id: 006-immutability-triggers
       author: audit-ledger
       context: v6
-      preConditions:
-        - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
       changes:
         - sqlFile:
             path: sql/v6-trigger-no-update-drop.sql
@@ -142,11 +138,6 @@ databaseChangeLog:
       id: 007-runtime-least-privilege
       author: audit-ledger
       context: v7
-      preConditions:
-        - onFail: MARK_RAN
-        - sqlCheck:
-            expectedResult: 1
-            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
       changes:
         - sqlFile:
             path: sql/v7-runtime-table-revokes.sql

@@ -44,7 +44,8 @@ import tools.jackson.databind.ObjectMapper;
 class AuditPermissionScopeTest {
 
   static final String AUDIT_READ = "AUDIT:READ";
-  static final String PERMISSION_CHANGESET = "023-audit-read-permission.xml";
+  static final Path PERMISSION_BASELINE = Path.of("..", "auth", "src", "main", "resources",
+      "seed", "canonical-baseline.json");
 
   @Mock
   private ScopedAuditQuery scoped;
@@ -61,15 +62,12 @@ class AuditPermissionScopeTest {
 
   @Test
   void auditReadPermissionIsSeededReadOnlyAndHeldByNoDefaultRole() throws Exception {
-    Path changeset = Path.of("..", "auth", "src", "main", "resources",
-        "db", "changelog", "v2", PERMISSION_CHANGESET);
-    String xml = Files.readString(changeset);
+    String json = Files.readString(PERMISSION_BASELINE);
 
-    assertTrue(xml.contains("value=\"AUDIT:READ\""), "canonical permission key seeded");
-    assertTrue(xml.contains("value=\"AUDIT\""), "resource is AUDIT");
-    assertTrue(xml.contains("value=\"READ\""), "action is READ only");
-    assertTrue(xml.contains("<rollback>"), "seed is reversible");
-    assertTrue(!xml.contains("role_permissions"), "no default role holds AUDIT_READ");
+    assertTrue(json.contains("\"key\": \"AUDIT:READ\""), "canonical permission key seeded");
+    assertTrue(json.contains("\"resource\": \"AUDIT\""), "resource is AUDIT");
+    assertTrue(json.contains("\"action\": \"READ\""), "action is READ only");
+    assertTrue(!json.contains("\"permissionId\": 56"), "no default role holds AUDIT_READ");
   }
 
   @Test

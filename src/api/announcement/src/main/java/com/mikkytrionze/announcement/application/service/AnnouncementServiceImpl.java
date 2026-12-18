@@ -47,6 +47,8 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private final CommunicantAudienceGuard audienceGuard;
     private final AnnouncementIdempotencyGuard idempotencyGuard;
     private final AnnouncementAuditWriter auditWriter;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
     @Override
     @Transactional(readOnly = true)
@@ -59,7 +61,8 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         if (context.revoked()) return Page.empty(pageable);
         var page = AnnouncementFeedReader.read(announcementRepository, audienceFilter, allowed,
                 audienceFilter.includeTargeted(context), audienceFilter.includeCommunicant(context),
-                authentication, pageable);
+                authentication, pageable,
+                entityManager == null ? () -> { } : entityManager::clear);
         return page.map(this::mapToResponse);
     }
 

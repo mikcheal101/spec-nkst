@@ -93,13 +93,13 @@ class AnnouncementServiceTierFilterTest {
         var pageable = PageRequest.of(0, 20);
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
-        when(repository.findVisible(eq(List.of(1L)), eq(true), eq(false), eq(Pageable.unpaged())))
+        when(repository.findVisible(eq(List.of(1L)), eq(true), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
 
         var page = service.fetchAnnouncements(pageable, authentication);
 
         assertThat(page.getContent()).hasSize(1);
-        verify(repository).findVisible(eq(List.of(1L)), eq(true), eq(false), eq(Pageable.unpaged()));
+        verify(repository).findVisible(eq(List.of(1L)), eq(true), eq(false), any(Pageable.class));
         verify(repository, never()).findAll(any(PageRequest.class));
     }
 

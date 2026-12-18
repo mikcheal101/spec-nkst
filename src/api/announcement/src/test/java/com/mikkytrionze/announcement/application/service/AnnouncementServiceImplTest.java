@@ -118,6 +118,20 @@ class AnnouncementServiceImplTest {
     }
 
     @Test
+    void scannedPagesAreClearedFromThePersistenceContext() {
+        jakarta.persistence.EntityManager entityManager = mock(jakarta.persistence.EntityManager.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
+        when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
+        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
+
+        service.fetchAnnouncements(PageRequest.of(0, 20), authentication);
+
+        verify(entityManager).clear();
+    }
+
+    @Test
     void findByIdReturnsTheMappedResponse() {
         when(repository.findById(1L)).thenReturn(Optional.of(announcement(1L, 1L)));
         when(scopeService.canAccessChurch(authentication, 1L)).thenReturn(true);

@@ -210,7 +210,7 @@ class TierEligibilityContractTest {
                 org.mockito.ArgumentMatchers.eq(List.of(386L)),
                 org.mockito.ArgumentMatchers.eq(true),
                 org.mockito.ArgumentMatchers.eq(false),
-                org.mockito.ArgumentMatchers.eq(org.springframework.data.domain.Pageable.unpaged())))
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(general, legacyTargeted)));
 
         var result = service.fetchAnnouncements(pageable, standard);
@@ -223,7 +223,7 @@ class TierEligibilityContractTest {
                 org.mockito.ArgumentMatchers.eq(List.of(386L)),
                 org.mockito.ArgumentMatchers.eq(true),
                 org.mockito.ArgumentMatchers.eq(false),
-                org.mockito.ArgumentMatchers.eq(org.springframework.data.domain.Pageable.unpaged()));
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class));
     }
 
     @Test
@@ -251,7 +251,7 @@ class TierEligibilityContractTest {
                 org.mockito.ArgumentMatchers.eq(List.of(386L)),
                 org.mockito.ArgumentMatchers.eq(true),
                 org.mockito.ArgumentMatchers.eq(true),
-                org.mockito.ArgumentMatchers.eq(org.springframework.data.domain.Pageable.unpaged())))
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(restricted)));
 
         var result = service.fetchAnnouncements(pageable, communicant);
@@ -263,7 +263,7 @@ class TierEligibilityContractTest {
                 org.mockito.ArgumentMatchers.eq(List.of(386L)),
                 org.mockito.ArgumentMatchers.eq(true),
                 org.mockito.ArgumentMatchers.eq(true),
-                org.mockito.ArgumentMatchers.eq(org.springframework.data.domain.Pageable.unpaged()));
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class));
     }
 
     @Test

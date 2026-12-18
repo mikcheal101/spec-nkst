@@ -91,14 +91,14 @@ class AnnouncementTierContractTest {
         when(scopeService.isSuperAdmin(auth)).thenReturn(false);
         when(scopeService.scopedChurchIds(auth)).thenReturn(List.of(1L));
         var page = new PageImpl<>(List.of(announcement(1, 1, Audience.ALL, false)));
-        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), eq(Pageable.unpaged())))
+        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class)))
                 .thenReturn(page);
 
         var result = service.fetchAnnouncements(pageable, auth);
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getId()).isEqualTo(1L);
-        verify(repository).findVisible(eq(List.of(1L)), eq(false), eq(false), eq(Pageable.unpaged()));
+        verify(repository).findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class));
     }
 
     @Test
@@ -175,7 +175,7 @@ class AnnouncementTierContractTest {
         Announcement legacy = announcement(11, 386, Audience.ALL, false);
         legacy.setPriority(null);
         legacy.setAudience(null);
-        when(repository.findVisible(eq(List.of(386L)), eq(false), eq(false), eq(Pageable.unpaged())))
+        when(repository.findVisible(eq(List.of(386L)), eq(false), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(legacy)));
 
         var result = service.fetchAnnouncements(pageable, auth);
@@ -184,7 +184,7 @@ class AnnouncementTierContractTest {
         assertThat(result.getContent().get(0).getAudience()).isEqualTo("ALL");
         assertThat(result.getContent().get(0).getPriority()).isEqualTo("LOW");
         assertThat(result.getContent().get(0).isEligibleStandard()).isFalse();
-        verify(repository).findVisible(eq(List.of(386L)), eq(false), eq(false), eq(Pageable.unpaged()));
+        verify(repository).findVisible(eq(List.of(386L)), eq(false), eq(false), any(Pageable.class));
     }
 
     @Test
@@ -193,7 +193,7 @@ class AnnouncementTierContractTest {
         var pageable = PageRequest.of(0, 10);
         when(scopeService.isSuperAdmin(auth)).thenReturn(false);
         when(scopeService.scopedChurchIds(auth)).thenReturn(List.of(386L));
-        when(repository.findVisible(eq(List.of(386L)), eq(false), eq(false), eq(Pageable.unpaged())))
+        when(repository.findVisible(eq(List.of(386L)), eq(false), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(announcement(12, 386, Audience.ALL, false))));
 
         var result = service.fetchAnnouncements(pageable, auth);

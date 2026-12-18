@@ -64,7 +64,29 @@ class AnnouncementFeedReaderTest {
 
     private void stubFeed(List<Announcement> content) {
         when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(content));
+                .thenAnswer(invocation -> {
+                    Pageable requested = invocation.getArgument(3);
+                    if (!requested.isPaged()) {
+                        return new PageImpl<>(content);
+                    }
+                    int from = (int) Math.min(requested.getOffset(), content.size());
+                    int to = Math.min(from + requested.getPageSize(), content.size());
+                    return new PageImpl<>(content.subList(from, to), requested, content.size());
+                });
+    }
+
+    @Test
+    void scansInBoundedPagesAndClearsEachPage() {
+        stubFeed(feed(120, -1));
+        List<Integer> cleared = new ArrayList<>();
+
+        var page = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), PageRequest.of(0, 20), () -> cleared.add(cleared.size()));
+
+        // 120 rows scanned in pages of 50: three database reads, three clears.
+        assertThat(cleared).hasSize(3);
+        assertThat(page.getContent()).hasSize(20);
+        assertThat(page.getTotalElements()).isEqualTo(120);
     }
 
     @Test
@@ -72,9 +94,9 @@ class AnnouncementFeedReaderTest {
         stubFeed(feed(25, 25));
 
         var first = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
-                member(), PageRequest.of(0, 20));
+                member(), PageRequest.of(0, 20), () -> { });
         var second = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
-                member(), PageRequest.of(1, 20));
+                member(), PageRequest.of(1, 20), () -> { });
 
         assertThat(first.getContent()).hasSize(20);
         assertThat(first.getTotalElements()).isEqualTo(24);
@@ -89,7 +111,7 @@ class AnnouncementFeedReaderTest {
         stubFeed(feed(25, -1));
 
         var first = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
-                member(), PageRequest.of(0, 20));
+                member(), PageRequest.of(0, 20), () -> { });
 
         assertThat(first.getContent()).hasSize(20);
         assertThat(first.getTotalElements()).isEqualTo(25);
@@ -100,7 +122,7 @@ class AnnouncementFeedReaderTest {
         stubFeed(feed(25, 25));
 
         var all = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
-                member(), Pageable.unpaged());
+                member(), Pageable.unpaged(), () -> { });
 
         assertThat(all.getContent()).hasSize(24);
         assertThat(all.getTotalElements()).isEqualTo(24);
@@ -111,7 +133,7 @@ class AnnouncementFeedReaderTest {
         stubFeed(feed(5, -1));
 
         var page = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
-                member(), PageRequest.of(3, 20));
+                member(), PageRequest.of(3, 20), () -> { });
 
         assertThat(page.getContent()).isEmpty();
         assertThat(page.getTotalElements()).isEqualTo(5);

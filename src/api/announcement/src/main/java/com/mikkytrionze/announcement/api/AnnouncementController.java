@@ -34,7 +34,11 @@ public class AnnouncementController {
     // roles. Every write and the count/single reads keep their permission gate.
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW') or @perm.isMember(authentication)")
-    public ResponseEntity<Page<AnnouncementResponse>> announcements(Pageable pageable, Authentication authentication) {
+    public ResponseEntity<Page<AnnouncementResponse>> announcements(
+            @org.springframework.data.web.PageableDefault(size = 20,
+                    sort = {"createdAt", "id"},
+                    direction = org.springframework.data.domain.Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication) {
         var response = announcementService.fetchAnnouncements(pageable, authentication);
         return ResponseEntity.ok().body(response);
     }

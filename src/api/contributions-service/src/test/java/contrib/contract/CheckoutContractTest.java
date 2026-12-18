@@ -172,8 +172,10 @@ class CheckoutContractTest {
   }
 
   @Test
-  void submitGbp_rejectedWith400() throws Exception {
-    postContribution(submit(1L, titheId, 5000, "GBP"), "key-gbp-001", 400);
+  void submitGbpMismatchedWithCategory_rejectedWith422() throws Exception {
+    // GBP is a supported currency now; the tithe category is NGN, so the
+    // mismatch is a validation failure rather than an unsupported currency.
+    postContribution(submit(1L, titheId, 5000, "GBP"), "key-gbp-001", 422);
   }
 
   @Test

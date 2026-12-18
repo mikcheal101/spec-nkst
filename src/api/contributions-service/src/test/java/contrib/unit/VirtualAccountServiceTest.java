@@ -95,7 +95,7 @@ class VirtualAccountServiceTest {
     VirtualAccountService accounts = new VirtualAccountService(gateway);
 
     assertThrows(IllegalArgumentException.class,
-        () -> accounts.issue(7L, 11L, 5000L, "GBP", "ref-001"));
+        () -> accounts.issue(7L, 11L, 5000L, "EUR", "ref-001"));
     assertThrows(IllegalArgumentException.class,
         () -> accounts.issue(7L, 11L, 5000L, "BTC", "ref-001"));
   }

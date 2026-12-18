@@ -24,7 +24,7 @@ public class VirtualAccountService {
   /** Virtual-account lifetime: 24 hours without payment, then failed. */
   public static final Duration ACCOUNT_TTL = Duration.ofHours(24);
 
-  private static final Set<String> SUPPORTED_CURRENCIES = Set.of("NGN", "USD");
+  private static final Set<String> SUPPORTED_CURRENCIES = Set.of("NGN", "USD", "GBP");
 
   /** Deactivation attempts before release gives up and keeps the saved status. */
   public static final int RELEASE_ATTEMPTS = 3;
@@ -133,7 +133,7 @@ public class VirtualAccountService {
       throw new IllegalArgumentException("reference is never blank");
     }
     if (!SUPPORTED_CURRENCIES.contains(currency)) {
-      throw new IllegalArgumentException("currency is NGN or USD");
+      throw new IllegalArgumentException("currency is NGN, USD or GBP");
     }
     Optional<Issuance> prior = store.find(reference);
     if (prior.isPresent()) {

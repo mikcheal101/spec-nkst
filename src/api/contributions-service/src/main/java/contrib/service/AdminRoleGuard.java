@@ -93,8 +93,12 @@ public class AdminRoleGuard {
     }
   }
 
-  // Documented test bearer tokens map to fixed caller contexts.
+  // Documented test bearer tokens map to fixed caller contexts. The seam is
+  // honoured only behind the TestTokens profile gate, like CallerBinding.
   private CallerContext testContext(String authorization) {
+    if (!contrib.controller.CallerBinding.isTestTokensEnabled()) {
+      return null;
+    }
     if (authorization == null || authorization.isBlank()) {
       return null;
     }

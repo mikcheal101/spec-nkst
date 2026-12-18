@@ -1,6 +1,7 @@
 package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -47,9 +48,9 @@ class CheckoutRulesTest {
   }
 
   @Test
-  void gbpRejectedAsUnsupported() {
+  void gbpAcceptedLikeEveryAdvertisedCurrency() {
     SubmitRequest request = with(valid(), "GBP", 5_000L, "ref-1");
-    assertTrue(codes(ContributionValidator.validateSubmit(request)).contains("CURRENCY_UNSUPPORTED"));
+    assertFalse(codes(ContributionValidator.validateSubmit(request)).contains("CURRENCY_UNSUPPORTED"));
   }
 
   @ParameterizedTest

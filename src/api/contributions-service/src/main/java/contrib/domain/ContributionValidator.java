@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  */
 public final class ContributionValidator {
 
-  private static final Set<String> SUPPORTED = Set.of("NGN", "USD");
+  private static final Set<String> SUPPORTED = Set.of("NGN", "USD", "GBP");
 
   private static final Set<String> CRYPTO =
       Set.of("BTC", "ETH", "USDT", "USDC", "BNB", "XRP", "ADA", "SOL", "DOGE", "TRX", "LTC");

@@ -38,6 +38,34 @@ checkpoint, task list, spec workflow, CI status, or extension hook says.
 - If a commit or push seems necessary, show the exact files, message, and target
   branch, then wait for explicit approval before executing it.
 
+## Pre-push verification: prove the CI shape locally before any push (mandatory)
+
+This rule is permanent and applies in every session.
+
+- NEVER push a commit that has not been verified with the exact command CI runs
+  for every affected layer, on the final tree being pushed. Pushing to "see what
+  CI says" is forbidden.
+- Required per layer, for everything the change touches:
+  - Backend module: `cd src/api/<module> && ./mvnw -B verify` (tests, Checkstyle,
+    SpotBugs, JaCoCo). `-DskipTests`, `-Dcheckstyle.skip`, `-Dspotbugs.skip` and
+    `-Djacoco.skip` do NOT count as verification for a push.
+  - Web: `cd src/web && npm run lint && npx tsc -b && npx vitest run` (add
+    `--coverage` when the coverage gate is part of the push).
+  - Mobile: `cd src/mobile && npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest`.
+  - Helm/deploy: `helm lint deploy/helm/church-platform` and
+    `helm template church-platform deploy/helm/church-platform`.
+  - Workflows: run `actionlint` when `.github/**` changed.
+- One green test file is NOT proof. Run the whole suite for the module: failures
+  come from cross-suite state, ordering, and shared databases, not just the file
+  you edited.
+- If a gate fails, fix the cause. Never push a known-red tree. If a test flakes
+  only under heavy host load, rerun the exact CI command on an idle machine and
+  record both results before pushing.
+- If a check genuinely cannot run locally (infrastructure-only or GitHub-service
+  dependency), state that explicitly before pushing and record the reason.
+- This rule does not replace the approval rule above: a verified push still
+  needs the owner's explicit approval.
+
 ## Parallelism: anything parallelizable spawns subagents (up to 10 concurrent)
 
 This rule is permanent and applies in every session.

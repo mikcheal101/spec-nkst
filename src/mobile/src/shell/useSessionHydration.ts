@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import type { ApiClient } from '../api/client';
 import { readSession, type PersistedSession } from '../security/CredentialStore';
+import { denialFromAccessToken } from '../security/memberSessionGuard';
 import type { SecurityState } from '../api/types';
 import { TIER_DENIAL_ROUTE } from '../security/tierGuard';
 import type { TierSnapshot } from '../security/tierSession';
@@ -71,6 +72,12 @@ function applyStoredSession(stored: PersistedSession, args: HydrationArgs): void
     credentialState: stored.credentialState,
     credentialEpoch: 0,
   });
+  // FR-012: a stored leadership/admin session stays valid but never opens
+  // the member app, even before the tier read.
+  if (denialFromAccessToken(stored.accessToken) !== null) {
+    args.setCurrentRoute(TIER_DENIAL_ROUTE);
+    return;
+  }
   if (stored.rotationRequired) return;
   // ASD-STE100 (020, N4): a persisted revoked session must also land on the
   // denial route. Limited sessions skip the read (rotation renders first).

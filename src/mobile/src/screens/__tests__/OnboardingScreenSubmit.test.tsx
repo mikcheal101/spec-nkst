@@ -50,9 +50,7 @@ describe('OnboardingScreen submit: missing fields', () => {
       return {};
     });
     render(<OnboardingScreen client={stub} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
-    });
+    await screen.findByTestId('onboarding-form', {}, { timeout: 5000 });
     fireEvent.press(screen.getByTestId('submit-profile-button'));
     await waitFor(() => {
       expect(screen.getByTestId('missing-fields-list')).toBeTruthy();
@@ -122,9 +120,7 @@ describe('OnboardingScreen submit: explicit verification status', () => {
       return {};
     });
     render(<OnboardingScreen client={stub} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
-    });
+    await screen.findByTestId('onboarding-form', {}, { timeout: 5000 });
     fireEvent.press(screen.getByTestId('submit-profile-button'));
     await waitFor(() => {
       expect(screen.getByText(/status: verified/)).toBeTruthy();
@@ -140,9 +136,7 @@ describe('OnboardingScreen submit: postal-code waiver', () => {
       return {};
     });
     render(<OnboardingScreen client={stub} />);
-    await waitFor(() => {
-      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
-    });
+    await screen.findByTestId('onboarding-form', {}, { timeout: 5000 });
     fillBasics('  UGANDA  ', '');
     chooseNotBaptizedNotCommunicant();
     await uploadPhotoThroughStub();

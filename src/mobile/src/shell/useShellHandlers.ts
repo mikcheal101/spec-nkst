@@ -3,6 +3,7 @@
 
 import { ROTATION_ROUTE, type ApiClient } from '../api/client';
 import { saveSession } from '../security/CredentialStore';
+import { denialFromAccessToken } from '../security/memberSessionGuard';
 import type { AuthSession, SecurityState } from '../api/types';
 import {
   STATUS_ROUTE,
@@ -59,6 +60,13 @@ function applyAuthSession(session: AuthSession, args: ShellHandlerArgs): void {
   args.setSecurityState(session.securityState ?? fallbackSecurityStateOf(session));
   args.setCurrentRoute(routeAfterAuth(session));
   args.clearExpiry();
+  // FR-012: leadership and admin accounts keep their session but never enter
+  // the member app. The denial is read from the token claims for rendering
+  // only; the server remains the authority.
+  if (denialFromAccessToken(session.accessToken) !== null) {
+    args.setCurrentRoute(TIER_DENIAL_ROUTE);
+    return;
+  }
   if (!session.rotationRequired) refreshTierAfterAuth(args);
 }
 

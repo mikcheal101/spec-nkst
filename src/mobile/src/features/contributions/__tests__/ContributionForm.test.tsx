@@ -110,3 +110,22 @@ describe('ContributionForm messages', () => {
     expect(screen.getByText(/Expires 2026-01-01 10:00 UTC/)).toBeTruthy();
   });
 });
+
+describe('ContributionForm checkout follow-up', () => {
+  it('renders the created checkout and routes open and dismiss', () => {
+    const onOpenCheckout = jest.fn();
+    const onDismissCheckout = jest.fn();
+    render(<ContributionForm {...props({
+      checkoutUrl: 'https://checkout.example/x',
+      canSubmit: false,
+      onOpenCheckout,
+      onDismissCheckout,
+    })} />);
+
+    expect(screen.getByTestId('contribution-checkout-url')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('contribution-checkout-open'));
+    expect(onOpenCheckout).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByTestId('contribution-checkout-dismiss'));
+    expect(onDismissCheckout).toHaveBeenCalledTimes(1);
+  });
+});

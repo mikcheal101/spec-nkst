@@ -4,6 +4,7 @@
 // Strict TS: no `any`.
 
 import type { ReactElement } from 'react';
+import { Linking } from 'react-native';
 
 import type { ContributionCategory } from '../api/contributionTypes';
 import type { UseContributionCategoriesResult } from '../hooks/useContributionCategories';
@@ -44,6 +45,11 @@ export function GiveTab({ form, categories }: GiveTabProps): ReactElement {
       submissionError={form.submission.error}
       transfer={form.transfer}
       transferError={form.transferError}
+      checkoutUrl={form.checkoutUrl}
+      onOpenCheckout={() => {
+        if (form.checkoutUrl !== null) void Linking.openURL(form.checkoutUrl);
+      }}
+      onDismissCheckout={form.dismissCheckout}
     />
   );
 }

@@ -119,7 +119,7 @@ function useCancelledRef() {
 function flowActionsOf(
   flags: SubmitFlags,
   cancelledRef: { current: boolean },
-  actions: SubmitActions,
+  actions: Pick<SubmitActions, 'fail' | 'beginAttempt' | 'settle'>,
 ): SubmitFlowActions {
   return {
     fail: actions.fail,

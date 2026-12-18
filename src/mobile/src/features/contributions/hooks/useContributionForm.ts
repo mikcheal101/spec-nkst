@@ -72,6 +72,8 @@ export interface UseContributionFormResult {
   readonly submission: UseSubmitContributionResult;
   readonly transfer: VirtualAccount | null;
   readonly transferError: string | null;
+  readonly checkoutUrl: string | null;
+  readonly dismissCheckout: () => void;
   readonly submit: () => Promise<void>;
 }
 
@@ -98,17 +100,28 @@ export function useContributionForm(client: ContributionTransport): UseContribut
   const submission = useSubmitContribution({ client });
   const [transfer, setTransfer] = useState<VirtualAccount | null>(null);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const errors = useMemo(() => validateContributionDraft(draft), [draft]);
   const amountMinor = parseAmountToMinor(draft.amount);
-  const canSubmit = amountMinor !== null && draft.categoryId !== null && Object.keys(errors).length === 0 && !submission.submitting;
+  // A created checkout blocks repeat submits until the member dismisses it,
+  // so a second press cannot file a second intent for the same payment.
+  const canSubmit = amountMinor !== null && draft.categoryId !== null
+    && Object.keys(errors).length === 0 && !submission.submitting && checkoutUrl === null;
+
+  const dismissCheckout = useCallback((): void => setCheckoutUrl(null), []);
 
   const submit = useCallback(async (): Promise<void> => {
     if (!canSubmit || amountMinor === null || draft.categoryId === null) return;
     setTransfer(null);
     setTransferError(null);
     const created = await submission.submit({ categoryId: draft.categoryId, amountMinor, currency: draft.currency, channel: draft.channel });
-    if (created !== null) await requestTransfer(client, created, { onAccount: setTransfer, onError: setTransferError });
+    if (created === null) return;
+    setCheckoutUrl(created.checkoutUrl);
+    await requestTransfer(client, created, { onAccount: setTransfer, onError: setTransferError });
   }, [amountMinor, canSubmit, client, draft, submission]);
 
-  return { draft, dispatch, errors, amountMinor, canSubmit, submission, transfer, transferError, submit };
+  return {
+    draft, dispatch, errors, amountMinor, canSubmit, submission,
+    transfer, transferError, checkoutUrl, dismissCheckout, submit,
+  };
 }

@@ -145,9 +145,10 @@ describe('allowsMemberApp fail-closed', () => {
     expect(allowsMemberApp(['MEMBER', 42])).toBe(false);
   });
 
-  it('blocks TREASURER per the owner decision recorded for T136', () => {
-    // The owner ruled that TREASURER joins the denylist: a treasurer holds
-    // financial authority and the member-only app excludes leadership.
+  it('blocks TREASURER as a leadership role', () => {
+    // Fail-closed default: a treasurer holds financial authority and the
+    // member-only app excludes leadership. No owner ruling is recorded for
+    // T136; reverse this only with an explicit owner decision.
     expect(allowsMemberApp('TREASURER')).toBe(false);
     expect(isLeadershipRole('TREASURER')).toBe(true);
   });

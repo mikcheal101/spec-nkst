@@ -71,6 +71,17 @@ class ScopeServiceBranchCoverageGapTest {
     }
 
     @Test
+    void memberShapedPrincipalIsNeverASuperAdmin() {
+        ScopeService service = serviceWithoutStubs();
+
+        assertThat(service.isSuperAdmin(token("ROLE_SUPER_ADMIN", "ROLE_MEMBER"))).isFalse();
+        assertThat(service.isSuperAdmin(token("ROLE_SUPER_ADMIN", "ROLE_MEMBER_BAPTISED")))
+                .isFalse();
+        assertThat(service.isSuperAdmin(token("ROLE_SUPER_ADMIN", "ROLE_MEMBER_UNBAPTISED")))
+                .isFalse();
+    }
+
+    @Test
     void nullAuthenticationResolvesToEmptyScope() {
         ScopeService service = serviceWithoutStubs();
 

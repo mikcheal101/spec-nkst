@@ -38,6 +38,13 @@ class PermissionEvaluatorServiceTest {
     }
 
     @Test
+    void nullResourceOrActionNeverGrants() {
+        assertThat(perm.has(auth("ROLE_ADMIN", "ANNOUNCEMENTS:VIEW"), null, "VIEW")).isFalse();
+        assertThat(perm.has(auth("ROLE_ADMIN", "ANNOUNCEMENTS:VIEW"), "ANNOUNCEMENTS", null))
+                .isFalse();
+    }
+
+    @Test
     void memberWithoutGrantStillFailsThePortalPermissionCheck() {
         assertThat(perm.has(auth("ROLE_MEMBER_UNBAPTISED"), "ANNOUNCEMENTS", "VIEW")).isFalse();
     }

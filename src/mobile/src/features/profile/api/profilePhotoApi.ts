@@ -50,23 +50,45 @@ export function makePhotoIdempotencyKey(): string {
   return `${Date.now().toString(36)}-${Math.floor(Math.random() * 1000000000).toString(36)}`;
 }
 
+/** Milliseconds a picked-file read may take before it fails closed. */
+export const PICKED_FILE_READ_TIMEOUT_MS = 30000;
+
 /**
  * Reads a picked file URI into bytes. XHR is the platform reader that serves
  * both a native picker's file:// URI and a dev asset's http(s):// URI; Expo's
  * fetch cannot read file://, and its multipart encoder rejects React Native's
- * proprietary `{uri}` file part.
+ * proprietary `{uri}` file part. A non-2xx response fails closed (status 0 is
+ * the platform's file:// success), and a stalled read is abandoned on timeout.
  */
 function readPickedFileBytes(uri: string): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
+    let settled = false;
+    const fail = (): void => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE));
+    };
     request.open('GET', uri);
     request.responseType = 'arraybuffer';
+    request.timeout = PICKED_FILE_READ_TIMEOUT_MS;
     request.onload = () => {
+      if (settled) return;
+      const status = request.status;
+      if (status !== 0 && (status < 200 || status >= 300)) {
+        fail();
+        return;
+      }
       const buffer = request.response as ArrayBuffer | null;
-      if (buffer === null) reject(new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE));
-      else resolve(new Uint8Array(buffer));
+      if (buffer === null) {
+        fail();
+        return;
+      }
+      settled = true;
+      resolve(new Uint8Array(buffer));
     };
-    request.onerror = () => reject(new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE));
+    request.onerror = fail;
+    request.ontimeout = fail;
     request.send();
   });
 }

@@ -10,7 +10,7 @@ import {
   type ProfileFieldErrors,
   type ProfileFormValues,
 } from '../validation/profileValidation';
-import { PROFILE_VALIDATION_MESSAGE } from './profileContainerModel';
+import { PROFILE_NOT_LOADED_MESSAGE, PROFILE_VALIDATION_MESSAGE } from './profileContainerModel';
 import {
   saveProfile,
   type GateHooks,
@@ -21,6 +21,10 @@ import {
 export interface ProfileSaveArgs {
   client: ProfileRequest | null;
   fieldsRef: { current: ProfileFormValues };
+  /** True only after one profile read was applied; gates every save. */
+  loadedRef: { current: boolean };
+  /** Bumped when a save starts so an in-flight read cannot overwrite it. */
+  saveEpochRef: { current: number };
   gate: GateHooks;
   setProfile: (profile: MemberProfile) => void;
   setFields: (fields: ProfileFormValues) => void;
@@ -34,6 +38,16 @@ export interface ProfileSave {
   onSave: () => void;
 }
 
+/** Blocks a save before validation when no profile read succeeded yet. */
+function refuseUnloaded(
+  loadedRef: { current: boolean },
+  setFeedback: (feedback: MemberProfileFeedback | null) => void,
+): boolean {
+  if (loadedRef.current) return false;
+  setFeedback({ tone: 'error', message: PROFILE_NOT_LOADED_MESSAGE });
+  return true;
+}
+
 export function useProfileSave(args: ProfileSaveArgs): ProfileSave {
   const argsRef = useRef(args);
   argsRef.current = args;
@@ -43,6 +57,7 @@ export function useProfileSave(args: ProfileSaveArgs): ProfileSave {
   const onSave = useCallback((): void => {
     const current = argsRef.current;
     if (inFlight.current || current.client === null) return;
+    if (refuseUnloaded(current.loadedRef, setFeedback)) return;
     const result = validateProfileForm(current.fieldsRef.current);
     current.setFieldErrors(result.errors);
     if (result.payload === null) {
@@ -56,6 +71,7 @@ export function useProfileSave(args: ProfileSaveArgs): ProfileSave {
       setFeedback,
     };
     inFlight.current = true;
+    current.saveEpochRef.current += 1;
     setSaving(true);
     setFeedback(null);
     void saveProfile(current.client, result.payload, setters, current.gate).finally(() => {

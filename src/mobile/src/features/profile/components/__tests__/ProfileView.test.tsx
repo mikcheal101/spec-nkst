@@ -29,7 +29,14 @@ const PROFILE: MemberProfile = {
 };
 
 function photo(overrides: Partial<ProfilePhotoControl> = {}): ProfilePhotoControl {
-  return { previewUri: null, onPick: jest.fn(), onUpload: jest.fn(), ...overrides };
+  return {
+    previewUri: null,
+    consent: false,
+    onPick: jest.fn(),
+    onToggleConsent: jest.fn(),
+    onUpload: jest.fn(),
+    ...overrides,
+  };
 }
 
 function props(overrides: Partial<ProfileViewProps> = {}): ProfileViewProps {
@@ -147,6 +154,37 @@ describe('ProfileView photo busy and error states', () => {
     const error = screen.getByTestId('profile-photo-error');
     expect(error.props.children).toBe('Upload failed.');
     expect(error.props.accessibilityRole).toBe('alert');
+  });
+});
+
+describe('ProfileView photo consent', () => {
+  it('renders the consent checkbox unchecked and routes the toggle', () => {
+    const onToggleConsent = jest.fn();
+    render(<ProfileView {...props({ photo: photo({ onToggleConsent }) })} />);
+    const checkbox = screen.getByRole('checkbox', { name: /photo consent/i });
+    expect(checkbox.props.accessibilityState).toMatchObject({ checked: false });
+    fireEvent.press(checkbox);
+    expect(onToggleConsent).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the consent checkbox checked once consent is given', () => {
+    render(<ProfileView {...props({ photo: photo({ consent: true }) })} />);
+    expect(
+      screen.getByRole('checkbox', { name: /photo consent/i }).props.accessibilityState,
+    ).toMatchObject({ checked: true });
+  });
+});
+
+describe('ProfileView form lock', () => {
+  it('disables save and the fields while the profile is loading', () => {
+    render(<ProfileView {...props({ loading: true })} />);
+    expect(screen.getByTestId('profile-save').props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByTestId('profile-phone-input').props.editable).toBe(false);
+  });
+
+  it('disables save for the unhydrated seed profile', () => {
+    render(<ProfileView {...props({ profile: { ...PROFILE, id: 0 } })} />);
+    expect(screen.getByTestId('profile-save').props.accessibilityState).toEqual({ disabled: true });
   });
 });
 

@@ -94,24 +94,29 @@ function applyProfile(profile: MemberProfile, setters: ProfileSetters): void {
 /**
  * Reads the signed-in profile once. A failure keeps the seed editor usable
  * and renders error feedback; a gate denial is forwarded to the shell.
+ * Resolves true only when the profile was applied, so the caller can mark the
+ * editor loaded without trusting a cancelled or stale read.
  */
 export async function readProfile(
   client: ProfileRequest,
   isCancelled: () => boolean,
   setters: ProfileSetters,
   gate: GateHooks,
-): Promise<void> {
+  isStale: () => boolean = () => false,
+): Promise<boolean> {
   try {
     const profile = await fetchProfile(client);
-    if (isCancelled()) return;
+    if (isCancelled() || isStale()) return false;
     applyProfile(profile, setters);
+    return true;
   } catch (error: unknown) {
-    if (isCancelled()) return;
+    if (isCancelled()) return false;
     const kind = forwardGateDenial(error, gate);
     setters.setFeedback({
       tone: 'error',
       message: gateMessage(kind) ?? profileMessageOf(error, PROFILE_LOAD_FAILED_MESSAGE),
     });
+    return false;
   }
 }
 

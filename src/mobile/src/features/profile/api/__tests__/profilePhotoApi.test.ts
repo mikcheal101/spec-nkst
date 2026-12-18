@@ -31,10 +31,15 @@ class FakeXhr {
   static last: FakeXhr | null = null;
   static response: ArrayBuffer | null = new Uint8Array([1, 2, 3]).buffer;
   static fail = false;
+  static status = 200;
+  static timeout = false;
   response: ArrayBuffer | null = null;
   responseType = '';
+  status = 0;
+  timeout = 0;
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
   url = '';
   constructor() {
     FakeXhr.last = this;
@@ -44,7 +49,9 @@ class FakeXhr {
   }
   send(): void {
     this.response = FakeXhr.response;
-    if (FakeXhr.fail) this.onerror?.();
+    this.status = FakeXhr.status;
+    if (FakeXhr.timeout) this.ontimeout?.();
+    else if (FakeXhr.fail) this.onerror?.();
     else this.onload?.();
   }
 }
@@ -55,6 +62,8 @@ beforeEach(() => {
   FakeXhr.last = null;
   FakeXhr.response = new Uint8Array([1, 2, 3]).buffer;
   FakeXhr.fail = false;
+  FakeXhr.status = 200;
+  FakeXhr.timeout = false;
   globalSlot.XMLHttpRequest = FakeXhr;
 });
 
@@ -221,6 +230,38 @@ describe('uploadProfilePhoto file reading', () => {
     await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
       PROFILE_PHOTO_UNREADABLE_MESSAGE,
     );
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploadProfilePhoto file reading status', () => {
+  it('reads a file:// URI when the platform reports status 0', async () => {
+    FakeXhr.status = 0;
+    const request = jest.fn().mockResolvedValue({ photoId: 5 });
+    await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).resolves.toMatchObject({
+      photoId: 5,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when the picked file responds with 404', async () => {
+    FakeXhr.status = 404;
+    const request = jest.fn();
+    await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
+      PROFILE_PHOTO_UNREADABLE_MESSAGE,
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploadProfilePhoto file reading timeout', () => {
+  it('arms a timeout and fails closed when the read times out', async () => {
+    FakeXhr.timeout = true;
+    const request = jest.fn();
+    await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
+      PROFILE_PHOTO_UNREADABLE_MESSAGE,
+    );
+    expect(FakeXhr.last?.timeout).toBeGreaterThan(0);
     expect(request).not.toHaveBeenCalled();
   });
 });

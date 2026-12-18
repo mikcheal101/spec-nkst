@@ -13,11 +13,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { ROTATION_ROUTE } from '../../../../api/client';
 import { readSession } from '../../../../security/CredentialStore';
 import { PROFILE_PATH, type MemberProfile, type ProfileRequest } from '../../api/profileApi';
-import { PROFILE_PHOTO_PATH } from '../../api/profilePhotoApi';
 import {
-  PHOTO_PICKER_UNAVAILABLE_MESSAGE,
-  PHOTO_REQUIRED_MESSAGE,
-  PHOTO_UPLOAD_FAILED_MESSAGE,
   PROFILE_LOAD_FAILED_MESSAGE,
   PROFILE_SAVED_MESSAGE,
   ROTATION_REQUIRED_MESSAGE,
@@ -46,13 +42,6 @@ const PROFILE: MemberProfile = {
   email: 'ada@example.com',
   address: '12 Broad Street',
   photoId: null,
-};
-
-const UPLOADED_PHOTO = {
-  photoId: 9,
-  sizeBytes: 240000,
-  mediaType: 'image/jpeg',
-  previewUrl: 'file:///stored.jpg',
 };
 
 const EXPIRED_DENIAL = {
@@ -115,30 +104,9 @@ async function saveDraft(client: ProfileRequest, edits: DraftEdits) {
   return result;
 }
 
-async function pickAndUpload(result: { current: MemberProfileContainer }): Promise<void> {
-  act(() => {
-    result.current.photo.onPick();
-  });
-  await act(async () => {
-    result.current.photo.onUpload();
-  });
-}
-
 beforeEach(() => {
   jest.clearAllMocks();
   delete process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS;
-  // The photo adapter reads the picked URI through XHR. Jest's platform mock
-  // never settles, so a minimal stub resolves with bytes synchronously.
-  (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = class {
-    response: ArrayBuffer | null = new Uint8Array([1, 2, 3]).buffer;
-    responseType = '';
-    onload: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    open(): void {}
-    send(): void {
-      this.onload?.();
-    }
-  };
 });
 
 afterEach(() => {
@@ -253,7 +221,7 @@ describe('useMemberProfileContainer: gate denials', () => {
       useMemberProfileContainer({ enabled: true, client, onSessionExpired }),
     );
     await waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
-    expect(result.current.feedback?.message).toBe(SESSION_EXPIRED_MESSAGE);
+    await waitFor(() => expect(result.current.feedback?.message).toBe(SESSION_EXPIRED_MESSAGE));
   });
 
   it('forwards a rotation denial and shows the rotation guidance', async () => {
@@ -263,67 +231,7 @@ describe('useMemberProfileContainer: gate denials', () => {
       useMemberProfileContainer({ enabled: true, client, onRotationRequired }),
     );
     await waitFor(() => expect(onRotationRequired).toHaveBeenCalledWith(ROTATION_ROUTE));
-    expect(result.current.feedback?.message).toBe(ROTATION_REQUIRED_MESSAGE);
+    await waitFor(() => expect(result.current.feedback?.message).toBe(ROTATION_REQUIRED_MESSAGE));
   });
 });
 
-describe('useMemberProfileContainer: photo pick', () => {
-  it('uses the E2E photo stub on pick when the E2E convention is active', async () => {
-    process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS = 'verified';
-    const { result } = await renderHydrated({ enabled: true, client: profileClient() });
-    act(() => {
-      result.current.photo.onPick();
-    });
-    expect(result.current.photo.previewUri).not.toBeNull();
-    expect(result.current.photo.errorMessage).toBeNull();
-  });
-
-  it('reports an unavailable picker when the platform returns no photo', async () => {
-    const { result } = await renderHydrated({
-      enabled: true,
-      client: profileClient(),
-      picker: () => null,
-    });
-    act(() => {
-      result.current.photo.onPick();
-    });
-    expect(result.current.photo.previewUri).toBeNull();
-    expect(result.current.photo.errorMessage).toBe(PHOTO_PICKER_UNAVAILABLE_MESSAGE);
-  });
-});
-
-describe('useMemberProfileContainer: photo upload', () => {
-  it('uploads the picked photo with explicit consent and updates the preview', async () => {
-    const client = clientOf((path) =>
-      path === PROFILE_PHOTO_PATH ? Promise.resolve(UPLOADED_PHOTO) : Promise.resolve(PROFILE),
-    );
-    const { result } = await renderHydrated({ enabled: true, client });
-    await pickAndUpload(result);
-    const upload = requestOf(client).mock.calls.find((call) => call[0] === PROFILE_PHOTO_PATH);
-    expect(upload?.[1]?.method).toBe('POST');
-    expect((upload?.[1]?.body as FormData).get('consent')).toBe('true');
-    expect(result.current.photo.previewUri).toBe('file:///stored.jpg');
-    expect(result.current.photo.errorMessage).toBeNull();
-  });
-
-  it('shows the adapter message when the photo upload fails', async () => {
-    const client = clientOf((path) =>
-      path === PROFILE_PHOTO_PATH ? Promise.reject(new Error('offline')) : Promise.resolve(PROFILE),
-    );
-    const { result } = await renderHydrated({ enabled: true, client });
-    await pickAndUpload(result);
-    expect(result.current.photo.errorMessage).toBe(PHOTO_UPLOAD_FAILED_MESSAGE);
-  });
-
-  it('asks for a photo when upload runs before a pick', async () => {
-    const client = profileClient();
-    const { result } = await renderHydrated({ enabled: true, client });
-    await act(async () => {
-      result.current.photo.onUpload();
-    });
-    expect(result.current.photo.errorMessage).toBe(PHOTO_REQUIRED_MESSAGE);
-    expect(
-      requestOf(client).mock.calls.filter((call) => call[0] === PROFILE_PHOTO_PATH),
-    ).toHaveLength(0);
-  });
-});

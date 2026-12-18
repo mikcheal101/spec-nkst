@@ -31,12 +31,20 @@ export const PROFILE_LOAD_FAILED_MESSAGE =
 /** Local validation stopped the save before any request. */
 export const PROFILE_VALIDATION_MESSAGE = 'Check the highlighted fields and try again.';
 
+/** Save ran before one profile read succeeded (still loading or failed). */
+export const PROFILE_NOT_LOADED_MESSAGE =
+  'Your profile is still loading or could not be loaded. Retry before saving.';
+
 /** Photo pick ran with no platform picker result. */
 export const PHOTO_PICKER_UNAVAILABLE_MESSAGE =
   'Photo picker is not available. Choose a JPG, JPEG, PNG, or WEBP file.';
 
 /** Upload ran before a photo was chosen. */
 export const PHOTO_REQUIRED_MESSAGE = 'Choose a photo before uploading.';
+
+/** Upload ran without the member's explicit photo consent. */
+export const PHOTO_CONSENT_REQUIRED_MESSAGE =
+  'Photo consent is required before upload. Tick the photo consent box to allow church use of your passport photo.';
 
 /** Fallback when the photo upload fails without a usable server message. */
 export const PHOTO_UPLOAD_FAILED_MESSAGE = 'Photo upload failed. Check your connection and retry.';

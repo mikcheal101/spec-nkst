@@ -32,7 +32,7 @@ export interface UseMemberProfileContainerOptions {
   readonly photoClient?: ProfileRequest;
   /** Photo pick override (tests); defaults to the platform stand-in. */
   readonly picker?: () => PickedProfilePhoto | null;
-  /** Explicit consent for church use of the photo; defaults to true. */
+  /** Initial photo-consent state (tests); the member must opt in, so it never defaults to true. */
   readonly consent?: boolean;
   /** Fired on an authoritative `401 UNAUTHENTICATED` denial. */
   readonly onSessionExpired?: () => void;
@@ -63,16 +63,25 @@ interface ProfileEditor {
   photo: MemberProfilePhotoControl;
 }
 
+/** Refs shared by the read and the save: loaded only after a real read. */
+interface HydrationGuard {
+  loaded: { current: boolean };
+  epoch: { current: number };
+}
+
 /** Draft, save, and photo share the resolved transport and option slots. */
 function useProfileEditor(
   client: ProfileRequest | null,
   options: { current: UseMemberProfileContainerOptions },
   setProfile: (profile: MemberProfile) => void,
+  guard: HydrationGuard,
 ): ProfileEditor {
   const draft = useProfileDraft();
   const save = useProfileSave({
     client,
     fieldsRef: draft.fieldsRef,
+    loadedRef: guard.loaded,
+    saveEpochRef: guard.epoch,
     gate: options.current,
     setProfile,
     setFields: draft.setFields,
@@ -98,20 +107,36 @@ function hydrationSetters(
   };
 }
 
-/** One read per mount (or per client change) with a cancellation guard. */
+/**
+ * One read per mount (or per client change) with a cancellation guard. The
+ * loaded flag is set only when the read was applied, and a read that resolves
+ * after a save started is dropped instead of overwriting the saved fields.
+ */
 function useProfileHydration(
   client: ProfileRequest | null,
   enabled: boolean,
   setters: HydrationSetters,
   gate: { current: GateHooks },
+  guard: HydrationGuard,
 ): void {
   useEffect(() => {
     if (!enabled || client === null) return undefined;
     let cancelled = false;
+    const epoch = guard.epoch.current;
     setters.setLoading(true);
-    void readProfile(client, () => cancelled, setters, gate.current).finally(() => {
-      if (!cancelled) setters.setLoading(false);
-    });
+    void readProfile(
+      client,
+      () => cancelled,
+      setters,
+      gate.current,
+      () => guard.epoch.current !== epoch,
+    )
+      .then((applied) => {
+        if (applied && !cancelled) guard.loaded.current = true;
+      })
+      .finally(() => {
+        if (!cancelled) setters.setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -127,12 +152,15 @@ export function useMemberProfileContainer(
   const client = useProfileClient(options.client, enabled);
   const [profile, setProfile] = useState<MemberProfile>(SEED_PROFILE);
   const [loading, setLoading] = useState(false);
-  const { draft, save, photo } = useProfileEditor(client, optionsRef, setProfile);
+  const guardRef = useRef<HydrationGuard>({ loaded: { current: false }, epoch: { current: 0 } });
+  const guard = guardRef.current;
+  const { draft, save, photo } = useProfileEditor(client, optionsRef, setProfile, guard);
   useProfileHydration(
     client,
     enabled,
     hydrationSetters(draft, save, setProfile, setLoading),
     optionsRef,
+    guard,
   );
   return {
     profile,

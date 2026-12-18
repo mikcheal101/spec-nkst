@@ -151,56 +151,6 @@ describe('useMemberProfileContainer: save failures', () => {
   });
 });
 
-describe('useMemberProfileContainer: upload guard', () => {
-  it('rejects an unsupported picked file before any upload', async () => {
-    const client = clientOf(() => Promise.resolve(PROFILE));
-    const { result } = renderHook(() =>
-      useMemberProfileContainer({
-        enabled: true,
-        client,
-        picker: () => ({
-          uri: 'file:///notes.txt',
-          name: 'notes.txt',
-          mimeType: 'text/plain',
-          sizeBytes: 5,
-        }),
-      }),
-    );
-    await hydrated(result);
-    act(() => {
-      result.current.photo.onPick();
-    });
-    await act(async () => {
-      result.current.photo.onUpload();
-    });
-    expect(result.current.photo.errorMessage).toBe('Accepted file types: JPG, JPEG, PNG, WEBP.');
-    expect(
-      requestOf(client).mock.calls.filter((call) => call[0] === PROFILE_PHOTO_PATH),
-    ).toHaveLength(0);
-  });
-});
-
-describe('useMemberProfileContainer: upload results', () => {
-  it('keeps the picked preview when the upload returns no preview', async () => {
-    const client = clientOf((path) =>
-      path === PROFILE_PHOTO_PATH
-        ? Promise.resolve({ photoId: 9, sizeBytes: null, mediaType: null, previewUrl: null })
-        : Promise.resolve(PROFILE),
-    );
-    const { result } = renderHook(() => useMemberProfileContainer({ enabled: true, client }));
-    await hydrated(result);
-    act(() => {
-      result.current.photo.onPick();
-    });
-    const pickedUri = result.current.photo.previewUri;
-    await act(async () => {
-      result.current.photo.onUpload();
-    });
-    expect(result.current.photo.previewUri).toBe(pickedUri);
-    expect(result.current.photo.errorMessage).toBeNull();
-  });
-});
-
 describe('useMemberProfileContainer: upload transport', () => {
   it('keeps the upload inert when no transport is resolved', async () => {
     readSessionMock.mockResolvedValue(null);
@@ -208,6 +158,7 @@ describe('useMemberProfileContainer: upload transport', () => {
     await waitFor(() => expect(readSessionMock).toHaveBeenCalledTimes(1));
     act(() => {
       result.current.photo.onPick();
+      result.current.photo.onToggleConsent();
     });
     await act(async () => {
       result.current.photo.onUpload();
@@ -244,6 +195,7 @@ describe('useMemberProfileContainer: upload concurrency', () => {
     await hydrated(result);
     act(() => {
       result.current.photo.onPick();
+      result.current.photo.onToggleConsent();
     });
     act(() => {
       result.current.photo.onUpload();

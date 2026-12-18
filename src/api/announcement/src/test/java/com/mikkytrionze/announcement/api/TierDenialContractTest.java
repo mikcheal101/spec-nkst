@@ -108,7 +108,7 @@ class TierDenialContractTest {
                 org.mockito.ArgumentMatchers.eq(List.of(1L)),
                 org.mockito.ArgumentMatchers.eq(true),
                 org.mockito.ArgumentMatchers.eq(false),
-                org.mockito.ArgumentMatchers.eq(pageable))).thenReturn(page);
+                org.mockito.ArgumentMatchers.eq(org.springframework.data.domain.Pageable.unpaged()))).thenReturn(page);
 
         var result = service.fetchAnnouncements(pageable, auth);
 

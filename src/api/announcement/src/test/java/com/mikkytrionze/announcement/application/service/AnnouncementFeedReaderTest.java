@@ -1,0 +1,119 @@
+package com.mikkytrionze.announcement.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.mikkytrionze.announcement.domain.model.Announcement;
+import com.mikkytrionze.announcement.domain.model.Audience;
+import com.mikkytrionze.announcement.domain.model.Priority;
+import com.mikkytrionze.announcement.domain.repository.AnnouncementRepository;
+import com.mikkytrionze.announcement.security.TierAudienceFilter;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+
+/**
+ * Role filtering happens on the complete ordered result before slicing, so a
+ * restricted row neither shortens a page nor skews the total on later pages.
+ */
+class AnnouncementFeedReaderTest {
+
+    private AnnouncementRepository repository;
+    private TierAudienceFilter filter;
+
+    @BeforeEach
+    void setUp() {
+        repository = mock(AnnouncementRepository.class);
+        filter = new TierAudienceFilter();
+    }
+
+    private Authentication member() {
+        return new UsernamePasswordAuthenticationToken("member", "n",
+                List.of(new SimpleGrantedAuthority("ROLE_MEMBER")));
+    }
+
+    private Announcement item(long id, String... roles) {
+        return Announcement.builder()
+                .id(id).churchId(1L).churchName("C").title("title-" + id).content("c")
+                .priority(Priority.LOW)
+                .rolesAllowed(roles.length == 0 ? null : List.of(roles))
+                .expiresAt(LocalDateTime.of(2026, 12, 31, 10, 0))
+                .audience(Audience.ALL).eligibleStandard(false).deleted(false)
+                .build();
+    }
+
+    /** Newest first, exactly as the ordered query returns rows. */
+    private List<Announcement> feed(long size, long restrictedId) {
+        List<Announcement> all = new ArrayList<>();
+        for (long id = size; id >= 1; id--) {
+            all.add(id == restrictedId ? item(id, "ADMIN") : item(id));
+        }
+        return all;
+    }
+
+    private void stubFeed(List<Announcement> content) {
+        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(content));
+    }
+
+    @Test
+    void restrictedRowOnFirstPageKeepsPagesFullAndTotalExact() {
+        stubFeed(feed(25, 25));
+
+        var first = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), PageRequest.of(0, 20));
+        var second = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), PageRequest.of(1, 20));
+
+        assertThat(first.getContent()).hasSize(20);
+        assertThat(first.getTotalElements()).isEqualTo(24);
+        assertThat(second.getContent()).hasSize(4);
+        assertThat(second.getTotalElements()).isEqualTo(24);
+        assertThat(first.getContent()).extracting(Announcement::getId)
+                .doesNotContainAnyElementsOf(second.getContent().stream().map(Announcement::getId).toList());
+    }
+
+    @Test
+    void unrestrictedFeedKeepsEveryRowAndTotal() {
+        stubFeed(feed(25, -1));
+
+        var first = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), PageRequest.of(0, 20));
+
+        assertThat(first.getContent()).hasSize(20);
+        assertThat(first.getTotalElements()).isEqualTo(25);
+    }
+
+    @Test
+    void unpagedReadReturnsEveryVisibleRow() {
+        stubFeed(feed(25, 25));
+
+        var all = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), Pageable.unpaged());
+
+        assertThat(all.getContent()).hasSize(24);
+        assertThat(all.getTotalElements()).isEqualTo(24);
+    }
+
+    @Test
+    void pageBeyondTheEndIsEmptyWithTheSameTotal() {
+        stubFeed(feed(5, -1));
+
+        var page = AnnouncementFeedReader.read(repository, filter, List.of(1L), false, false,
+                member(), PageRequest.of(3, 20));
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isEqualTo(5);
+    }
+}

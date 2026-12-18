@@ -27,7 +27,7 @@ public interface AnnouncementRepository extends JpaRepository<Announcement, Long
             + "OR (a.audience = com.mikkytrionze.announcement.domain.model.Audience.TARGETED "
             + "AND :includeTargeted = TRUE AND a.eligibleStandard = TRUE) "
             + "OR (a.audience = com.mikkytrionze.announcement.domain.model.Audience.COMMUNICANT_ONLY "
-            + "AND :includeCommunicant = TRUE))")
+            + "AND :includeCommunicant = TRUE)) ORDER BY a.createdAt DESC, a.id DESC")
     Page<Announcement> findVisible(@Param("churchIds") Collection<Long> churchIds,
             @Param("includeTargeted") boolean includeTargeted,
             @Param("includeCommunicant") boolean includeCommunicant, Pageable pageable);

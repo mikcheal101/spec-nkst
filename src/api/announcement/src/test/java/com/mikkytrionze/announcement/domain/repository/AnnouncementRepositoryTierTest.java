@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 /**
  * T017 - church-plus-audience paged query for ALL, TARGETED and
@@ -110,5 +111,52 @@ class AnnouncementRepositoryTierTest {
         assertThat(repository.countVisible(List.of(1L), false, false)).isEqualTo(1);
         assertThat(repository.countVisible(List.of(1L), true, false)).isEqualTo(2);
         assertThat(repository.countVisible(List.of(1L), true, true)).isEqualTo(3);
+    }
+
+    @Test
+    void orderedPagesShowNewestFirstWithoutOverlap() {
+        repository.deleteAll();
+        LocalDateTime base = LocalDateTime.of(2026, 1, 1, 0, 0);
+        for (int i = 0; i < 25; i++) {
+            Announcement item = row("ordered-" + i, 1L, Audience.ALL, false);
+            item.setCreatedAt(base.plusMinutes(i));
+            repository.save(item);
+        }
+
+        var first = repository.findVisible(List.of(1L), false, false, PageRequest.of(0, 20));
+        var second = repository.findVisible(List.of(1L), false, false, PageRequest.of(1, 20));
+
+        assertThat(first.getContent()).hasSize(20);
+        assertThat(second.getContent()).hasSize(5);
+        assertThat(first.getTotalElements()).isEqualTo(25);
+        assertThat(first.getContent().get(0).getTitle()).isEqualTo("ordered-24");
+        assertThat(second.getContent().get(4).getTitle()).isEqualTo("ordered-0");
+        assertThat(first.getContent()).extracting(Announcement::getId)
+                .doesNotContainAnyElementsOf(second.getContent().stream().map(Announcement::getId).toList());
+    }
+
+    @Test
+    void equalCreatedAtFallsBackToIdDescending() {
+        repository.deleteAll();
+        LocalDateTime same = LocalDateTime.of(2026, 1, 1, 0, 0);
+        Announcement older = row("tie-1", 1L, Audience.ALL, false);
+        older.setCreatedAt(same);
+        repository.save(older);
+        Announcement newer = row("tie-2", 1L, Audience.ALL, false);
+        newer.setCreatedAt(same);
+        repository.save(newer);
+
+        var page = repository.findVisible(List.of(1L), false, false, PageRequest.of(0, 10));
+
+        assertThat(page.getContent()).extracting(Announcement::getTitle).containsExactly("tie-2", "tie-1");
+    }
+
+    @Test
+    void unpagedReadReturnsEveryVisibleRowNewestFirst() {
+        var all = repository.findVisible(List.of(1L), true, true, Pageable.unpaged());
+
+        assertThat(all.getContent()).extracting(Announcement::getTitle)
+                .containsExactly("communicant-1", "targeted-eligible-1", "all-1");
+        assertThat(all.getTotalElements()).isEqualTo(3);
     }
 }

@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -89,7 +90,7 @@ class AnnouncementServiceScopeTest {
         when(scopeService.isSuperAdmin(auth)).thenReturn(false);
         when(scopeService.scopedChurchIds(auth)).thenReturn(List.of(1L));
         Page<Announcement> page = new PageImpl<>(List.of(ann(1,1)), PageRequest.of(0,10), 1);
-        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(PageRequest.class))).thenReturn(page);
+        when(repository.findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class))).thenReturn(page);
 
         Page<AnnouncementResponse> result = service.fetchAnnouncements(PageRequest.of(0,10), auth);
         assertEquals(1, result.getContent().size());
@@ -112,7 +113,7 @@ class AnnouncementServiceScopeTest {
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(scopeService.isSuperAdmin(auth)).thenReturn(true);
         Page<Announcement> page = new PageImpl<>(List.of(ann(1,1), ann(2,2)), PageRequest.of(0,10), 2);
-        when(repository.findAll(any(PageRequest.class))).thenReturn(page);
+        when(repository.findAll(any(Pageable.class))).thenReturn(page);
 
         Page<AnnouncementResponse> result = service.fetchAnnouncements(PageRequest.of(0,10), auth);
         assertEquals(2, result.getContent().size());

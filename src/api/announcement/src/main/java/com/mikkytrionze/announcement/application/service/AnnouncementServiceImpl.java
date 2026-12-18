@@ -26,7 +26,6 @@ import org.springframework.security.core.Authentication;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.ResourceNotFoundException;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,12 +57,10 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         if (allowed.isEmpty()) return Page.empty(pageable);
         TierContext context = tierResolver.resolve(authentication);
         if (context.revoked()) return Page.empty(pageable);
-        var page = announcementRepository.findVisible(allowed,
-                audienceFilter.includeTargeted(context),
-                audienceFilter.includeCommunicant(context), pageable);
-        var kept = audienceFilter.filterByRole(page.getContent(), authentication);
-        long total = page.getTotalElements() - (page.getContent().size() - kept.size());
-        return new PageImpl<>(kept.stream().map(this::mapToResponse).toList(), pageable, total);
+        var page = AnnouncementFeedReader.read(announcementRepository, audienceFilter, allowed,
+                audienceFilter.includeTargeted(context), audienceFilter.includeCommunicant(context),
+                authentication, pageable);
+        return page.map(this::mapToResponse);
     }
 
     @Override

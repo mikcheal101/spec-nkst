@@ -16,6 +16,9 @@ export const RESTRICTED_CACHE_KEYS: readonly string[] = [
   'nkst.tier.announcements.targeted',
   'nkst.tier.announcements.communicant',
   'nkst.tier.contributions',
+  // Legacy key written by older builds: still purged so an upgrade cannot
+  // leave restricted sermons readable after a downgrade or revocation.
+  'nkst.tier.sermons',
 ];
 
 /** Minimal cache surface used by the purge (shell store or test stub). */

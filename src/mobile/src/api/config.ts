@@ -23,6 +23,24 @@ export function getApiBaseUrl(): string {
 }
 
 /**
+ * Replaces one origin's port only when it is exactly `from`. The origin is
+ * parsed first so a longer port (`:8200`, `:8100`) is never rewritten by a
+ * substring match; the authority is then rebuilt in place, keeping any path.
+ * Returns null when the origin has no such exact port (or is not a URL).
+ */
+function derivePort(origin: string, from: number, to: number): string | null {
+  if (origin.length === 0) return null;
+  // Parsed by hand: Hermes' URL support is partial, and this must work on
+  // device exactly as it does in tests.
+  const match = /^([a-zA-Z][a-zA-Z\d+.-]*:\/\/)([^/?#]*)(.*)$/.exec(origin);
+  if (match === null) return null;
+  const [, scheme, authority, rest] = match;
+  const portMatch = /^(.*):(\d+)$/.exec(authority);
+  if (portMatch === null || portMatch[2] !== String(from)) return null;
+  return `${scheme}${portMatch[1]}:${to}${rest}`;
+}
+
+/**
  * Auth-service origin for the `/api/v1/auth/*` paths (first-login, sign-in,
  * rotation, sign-out revocation).
  *
@@ -50,10 +68,7 @@ export function getAuthBaseUrl(apiBaseUrl?: string): string {
     return raw.replace(/\/+$/, '');
   }
   const api = apiBaseUrl ?? getApiBaseUrl();
-  if (api.includes(':82')) {
-    return api.replace(':82', ':81');
-  }
-  return api;
+  return derivePort(api, 82, 81) ?? api;
 }
 
 /**
@@ -82,12 +97,8 @@ export function getAnnouncementsBaseUrl(apiBaseUrl?: string, authBaseUrl?: strin
     return raw.replace(/\/+$/, '');
   }
   const api = apiBaseUrl ?? getApiBaseUrl();
-  if (api.includes(':82')) {
-    return api.replace(':82', ':83');
-  }
+  const fromApi = derivePort(api, 82, 83);
+  if (fromApi !== null) return fromApi;
   const auth = authBaseUrl ?? getAuthBaseUrl(api);
-  if (auth.includes(':81')) {
-    return auth.replace(':81', ':83');
-  }
-  return api;
+  return derivePort(auth, 81, 83) ?? api;
 }

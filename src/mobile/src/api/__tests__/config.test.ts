@@ -71,6 +71,11 @@ describe('auth origin config (mobile-matrix §10.3)', () => {
     expect(getAuthBaseUrl('https://api.test')).toBe('https://api.test');
   });
 
+  it('keeps a port that merely starts with 82 unchanged', () => {
+    delete process.env[AUTH_KEY];
+    expect(getAuthBaseUrl('http://localhost:8200')).toBe('http://localhost:8200');
+  });
+
   it('returns empty when no origin is configured', () => {
     delete process.env[AUTH_KEY];
     delete process.env[KEY];
@@ -108,6 +113,20 @@ describe('announcements origin config', () => {
   it('keeps a single-gateway origin without a local port as is', () => {
     delete process.env[ANNOUNCEMENTS_KEY];
     expect(getAnnouncementsBaseUrl('https://api.test')).toBe('https://api.test');
+  });
+});
+
+describe('announcements origin exact-port matching', () => {
+  it('keeps a port that merely starts with 82 unchanged', () => {
+    delete process.env[ANNOUNCEMENTS_KEY];
+    expect(getAnnouncementsBaseUrl('http://localhost:8200')).toBe('http://localhost:8200');
+  });
+
+  it('keeps an auth port that merely starts with 81 unchanged', () => {
+    delete process.env[ANNOUNCEMENTS_KEY];
+    expect(getAnnouncementsBaseUrl('http://localhost:8088', 'http://localhost:8100')).toBe(
+      'http://localhost:8088',
+    );
   });
 
   it('returns empty when no origin is configured', () => {

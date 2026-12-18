@@ -64,6 +64,12 @@ describe('purgeRestrictedCache (US4, FR-022)', () => {
     expect(remaining()).toEqual([]);
   });
 
+  it('purges the legacy sermons cache left by older builds', async () => {
+    const removeItem = jest.fn();
+    await purgeRestrictedCache({ removeItem });
+    expect(removeItem).toHaveBeenCalledWith('nkst.tier.sermons');
+  });
+
   it('never throws on a locked offline store and still purges the rest', async () => {
     const { store, remaining } = makeStore([...RESTRICTED_CACHE_KEYS], ['nkst.tier.contributions']);
     await expect(purgeRestrictedCache(store)).resolves.toBe(RESTRICTED_CACHE_KEYS.length - 1);

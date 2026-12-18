@@ -206,7 +206,7 @@ describe('028 US1 member profile and password API (iOS + Android)', () => {
   beforeAll(async () => {
     member = await fixture.provisionStandardMember('Profile');
     await device.clearKeychain();
-    await device.launchApp({ newInstance: true });
+    await device.launchApp({ newInstance: true, delete: true });
   });
 
   it('updates the profile on the device and the API returns normalized values', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchContributionCategories, hasContributionBase } from '../api/contributionClient'
+import { fetchContributionCategories } from '../api/contributionClient'
 import { codedMessage } from '../logic/contributionErrors'
 import type { GiveCategory } from '../logic/contributionsAdmin'
 
@@ -15,7 +15,6 @@ export function useGiveCategories() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update) }
   }, [])
   const loadCategories = useCallback(() => {
-    if (!hasContributionBase()) return
     if (typeof navigator !== 'undefined' && !navigator.onLine) { setCatError('OFFLINE: You are offline. Reconnect and retry; no duplicate will be created.'); return }
     setCatLoading(true); setCatError(null)
     fetchContributionCategories().then((d) => setCategories(d ?? [])).catch((err) => setCatError(codedMessage(err))).finally(() => setCatLoading(false))

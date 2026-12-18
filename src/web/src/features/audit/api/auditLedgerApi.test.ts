@@ -34,13 +34,39 @@ describe('toAuditRows', () => {
 })
 
 describe('fetchAuditEvents', () => {
-  it('returns rows from the canonical endpoint', async () => {
-    listEvents().mockResolvedValue({ data: { events: [{ id: '1' }] } })
-    expect(await fetchAuditEvents()).toEqual({ rows: [{ id: '1' }], error: null })
+  it('returns rows from the canonical endpoint with the envelope fields', async () => {
+    listEvents().mockResolvedValue({ data: { events: [{ id: '1' }], total: 1, page: 1, size: 20 } })
+    expect(await fetchAuditEvents()).toEqual({ rows: [{ id: '1' }], total: 1, page: 1, size: 20, error: null })
+    expect(listEvents()).toHaveBeenCalledWith({ page: 1, size: 20 })
+  })
+
+  it('threads page, size and filters through as request params', async () => {
+    listEvents().mockResolvedValue({ data: { events: [{ id: '2' }], total: 45, page: 2, size: 20 } })
+    expect(await fetchAuditEvents({ page: 2, size: 20, action: 'LOGIN', actor: 'u1' })).toEqual({
+      rows: [{ id: '2' }], total: 45, page: 2, size: 20, error: null,
+    })
+    expect(listEvents()).toHaveBeenCalledWith({ page: 2, size: 20, action: 'LOGIN', actor_id: 'u1' })
+  })
+
+  it('keeps a 45-total envelope when one page holds few rows', async () => {
+    listEvents().mockResolvedValue({ data: { events: [{ id: '1' }], total: 45, page: 1, size: 20 } })
+    const result = await fetchAuditEvents({ page: 1 })
+    expect(result.total).toBe(45)
+    expect(result.page).toBe(1)
+    expect(result.size).toBe(20)
+  })
+
+  it('falls back to the requested window when the envelope omits it', async () => {
+    listEvents().mockResolvedValue({ data: { events: [{ id: '1' }, { id: '2' }] } })
+    expect(await fetchAuditEvents({ page: 3, size: 10 })).toEqual({
+      rows: [{ id: '1' }, { id: '2' }], total: 2, page: 3, size: 10, error: null,
+    })
   })
 
   it('passes server errors through verbatim', async () => {
     listEvents().mockResolvedValue({ error: 'Audit ledger read failed' })
-    expect(await fetchAuditEvents()).toEqual({ rows: [], error: 'Audit ledger read failed' })
+    expect(await fetchAuditEvents({ page: 2 })).toEqual({
+      rows: [], total: 0, page: 2, size: 20, error: 'Audit ledger read failed',
+    })
   })
 })

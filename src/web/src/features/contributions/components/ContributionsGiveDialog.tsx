@@ -7,10 +7,10 @@ import {
   newIdempotencyKey,
   resolveAmountMinor,
   useContributionReceipt,
-  useInitiateBankTransfer,
   type CheckoutChannel,
 } from '../hooks/useContributions'
 import type { GiveCategory } from '../logic/contributionsAdmin'
+import type { BankTransferInitiation } from '../logic/contributionPayloads'
 import { GiveFormView, useGiveSubmit } from './ContributionsGiveForm'
 
 interface Props {
@@ -22,7 +22,7 @@ interface Props {
   onClose: () => void
 }
 
-function BankAccountCard({ account }: { account: NonNullable<ReturnType<typeof useInitiateBankTransfer>['data']> }) {
+function BankAccountCard({ account }: { account: BankTransferInitiation }) {
   const { t } = useTranslation()
   const accountAmount = resolveAmountMinor(account) ?? null
   return (
@@ -57,12 +57,10 @@ function ReceiptStatusBody({ receipt, onRetry }: { receipt: NonNullable<ReturnTy
   )
 }
 
-function GiveReceiptPanel({ receiptId, onClose }: { receiptId: string; onClose: () => void }) {
+function GiveReceiptPanel({ receiptId, bankAccount, onClose }: { receiptId: string; bankAccount: BankTransferInitiation | null; onClose: () => void }) {
   const { t } = useTranslation()
-  const bankMut = useInitiateBankTransfer()
   const receiptQuery = useContributionReceipt(receiptId)
   const receipt = receiptQuery.data ?? null
-  const bankAccount = bankMut.data ?? null
   const receiptError = receiptQuery.isError ? codedMessage(receiptQuery.error) : null
   return (
     <div aria-live="polite" className="space-y-4">
@@ -86,14 +84,16 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
   // checkout is created, and reopening mints a new one.
   const [giveKey, setGiveKey] = useState(() => newIdempotencyKey())
   const [receiptId, setReceiptId] = useState<string | null>(null)
+  const [bankAccount, setBankAccount] = useState<BankTransferInitiation | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const selected = categories.find((c) => c.id === giveForm.categoryId) ?? null
   const { paystackMut, bankMut, submitting, handleGiveSubmit } = useGiveSubmit({
-    giveForm, selected, giveKey, online, onReceipt: setReceiptId, onError: setSubmitError,
+    giveForm, selected, giveKey, online, onBankAccount: setBankAccount, onReceipt: setReceiptId, onError: setSubmitError,
   })
 
   function close() {
     setReceiptId(null)
+    setBankAccount(null)
     setSubmitError(null)
     setGiveKey(newIdempotencyKey())
     paystackMut.reset()
@@ -106,7 +106,7 @@ export default function ContributionsGiveDialog({ categories, catLoading, catErr
       <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6 shadow-overlay" role="dialog" aria-modal="true" aria-label={t('contributions.give', 'Give')} onClick={(e) => e.stopPropagation()}>
         <h3>{t('contributions.give', 'Give')}</h3>
         {receiptId ? (
-          <GiveReceiptPanel receiptId={receiptId} onClose={close} />
+          <GiveReceiptPanel receiptId={receiptId} bankAccount={bankAccount} onClose={close} />
         ) : (
           <GiveFormView giveForm={giveForm} setGiveForm={setGiveForm} categories={categories} catLoading={catLoading} catError={catError} selected={selected} submitError={submitError} submitting={submitting} onRetryCategories={onRetryCategories} onSubmit={(e) => void handleGiveSubmit(e)} onClose={close} />
         )}

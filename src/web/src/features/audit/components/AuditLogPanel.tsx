@@ -1,11 +1,11 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useAuth } from '../../../context/AuthContext'
 import { ActionBar } from '../../../components/ui/ActionBar'
 import { Badge, type BadgeTone } from '../../../components/ui/Badge'
 import { FormField } from '../../../components/ui/FormField'
 import { StatusState } from '../../../components/ui/StatusState'
 import { Table, type TableColumn } from '../../../components/ui/Table'
-import { filterAuditEvents, useAuditEvents } from '../hooks/useAuditEvents'
+import { useAuditEvents } from '../hooks/useAuditEvents'
 import type { AuditEventRow } from '../types'
 
 function outcomeTone(outcome?: string): BadgeTone {
@@ -97,38 +97,60 @@ function AuditPanelHeader({ loading, onRefresh }: { loading: boolean; onRefresh:
   )
 }
 
+function AuditPager({ page, size, total, loading, onPage }: {
+  page: number
+  size: number
+  total: number
+  loading: boolean
+  onPage: (page: number) => void
+}) {
+  const pages = Math.max(1, Math.ceil(total / Math.max(1, size)))
+  const buttonClass = 'rounded-md border border-line-strong bg-transparent px-3 py-1.5 text-xs text-ink-secondary disabled:cursor-not-allowed disabled:opacity-55'
+  return (
+    <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 text-sm text-ink-secondary" aria-label="Audit pagination">
+      <span>Page {page} of {pages} · {total} events</span>
+      <div className="flex gap-2">
+        <button type="button" className={buttonClass} onClick={() => onPage(page - 1)} disabled={loading || page <= 1}>Previous</button>
+        <button type="button" className={buttonClass} onClick={() => onPage(page + 1)} disabled={loading || page >= pages}>Next</button>
+      </div>
+    </div>
+  )
+}
+
 /**
  * Settings audit tab. Reads the canonical ledger endpoint (`GET /api/v1/audit`)
- * through the gateway; never the auth-local alias. Only scalar display fields
- * render — no raw payloads, secrets, or correlation ids.
+ * through the gateway; never the auth-local alias. Paging and action/actor
+ * filtering are server-side so older events stay reachable. Only scalar
+ * display fields render — no raw payloads, secrets, or correlation ids.
  */
 export function AuditLogPanel() {
   const { hasPermission } = useAuth()
-  const canRead =
-    hasPermission(['AUDIT:READ']) ||
-    hasPermission(['SETTINGS:READ']) ||
-    hasPermission(['ROLES:READ']) ||
-    hasPermission(['SETTINGS:VIEW'])
-  const { events, loading, error, reload } = useAuditEvents(canRead)
+  const canRead = hasPermission(['AUDIT:READ'])
   const [draft, setDraft] = useState({ action: '', actor: '' })
   const [applied, setApplied] = useState({ action: '', actor: '' })
-  const rows = useMemo(() => filterAuditEvents(events, applied), [events, applied])
+  const { events, total, page, size, loading, error, reload, goPage } = useAuditEvents(canRead, applied)
   if (!canRead) {
     return <StatusState title="You don't have permission to view audit logs." />
+  }
+  function applyFilters() {
+    setApplied(draft)
+    // The ledger pages are one-based; the first page is 1.
+    goPage(1)
   }
   return (
     <div className="rounded-card space-y-4 border border-line bg-surface p-4 shadow-card settings-panel">
       <AuditPanelHeader loading={loading} onRefresh={() => void reload()} />
-      <AuditLogFilters draft={draft} onDraft={setDraft} onApply={() => setApplied(draft)} />
+      <AuditLogFilters draft={draft} onDraft={setDraft} onApply={applyFilters} />
       {error && <StatusState tone="error" title={error} />}
       <Table<AuditEventRow>
         caption="Audit log"
         columns={COLUMNS}
-        rows={rows}
+        rows={events}
         rowKey={(row) => String(row.id)}
         empty="No audit logs found"
         loading={loading}
       />
+      <AuditPager page={page} size={size} total={total} loading={loading} onPage={goPage} />
     </div>
   )
 }

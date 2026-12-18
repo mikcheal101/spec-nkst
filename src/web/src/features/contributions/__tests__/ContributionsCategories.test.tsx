@@ -127,17 +127,23 @@ describe('Contributions categories', () => {
     await waitFor(() => expect(screen.getByRole('option', { name: 'Offering (USD)' })).toBeInTheDocument())
   })
 
-  it('skips category loading when no API base is configured', async () => {
+  it('loads categories from same-origin relative URLs when no API base is configured', async () => {
     vi.resetModules()
     vi.stubEnv('VITE_CONTRIBUTION_API_URL', '')
     vi.stubEnv('VITE_API_BASE_URL', '')
-    const fetchMock = vi.fn()
+    localStorage.setItem('accessToken', 'token-1')
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify([{ id: 'cat2', name: 'Offering', currency: 'USD' }]),
+    })
     vi.stubGlobal('fetch', fetchMock)
     const { default: FreshContributions } = await import('../components/Contributions')
     render(<FreshContributions />)
     fireEvent.click(screen.getByText('contributions.give'))
-    expect(screen.getByText('contributions.noCategories')).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/contributions/categories')
+    expect(await screen.findByRole('option', { name: 'Offering (USD)' })).toBeInTheDocument()
   })
 
 })

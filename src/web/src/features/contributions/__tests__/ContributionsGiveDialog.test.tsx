@@ -1,21 +1,21 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 
 const mocks = vi.hoisted(() => ({
   receiptQuery: { data: null as any, isLoading: false, isError: false, error: null as any, refetch: vi.fn() },
   paystackMut: { mutateAsync: vi.fn(), isPending: false, reset: vi.fn() },
-  bankMut: { mutateAsync: vi.fn(), isPending: false, reset: vi.fn(), data: null as any },
+  bankMut: { mutateAsync: vi.fn(), isPending: false, reset: vi.fn() },
 }))
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
-}))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }) }))
 vi.mock('../../../shared/utils/swal', () => ({ showSuccessToast: vi.fn(), showErrorToast: vi.fn() }))
 vi.mock('../hooks/useContributions', async () => {
   const actual = await vi.importActual<any>('../hooks/useContributions')
   return {
     ...actual,
     useSubmitContribution: () => mocks.paystackMut,
-    useInitiateBankTransfer: () => mocks.bankMut,
+    // Fresh object per call, like the real hook: a second instance never
+    // shares the first instance's mutation data.
+    useInitiateBankTransfer: () => ({ ...mocks.bankMut }),
     useContributionReceipt: () => mocks.receiptQuery,
   }
 })
@@ -32,9 +32,7 @@ const categories = [
 ]
 
 type Props = React.ComponentProps<typeof ContributionsGiveDialog>
-const dialog = (overrides: Partial<Props> = {}) => (
-  <ContributionsGiveDialog categories={categories} catLoading={false} catError={null} online onRetryCategories={vi.fn()} onClose={vi.fn()} {...overrides} />
-)
+const dialog = (overrides: Partial<Props> = {}) => <ContributionsGiveDialog categories={categories} catLoading={false} catError={null} online onRetryCategories={vi.fn()} onClose={vi.fn()} {...overrides} />
 const submit = () => fireEvent.submit(document.querySelector('form')!)
 function fillForm(category = 'cat1', amount = '10', currency = '') {
   if (category) fireEvent.change(screen.getByLabelText(/Category/), { target: { value: category } })
@@ -50,7 +48,7 @@ async function submitPaystack(overrides: Partial<Props> = {}, form: [string, str
   return { onClose }
 }
 async function submitBank(data: any) {
-  mocks.bankMut.data = data
+  mocks.bankMut.mutateAsync.mockResolvedValueOnce(data)
   render(dialog())
   fireEvent.click(screen.getByLabelText('Bank transfer'))
   fillForm()
@@ -62,7 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   Object.assign(mocks.receiptQuery, { data: null, isLoading: false, isError: false, error: null })
   Object.assign(mocks.paystackMut, { isPending: false })
-  Object.assign(mocks.bankMut, { isPending: false, data: null })
+  Object.assign(mocks.bankMut, { isPending: false })
   mocks.paystackMut.mutateAsync.mockResolvedValue({ id: 'rcpt1' })
   mocks.bankMut.mutateAsync.mockResolvedValue({ id: 'bank1' })
 })
@@ -124,16 +122,12 @@ describe('ContributionsGiveDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/above the maximum/)
   })
 
-  it('rejects dust amounts that round to zero minor units', () => {
+  it('rejects dust and trailing-junk amounts that parseFloat would accept', () => {
     render(dialog())
     fillForm('cat1', '0.001')
     submit()
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a category and a valid amount.')
     expect(mocks.paystackMut.mutateAsync).not.toHaveBeenCalled()
-  })
-
-  it('rejects trailing-junk amounts that parseFloat would accept', () => {
-    render(dialog())
     fillForm('cat1', '10abc')
     submit()
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a category and a valid amount.')
@@ -170,10 +164,7 @@ describe('ContributionsGiveDialog', () => {
   it('submits paystack checkout, shows the pending receipt, retries and closes', async () => {
     mocks.receiptQuery.data = { id: 'rcpt1', status: 'pending', currency: 'NGN' }
     const { onClose } = await submitPaystack()
-    expect(mocks.paystackMut.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({
-      categoryId: 'cat1', amountMinor: 1000, currency: 'NGN', channel: 'paystack', idempotencyKey: expect.any(String),
-      category: expect.objectContaining({ id: 'cat1', name: 'Tithe', minAmountMinor: 1000, maxAmountMinor: 500000 }),
-    }))
+    expect(mocks.paystackMut.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat1', amountMinor: 1000, currency: 'NGN', channel: 'paystack', idempotencyKey: expect.any(String), category: expect.objectContaining({ id: 'cat1', name: 'Tithe', minAmountMinor: 1000, maxAmountMinor: 500000 }) }))
     expect(showSuccessToast).toHaveBeenCalledWith('Checkout started. Waiting for gateway confirmation.')
     expect(screen.getByText('Pending')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
@@ -184,25 +175,19 @@ describe('ContributionsGiveDialog', () => {
     expect(mocks.bankMut.reset).toHaveBeenCalled()
   })
 
-  it('accepts USD for a category with only a minimum', async () => {
+  it('accepts categories with partial amount ranges', async () => {
     await submitPaystack({}, ['cat2', '10', 'USD'])
     expect(mocks.paystackMut.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD', amountMinor: 1000 }))
-  })
-
-  it('accepts a category with a maximum but no minimum', async () => {
     await submitPaystack({}, ['cat3', '10'])
     expect(mocks.paystackMut.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat3', amountMinor: 1000 }))
   })
 
-  it('shows a loading receipt', async () => {
+  it('shows a loading receipt, then a coded receipt error with retry', async () => {
     mocks.receiptQuery.isLoading = true
     await submitPaystack()
     expect(screen.getByText('common.loading')).toBeInTheDocument()
-  })
-
-  it('shows a coded receipt error and retries', async () => {
-    mocks.receiptQuery.isError = true
-    mocks.receiptQuery.error = new ApiError('Receipt failed', { code: 'NOT_FOUND' })
+    cleanup()
+    Object.assign(mocks.receiptQuery, { isLoading: false, isError: true, error: new ApiError('Receipt failed', { code: 'NOT_FOUND' }) })
     await submitPaystack()
     expect(screen.getByRole('alert')).toHaveTextContent('NOT_FOUND: Receipt failed')
     fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
@@ -257,7 +242,7 @@ describe('ContributionsGiveDialog', () => {
   })
 
   it('initiates a bank transfer and shows the virtual account', async () => {
-    const account = { accountNumber: '0123456789', bankName: 'GTBank', amountMinor: 2500, currency: 'NGN', reference: 'REF-1' }
+    const account = { id: 'bank1', accountNumber: '0123456789', bankName: 'GTBank', amountMinor: 2500, currency: 'NGN', reference: 'REF-1' }
     await submitBank(account)
     expect(mocks.bankMut.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'cat1', amountMinor: 1000, idempotencyKey: expect.any(String) }))
     expect(showSuccessToast).toHaveBeenCalledWith('Virtual account issued. Transfer the exact amount.')
@@ -269,12 +254,12 @@ describe('ContributionsGiveDialog', () => {
   })
 
   it('derives the virtual-account amount from major units', async () => {
-    await submitBank({ accountNumber: '1', bankName: 'Bank', amount: 12.34, currency: 'NGN', reference: 'R' })
+    await submitBank({ id: 'bank1', accountNumber: '1', bankName: 'Bank', amount: 12.34, currency: 'NGN', reference: 'R' })
     expect(screen.getByText('NGN 12.34')).toBeInTheDocument()
   })
 
   it('hides the virtual-account amount when absent', async () => {
-    await submitBank({ accountNumber: '1', bankName: 'Bank', currency: 'NGN', reference: 'R' })
+    await submitBank({ id: 'bank1', accountNumber: '1', bankName: 'Bank', currency: 'NGN', reference: 'R' })
     expect(screen.queryByText('contributions.amount')).not.toBeInTheDocument()
   })
 

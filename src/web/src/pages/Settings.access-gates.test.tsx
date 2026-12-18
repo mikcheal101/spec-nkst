@@ -138,11 +138,13 @@ async function openUsersPanel() {
 
 describe('Settings.access-gates 1', () => {
   it('shows audit tab for authorized users', async () => {
+    mockAuthUser.permissions = [...mockUserPerms, 'AUDIT:READ']
     render(<Settings />)
     expect(screen.getByText('Audit Logs')).toBeInTheDocument()
   })
 
   it('shows audit log tab for authorized user', async () => {
+    mockAuthUser.permissions = [...mockUserPerms, 'AUDIT:READ']
     render(<Settings />)
     expect(screen.getByText('Audit Logs')).toBeInTheDocument()
   })
@@ -231,16 +233,11 @@ describe('Settings.access-gates 4', () => {
     expect(assignMutate).not.toHaveBeenCalled()
   })
 
-  it('audit tab with only CAN_READ_SETTINGS shows the logs table and calls auditApi.listEvents', async () => {
+  it('hides the audit tab from SETTINGS:READ-only users and never calls auditApi.listEvents', async () => {
     const { auditApi } = await import('../services/api')
-    ;(auditApi.listEvents as any).mockResolvedValue({
-      data: { events: [{ id: 1, action: 'USER_CREATED', actorUsername: 'admin', outcome: 'SUCCESS', occurredAt: '2026-01-01T00:00:00Z', resourceType: 'USER', resourceId: 'u1' }], total: 1 },
-    })
     mockAuthUser.permissions = ['CAN_READ_SETTINGS']
-    const user = userEvent.setup()
     render(<Settings />)
-    await user.click(screen.getByText('Audit Logs'))
-    await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalled())
-    expect(screen.getByText('USER_CREATED')).toBeInTheDocument()
+    expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument()
+    expect(auditApi.listEvents).not.toHaveBeenCalled()
   })
 })

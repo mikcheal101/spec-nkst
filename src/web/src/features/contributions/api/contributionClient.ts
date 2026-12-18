@@ -128,8 +128,3 @@ export async function fetchContributionCategories(): Promise<GiveCategory[]> {
     return (((parsed as Record<string, unknown>)?.data ?? parsed) as GiveCategory[])
   } finally { clearTimeout(timer) }
 }
-
-/** Whether a contribution API base URL is configured. */
-export function hasContributionBase(): boolean {
-  return contributionBase !== ''
-}

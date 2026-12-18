@@ -230,7 +230,8 @@ describe('Settings 4', () => {
 
   it('shows audit tab for authorized admin and loads audit logs', async () => {
     const { auditApi } = await import('../services/api')
-    ;(auditApi.listEvents as any).mockResolvedValue({ data: { events: [{ id: 1, action: 'ROLE_PERMISSIONS_UPDATED', actorUsername: 'sa', outcome: 'SUCCESS', createdAt: '2026-01-01T00:00:00Z' }], total: 1 } })
+    ;(auditApi.listEvents as any).mockResolvedValue({ data: { events: [{ id: 1, action: 'ROLE_PERMISSIONS_UPDATED', actorUsername: 'sa', outcome: 'SUCCESS', createdAt: '2026-01-01T00:00:00Z' }], total: 1, page: 0, size: 20 } })
+    mockAuthUser.permissions = [...mockUserPerms, 'AUDIT:READ']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('Audit Logs'))

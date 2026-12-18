@@ -34,14 +34,14 @@ const ROW = {
 beforeEach(() => {
   vi.clearAllMocks()
   mockHasPermission.mockReturnValue(true)
-  listEvents().mockResolvedValue({ data: { events: [ROW], total: 1, page: 0, size: 50 } })
+  listEvents().mockResolvedValue({ data: { events: [ROW], total: 1, page: 1, size: 50 } })
 })
 
 describe('AuditLogPanel ledger read', () => {
   it('reads the canonical ledger endpoint, never the auth-local alias', async () => {
     render(<AuditLogPanel />)
     await waitFor(() => expect(listEvents()).toHaveBeenCalledTimes(1))
-    expect(listEvents()).toHaveBeenCalledWith()
+    expect(listEvents()).toHaveBeenCalledWith({ page: 1, size: 20 })
     expect(auditApi.list).not.toHaveBeenCalled()
     expect(await screen.findByText('MEMBER_TIER_UPGRADED')).toBeInTheDocument()
   })
@@ -53,7 +53,7 @@ describe('AuditLogPanel ledger read', () => {
   })
 
   it('shows the empty state when the ledger returns no events', async () => {
-    listEvents().mockResolvedValue({ data: { events: [], total: 0, page: 0, size: 50 } })
+    listEvents().mockResolvedValue({ data: { events: [], total: 0, page: 1, size: 50 } })
     render(<AuditLogPanel />)
     expect(await screen.findByText('No audit logs found')).toBeInTheDocument()
   })
@@ -73,6 +73,13 @@ describe('AuditLogPanel states', () => {
     expect(listEvents()).not.toHaveBeenCalled()
   })
 
+  it('denies SETTINGS:READ-only users and never reads the ledger', async () => {
+    mockHasPermission.mockImplementation((req: string[]) => req.includes('SETTINGS:READ'))
+    render(<AuditLogPanel />)
+    expect(await screen.findByText("You don't have permission to view audit logs.")).toBeInTheDocument()
+    expect(listEvents()).not.toHaveBeenCalled()
+  })
+
   it('grants access to AUDIT:READ holders without legacy settings roles', async () => {
     mockHasPermission.mockImplementation((req: string[]) => req.includes('AUDIT:READ'))
     render(<AuditLogPanel />)
@@ -81,20 +88,49 @@ describe('AuditLogPanel states', () => {
 })
 
 describe('AuditLogPanel access and filter', () => {
-  it('filters rows by action without refetching', async () => {
+  it('sends action and actor filters as request params instead of filtering one page', async () => {
     const user = userEvent.setup()
-    listEvents().mockResolvedValue({
-      data: { events: [ROW, { ...ROW, id: 'other', action: 'AUDIT_READ_DENIED', outcome: 'DENIED' }] },
-    })
     render(<AuditLogPanel />)
     await screen.findByText('MEMBER_TIER_UPGRADED')
 
     await user.type(screen.getByPlaceholderText('Filter action'), 'denied')
+    await user.type(screen.getByPlaceholderText('Filter actor'), 'admin')
     await user.click(screen.getByText('Apply Filters'))
 
-    expect(screen.getByText('AUDIT_READ_DENIED')).toBeInTheDocument()
-    expect(screen.queryByText('MEMBER_TIER_UPGRADED')).not.toBeInTheDocument()
-    expect(listEvents()).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(listEvents()).toHaveBeenLastCalledWith({
+      page: 1, size: 20, action: 'denied', actor_id: 'admin',
+    }))
+  })
+})
+
+describe('AuditLogPanel paging', () => {
+  it('renders Previous/Next from a 45-total envelope', async () => {
+    listEvents().mockResolvedValue({ data: { events: [ROW], total: 45, page: 1, size: 20 } })
+    render(<AuditLogPanel />)
+    expect(await screen.findByText(/Page 1 of 3/)).toBeInTheDocument()
+    expect(screen.getByText(/45 events/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled()
+  })
+
+  it('requests page=2 and disables Next on the last page', async () => {
+    const user = userEvent.setup()
+    listEvents().mockImplementation((params: any) => Promise.resolve({
+      data: { events: [{ ...ROW, id: `row-${params.page}`, action: `PAGE_${params.page}` }], total: 45, page: params.page, size: params.size },
+    }))
+    render(<AuditLogPanel />)
+    await screen.findByText('PAGE_1')
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('PAGE_2')
+    await waitFor(() => expect(listEvents()).toHaveBeenLastCalledWith({ page: 2, size: 20 }))
+    expect(await screen.findByText(/Page 2 of 3/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('PAGE_3')
+    expect(await screen.findByText(/Page 3 of 3/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled()
   })
 })
 

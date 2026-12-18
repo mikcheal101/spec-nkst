@@ -10,6 +10,7 @@ import {
 } from '../hooks/useContributions'
 import { validateGiveInput } from '../logic/contributionValidation'
 import type { GiveCategory } from '../logic/contributionsAdmin'
+import type { BankTransferInitiation } from '../logic/contributionPayloads'
 
 const checkoutCurrencies = ['NGN', 'USD', 'GBP']
 
@@ -44,13 +45,15 @@ async function runGiveCheckout(args: {
   giveKey: string
   bankMut: ReturnType<typeof useInitiateBankTransfer>
   paystackMut: ReturnType<typeof useSubmitContribution>
+  onBankAccount: (account: BankTransferInitiation) => void
   onReceipt: (id: string) => void
   onError: (msg: string | null) => void
 }): Promise<void> {
-  const { t, channel, categoryId, amountMinor, currency, category, giveKey, bankMut, paystackMut, onReceipt, onError } = args
+  const { t, channel, categoryId, amountMinor, currency, category, giveKey, bankMut, paystackMut, onBankAccount, onReceipt, onError } = args
   try {
     if (channel === 'bank-transfer') {
       const initiated = await bankMut.mutateAsync({ categoryId, amountMinor, currency, category, idempotencyKey: giveKey })
+      onBankAccount(initiated)
       onReceipt(initiated.id)
       showSuccessToast(t('contributions.accountIssued', 'Virtual account issued. Transfer the exact amount.'))
     } else {
@@ -65,11 +68,12 @@ async function runGiveCheckout(args: {
   }
 }
 
-export function useGiveSubmit({ giveForm, selected, giveKey, online, onReceipt, onError }: {
+export function useGiveSubmit({ giveForm, selected, giveKey, online, onBankAccount, onReceipt, onError }: {
   giveForm: { categoryId: string; amount: string; currency: string; channel: CheckoutChannel }
   selected: GiveCategory | null
   giveKey: string
   online: boolean
+  onBankAccount: (account: BankTransferInitiation) => void
   onReceipt: (id: string) => void
   onError: (msg: string | null) => void
 }) {
@@ -89,7 +93,7 @@ export function useGiveSubmit({ giveForm, selected, giveKey, online, onReceipt, 
     const category = selected ? { id: selected.id, name: selected.name, type: '', currency: selected.currency, active: true, minAmountMinor: selected.minAmountMinor, maxAmountMinor: selected.maxAmountMinor } : null
     void runGiveCheckout({
       t, channel: giveForm.channel, categoryId: giveForm.categoryId, amountMinor: validated.minor,
-      currency: giveForm.currency, category, giveKey, bankMut, paystackMut, onReceipt, onError,
+      currency: giveForm.currency, category, giveKey, bankMut, paystackMut, onBankAccount, onReceipt, onError,
     })
   }
 

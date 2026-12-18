@@ -1399,8 +1399,14 @@ export const auditApi = {
     return request<AuditLogPage | AuditLogEntry[]>(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
   },
   /** Canonical portal audit read. The append-only ledger owns this path and the AUDIT_READ scope. */
-  listEvents() {
-    return request('/api/v1/audit', {}, AUDIT_API_BASE)
+  listEvents(params?: { page?: number; size?: number; action?: string; actor_id?: string }) {
+    const qs = new URLSearchParams()
+    if (params?.page !== undefined) qs.set('page', String(params.page))
+    if (params?.size !== undefined) qs.set('size', String(params.size))
+    if (params?.action) qs.set('action', params.action)
+    if (params?.actor_id) qs.set('actor_id', params.actor_id)
+    const q = qs.toString() ? `?${qs}` : ''
+    return request(`/api/v1/audit${q}`, {}, AUDIT_API_BASE)
   },
 }
 

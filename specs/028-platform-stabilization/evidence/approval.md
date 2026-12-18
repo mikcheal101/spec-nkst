@@ -234,6 +234,24 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 
 > This record supersedes the 2026-12-17 "no push is authorized" note for this round: the owner authorized pushing the fixes back to PR 25. All work stays on `028-platform-stabilization`; `staging`/`main` are never touched directly.
 
+## Decision Record - 2026-12-19
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin review-fix round on PR 25)
+- Date: 2026-12-19
+- Scope: `src/api/**`, `src/web/**`, `src/mobile/**`, `deploy/**`, `config/checkstyle/**`, `docker-compose.yaml`, `docker-compose.e2e.yaml`, `specs/028-platform-stabilization/**`
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `e9b8599..5f81987` (eleven commits); the record itself rides a twelfth commit whose SHA cannot be self-referential
+- Owner instructions (verbatim): "it just failed again ... fix the failure and push you have 4 times to fix and push until it is ok then run /odin, then commit and push then you have 4 rounds to make the pushes until it works with /odin reading 100% ok"; "please lets be fast"
+- Verify commands:
+  ```bash
+  git branch --show-current
+  git rev-list --count e9b8599..HEAD
+  git status --short | wc -l
+  ```
+- Reconciliation note: every earlier range in this file is historical. This record covers the whole unpushed range from the last pushed tip `e9b8599` to `5f81987`, so no commit on the branch is outside a recorded authorization.
+
 ## Threat Notes (governance reviewer)
 
 - The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.

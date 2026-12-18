@@ -11,7 +11,7 @@ Scope: final branch coverage for every required layer, measured after the last
 |---|---|---|---|---|
 | api-service | `./mvnw verify` | 2404 | JaCoCo module gate | MET |
 | auth | `./mvnw verify` | 741 | JaCoCo module gate | MET |
-| announcement | `./mvnw verify` | 264 | JaCoCo gate on 3 classes | MET |
+| announcement | `./mvnw verify` | 261 | JaCoCo gate on 3 classes | MET |
 | contributions-service | `mvn -B verify` | 661 | JaCoCo gate | MET |
 | audit-ledger-service | `mvn -B verify` | 637 | 95% instruction/branch checks | MET |
 | web | `npx vitest run --coverage` | 2452 | 96.69% | MET (min 95) |

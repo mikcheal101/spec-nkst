@@ -26,7 +26,40 @@ function transport(request: jest.Mock): ProfilePhotoRequest {
   return { request } as unknown as ProfilePhotoRequest;
 }
 
+/** Minimal XHR stand-in: the adapter only reads the picked URI into bytes. */
+class FakeXhr {
+  static last: FakeXhr | null = null;
+  static response: ArrayBuffer | null = new Uint8Array([1, 2, 3]).buffer;
+  static fail = false;
+  response: ArrayBuffer | null = null;
+  responseType = '';
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  url = '';
+  constructor() {
+    FakeXhr.last = this;
+  }
+  open(_method: string, url: string): void {
+    this.url = url;
+  }
+  send(): void {
+    this.response = FakeXhr.response;
+    if (FakeXhr.fail) this.onerror?.();
+    else this.onload?.();
+  }
+}
+
+const globalSlot = globalThis as { XMLHttpRequest?: unknown };
+
+beforeEach(() => {
+  FakeXhr.last = null;
+  FakeXhr.response = new Uint8Array([1, 2, 3]).buffer;
+  FakeXhr.fail = false;
+  globalSlot.XMLHttpRequest = FakeXhr;
+});
+
 afterEach(() => {
+  delete globalSlot.XMLHttpRequest;
   jest.restoreAllMocks();
 });
 
@@ -43,20 +76,28 @@ describe('makePhotoIdempotencyKey', () => {
 });
 
 describe('buildProfilePhotoForm', () => {
-  it('appends the file part, the explicit consent, and the key', () => {
+  const BYTES = new Uint8Array([9, 8, 7]);
+
+  it('appends the file bytes part, the explicit consent, and the key', () => {
     const append = jest.spyOn(FormData.prototype, 'append');
-    const form = buildProfilePhotoForm(FILE, { consent: false, idempotencyKey: 'key-7' });
-    expect(append.mock.calls).toEqual([
-      ['file', { uri: FILE.uri, name: FILE.name, type: FILE.mimeType }],
-      ['consent', 'false'],
-      ['idempotencyKey', 'key-7'],
-    ]);
+    const form = buildProfilePhotoForm(FILE, BYTES, { consent: false, idempotencyKey: 'key-7' });
+    const part = append.mock.calls[0][1] as unknown as {
+      name: string;
+      type: string;
+      bytes: () => Uint8Array;
+    };
+    expect(append.mock.calls[0][0]).toBe('file');
+    expect(part.name).toBe(FILE.name);
+    expect(part.type).toBe(FILE.mimeType);
+    expect(part.bytes()).toBe(BYTES);
+    expect(append.mock.calls[1]).toEqual(['consent', 'false']);
+    expect(append.mock.calls[2]).toEqual(['idempotencyKey', 'key-7']);
     expect(form.get('consent')).toBe('false');
     expect(form.get('idempotencyKey')).toBe('key-7');
   });
 
   it('sends consent true when the member agreed', () => {
-    const form = buildProfilePhotoForm(FILE, { consent: true, idempotencyKey: 'key-8' });
+    const form = buildProfilePhotoForm(FILE, BYTES, { consent: true, idempotencyKey: 'key-8' });
     expect(form.get('consent')).toBe('true');
   });
 });
@@ -154,5 +195,32 @@ describe('uploadProfilePhoto', () => {
     await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
       PROFILE_PHOTO_UNREADABLE_MESSAGE,
     );
+  });
+});
+
+describe('uploadProfilePhoto file reading', () => {
+  it('reads the picked URI into bytes before posting', async () => {
+    const request = jest.fn().mockResolvedValue({ photoId: 5 });
+    await uploadProfilePhoto(transport(request), FILE, { consent: true });
+    expect(FakeXhr.last?.url).toBe(FILE.uri);
+    expect(FakeXhr.last?.responseType).toBe('arraybuffer');
+  });
+
+  it('fails closed when the picked file cannot be read', async () => {
+    FakeXhr.fail = true;
+    const request = jest.fn();
+    await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
+      PROFILE_PHOTO_UNREADABLE_MESSAGE,
+    );
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the reader returns no bytes', async () => {
+    FakeXhr.response = null;
+    const request = jest.fn();
+    await expect(uploadProfilePhoto(transport(request), FILE, { consent: true })).rejects.toThrow(
+      PROFILE_PHOTO_UNREADABLE_MESSAGE,
+    );
+    expect(request).not.toHaveBeenCalled();
   });
 });

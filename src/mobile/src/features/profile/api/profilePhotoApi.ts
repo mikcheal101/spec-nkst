@@ -51,16 +51,40 @@ export function makePhotoIdempotencyKey(): string {
 }
 
 /**
- * Builds the multipart body. `consent` is always sent as the explicit
- * boolean; the idempotency key is sent when present so an unkeyed upload
- * stays unkeyed.
+ * Reads a picked file URI into bytes. XHR is the platform reader that serves
+ * both a native picker's file:// URI and a dev asset's http(s):// URI; Expo's
+ * fetch cannot read file://, and its multipart encoder rejects React Native's
+ * proprietary `{uri}` file part.
+ */
+function readPickedFileBytes(uri: string): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('GET', uri);
+    request.responseType = 'arraybuffer';
+    request.onload = () => {
+      const buffer = request.response as ArrayBuffer | null;
+      if (buffer === null) reject(new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE));
+      else resolve(new Uint8Array(buffer));
+    };
+    request.onerror = () => reject(new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE));
+    request.send();
+  });
+}
+
+/**
+ * Builds the multipart body from the file bytes. The file part carries the
+ * filename and mime type and resolves its bytes lazily, which is the part
+ * shape the Expo fetch multipart encoder accepts. `consent` is always sent as
+ * the explicit boolean; the idempotency key is sent when present so an
+ * unkeyed upload stays unkeyed.
  */
 export function buildProfilePhotoForm(
   file: ProfilePhotoFile,
+  bytes: Uint8Array,
   options: UploadProfilePhotoOptions & { idempotencyKey: string },
 ): FormData {
   const form = new FormData();
-  const filePart: unknown = { uri: file.uri, name: file.name, type: file.mimeType };
+  const filePart: unknown = { name: file.name, type: file.mimeType, bytes: () => bytes };
   form.append('file', filePart as Blob);
   form.append('consent', String(options.consent));
   form.append('idempotencyKey', options.idempotencyKey);
@@ -118,11 +142,13 @@ export async function uploadProfilePhoto(
   options: UploadProfilePhotoOptions,
 ): Promise<UploadedProfilePhoto> {
   const idempotencyKey = options.idempotencyKey ?? makePhotoIdempotencyKey();
-  const body = await client.request<unknown>(options.path ?? PROFILE_PHOTO_PATH, {
+  const bytes = await readPickedFileBytes(file.uri);
+  const body = buildProfilePhotoForm(file, bytes, { ...options, idempotencyKey });
+  const response = await client.request<unknown>(options.path ?? PROFILE_PHOTO_PATH, {
     method: 'POST',
-    body: buildProfilePhotoForm(file, { ...options, idempotencyKey }),
+    body,
   });
-  const photo = parseUploadedProfilePhoto(body);
+  const photo = parseUploadedProfilePhoto(response);
   if (photo === null) throw new Error(PROFILE_PHOTO_UNREADABLE_MESSAGE);
   return photo;
 }

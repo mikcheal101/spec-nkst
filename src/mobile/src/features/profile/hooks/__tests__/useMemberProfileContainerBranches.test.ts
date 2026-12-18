@@ -68,6 +68,18 @@ async function hydrated(result: { current: { profile: MemberProfile } }): Promis
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // The photo adapter reads the picked URI through XHR. Jest's platform mock
+  // never settles, so a minimal stub resolves with bytes synchronously.
+  (globalThis as { XMLHttpRequest?: unknown }).XMLHttpRequest = class {
+    response: ArrayBuffer | null = new Uint8Array([1, 2, 3]).buffer;
+    responseType = '';
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    open(): void {}
+    send(): void {
+      this.onload?.();
+    }
+  };
 });
 
 describe('useMemberProfileContainer: save guards', () => {

@@ -49,6 +49,7 @@ export function MemberTabContent({ tab, deps }: MemberTabContentProps) {
   }
   return (
     <MemberStatusTab
+      client={deps.client}
       status={deps.status}
       verified={deps.verified}
       onSignIn={deps.onSignIn}

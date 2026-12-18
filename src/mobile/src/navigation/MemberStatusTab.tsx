@@ -39,7 +39,11 @@ export function MemberStatusTab(props: MemberStatusTabProps) {
   const profile = useMemberProfileContainer({
     enabled: canEditProfile,
     client: props.client,
-    onSessionExpired: props.onSignIn,
+    // A shell-injected client already routes a 401 to the shell's
+    // session-expired branch, so forwarding it again would navigate twice.
+    // Without one the container owns the stored-session transport and must
+    // forward the denial itself.
+    onSessionExpired: props.client === undefined ? props.onSignIn : undefined,
   });
   return (
     <>

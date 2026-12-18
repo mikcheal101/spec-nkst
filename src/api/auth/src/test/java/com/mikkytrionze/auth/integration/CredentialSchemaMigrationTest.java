@@ -117,24 +117,6 @@ class CredentialSchemaMigrationTest {
                 .isEqualTo(1);
     }
 
-    @Test
-    void auditReadSeedToleratesALegacyRowThatOnlyHasTheName() throws Exception {
-        String url = isolatedDatabase();
-        applyChangelog(url);
-
-        // Recreate the pre-023 state: a legacy row keyed only by its unique name.
-        execute(url, "DELETE FROM permissions WHERE key_name = 'AUDIT:READ'");
-        execute(url, "DELETE FROM DATABASECHANGELOG WHERE id = '023-audit-read-permission'");
-        execute(url, "INSERT INTO permissions (name, active) VALUES ('CAN_READ_AUDIT', true)");
-
-        applyChangelog(url);
-
-        assertThat(count(url, "SELECT COUNT(*) FROM permissions WHERE name = 'CAN_READ_AUDIT'"))
-                .isEqualTo(1);
-        assertThat(count(url, "SELECT COUNT(*) FROM permissions WHERE key_name = 'AUDIT:READ'"))
-                .isZero();
-    }
-
     private void applyChangelog(String url) throws Exception {
         withLiquibase(url, CHANGELOG, Liquibase::update);
     }

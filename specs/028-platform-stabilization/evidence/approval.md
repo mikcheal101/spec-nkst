@@ -215,6 +215,25 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 
 > **Correction (2026-12-17, after the batch):** the ten commits were initially committed on `staging` by mistake. On the owner's explicit instruction they were moved to `028-platform-stabilization` (created at `f77f8a9`), local `staging` was reset to `cf6b4c0`, and `origin/staging` was force-pushed back to `cf6b4c0` with `--force-with-lease`. The 028 branch has never been pushed. Anyone who fetched `origin/staging` at `166a169` must be told that range was withdrawn. The "commit range authorized" line above is historical; the surviving range is `cf6b4c0..f77f8a9` on `028-platform-stabilization`.
 
+## Decision Record - 2026-12-18
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (PR 25 review-fix round)
+- Date: 2026-12-18
+- Scope: `src/api/**`, `src/web/**`, `src/mobile/**`, `deploy/**`, `config/checkstyle/**`, `docker-compose.yaml`, `docker-compose.e2e.yaml`, `specs/028-platform-stabilization/evidence/**`
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `97e24fd..b91ab49` (eleven code/deploy/evidence commits); the approval record itself rides a twelfth commit whose SHA cannot be self-referential
+- Owner instructions (verbatim): "change flyway to liquibase. no need for flyway change it in all codebases and also nowhere should we have flyway again"; "please lets be fast"
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+> This record supersedes the 2026-12-17 "no push is authorized" note for this round: the owner authorized pushing the fixes back to PR 25. All work stays on `028-platform-stabilization`; `staging`/`main` are never touched directly.
+
 ## Threat Notes (governance reviewer)
 
 - The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.

@@ -108,6 +108,7 @@ class MemberProfileContractTest {
     @Autowired MemberProfileRepository memberProfileRepository;
     @Autowired MediaAssetRepository mediaAssetRepository;
     @Autowired MemberVerificationStatusRepository verificationStatusRepository;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     /**
      * T044 fixture seeding (setup only, zero assertion changes). The T042
@@ -124,6 +125,7 @@ class MemberProfileContractTest {
      */
     @BeforeEach
     void setUp(TestInfo info) throws Exception {
+        clearChurchDependents();
         memberProfileRepository.deleteAll();
         mediaAssetRepository.deleteAll();
         verificationStatusRepository.deleteAll();
@@ -174,6 +176,23 @@ class MemberProfileContractTest {
 
         long photoId = uploadSetupPhoto();
         completeSubmit = COMPLETE_SUBMIT_TEMPLATE.formatted(photoId);
+    }
+
+    /**
+     * Every cached Spring context in this JVM shares the same H2 database, and
+     * several non-transactional suites commit rows that reference churches. A
+     * leftover FK child makes {@code churchRepository.deleteAll()} fail at the
+     * next flush, and the identity lookup then resolves no member (401). Clear
+     * the direct church children bottom-up first.
+     */
+    private void clearChurchDependents() {
+        jdbcTemplate.update("delete from church_admin_outbox_events");
+        jdbcTemplate.update("delete from subchurch_admin_assignment_audit");
+        jdbcTemplate.update("delete from subchurch_admin_assignments");
+        jdbcTemplate.update("delete from user_church_scopes");
+        jdbcTemplate.update("delete from pastors");
+        jdbcTemplate.update("delete from elders");
+        jdbcTemplate.update("delete from deacons");
     }
 
     /**

@@ -14,6 +14,8 @@ public class PermissionEvaluatorService {
     private static final String ROLE_MEMBER = "ROLE_MEMBER";
     private static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
     private static final String SUPER_ADMIN = "SUPER_ADMIN";
+    private static final Set<String> MEMBER_ROLES = Set.of(
+            ROLE_MEMBER, "ROLE_MEMBER_BAPTISED", "ROLE_MEMBER_UNBAPTISED");
 
     public boolean has(Authentication authentication, String resource, String action) {
         if (authentication == null) {
@@ -24,6 +26,21 @@ public class PermissionEvaluatorService {
             return !isMemberShaped(auths) || grants(auths, resource, "READ");
         }
         return isPlatformSuperAdmin(auths) && !isMemberShaped(auths);
+    }
+
+    /**
+     * True when the principal is a member account. Members hold no portal
+     * permission grants by default, so the member-facing announcement read
+     * gates on this identity instead of a permission they never receive.
+     * Scope, tier, audience, and per-item role checks stay in the service.
+     */
+    public boolean isMember(Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        return authorities(authentication).stream()
+                .map(authority -> authority.toUpperCase(Locale.ROOT))
+                .anyMatch(MEMBER_ROLES::contains);
     }
 
     private static Set<String> authorities(Authentication authentication) {
@@ -45,7 +62,9 @@ public class PermissionEvaluatorService {
     }
 
     private static boolean isMemberShaped(Set<String> auths) {
-        return auths.contains(ROLE_MEMBER);
+        return auths.stream()
+                .map(authority -> authority.toUpperCase(Locale.ROOT))
+                .anyMatch(MEMBER_ROLES::contains);
     }
 
     private static boolean isPlatformSuperAdmin(Set<String> auths) {

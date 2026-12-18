@@ -29,8 +29,11 @@ public class AnnouncementController {
 
     private final AnnouncementService announcementService;
 
+    // Member read: a member account reaches the scoped feed without a portal
+    // grant; the service enforces church scope, tier, audience, and per-item
+    // roles. Every write and the count/single reads keep their permission gate.
     @GetMapping
-    @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW')")
+    @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW') or @perm.isMember(authentication)")
     public ResponseEntity<Page<AnnouncementResponse>> announcements(Pageable pageable, Authentication authentication) {
         var response = announcementService.fetchAnnouncements(pageable, authentication);
         return ResponseEntity.ok().body(response);

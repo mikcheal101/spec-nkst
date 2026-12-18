@@ -22,7 +22,7 @@
     <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberMediaService[.]java" checks="CyclomaticComplexity" lines="165,448"/>
     <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberMediaService[.]java" checks="FileLength" lines="1"/>
     <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberMediaService[.]java" checks="MethodLength" lines="165"/>
-    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberProfileService[.]java" checks="CyclomaticComplexity" lines="202,285,486,553,1018,1069,1147"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberProfileService[.]java" checks="CyclomaticComplexity" lines="204,287,488,555,1020,1071,1149"/>
     <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberProfileService[.]java" checks="FileLength" lines="1"/>
-    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberProfileService[.]java" checks="MethodLength" lines="202,285,486,553,1018,1069"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]churchmanagement[\\/]member[\\/]application[\\/]service[\\/]MemberProfileService[.]java" checks="MethodLength" lines="204,287,488,555,1020,1071"/>
 </suppressions>

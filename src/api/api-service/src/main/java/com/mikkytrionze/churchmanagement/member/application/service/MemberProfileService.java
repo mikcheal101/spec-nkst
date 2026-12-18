@@ -186,6 +186,8 @@ public class MemberProfileService {
     private final SecurityUtils securityUtils;
     private final PhoneNumberNormalizer phoneNumberNormalizer;
     private final JdbcTemplate jdbcTemplate;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
 
     // ---------------------------------------------------------------------------------
     // P1 — Save draft
@@ -1371,10 +1373,25 @@ public class MemberProfileService {
         try {
             applySelfUpdate(member, phone, emailPresent, email, addressPresent, address);
             memberRepository.saveAndFlush(member);
-            return selfView(member);
         } catch (DataIntegrityViolationException duplicate) {
             log.warn("Self-update conflict for member {}", member.getId());
             throw attributeConflict(member, duplicate, phone, email);
+        }
+        enqueueSearchUpsert(member);
+        return selfView(member);
+    }
+
+    /**
+     * Keeps the member search index in step with self-service contact edits.
+     * Runs in the caller's transaction, so an enqueue failure rolls the
+     * update back instead of leaving the index silently stale.
+     */
+    private void enqueueSearchUpsert(Member member) {
+        if (searchOutboxService != null) {
+            searchOutboxService.enqueueUpsert(
+                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                    member.getId(), System.currentTimeMillis(),
+                    org.slf4j.MDC.get("correlationId"));
         }
     }
 

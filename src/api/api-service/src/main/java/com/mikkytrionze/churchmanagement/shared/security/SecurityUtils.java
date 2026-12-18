@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Component
@@ -68,28 +69,50 @@ public class SecurityUtils {
 
     /**
      * T120 (SC-004): self-identity resolution, not a data disclosure. Looks up the caller's
-     * own member row by the verified principal identifier (or the {@code uid} claim
-     * fallback) via the unscoped {@code findByIdentifier}/{@code findByUserId} reads. The
-     * returned row identifies the caller; every member-data read built on it still
+     * own member row via the unscoped {@code findByUserId}/{@code findByIdentifier} reads.
+     * The returned row identifies the caller; every member-data read built on it still
      * scope-checks the row's church before returning rows to the caller.
      */
     public Member getCurrentMemberOrNull() {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null) return null;
-            String identifier = auth.getName();
-            Member member = memberRepository.findByIdentifier(identifier).orElse(null);
-            if (member != null) return member;
-            Object details = auth.getDetails();
-            if (details instanceof Map<?, ?> map) {
-                Object uidObj = map.get("uid");
-                Long uid = uidObj instanceof Number n ? n.longValue() : null;
-                if (uid != null) return memberRepository.findByUserId(uid).orElse(null);
-            }
-            return null;
+            return resolveMember(auth).orElse(null);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Immutable-first identity resolution. The verified {@code uid} claim identifies the
+     * account and wins over the mutable login identifier (tel/email), which a member can
+     * change through self-service: a stale identifier later claimed by another member must
+     * never select that other member's row. The identifier stays the fallback for legacy
+     * tokens without {@code uid}, and for members whose row has no linked {@code userId}.
+     */
+    private Optional<Member> resolveMember(
+            org.springframework.security.core.Authentication auth) {
+        Long uid = uidFrom(auth.getDetails());
+        if (uid != null) {
+            Optional<Member> byUid = memberRepository.findByUserId(uid);
+            if (byUid.isPresent()) return byUid;
+        }
+        return memberRepository.findByIdentifier(auth.getName());
+    }
+
+    /** Reads a numeric (or numeric-string) {@code uid} claim; anything else carries no identity. */
+    private static Long uidFrom(Object details) {
+        if (!(details instanceof Map<?, ?> map)) return null;
+        Object uidObj = map.get("uid");
+        if (uidObj instanceof Number number) return number.longValue();
+        if (uidObj instanceof String text && !text.isBlank()) {
+            try {
+                return Long.valueOf(text);
+            } catch (NumberFormatException malformed) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -111,13 +134,7 @@ public class SecurityUtils {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null) return null;
-            Object details = auth.getDetails();
-            if (details instanceof Map<?, ?> map) {
-                Object uidObj = map.get("uid");
-                if (uidObj instanceof Number number) return number.longValue();
-                if (uidObj instanceof String text && !text.isBlank()) return Long.valueOf(text);
-            }
-            return null;
+            return uidFrom(auth.getDetails());
         } catch (Exception ignored) {
             return null;
         }
@@ -301,30 +318,16 @@ public class SecurityUtils {
 
     /**
      * T120 (SC-004): resolves the caller's own member row through the unscoped
-     * {@code findByIdentifier}/{@code findByUserId} reads. Same self-identity contract as
-     * {@link #getCurrentMemberOrNull}: the identifier is the verified principal, and every
-     * downstream data read scope-checks the resolved church.
+     * {@code findByUserId}/{@code findByIdentifier} reads. Same immutable-first self-identity
+     * contract as {@link #getCurrentMemberOrNull}: the identifier is only the fallback, and
+     * every downstream data read scope-checks the resolved church.
      */
     public Member getLoggedInUser() throws ResourceNotFoundException {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null) throw new ResourceNotFoundException("Authentication context is missing");
-            String identifier = auth.getName();
-
-            var byIdentifier = memberRepository.findByIdentifier(identifier);
-            if (byIdentifier.isPresent()) return byIdentifier.get();
-
-            Object details = auth.getDetails();
-            if (details instanceof Map<?, ?> map) {
-                Object uidObj = map.get("uid");
-                Long uid = uidObj instanceof Number n ? n.longValue() : null;
-                if (uid != null) {
-                    var byUserId = memberRepository.findByUserId(uid);
-                    if (byUserId.isPresent()) return byUserId.get();
-                }
-            }
-
-            throw new ResourceNotFoundException("Authenticated user not found");
+            return resolveMember(auth)
+                    .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
         } catch (ResourceNotFoundException e) {
             throw e;
         } catch (NullPointerException e) {

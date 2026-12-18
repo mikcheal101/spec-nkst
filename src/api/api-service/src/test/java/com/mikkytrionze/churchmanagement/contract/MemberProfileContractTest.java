@@ -187,12 +187,23 @@ class MemberProfileContractTest {
                         .param("consent", "true")
                         .param("idempotencyKey", "photo-setup-" + UUID.randomUUID())
                         .header("Authorization", memberBearer()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.photoId").exists())
                 .andReturn();
-        Number photoId = com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.photoId");
-        return photoId.longValue();
+        var response = result.getResponse();
+        String body = response.getContentAsString();
+        if (response.getStatus() != 201) {
+            throw new AssertionError("Photo setup upload failed: status="
+                    + response.getStatus()
+                    + ", contentType=" + response.getContentType()
+                    + ", wwwAuthenticate=" + response.getHeader("WWW-Authenticate")
+                    + ", body=" + (body.length() > 500 ? body.substring(0, 500) : body));
+        }
+        try {
+            Number photoId = com.jayway.jsonpath.JsonPath.read(body, "$.photoId");
+            return photoId.longValue();
+        } catch (RuntimeException malformed) {
+            throw new AssertionError("Photo setup upload response has no numeric photoId: body="
+                    + body, malformed);
+        }
     }
     @MockitoBean MemberService memberService;
     @MockitoBean ChurchService churchService;

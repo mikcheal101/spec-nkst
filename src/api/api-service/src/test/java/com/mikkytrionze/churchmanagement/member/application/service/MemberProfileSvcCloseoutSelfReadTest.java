@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
@@ -17,6 +20,8 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MediaAssetRepo
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberProfileRepository;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberVerificationStatusRepository;
+import com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService;
+import com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import com.mikkytrionze.churchmanagement.shared.util.PhoneNumberNormalizer;
 import java.time.LocalDate;
@@ -26,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Closeout coverage for self-service updates, reads and resume: null bodies,
@@ -87,6 +93,23 @@ class MemberProfileSvcCloseoutSelfReadTest {
         Map<String, Object> view =
                 service(profiles, null, member()).updateSelfProfile(body);
         assertEquals("ada@x.test", view.get("email"));
+    }
+
+    @Test
+    void selfUpdateEnqueuesSearchUpsertWithCorrelationId() {
+        MemberProfileRepository profiles = mock(MemberProfileRepository.class);
+        when(profiles.findByMemberId(42L)).thenReturn(Optional.empty());
+        MemberProfileService service = service(profiles, null, member());
+        SearchOutboxService search = mock(SearchOutboxService.class);
+        ReflectionTestUtils.setField(service, "searchOutboxService", search);
+        org.slf4j.MDC.put("correlationId", "corr-self-update");
+        try {
+            service.updateSelfProfile(Map.of("phone", "234800000001"));
+        } finally {
+            org.slf4j.MDC.remove("correlationId");
+        }
+        verify(search).enqueueUpsert(eq(SearchEntityType.MEMBER), eq(42L), anyLong(),
+                eq("corr-self-update"));
     }
 
     @Test

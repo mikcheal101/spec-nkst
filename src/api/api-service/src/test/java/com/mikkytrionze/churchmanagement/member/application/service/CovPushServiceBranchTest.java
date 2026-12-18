@@ -816,9 +816,8 @@ class CovPushServiceBranchTest {
     }
 
     @Test
-    void currentMemberResolvesThroughUidFallback() {
+    void currentMemberResolvesThroughUid() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
@@ -829,9 +828,8 @@ class CovPushServiceBranchTest {
     }
 
     @Test
-    void loggedInUserResolvesThroughUidFallback() {
+    void loggedInUserResolvesThroughUid() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);

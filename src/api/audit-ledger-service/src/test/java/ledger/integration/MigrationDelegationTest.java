@@ -9,7 +9,6 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
@@ -65,12 +64,10 @@ class MigrationDelegationTest {
       stmt.execute("GRANT ALL PRIVILEGES ON `" + escapedDb() + "`.* TO '" + MIGRATOR + "'@'%' WITH GRANT OPTION"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
       stmt.execute("GRANT CREATE ROLE ON *.* TO '" + MIGRATOR + "'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
     }
-    appliedMigrations = Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD)
-        .locations("classpath:db/migration")
-        .load()
-        .migrate()
-        .migrationsExecuted;
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD);
+    try (Connection conn = root()) {
+      appliedMigrations = LedgerSchema.executedChangesets(conn);
+    }
   }
 
   @Test

@@ -10,9 +10,10 @@
 -- 2. Run sections 1 and 2 below on a throwaway schema with the same grants.
 -- 3. Check that the two triggers exist again and that the table grants match
 --    the recorded pre-V7 state.
--- 4. Remove the Flyway history rows for versions 6 and 7 by hand:
---    DELETE FROM flyway_schema_history WHERE version IN ('6', '7');
--- 5. Run Flyway migrate again and confirm V6 and V7 re-apply with no error.
+-- 4. Remove the Liquibase history rows for changesets 6 and 7 by hand:
+--    DELETE FROM DATABASECHANGELOG
+--      WHERE ID IN ('006-immutability-triggers', '007-runtime-least-privilege');
+-- 5. Run Liquibase update again and confirm V6 and V7 re-apply with no error.
 -- 6. Discard the rehearsal schema. Keep the production schema unchanged.
 
 -- Section 1: V6 rollback. Restore the V2 trigger definitions.

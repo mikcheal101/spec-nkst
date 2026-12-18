@@ -9,8 +9,6 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
@@ -49,7 +47,7 @@ class RuntimePrivilegeDenialTest {
       stmt.execute("CREATE USER IF NOT EXISTS '" + RUNTIME + "'@'%' IDENTIFIED BY '" + RUNTIME_PASSWORD + "'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
       stmt.execute("GRANT SELECT ON audit_ledger_runtime.* TO '" + RUNTIME + "'@'%'");
     }
-    flyway("6");
+    migrate(LedgerSchema.UP_TO_V6);
     try (Connection conn = root(); Statement stmt = conn.createStatement()) {
       // Simulates an over-privileged runtime identity with a broad schema grant.
       stmt.execute("GRANT UPDATE, DELETE, DROP ON audit_ledger_runtime.* TO '" + RUNTIME + "'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
@@ -58,7 +56,7 @@ class RuntimePrivilegeDenialTest {
     insertSeedRowAsRoot();
     truncateSucceededBeforeV7 = truncateAsRuntime();
     insertSeedRowAsRoot();
-    flyway(null);
+    migrate();
   }
 
   @Test
@@ -117,14 +115,9 @@ class RuntimePrivilegeDenialTest {
     }
   }
 
-  static void flyway(String target) {
-    var config = Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
-        .locations("classpath:db/migration");
-    if (target != null) {
-      config = config.target(MigrationVersion.fromVersion(target));
-    }
-    config.load().migrate();
+  static void migrate(String... contexts) {
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
+        MYSQL.getPassword(), contexts);
   }
 
   static Connection root() throws SQLException {

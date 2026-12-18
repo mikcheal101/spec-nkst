@@ -20,7 +20,6 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import ledger.domain.AuditEvent;
 import ledger.service.IntegrityVerifier;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -68,11 +67,8 @@ class ChainTamperDetectionTest {
 
   @BeforeAll
   static void migrateSeedAndWire() {
-    Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
+        MYSQL.getPassword());
     entities = buildEntityManagerFactory();
     seedChain();
     IntegrityVerifier verifier = new IntegrityVerifier();

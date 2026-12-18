@@ -19,7 +19,6 @@ import java.util.stream.Collectors;
 import ledger.domain.AuditEvent;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver.VerifiedCaller;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -56,11 +55,8 @@ class LedgerQueryPerformanceTest {
 
   @BeforeAll
   static void migrateSeedAndWire() throws Exception {
-    Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
+        MYSQL.getPassword());
     entities = buildEntityManagerFactory();
     seedEvents();
     query = new ScopedAuditQuery(entities.createEntityManager());

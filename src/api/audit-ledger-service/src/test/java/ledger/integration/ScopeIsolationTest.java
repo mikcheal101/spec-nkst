@@ -14,7 +14,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import ledger.controller.AuditReadController;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -35,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // Scope derives server-side from the verified caller on every read.
 // Per FR-043a a verified multi-church principal reads its whole subtree,
 // while missing, unverified, empty, or non-numeric scope still denies.
-// Setup runs the real Flyway migrations (V1 schema plus V2 guards) and
+// Setup runs the real Liquibase migrations (V1 schema plus V2 guards) and
 // boots real JPA, so the scoped WHERE runs against production SQL.
 @Testcontainers
 class ScopeIsolationTest {
@@ -63,11 +62,8 @@ class ScopeIsolationTest {
 
   @BeforeAll
   static void createSchemaAndSeed() throws Exception {
-    Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
+        MYSQL.getPassword());
     entities = buildEntityManagerFactory();
     scoped = new ScopedAuditQuery(entities.createEntityManager());
     clearRows();

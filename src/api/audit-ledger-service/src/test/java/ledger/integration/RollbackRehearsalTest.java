@@ -11,7 +11,6 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.MySQLContainer;
@@ -62,12 +61,10 @@ class RollbackRehearsalTest {
   @BeforeAll
   static void migrateThenRehearseRollback() throws Exception {
     provisionProductionShape();
-    appliedMigrations = Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD)
-        .locations("classpath:db/migration")
-        .load()
-        .migrate()
-        .migrationsExecuted;
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD);
+    try (Connection conn = root()) {
+      appliedMigrations = LedgerSchema.executedChangesets(conn);
+    }
     runtimeGrantsBeforeRollback = grants(RUNTIME_ACCOUNT);
     executeRollbackSectionTwo();
     runtimeGrantsAfterRollback = grants(RUNTIME_ACCOUNT);

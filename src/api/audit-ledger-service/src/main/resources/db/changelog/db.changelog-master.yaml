@@ -1,0 +1,166 @@
+# Audit ledger schema changelog.
+#
+# The SQL bodies are the frozen V1-V7 scripts, moved under sql/ statement for
+# statement. Trigger and stored-procedure bodies live in their own files with
+# splitStatements:false so Liquibase never splits inside BEGIN..END.
+#
+# Baseline rule for a database that already ran the previous migrator:
+#  - 000-baseline-legacy carries onFail:MARK_RAN keyed on the core audit_event
+#    table, so it is recorded without touching an existing schema;
+#  - 001-audit-event is marked ran when audit_event already exists;
+#  - 002..007 run only when 001 was recorded as EXECUTED. The check reads the
+#    changelog table directly because Liquibase's ran snapshot is stale within
+#    one update run. On an existing ledger they are marked ran, never re-run.
+# A fresh database has no audit_event, so every changeset executes in order.
+#
+# Contexts name each legacy version so tests can rehearse partial states
+# (v1 before triggers, v6 before the runtime-privilege revokes). Production
+# runs without a context filter, which runs every changeset.
+databaseChangeLog:
+  - logicalFilePath: db/changelog/db.changelog-master.yaml
+
+  - changeSet:
+      id: 000-baseline-legacy
+      author: audit-ledger
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: audit_event
+      changes:
+        - empty: {}
+
+  - changeSet:
+      id: 001-audit-event
+      author: audit-ledger
+      context: v1
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: audit_event
+      changes:
+        - sqlFile:
+            path: sql/v1-audit-event.sql
+            relativeToChangelogFile: true
+
+  - changeSet:
+      id: 002-append-only-guards
+      author: audit-ledger
+      context: v2
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v2-append-only-guards.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v2-trigger-no-update-drop.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v2-trigger-no-update-create.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+        - sqlFile:
+            path: sql/v2-trigger-no-delete-drop.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v2-trigger-no-delete-create.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+
+  - changeSet:
+      id: 003-fallback-column-names
+      author: audit-ledger
+      context: v3
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v3-fallback-column-names.sql
+            relativeToChangelogFile: true
+
+  - changeSet:
+      id: 004-prior-hash-unique
+      author: audit-ledger
+      context: v4
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v4-prior-hash-unique.sql
+            relativeToChangelogFile: true
+
+  - changeSet:
+      id: 005-revoke-ddl-from-app-roles
+      author: audit-ledger
+      context: v5
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v5-revoke-ddl-from-app-roles.sql
+            relativeToChangelogFile: true
+
+  - changeSet:
+      id: 006-immutability-triggers
+      author: audit-ledger
+      context: v6
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v6-trigger-no-update-drop.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v6-trigger-no-update-create.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+        - sqlFile:
+            path: sql/v6-trigger-no-delete-drop.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v6-trigger-no-delete-create.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+
+  - changeSet:
+      id: 007-runtime-least-privilege
+      author: audit-ledger
+      context: v7
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: SELECT COUNT(*) FROM DATABASECHANGELOG WHERE ID = '001-audit-event' AND EXECTYPE = 'EXECUTED'
+      changes:
+        - sqlFile:
+            path: sql/v7-runtime-table-revokes.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v7-revoke-schema-procedure-drop.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v7-revoke-schema-procedure-create.sql
+            relativeToChangelogFile: true
+            splitStatements: false
+        - sqlFile:
+            path: sql/v7-revoke-schema-procedure-call.sql
+            relativeToChangelogFile: true
+        - sqlFile:
+            path: sql/v7-revoke-schema-procedure-drop-after.sql
+            relativeToChangelogFile: true

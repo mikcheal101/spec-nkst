@@ -111,9 +111,13 @@ describe('createContribution', () => {
     const [path, options] = request.mock.calls[0] as [string, RequestOptions];
     expect(path).toBe('/api/v1/contributions');
     expect(options.method).toBe('POST');
-    expect(options.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(options.headers).toEqual({
+      'Content-Type': 'application/json',
+      'Idempotency-Key': SUBMIT.idempotencyKey,
+    });
     expect(JSON.parse(options.body ?? '')).toEqual({
       categoryId: 7,
+      category_id: 7,
       amountMinor: 1250,
       currency: 'NGN',
       idempotencyKey: SUBMIT.idempotencyKey,
@@ -205,6 +209,7 @@ describe('initiateBankTransfer', () => {
     }));
     const outcome = await initiateBankTransfer(transportWith(request), '42');
     expect(JSON.parse(request.mock.calls[0][1]?.body ?? '')).toEqual({ contributionId: 42 });
+    expect(request.mock.calls[0][1]?.headers?.['Idempotency-Key']).toBe('transfer-42');
     expect(outcome).toEqual({
       kind: 'ok',
       data: { bankName: 'Bank', accountNumber: '0123', accountName: 'NKST', expiresAt: null },

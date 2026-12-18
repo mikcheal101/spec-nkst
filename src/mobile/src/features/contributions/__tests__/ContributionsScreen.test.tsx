@@ -223,3 +223,27 @@ describe('ContributionsScreen dedicated account', () => {
     );
   });
 });
+
+describe('ContributionsScreen failure resilience', () => {
+  it('keeps the screen and its testID mounted when every fetch fails', async () => {
+    const failing = jest.fn().mockRejectedValue(new Error('offline'));
+    renderScreen(MEMBER, true, failing);
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
+    expect(screen.getByTestId('contributions-surface')).toBeTruthy();
+    expect(await screen.findByTestId('contribution-form-categories-error')).toBeTruthy();
+  });
+
+  it('keeps the screen mounted while a startup fetch never resolves', () => {
+    const hanging = jest.fn(() => new Promise<never>(() => {}));
+    renderScreen(MEMBER, true, hanging);
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
+    expect(screen.getByTestId('contribution-form-categories-loading')).toBeTruthy();
+  });
+
+  it('renders the history error surface when the history read fails', async () => {
+    const failing = jest.fn().mockRejectedValue(new Error('offline'));
+    renderScreen(MEMBER, true, failing);
+    fireEvent.press(screen.getByTestId('contributions-tab-history'));
+    expect(await screen.findByTestId('history-list-error')).toBeTruthy();
+  });
+});

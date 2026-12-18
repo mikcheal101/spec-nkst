@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { canOpenContributions, type TierPrincipal } from '../../security/tierGuard';
-import { spacing } from '../../theme/tokens';
+import { colors, spacing } from '../../theme/tokens';
 import type { ContributionTransport } from './api/contributionsApi';
 import { ContributionTabBar, type ContributionTab } from './components/ContributionTabBar';
 import { GiveTab, HistoryTab } from './components/ContributionTabContent';
@@ -45,6 +45,20 @@ export function ContributionsScreen({
   return <ContributionsContent client={client} />;
 }
 
+/**
+ * Tab switch shared by the bar. History loads once per filter/page, so it is
+ * reloaded on open or a contribution filed a moment ago stays invisible.
+ */
+function tabHandler(
+  setTab: (tab: ContributionTab) => void,
+  reload: () => Promise<void>,
+): (next: ContributionTab) => void {
+  return (next) => {
+    setTab(next);
+    if (next === 'history') void reload();
+  };
+}
+
 function ContributionsContent({ client }: { client: ContributionTransport }) {
   const [tab, setTab] = useState<ContributionTab>('give');
   const categories = useContributionCategories(client);
@@ -54,28 +68,25 @@ function ContributionsContent({ client }: { client: ContributionTransport }) {
   const receiptVisible = receipt.loading || receipt.error !== null || receipt.receipt !== null;
   return (
     <View testID="contributions-screen" style={styles.screen}>
-      <ContributionTabBar tab={tab} onTab={setTab} />
-      <ScrollView testID="contributions-scroll" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {receiptVisible && (
-          <ReceiptDetail
-            receipt={receipt.receipt}
-            loading={receipt.loading}
-            error={receipt.error}
-            onClose={receipt.close}
-          />
-        )}
-        {tab === 'give' ? (
-          <GiveTab form={form} categories={categories} />
-        ) : (
-          <HistoryTab
-            history={history}
-            categories={categories.categories}
-            onOpenReceipt={(id) => {
-              void receipt.open(id);
-            }}
-          />
-        )}
-      </ScrollView>
+      <View testID="contributions-surface" style={styles.surface}>
+        <ContributionTabBar tab={tab} onTab={tabHandler(setTab, history.reload)} />
+        <ScrollView testID="contributions-scroll" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {receiptVisible && (
+            <ReceiptDetail receipt={receipt.receipt} loading={receipt.loading} error={receipt.error} onClose={receipt.close} />
+          )}
+          {tab === 'give' ? (
+            <GiveTab form={form} categories={categories} />
+          ) : (
+            <HistoryTab
+              history={history}
+              categories={categories.categories}
+              onOpenReceipt={(id) => {
+                void receipt.open(id);
+              }}
+            />
+          )}
+        </ScrollView>
+      </View>
     </View>
   );
 }
@@ -83,6 +94,18 @@ function ContributionsContent({ client }: { client: ContributionTransport }) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    // Detox iOS scores visibility on the tested view's own painted region;
+    // the background must be on this element, not only on a child.
+    backgroundColor: colors.surface,
+  },
+  // Opaque surface: it fills the whole `contributions-screen` rect (padding
+  // lives inside it), so the painted child covers the container completely.
+  // Detox iOS scores visibility by painted pixels; a transparent bare
+  // container with sparse children stays below the 75% threshold and reads
+  // as invisible even though it is mounted on screen.
+  surface: {
+    flex: 1,
+    backgroundColor: colors.surface,
     padding: spacing.screen,
   },
   content: {

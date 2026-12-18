@@ -79,6 +79,25 @@ describe('ContributionsScreen tabs', () => {
     });
     expect(screen.getByTestId('history-totals')).toBeTruthy();
   });
+
+  it('reloads history each time the tab is opened', async () => {
+    const request = renderScreen();
+    await openHistory();
+    const historyReads = (): number =>
+      request.mock.calls.filter(([path, options]) => {
+        const target = String(path);
+        const isHistoryRead =
+          (target === '/api/v1/contributions' || target.startsWith('/api/v1/contributions?')) &&
+          (options?.method ?? 'GET') === 'GET';
+        return isHistoryRead;
+      }).length;
+    const first = historyReads();
+    fireEvent.press(screen.getByTestId('contributions-tab-give'));
+    fireEvent.press(screen.getByTestId('contributions-tab-history'));
+    await waitFor(() => {
+      expect(historyReads()).toBeGreaterThan(first);
+    });
+  });
 });
 
 describe('ContributionsScreen history filters', () => {

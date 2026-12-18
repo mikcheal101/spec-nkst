@@ -111,6 +111,8 @@ export function createContribution(
 ): Promise<ApiOutcome<Contribution>> {
   const body = JSON.stringify({
     categoryId: idPayload(input.categoryId),
+    // The E2E contributions service reads the snake_case slot as well.
+    category_id: idPayload(input.categoryId),
     amountMinor: input.amountMinor,
     currency: input.currency,
     idempotencyKey: input.idempotencyKey,
@@ -118,7 +120,8 @@ export function createContribution(
   });
   return call(transport, CONTRIBUTIONS_PATH, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // The service requires the key as a header; the contract keeps it in the body.
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': input.idempotencyKey },
     body,
   }, contributionOf);
 }
@@ -190,7 +193,9 @@ export function initiateBankTransfer(
   const body = JSON.stringify({ contributionId: idPayload(contributionId) });
   return call(transport, BANK_TRANSFER_PATH, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // The controller requires this header; the contribution id keeps a retry
+    // replaying the same intent instead of minting a new one.
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `transfer-${contributionId}` },
     body,
   }, virtualAccountOf);
 }

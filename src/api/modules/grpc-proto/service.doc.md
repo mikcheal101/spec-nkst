@@ -45,7 +45,7 @@ Evidence:
 - Contract source: `src/api/modules/grpc-proto/mikkytrionze-grpc-proto/src/main/proto/church_service.proto:10-21`, `member_service.proto:9-22`.
 - Build generation: `pom.xml:55-72` (`protobuf-maven-plugin`, goals `compile`, `compile-custom`).
 - api-service dependency: `src/api/api-service/pom.xml:224-227` (`mikkytrionze-grpc-proto`).
-- api-service server implementation: `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:18-67` (`extends ChurchServiceGrpc.ChurchServiceImplBase`, implements `getChurchByToken`).
+- api-service server implementation: `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:40-100` (`extends ChurchServiceGrpc.ChurchServiceImplBase`, implements `getChurchByToken`).
 - announcement dependency: `src/api/announcement/pom.xml:99-102`.
 - announcement client: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:16-30` (blocking stub call).
 - announcement channel/stub config: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/GrpcConfig.java:14-29`.
@@ -58,19 +58,25 @@ sequenceDiagram
     participant A as announcement ChurchGrpcClientImpl
     participant S as api-service GrpcChurchService
     participant J as JwtUtil
+    participant Rev as TokenRevocationService
+    participant IR as IdentityResolver
     participant R as MemberRepository
 
     A->>S: GetChurchByToken(GetChurchRequest{token})
     S->>J: validateJwt(token)
     J-->>S: true
-    S->>J: getUsernameFromToken(token)
-    J-->>S: identifier
-    S->>R: findChurchByIdentifier(identifier)
-    R-->>S: Church(id,name,...)
+    S->>Rev: isBlacklisted(getTokenIdFromToken(token))
+    Rev-->>S: false
+    S->>J: getAllClaims(token)
+    J-->>S: claims (uid, sub, perm_epoch, ...)
+    S->>IR: uidFrom(claims) / resolve(memberRepository, claims, sub)
+    IR->>R: findById(uid), or findByIdentifier(sub) only for uid-less legacy tokens
+    R-->>IR: Optional(Member) -> Church
+    IR-->>S: Optional(Member)
     S-->>A: GetChurchResponse{churchId, churchName}
 ```
 
-Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:20-30`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:24-58`.
+Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:20-30`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:68-100`.
 
 ### 3.3 Key Failure Path (Invalid/Missing Token)
 

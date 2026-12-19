@@ -39,7 +39,7 @@ src/api/modules/jwt/
       role/application/dto/{ERoleTest,UserUpdatedEventTest}.java
       member/application/dto/MemberCreatedEventTest.java
       churchAdmin/application/dto/ChurchAdminUpdatedEventTest.java
-    target/   (build output present in tree) [TODO/GAP: generated artifact committed/left in source tree]
+    target/   (untracked build output; .gitignore covers it - generated locally, not committed)
 ```
 
 Notes:
@@ -185,8 +185,8 @@ sequenceDiagram
 - Token type claim: generator always sets claim `type` (`access` default or provided). Evidence: `JwtUtil.java`.
 - Refresh selection rule: `generateToken(username, "refresh")` switches TTL to `refreshExpirationMs` by string equality (`tokenType.equals("refresh")`). Non-"refresh" values use access TTL. Evidence: `JwtUtil.java` line 42-44.
 - Validation is boolean and swallow-logs exceptions; extraction methods (`getClaims` and callers) do not catch and will throw on invalid tokens.
-- `JwtClaims.authorities()` tolerates missing authorities (`null` -> empty set) and coerces list entries with `toString()`. It performs unchecked cast from raw claim list. Evidence: `JwtClaims.java` line 20-27.
-- `JwtUtil.getExpirationFromToken/getExpirationMs` returns remaining milliseconds, not absolute expiry; can be negative for expired tokens. Evidence: `JwtUtil.java` line 119-125.
+- `JwtClaims.authorities()` tolerates missing authorities (`null` -> empty set) and coerces list entries with `toString()`. It performs unchecked cast from raw claim list. Evidence: `JwtClaims.java` lines 23-28.
+- `JwtUtil.getExpirationFromToken/getExpirationMs` returns remaining milliseconds, not absolute expiry; can be negative for expired tokens. Evidence: `JwtUtil.java` lines 116-121.
 - `JwtProperties` is `@Validated` and marks `secret` as `@NotEmpty`; no minimum length check. JJWT `Keys.hmacShaKeyFor` enforces key length at runtime (throws if too short). `[UNVERIFIED]` exact minimum by JJWT/runtime for configured algorithm.
 - `JwtUtilConfig` has `@ConditionalOnClass(name = "org.springframework.boot.autoconfigure.AutoConfiguration")` in addition to being an auto-configuration class. `[UNVERIFIED]` intent; likely redundant guard.
 - Module POM declares `spring-kafka` dependency, but no Kafka producer/consumer code exists in module source. `[TODO/GAP]` confirm dependency is required; otherwise remove to reduce attack/dependency surface.
@@ -228,8 +228,8 @@ mvn verify
 | Medium | Event contract is inconsistent for dedup/idempotency. | `MemberCreatedEvent`/`MemberDeletedEvent`/`ChurchAdminUpdatedEvent` have `eventId`; `UserUpdatedEvent`/`DeaconCreatedEvent`/`ElderCreatedEvent` do not. | Consumers cannot apply one uniform replay-protection rule. |
 | Medium | Validation logs token parse failures as ERROR. | `JwtUtil.validateJwt` logs every exception with `log.error` (`JwtUtil.java` lines 69-85). | Expired/invalid client tokens can flood error monitoring and hide real faults. |
 | Medium | Docker image builds skip starter tests/coverage. | `src/api/auth/Dockerfile`, `src/api/api-service/Dockerfile` use `-Dmaven.test.skip=true -Djacoco.skip=true` for module install. | Broken starter can be packaged when not caught earlier. |
-| Medium | DTO test coverage gaps for some shared events. | Tests exist for 5 DTO/JWT classes; no tests found for `MemberDeletedEvent`, `DeaconCreatedEvent`, `ElderCreatedEvent`. | Contract regressions may pass unnoticed; JaCoCo gate result `[UNVERIFIED]`. |
+| Medium | DTO test coverage gaps for some shared events. | Tests exist for 8 DTO/JWT classes; no tests found for `MemberDeletedEvent`, `DeaconCreatedEvent`, `ElderCreatedEvent`. | Contract regressions may pass unnoticed; JaCoCo gate result `[UNVERIFIED]`. |
 | Low | `spring-kafka` dependency is declared but no Kafka code is in module. | `pom.xml` includes `spring-kafka`; no Kafka classes under `src/main/java`. | Unneeded dependency surface and build weight. `[UNVERIFIED]` transitive need. |
 | Low | Build artifact `target/` is present in module directory. | `src/api/modules/jwt/mikkytrionze-jwt-security-starter/target/` exists. | Source-tree noise; risk of stale/confusing artifacts. |
-| Low | `JwtClaims.authorities()` performs unchecked cast and `toString()` coercion. | `JwtClaims.java` lines 22-27. | Malformed claim shapes can throw at runtime or mask type issues. |
+| Low | `JwtClaims.authorities()` performs unchecked cast and `toString()` coercion. | `JwtClaims.java` lines 23-28. | Malformed claim shapes can throw at runtime or mask type issues. |
 

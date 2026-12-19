@@ -28,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 /**
  * T050 [US3] Fail-first negative security tests for FR-022, FR-316, FR-317.
@@ -64,6 +66,11 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @Import(TestCacheConfig.class)
 class MemberVerificationGateIT {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     private static final String ACCESS_URL = "/api/v1/members/me/verification/access";
     private static final String APPROVE_URL = "/api/v1/members/verification/approve";

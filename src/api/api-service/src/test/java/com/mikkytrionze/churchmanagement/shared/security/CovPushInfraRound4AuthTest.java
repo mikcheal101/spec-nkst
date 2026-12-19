@@ -119,7 +119,7 @@ class CovPushInfraRound4AuthTest {
 
     @Test
     void blacklistedNullJtiFailsClosed() {
-        assertFalse(serviceWith(mock(StringRedisTemplate.class)).isBlacklisted(null));
+        assertTrue(serviceWith(mock(StringRedisTemplate.class)).isBlacklisted(null));
     }
 
     @Test
@@ -127,24 +127,24 @@ class CovPushInfraRound4AuthTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         when(redis.hasKey(anyString())).thenThrow(new RuntimeException("redis down"));
 
-        assertFalse(serviceWith(redis).isBlacklisted("jti-1"));
+        assertTrue(serviceWith(redis).isBlacklisted("jti-1"));
     }
 
     @Test
     void epochStaleNullRedisFailsClosed() {
-        assertFalse(serviceWith(null).isEpochStale(7L, 2L));
+        assertTrue(serviceWith(null).isEpochStale(7L, 2L));
     }
 
     @Test
     void epochStaleNullUserFailsClosed() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
 
-        assertFalse(serviceWith(redis).isEpochStale(null, 2L));
+        assertTrue(serviceWith(redis).isEpochStale(null, 2L));
         verifyNoInteractions(redis);
     }
 
     @Test
-    void epochStaleNullEpochFailsClosed() {
+    void epochStaleNullEpochStaysToleratedForLegacyTokens() {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
 
         assertFalse(serviceWith(redis).isEpochStale(7L, null));
@@ -158,7 +158,7 @@ class CovPushInfraRound4AuthTest {
         when(redis.opsForValue()).thenReturn(ops);
         when(ops.get("user:perm_epoch:7")).thenReturn("not-a-number");
 
-        assertFalse(serviceWith(redis).isEpochStale(7L, 2L));
+        assertTrue(serviceWith(redis).isEpochStale(7L, 2L));
     }
 
     // ---------------------------------------------------------------------------------

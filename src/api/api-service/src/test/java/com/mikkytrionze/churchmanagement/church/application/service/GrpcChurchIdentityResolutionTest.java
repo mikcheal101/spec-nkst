@@ -75,8 +75,10 @@ class GrpcChurchIdentityResolutionTest {
         claims.put("sub", subject);
         if (uid != null) {
             claims.put("uid", uid);
+            // A legacy token without uid predates perm_epoch too. An epoch claim with no
+            // user to compare it against is undeterminable and is denied by the gate.
+            claims.put("perm_epoch", 0L);
         }
-        claims.put("perm_epoch", 0L);
         claims.put("must_change_password", false);
         claims.put("onboarding_required", false);
         claims.put("onboarding_missing", java.util.List.of());

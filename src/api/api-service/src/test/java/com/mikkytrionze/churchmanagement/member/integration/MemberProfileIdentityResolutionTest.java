@@ -26,6 +26,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 /**
  * Regression for the self-service identity rewrite: PATCH /members/me can change the
@@ -38,6 +40,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Import(TestCacheConfig.class)
 @Transactional
 class MemberProfileIdentityResolutionTest {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     private static final String SELF_URL = "/api/v1/members/me/profile";
 

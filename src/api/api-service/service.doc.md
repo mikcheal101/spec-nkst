@@ -87,7 +87,7 @@ Notes:
   - Search: `GET /api/v1/search` (`SearchController.java`, `@PreAuthorize("isAuthenticated()")`).
   - Admin search: `POST /api/v1/admin/search/reindex`, `POST /api/v1/admin/search/outbox/requeue` (`AdminSearchReindexController.java`, super-admin only).
   - Internal scope API: `GET /api/v1/internal/scopes` (`ScopeController.java`) for sibling services; exposes unrestricted flag or scoped church IDs.
-  - Audit logs: `GET /api/v1/audit-logs` (`AuditLogController.java`, `SETTINGS:READ` or `ROLES:READ`).
+  - Audit logs: `GET /api/v1/audit-logs` (`AuditLogController.java`, `AUDIT:READ` plus legacy aliases `CAN_READ_AUDIT`/`can_read_audit`; installation-wide read with no church predicate, so `SETTINGS:READ`/`ROLES:READ` are rejected, matching the auth-owned endpoint for the same path).
 - gRPC: server port configured (`grpc.server.port: 7075` / `GRPC_SERVER_PORT`), but gRPC service implementations are not documented in this file. `[UNVERIFIED]`
 - Error contracts:
   - Global JSON envelope via `GlobalExceptionHandler` + `ErrorResponse` (codes include `NOT_FOUND`, `BAD_REQUEST`, `VALIDATION_ERROR`, `AUTHZ_FORBIDDEN`, `AUTH_UNAUTHORIZED`, `RATE_LIMITED`, `CONFLICT`, etc.).

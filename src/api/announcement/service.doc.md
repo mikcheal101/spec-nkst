@@ -136,7 +136,7 @@ sequenceDiagram
 - Repository queries: active/visible/count queries filter by church ids and audience/tier flags; visible ordering `createdAt DESC, id DESC`. (`domain/repository/AnnouncementRepository.java:20-49`)
 - Runtime state:
   - MySQL is source of truth for announcements and audit rows.
-  - Redis used for rate-limit counters and token revocation/permission epoch checks when available. (`RateLimitFilter.java:39-59`, `TokenRevocationService.java:17-27`)
+  - Redis used for rate-limit counters and token revocation/permission epoch checks when available; the revocation checks fail closed when Redis is absent or errors. (`RateLimitFilter.java:39-59`, `TokenRevocationService.java:31-52`)
   - In-memory idempotency cache: `ConcurrentHashMap` in `AnnouncementIdempotencyGuard` (process-local, non-persistent). (`AnnouncementIdempotencyGuard.java:31-56`)
 - Audit: create path writes `announcement_audit` row in transaction; forwards after commit via optional `LedgerForwarder` bean; no forwarder logs `ANNOUNCEMENT_AUDIT_OUTBOX_PENDING`. (`AnnouncementAuditWriter.java:125-190`)
 - `[TODO/GAP]` Migration `024` adds `idempotency_key` column but entity/repository/service do not read/write it; idempotency is memory-only.
@@ -154,7 +154,7 @@ sequenceDiagram
 - Expiry normalization: zoneless datetime treated as church operating zone (`Africa/Lagos` default); zoned/offset converted to zone wall time; unparsable fails with `IllegalArgumentException`. (`AnnouncementExpiryNormalizer.java:21-96`)
 - Date parsing: request deserializer accepts ISO local, offset datetime, `yyyy-MM-dd HH:mm:ss`, epoch seconds/millis (logs warn for lenient formats). (`CreateAnnouncementRequest.java:63-129`, `UpdateAnnouncementRequest.java:63-129`)
 - Error masking: not-found and access-denied both return `403 AUTHZ_FORBIDDEN` ("Access denied"). (`GlobalExceptionHandler.java:103-121`)
-- Security/rate-limit filters fail open on Redis errors (`catch Exception ignored` / returns false). (`RateLimitFilter.java:54-57`, `TokenRevocationService.java:18-27`)
+- Rate-limit filter fails open on Redis errors (`catch Exception ignored`); token revocation fails closed (denies) when Redis is absent, errors, or returns an unparseable epoch, except a legacy token with no `perm_epoch` claim, which stays tolerated. (`RateLimitFilter.java:54-57`, `TokenRevocationService.java:31-52`)
 - `[DEAD CODE]`/unused signal: `grpc.server.host/port` properties are not referenced by code. `[UNVERIFIED]` whether used by external tooling.
 
 ## Local Run, Build, and Test
@@ -188,7 +188,7 @@ sequenceDiagram
 | High | Idempotency is process-local only (`ConcurrentHashMap`) while DB migration adds `idempotency_key` unique constraint not used by code; duplicate protection is not durable across instances/restarts and DB-level idempotency contract is incomplete. | `application/service/AnnouncementIdempotencyGuard.java:31-56`; `db/changelog/migrations/024-announcement-idempotency.xml:32-63`; `domain/model/Announcement.java` has no idempotency field; `AnnouncementServiceImpl.java:93-113` uses header/memory guard. |
 | High | Create flow depends on request-context bearer token extraction and outbound gRPC church lookup; missing header/context fails as 400 and gRPC failures map to 4xx/503, making create availability coupled to gateway/header propagation and church-service health. | `AnnouncementServiceImpl.java:164-173`, `88-92`; `GlobalExceptionHandler.java:59-91`, `103-106`. |
 | Medium | Scope fallback to api-service fails closed to empty scope on errors; outage/misconfig can deny legitimate access (availability/authz dependency). | `ScopeService.java:59-69`; `ScopeClient.java:29-49`. |
-| Medium | Rate-limit and token revocation checks fail open when Redis access throws. | `RateLimitFilter.java:39-59`; `TokenRevocationService.java:17-27`. |
+| Medium | Rate-limit checks fail open when Redis access throws (token revocation now fails closed, trading availability during a Redis outage for denial instead of bypass). | `RateLimitFilter.java:39-59`; `TokenRevocationService.java:31-52`. |
 | Medium | Feed/count paths load/filter role-eligible rows in memory (`countVisible` uses `Pageable.unpaged()` and stream count; feed scans pages). Large datasets can increase latency/memory/DB load. | `AnnouncementServiceImpl.java:156-173`, `55-69`; `AnnouncementFeedReader.java:35-71`. |
 | Medium | Resource-not-found is masked as `403 AUTHZ_FORBIDDEN`, reducing observability/client correctness for missing IDs. | `GlobalExceptionHandler.java:115-118`; service throws `ResourceNotFoundException` in read/update/delete. (`AnnouncementServiceImpl.java:73-152`) |
 | Low | Config drift/noise: unused `grpc.server.*` properties; mixed `application.properties`/`application.yml`; CORS bean present but security CORS wiring not explicit. | `application.properties:25-27`; `GrpcConfig.java:15-19`; `application.yml:1-6`; `CorsConfig.java:21-45`; `SecurityConfig.java:33-43`. |

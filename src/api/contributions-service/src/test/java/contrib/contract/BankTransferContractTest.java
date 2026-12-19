@@ -13,16 +13,24 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.domain.Contribution;
+import contrib.domain.ContributionCategory;
 import contrib.domain.PaymentReconciliation;
 import contrib.messaging.ContributionWebhookConsumer;
+import contrib.messaging.OutboxRelay;
+import contrib.repository.ContributionAuditEventRepository;
+import contrib.repository.ContributionCategoryRepository;
 import contrib.repository.ContributionRepository;
 import contrib.repository.PaymentReconciliationRepository;
+import contrib.service.BankTransferService;
+import contrib.service.IdempotencyService;
 import contrib.service.ReversalService;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -173,7 +181,6 @@ class BankTransferContractTest {
     when(contributions.findByChurchId(7L)).thenReturn(List.of(pending));
 
     consumer.applyTransfer(7L, "evt-002", "ref-001", 9999L, "NGN");
-
     assertEquals(Contribution.Status.PENDING, pending.getStatus());
     ArgumentCaptor<PaymentReconciliation> saved =
         ArgumentCaptor.forClass(PaymentReconciliation.class);
@@ -182,15 +189,12 @@ class BankTransferContractTest {
         saved.getValue().getMatchResult());
     verify(contributions, never()).save(any());
   }
-
   @Test
   void unknownReferenceWebhook_staysUnmatched() {
     when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-009"))
         .thenReturn(Optional.empty());
     when(contributions.findByChurchId(7L)).thenReturn(List.of());
-
     consumer.applyTransfer(7L, "evt-009", "ref-unknown", 5000L, "NGN");
-
     ArgumentCaptor<PaymentReconciliation> saved =
         ArgumentCaptor.forClass(PaymentReconciliation.class);
     verify(reconciliations).save(saved.capture());
@@ -216,6 +220,63 @@ class BankTransferContractTest {
         Contribution.Currency.NGN, "key-002", "ref-002");
     other.transitionTo(Contribution.Status.SETTLED);
     assertEquals(3000L, settledSubtotal(List.of(settled, other)));
+  }
+
+  @Test
+  void bankTransferGbpOnPaystackRailIs422WithZeroRows() {
+    ContributionRepository rows = mock(ContributionRepository.class);
+    ContributionCategoryRepository categories = mock(ContributionCategoryRepository.class);
+    ContributionAuditEventRepository audits = mock(ContributionAuditEventRepository.class);
+    IdempotencyService idempotency = mock(IdempotencyService.class);
+    OutboxRelay outbox = mock(OutboxRelay.class);
+    when(categories.findByChurchIdAndId(7L, 3L)).thenReturn(Optional.of(
+        new ContributionCategory(7L, "Mission", ContributionCategory.CategoryType.OFFERING,
+            ContributionCategory.Currency.GBP, true, 100L, 100_000L)));
+    AtomicInteger gatewayCalls = new AtomicInteger();
+    VirtualAccountService.Gateway ngnOnly = new VirtualAccountService.Gateway() {
+      @Override
+      public VirtualAccountService.VirtualAccount request(Long churchId, Long contributionId,
+          long amountMinor, String currency, String reference) {
+        gatewayCalls.incrementAndGet();
+        return new VirtualAccountService.VirtualAccount("0123456789", "Example Bank",
+            amountMinor, currency, reference, contributionId);
+      }
+
+      @Override
+      public boolean supports(String currency) {
+        return "NGN".equals(currency);
+      }
+    };
+    BankTransferService transfer = new BankTransferService(rows, categories, audits,
+        idempotency, outbox, new VirtualAccountService(ngnOnly));
+
+    CurrencyUnsupportedException ex = assertThrows(CurrencyUnsupportedException.class,
+        () -> transfer.submitBankTransfer(new BankTransferService.BankTransferCommand(
+            7L, 3L, 9L, 5000L, "gbp", "key-gbp", "member-1", "corr-1")));
+
+    assertEquals("GBP", ex.currency());
+    assertEquals(0, gatewayCalls.get());
+    verify(rows, never()).save(any());
+    verify(idempotency, never()).findExisting(any(), any(), any());
+  }
+
+  @Test
+  void ngnSettlementNeverSettlesGbpPending() {
+    Contribution gbp = new Contribution(7L, 3L, 9L, 5000L,
+        Contribution.Currency.GBP, "key-gbp", "ref-gbp");
+    when(reconciliations.findByChurchIdAndGatewayEventId(7L, "evt-gbp"))
+        .thenReturn(Optional.empty());
+    when(contributions.findByChurchId(7L)).thenReturn(List.of(gbp));
+
+    consumer.applyTransfer(7L, "evt-gbp", "ref-gbp", 5000L, "NGN");
+
+    assertEquals(Contribution.Status.PENDING, gbp.getStatus());
+    ArgumentCaptor<PaymentReconciliation> saved =
+        ArgumentCaptor.forClass(PaymentReconciliation.class);
+    verify(reconciliations).save(saved.capture());
+    assertEquals(PaymentReconciliation.MatchResult.MISMATCHED,
+        saved.getValue().getMatchResult());
+    verify(contributions, never()).save(any());
   }
 
   private VirtualAccountService.Gateway fixedGateway() {

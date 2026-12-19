@@ -13,8 +13,6 @@ import java.util.regex.Pattern;
  */
 public final class ContributionValidator {
 
-  private static final Set<String> SUPPORTED = Set.of("NGN", "USD", "GBP");
-
   private static final Set<String> CRYPTO =
       Set.of("BTC", "ETH", "USDT", "USDC", "BNB", "XRP", "ADA", "SOL", "DOGE", "TRX", "LTC");
 
@@ -79,18 +77,23 @@ public final class ContributionValidator {
       out.add(new Violation("CURRENCY_REQUIRED", "currency"));
       return;
     }
-    String upper = currency.trim().toUpperCase();
+    String upper = CurrencyCodes.normalize(currency);
     if (CRYPTO.contains(upper)) {
       out.add(new Violation("CRYPTO_REJECTED", "currency"));
       return;
     }
-    if (!SUPPORTED.contains(upper)) {
+    if (!CurrencyCodes.DECLARED.contains(upper)) {
       out.add(new Violation("CURRENCY_UNSUPPORTED", "currency"));
       return;
     }
     String category = request.categoryCurrency();
-    if (category != null && !category.isBlank() && !category.trim().equalsIgnoreCase(upper)) {
+    if (category != null && !category.isBlank()
+        && !CurrencyCodes.normalize(category).equals(upper)) {
       out.add(new Violation("CURRENCY_MISMATCH", "currency"));
+      return;
+    }
+    if (!CurrencyCodes.ACCEPTED.contains(upper)) {
+      out.add(new Violation("CURRENCY_UNSUPPORTED", "currency"));
     }
   }
 

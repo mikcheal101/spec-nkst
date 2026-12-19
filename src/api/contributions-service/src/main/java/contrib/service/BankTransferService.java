@@ -1,5 +1,6 @@
 package contrib.service;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionAuditEvent;
@@ -67,8 +68,9 @@ public class BankTransferService {
     if (!category.isActive()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_INACTIVE");
     }
-    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)));
+    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)), cmd.currency());
     Contribution.Currency currency = parseCurrency(cmd.currency());
+    accounts.requireSupported(currency.name());
     Optional<Contribution> existing =
         idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
     if (existing.isPresent()) {
@@ -152,13 +154,16 @@ public class BankTransferService {
     }
   }
 
-  private void throwIfInvalid(List<Violation> violations) {
+  private void throwIfInvalid(List<Violation> violations, String currency) {
     if (violations.isEmpty()) {
       return;
     }
     Violation first = violations.get(0);
     if ("CURRENCY_MISMATCH".equals(first.code())) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, first.code());
+    }
+    if ("CURRENCY_UNSUPPORTED".equals(first.code())) {
+      throw new CurrencyUnsupportedException(currency);
     }
     throw new ErrorHandler.ValidationFailedException(first.field());
   }

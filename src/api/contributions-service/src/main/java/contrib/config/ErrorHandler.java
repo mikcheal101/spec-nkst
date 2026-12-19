@@ -40,11 +40,9 @@ public class ErrorHandler {
     public static class ForbiddenException extends RuntimeException {
         public ForbiddenException() { super("forbidden"); }
     }
-
     public static class ScopeDeniedException extends RuntimeException {
         public ScopeDeniedException() { super("scope denied"); }
     }
-
     public static class KeyConflictException extends RuntimeException {
         public KeyConflictException() { super("key conflict"); }
     }
@@ -66,6 +64,14 @@ public class ErrorHandler {
         String correlationId = resolveCorrelation(req);
         LOG.warn("code=VALIDATION_FAILED correlation={} field={}", correlationId, ex.fieldName());
         return reply(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", correlationId);
+    }
+
+    @ExceptionHandler(CurrencyUnsupportedException.class)
+    public ResponseEntity<ErrorResponse> handleCurrencyUnsupported(CurrencyUnsupportedException ex, HttpServletRequest req) {
+        String correlationId = resolveCorrelation(req);
+        LOG.warn("code=CURRENCY_UNSUPPORTED correlation={} currency={}", correlationId, ex.currency());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(new ErrorResponse(
+            "CURRENCY_UNSUPPORTED", CurrencyUnsupportedException.SAFE_MESSAGE, correlationId));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

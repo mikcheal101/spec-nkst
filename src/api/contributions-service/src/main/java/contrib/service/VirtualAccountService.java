@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -24,8 +23,6 @@ public class VirtualAccountService {
   /** Virtual-account lifetime: 24 hours without payment, then failed. */
   public static final Duration ACCOUNT_TTL = Duration.ofHours(24);
 
-  private static final Set<String> SUPPORTED_CURRENCIES = Set.of("NGN", "USD", "GBP");
-
   /** Deactivation attempts before release gives up and keeps the saved status. */
   public static final int RELEASE_ATTEMPTS = 3;
 
@@ -34,6 +31,11 @@ public class VirtualAccountService {
   public interface Gateway {
     VirtualAccount request(Long churchId, Long contributionId, long amountMinor,
         String currency, String reference);
+
+    /** Reports whether this rail can carry the currency. Defaults to unrestricted. */
+    default boolean supports(String currency) {
+      return true;
+    }
 
     default void deactivate(String reference) {
     }
@@ -132,18 +134,19 @@ public class VirtualAccountService {
     if (reference.isBlank()) {
       throw new IllegalArgumentException("reference is never blank");
     }
-    if (!SUPPORTED_CURRENCIES.contains(currency)) {
-      throw new IllegalArgumentException("currency is NGN, USD or GBP");
-    }
+    String code = CurrencyGate.require(gateway, currency);
     Optional<Issuance> prior = store.find(reference);
     if (prior.isPresent()) {
       return prior.get().account();
     }
     return store.claim(reference, () -> new Issuance(
         Objects.requireNonNull(
-            gateway.request(churchId, contributionId, amountMinor, currency, reference)),
+            gateway.request(churchId, contributionId, amountMinor, code, reference)),
         Instant.now().plus(ACCOUNT_TTL))).account();
   }
+
+  /** Rejects a currency the deployment rail cannot carry before any row is written. */
+  public void requireSupported(String currency) {CurrencyGate.require(gateway, currency);}
 
   /** Deactivates the account so the gateway recycles its quota. */
   public void deactivate(String reference) {

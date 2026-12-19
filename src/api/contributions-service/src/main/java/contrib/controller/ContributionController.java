@@ -4,11 +4,13 @@ import contrib.config.ContributionPagingProperties;
 import contrib.config.ErrorHandler;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionCategory;
+import contrib.domain.ContributionChannel;
 import contrib.repository.ContributionCategoryRepository;
 import contrib.repository.ContributionHistoryQuery;
 import contrib.repository.ContributionRepository;
 import contrib.security.MemberEligibilityGuard;
 import contrib.security.ScopeResolver;
+import contrib.service.BankTransferService;
 import contrib.service.ContributionService;
 import contrib.service.ReceiptService;
 import java.security.Principal;
@@ -35,6 +37,7 @@ public class ContributionController {
   private static final int HISTORY_MAX_SIZE = 50;
 
   private final ContributionService contributions;
+  private final BankTransferService transfers;
   private final ContributionCategoryRepository categories;
   private final ContributionRepository records;
   private final ContributionHistoryQuery history;
@@ -42,10 +45,11 @@ public class ContributionController {
   private final ContributionPagingProperties paging;
 
   public ContributionController(ContributionService contributions,
-      ContributionCategoryRepository categories, ContributionRepository records,
-      ContributionHistoryQuery history, ReceiptService receipts,
-      ContributionPagingProperties paging) {
+      BankTransferService transfers, ContributionCategoryRepository categories,
+      ContributionRepository records, ContributionHistoryQuery history,
+      ReceiptService receipts, ContributionPagingProperties paging) {
     this.contributions = contributions;
+    this.transfers = transfers;
     this.categories = categories;
     this.records = records;
     this.history = history;
@@ -64,16 +68,30 @@ public class ContributionController {
     MemberEligibilityGuard.requireEligible(principal);
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
+    String corr = CallerBinding.correlationOf(correlationId);
+    ContributionChannel channel = CallerBinding.asChannel(body.get("channel"));
+    if (channel == ContributionChannel.DEDICATED_VIRTUAL_ACCOUNT) {
+      BankTransferService.BankTransferResult result = transfers.submitBankTransfer(
+          new BankTransferService.BankTransferCommand(churchId,
+              CallerBinding.asLong(body.get("category_id"), "category"),
+              CallerBinding.memberOf(caller),
+              CallerBinding.asLong(body.get("amountMinor"), "amountMinor"),
+              CallerBinding.asString(body.get("currency")), key, caller.subject(), corr));
+      HttpStatus transferStatus = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
+      return ResponseEntity.status(transferStatus).body(
+          BankTransferController.presentTransfer(result));
+    }
     ContributionService.SubmitCommand command = new ContributionService.SubmitCommand(churchId,
         CallerBinding.asLong(body.get("category_id"), "category"),
         CallerBinding.memberOf(caller),
         CallerBinding.asLong(body.get("amountMinor"), "amountMinor"),
         CallerBinding.asString(body.get("currency")), key,
         body.get("email") == null ? null : body.get("email").toString(), caller.subject(),
-        CallerBinding.correlationOf(correlationId));
+        corr, channel);
     ContributionService.SubmitResult result = contributions.submit(command);
     HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
-    return ResponseEntity.status(status).body(present(result.contribution()));
+    return ResponseEntity.status(status).body(
+        ContributionPresenter.present(result.contribution(), result.checkoutUrl()));
   }
 
   // Lists active categories inside caller church scope. Inactive never appears.
@@ -119,7 +137,7 @@ public class ContributionController {
             safePage, safeSize));
     List<Map<String, Object>> items = new ArrayList<>();
     for (Contribution row : found.items()) {
-      items.add(present(row));
+      items.add(ContributionPresenter.present(row));
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("items", items);
@@ -137,7 +155,7 @@ public class ContributionController {
       @RequestHeader(value = "Authorization", required = false) String authorization) {
     MemberEligibilityGuard.requireEligible(principal);
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
-    return ResponseEntity.ok(present(
+    return ResponseEntity.ok(ContributionPresenter.present(
         owned(CallerBinding.scopeOf(caller), caller, id)));
   }
 
@@ -171,19 +189,4 @@ public class ContributionController {
     return found;
   }
 
-  // Presents one contribution with canonical snake_case codes.
-  private Map<String, Object> present(Contribution contribution) {
-    Map<String, Object> row = new LinkedHashMap<>();
-    row.put("id", String.valueOf(contribution.getId()));
-    row.put("church_id", String.valueOf(contribution.getChurchId()));
-    row.put("category_id", String.valueOf(contribution.getCategoryId()));
-    row.put("member_id", String.valueOf(contribution.getMemberId()));
-    row.put("amountMinor", contribution.getAmountMinor());
-    row.put("currency", contribution.getCurrency().name());
-    row.put("status", contribution.getStatus().name().toLowerCase());
-    row.put("gateway_reference", contribution.getGatewayReference());
-    row.put("channel", contribution.getChannel().name());
-    row.put("createdAt", contribution.getCreatedAt());
-    return row;
-  }
 }

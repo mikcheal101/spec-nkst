@@ -1,6 +1,7 @@
 package contrib.gateway;
 
 import contrib.config.ErrorHandler;
+import contrib.domain.CurrencyCodes;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.util.stream.Stream;
@@ -16,6 +17,10 @@ import java.util.stream.Stream;
  */
 public final class PaystackVirtualAccountAdapter {
 
+  // Paystack issues dedicated accounts in the merchant's settlement currency.
+  // This deployment settles in NGN, so no other currency can ride this rail.
+  private static final String RAIL_CURRENCY = "NGN";
+
   private PaystackVirtualAccountAdapter() {
   }
 
@@ -29,13 +34,22 @@ public final class PaystackVirtualAccountAdapter {
    */
   public static VirtualAccountService.Gateway forCustomer(PaystackClient paystack,
       String preferredBank, PaystackClient.DedicatedCustomer customer) {
-    return (churchId, contributionId, amountMinor, currency, reference) -> {
-      requireConfigured(customer, preferredBank);
-      PaystackClient.DedicatedAccount assigned =
-          paystack.assignDedicatedAccount(customer, preferredBank, reference);
-      return new VirtualAccountService.VirtualAccount(assigned.accountNumber(),
-          assigned.bankName(), accountName(customer, assigned), amountMinor, currency,
-          reference, contributionId);
+    return new VirtualAccountService.Gateway() {
+      @Override
+      public VirtualAccountService.VirtualAccount request(Long churchId, Long contributionId,
+          long amountMinor, String currency, String reference) {
+        requireConfigured(customer, preferredBank);
+        PaystackClient.DedicatedAccount assigned =
+            paystack.assignDedicatedAccount(customer, preferredBank, reference);
+        return new VirtualAccountService.VirtualAccount(assigned.accountNumber(),
+            assigned.bankName(), accountName(customer, assigned), amountMinor, currency,
+            reference, contributionId);
+      }
+
+      @Override
+      public boolean supports(String currency) {
+        return RAIL_CURRENCY.equals(CurrencyCodes.normalize(currency));
+      }
     };
   }
 

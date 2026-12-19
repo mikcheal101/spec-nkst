@@ -47,7 +47,7 @@ public class BankTransferController {
   }
 
   // Presents one bank-transfer initiation in the OpenAPI VirtualAccount shape.
-  private Map<String, Object> presentTransfer(BankTransferService.BankTransferResult result) {
+  static Map<String, Object> presentTransfer(BankTransferService.BankTransferResult result) {
     Map<String, Object> row = new LinkedHashMap<>();
     row.put("contribution_id", String.valueOf(result.contribution().getId()));
     row.put("account_number", result.account().accountNumber());
@@ -57,6 +57,7 @@ public class BankTransferController {
     row.put("currency", result.account().currency());
     row.put("reference", result.account().reference());
     row.put("status", result.contribution().getStatus().name().toLowerCase());
+    row.put("channel", result.contribution().getChannel().name());
     return row;
   }
 }

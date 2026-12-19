@@ -1,5 +1,6 @@
 package contrib.gateway;
 
+import contrib.domain.CurrencyCodes;
 import contrib.service.PaystackClient;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +20,11 @@ public class PaystackCheckoutAdapter implements CheckoutGateway {
 
   public PaystackCheckoutAdapter(PaystackClient paystack) {
     this.paystack = Objects.requireNonNull(paystack, "paystack");
+  }
+
+  @Override
+  public boolean supports(String currency) {
+    return "NGN".equals(CurrencyCodes.normalize(currency));
   }
 
   @Override

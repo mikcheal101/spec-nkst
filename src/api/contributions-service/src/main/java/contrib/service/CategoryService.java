@@ -145,7 +145,7 @@ public class CategoryService {
   private ContributionCategory.Currency parseCurrency(String raw) {
     return parseEnum(raw, ContributionCategory.Currency.class, "currency");
   }
-  // Parses tithe/offering/custom-other and NGN/USD case-insensitively.
+  // Parses tithe/offering/custom-other and currency codes case-insensitively.
   private <E extends Enum<E>> E parseEnum(String raw, Class<E> type, String field) {
     if (raw == null || raw.isBlank()) {
       throw new ErrorHandler.ValidationFailedException(field);

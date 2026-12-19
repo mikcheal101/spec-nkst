@@ -54,6 +54,7 @@ class ContributionServiceTest {
     idempotency = mock(IdempotencyService.class);
     outbox = mock(OutboxRelay.class);
     gateway = mock(CheckoutGateway.class);
+    when(gateway.supports(anyString())).thenReturn(true);
     accounts = mock(VirtualAccountService.class);
     service = new ContributionService(contributions, categories, reconciliations, audits,
         idempotency, outbox, gateway, accounts);
@@ -121,6 +122,7 @@ class ContributionServiceTest {
     assertFalse(result.replayed());
     assertEquals("https://pay.test/1", result.checkoutUrl());
     assertEquals(Contribution.Status.PENDING, result.contribution().getStatus());
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, result.contribution().getChannel());
     verify(gateway).initialize(eq("giver@example.test"), eq(5_000L), eq("NGN"), anyString(),
         anyMap(), eq(CORR));
     ContributionAuditEvent audit = capturedAudit();
@@ -211,7 +213,6 @@ class ContributionServiceTest {
     when(contributions.findByChurchIdAndId(CHURCH, 11L)).thenReturn(Optional.empty());
     assertTrue(service.settle(settle(5_000L, "NGN", true)).isEmpty());
   }
-
   @Test
   void settleUnmatchedReferenceRecordsUnmatched() {
     when(contributions.findByChurchId(CHURCH)).thenReturn(List.of(contribution("ref-9")));
@@ -221,7 +222,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.UNMATCHED, row.getMatchResult());
     assertNull(row.getContributionId());
   }
-
   @Test
   void settleMismatchesVerificationAmountAndCurrency() {
     stubSettleMatch(contribution(REF));
@@ -271,7 +271,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.MATCHED,
         capturedReconciliation().getMatchResult());
   }
-
   @Test
   void settleAlreadySettledContributionChangesNothing() {
     Contribution row = persisted(REF);
@@ -285,7 +284,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.MATCHED,
         capturedReconciliation().getMatchResult());
   }
-
   @Test
   void settleMapsGatewayFaults() {
     stubSettleMatch(contribution(REF));

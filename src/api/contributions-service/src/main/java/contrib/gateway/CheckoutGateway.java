@@ -12,6 +12,11 @@ import java.util.Map;
  */
 public interface CheckoutGateway {
 
+  /** Reports whether this checkout can carry the currency. Defaults to unrestricted. */
+  default boolean supports(String currency) {
+    return true;
+  }
+
   /**
    * Initializes one checkout.
    *

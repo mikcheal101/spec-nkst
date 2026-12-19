@@ -1,10 +1,13 @@
 package contrib.service;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionAuditEvent;
 import contrib.domain.ContributionCategory;
+import contrib.domain.ContributionChannel;
 import contrib.domain.ContributionValidator;
+import contrib.domain.CurrencyCodes;
 import contrib.domain.ContributionValidator.SubmitRequest;
 import contrib.domain.ContributionValidator.Violation;
 import contrib.domain.PaymentReconciliation;
@@ -34,7 +37,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class ContributionService {
   private static final Logger LOG = LoggerFactory.getLogger(ContributionService.class);
   public record SubmitCommand(Long churchId, Long categoryId, Long memberId, Long amountMinor,
-      String currency, String key, String email, String actor, String corr) {}
+      String currency, String key, String email, String actor, String corr,
+      ContributionChannel channel) {
+    public SubmitCommand(Long churchId, Long categoryId, Long memberId, Long amountMinor,
+        String currency, String key, String email, String actor, String corr) {
+      this(churchId, categoryId, memberId, amountMinor, currency, key, email, actor, corr, null);
+    }
+  }
   public record SubmitResult(Contribution contribution, String checkoutUrl, boolean replayed) {}
   public record SettleCommand(Long churchId, String gatewayEventId, String gatewayReference,
       Long amountMinor, String currency, boolean success, String actor, String corr) {}
@@ -45,6 +54,7 @@ public class ContributionService {
   private final IdempotencyService idempotency;
   private final OutboxRelay outbox;
   private final CheckoutGateway gateway;
+  private final CheckoutClient checkout;
   private final VirtualAccountService accounts;
   public ContributionService(ContributionRepository contributions, ContributionCategoryRepository cats,
       PaymentReconciliationRepository recons, ContributionAuditEventRepository audits, IdempotencyService idempotency,
@@ -56,6 +66,7 @@ public class ContributionService {
     this.idempotency = Objects.requireNonNull(idempotency, "idempotency");
     this.outbox = Objects.requireNonNull(outbox, "outbox");
     this.gateway = Objects.requireNonNull(gateway, "gateway");
+    this.checkout = new CheckoutClient(this.gateway);
     this.accounts = Objects.requireNonNull(accounts, "accounts");
   }
 
@@ -67,7 +78,7 @@ public class ContributionService {
     if (!category.isActive()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_INACTIVE");
     }
-    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)));
+    throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)), cmd.currency());
     Contribution.Currency currency = parseCurrency(cmd.currency());
     Optional<Contribution> existing =
         idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
@@ -78,7 +89,7 @@ public class ContributionService {
     String reference = "c-" + UUID.randomUUID().toString().replace("-", "");
     Contribution saved;
     try {
-      saved = persist(new Contribution(cmd.churchId(), cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference));
+      saved = persist(new Contribution(cmd.churchId(), cmd.categoryId(), cmd.memberId(), cmd.amountMinor(), currency, cmd.key(), reference, cmd.channel() == null ? ContributionChannel.PAYSTACK_CHECKOUT : cmd.channel()));
     } catch (DataIntegrityViolationException conflict) {
       Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, reference), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
       return new SubmitResult(original, null, true);
@@ -106,7 +117,7 @@ public class ContributionService {
       return Optional.empty();
     }
     Contribution contribution = match.get();
-    PaystackClient.Verification verified = verify(cmd.gatewayReference(), cmd.corr());
+    PaystackClient.Verification verified = checkout.verify(cmd.gatewayReference(), cmd.corr());
     boolean amountsMatch = verified.matches(contribution.getAmountMinor(), contribution.getCurrency().name()) && Objects.equals(cmd.amountMinor(), contribution.getAmountMinor()) && cmd.currency().equalsIgnoreCase(contribution.getCurrency().name());
     if (!amountsMatch) {
       reconcile(cmd, contribution.getId(), PaymentReconciliation.MatchResult.MISMATCHED);
@@ -153,13 +164,8 @@ public class ContributionService {
   }
 
   private String initialize(SubmitCommand cmd, Contribution.Currency currency, String reference) {
-    try {
-      return gateway.initialize(gatewayEmail(cmd.email(), cmd.memberId(), cmd.churchId()), cmd.amountMinor(), currency.name(), reference, Map.of(), cmd.corr()).authorizationUrl();
-    } catch (ErrorHandler.ValidationFailedException ex) {
-      throw ex;
-    } catch (RuntimeException ex) {
-      throw new ErrorHandler.RetryableFaultException();
-    }
+    return checkout.initialize(gatewayEmail(cmd.email(), cmd.memberId(), cmd.churchId()),
+        cmd.amountMinor(), currency.name(), reference, cmd.corr());
   }
 
   static String gatewayEmail(String email, Long memberId, Long churchId) {
@@ -169,31 +175,24 @@ public class ContributionService {
     return "member-" + memberId + "@church-" + churchId + ".invalid";
   }
 
-  private PaystackClient.Verification verify(String reference, String correlationId) {
-    try {
-      return gateway.verify(reference, correlationId);
-    } catch (ErrorHandler.ValidationFailedException ex) {
-      throw ex;
-    } catch (RuntimeException ex) {
-      throw new ErrorHandler.RetryableFaultException();
-    }
-  }
-
   private Contribution.Currency parseCurrency(String currency) {
     try {
-      return Contribution.Currency.valueOf(currency.trim().toUpperCase());
+      return Contribution.Currency.valueOf(CurrencyCodes.normalize(currency));
     } catch (RuntimeException ex) {
       throw new ErrorHandler.ValidationFailedException("currency");
     }
   }
 
-  private void throwIfInvalid(List<Violation> violations) {
+  private void throwIfInvalid(List<Violation> violations, String currency) {
     if (violations.isEmpty()) {
       return;
     }
     Violation first = violations.get(0);
     if ("CURRENCY_MISMATCH".equals(first.code())) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, first.code());
+    }
+    if ("CURRENCY_UNSUPPORTED".equals(first.code())) {
+      throw new CurrencyUnsupportedException(currency);
     }
     throw new ErrorHandler.ValidationFailedException(first.field());
   }

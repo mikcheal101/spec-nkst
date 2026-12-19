@@ -67,7 +67,8 @@ public class PaystackClient {
     requireGateway(correlationId);
     Map<String, Object> body = Map.of("email", email, "amount", amountMinor, "currency", currency,
         "reference", reference, "metadata", Objects.requireNonNullElse(metadata, Map.of()));
-    JsonNode data = call("POST", uri("/transaction/initialize"), body, correlationId).path("data");
+    JsonNode data = call("POST", uri("/transaction/initialize"), body, correlationId, currency)
+        .path("data");
     String url = data.path("authorization_url").asText("");
     String returned = data.path("reference").asText("");
     if (url.isBlank()) {
@@ -82,7 +83,8 @@ public class PaystackClient {
   public Verification verify(String reference, String correlationId) {
     Objects.requireNonNull(reference, "reference");
     requireGateway(correlationId);
-    JsonNode data = call("GET", uri("/transaction/verify/{reference}", reference), null, correlationId).path("data");
+    JsonNode data = call("GET", uri("/transaction/verify/{reference}", reference), null,
+        correlationId, null).path("data");
     boolean success = "success".equalsIgnoreCase(data.path("status").asText(""));
     LOG.info("code=PAYSTACK_VERIFIED correlation={}", safe(correlationId));
     return new Verification(success, data.path("amount").asLong(-1L), data.path("currency").asText(""));
@@ -95,7 +97,8 @@ public class PaystackClient {
     requireGateway(correlationId);
     Map<String, Object> body = Map.of("email", customer.email(), "first_name", customer.firstName(),
         "last_name", customer.lastName(), "phone", customer.phone(), "preferred_bank", preferredBank, "country", customer.country());
-    JsonNode data = call("POST", uri("/dedicated_account/assign"), body, correlationId).path("data");
+    JsonNode data = call("POST", uri("/dedicated_account/assign"), body, correlationId, null)
+        .path("data");
     String number = data.path("account_number").asText("");
     String bank = data.path("bank").path("name").asText("");
     if (number.isBlank() || bank.isBlank()) {
@@ -140,7 +143,8 @@ public class PaystackClient {
     }
   }
 
-  private JsonNode call(String method, URI url, Object body, String correlationId) {
+  private JsonNode call(String method, URI url, Object body, String correlationId,
+      String currency) {
     int attempts = Math.max(1, maxAttempts);
     for (int attempt = 1;; attempt++) {
       try {
@@ -157,11 +161,10 @@ public class PaystackClient {
           continue;
         }
         ExceptionScrubber.logWarn(LOG, ex, correlationId);
-        throw new ErrorHandler.ValidationFailedException("gateway");
+        throw PaystackErrorClassifier.translate(ex, currency);
       }
     }
   }
-
   private JsonNode attempt(String method, URI url, Object body) {
     if ("POST".equals(method)) {
       return parse(rest.post().uri(url).header("Authorization", "Bearer " + secretKey).body(body).retrieve().body(String.class));
@@ -176,7 +179,6 @@ public class PaystackClient {
       throw new ErrorHandler.RetryableFaultException();
     }
   }
-
   private void sleepBeforeRetry(int attempt, String correlationId) {
     long delay = backoffMs * attempt + ThreadLocalRandom.current().nextLong(0, 100);
     try {
@@ -187,7 +189,6 @@ public class PaystackClient {
       throw new ErrorHandler.RetryableFaultException();
     }
   }
-
   private void requireGateway(String correlationId) {
     if (baseUrl.isBlank() || secretKey.isBlank()) {
       LOG.warn("code=PAYSTACK_NOT_CONFIGURED correlation={}", safe(correlationId));

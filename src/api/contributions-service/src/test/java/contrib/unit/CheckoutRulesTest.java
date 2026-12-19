@@ -1,7 +1,6 @@
 package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -47,10 +46,12 @@ class CheckoutRulesTest {
     return new IdempotencyService.Attempt(2L, 3L, 5_000L, Contribution.Currency.NGN, "ref-1");
   }
 
-  @Test
-  void gbpAcceptedLikeEveryAdvertisedCurrency() {
-    SubmitRequest request = with(valid(), "GBP", 5_000L, "ref-1");
-    assertFalse(codes(ContributionValidator.validateSubmit(request)).contains("CURRENCY_UNSUPPORTED"));
+  @ParameterizedTest
+  @ValueSource(strings = {"USD", "GBP", "EUR", "usd", "gbp"})
+  void storedButNonNgnCurrenciesAreRejectedAtRuntime(String currency) {
+    SubmitRequest request = with(valid(), currency, 5_000L, "ref-1");
+    assertTrue(codes(ContributionValidator.validateSubmit(request))
+        .contains("CURRENCY_UNSUPPORTED"));
   }
 
   @ParameterizedTest
@@ -61,8 +62,8 @@ class CheckoutRulesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"NGN", "USD", "ngn", "usd"})
-  void supportedCurrenciesAccepted(String currency) {
+  @ValueSource(strings = {"NGN", "ngn", "Ngn"})
+  void ngnAcceptedInAnyCase(String currency) {
     SubmitRequest request = with(valid(), currency, 5_000L, "ref-1");
     assertTrue(ContributionValidator.validateSubmit(request).isEmpty());
   }

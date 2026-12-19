@@ -155,32 +155,28 @@ class CheckoutContractTest {
         .andExpect(jsonPath("$.status").value("pending"))
         .andExpect(jsonPath("$.amountMinor").value(5000))
         .andExpect(jsonPath("$.currency").value("NGN"))
+        .andExpect(jsonPath("$.checkoutUrl").value("https://checkout.paystack.test/pay/abc"))
         .andExpect(jsonPath("$.category_id").value(String.valueOf(titheId)));
   }
 
   @Test
-  void submitValidUsd_idempotentKeyReturnsFirstRecord() throws Exception {
-    String body = submit(1L, usdTitheId, 200, "USD");
-    String first = postContribution(body, "key-usd-001", 201).path("id").asText();
-    MvcResult repeat = mvc.perform(post("/contributions").headers(auth())
-            .header("Idempotency-Key", "key-usd-001").contentType(MediaType.APPLICATION_JSON)
-            .content(body))
-        .andExpect(status().isOk())
-        .andReturn();
-    String second = mapper.readTree(repeat.getResponse().getContentAsString()).path("id").asText();
-    assert first.equals(second) : "idempotency key must return the first record";
+  void submitStoredButNonNgnCurrency_rejectedWith422AndNoRow() throws Exception {
+    // USD stays in the stored vocabulary; new money movement is NGN only.
+    postContribution(submit(1L, usdTitheId, 200, "USD"), "key-usd-001", 422);
+
+    assert contributions.findByChurchIdAndMemberIdAndIdempotencyKey(
+        1L, 1L, "key-usd-001").isEmpty() : "rejected currency must persist no row";
   }
 
   @Test
   void submitGbpMismatchedWithCategory_rejectedWith422() throws Exception {
-    // GBP is a supported currency now; the tithe category is NGN, so the
-    // mismatch is a validation failure rather than an unsupported currency.
+    // GBP stays in the stored vocabulary; the tithe category is NGN.
     postContribution(submit(1L, titheId, 5000, "GBP"), "key-gbp-001", 422);
   }
 
   @Test
-  void submitUnknownCurrency_rejectedWith400() throws Exception {
-    postContribution(submit(1L, titheId, 5000, "EUR"), "key-eur-001", 400);
+  void submitUnknownCurrency_rejectedWith422() throws Exception {
+    postContribution(submit(1L, titheId, 5000, "EUR"), "key-eur-001", 422);
   }
 
   @Test

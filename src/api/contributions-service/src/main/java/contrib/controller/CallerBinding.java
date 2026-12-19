@@ -2,15 +2,19 @@ package contrib.controller;
 
 import contrib.config.ErrorHandler;
 import contrib.config.ExceptionScrubber;
+import contrib.domain.ContributionChannel;
 import contrib.security.AuthorityReader;
 import contrib.security.ScopeResolver;
 import java.security.Principal;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.Authentication;
 
 /** Server-side caller binding plus fail-closed request parsing. Owns no rules. */
@@ -43,13 +47,28 @@ public final class CallerBinding {
   }
 
   // Test profile gate: contract tokens resolve only when the property
-  // contrib.auth.test-tokens-enabled is true. Default false.
+  // contrib.auth.test-tokens-enabled is true and no production profile is
+  // active. Default false.
   @Configuration
+  @Profile("!prod & !production")
   @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
       havingValue = "true", matchIfMissing = false)
   public static class TestTokens {
     public TestTokens() {
       setTestTokensEnabled(true);
+    }
+  }
+
+  // Fail-fast guard: a production profile never starts with the seam enabled.
+  @Configuration
+  @Profile("prod | production")
+  @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
+      havingValue = "true", matchIfMissing = false)
+  public static class ProductionTokenGuard implements InitializingBean {
+    @Override
+    public void afterPropertiesSet() {
+      throw new IllegalStateException(
+          "contrib.auth.test-tokens-enabled is forbidden in production");
     }
   }
 
@@ -142,6 +161,19 @@ public final class CallerBinding {
 
   public static String asString(Object raw) {
     return raw == null ? null : raw.toString();
+  }
+
+  // Parses the requested contribution channel; absent means hosted checkout.
+  public static ContributionChannel asChannel(Object raw) {
+    String channel = asString(raw);
+    if (channel == null || channel.isBlank()) {
+      return ContributionChannel.PAYSTACK_CHECKOUT;
+    }
+    try {
+      return ContributionChannel.valueOf(channel.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new ErrorHandler.ValidationFailedException("channel");
+    }
   }
 
   // Never derives correlation from Authorization. Accepts only a

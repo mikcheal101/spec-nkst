@@ -296,9 +296,28 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 - Date: 2026-12-19
 - Scope: `src/api/**` (includes `src/api/modules/*/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**` (includes `deploy/infra.doc.md` and `deploy/scripts/tests/`), `specs/028-platform-stabilization/**`. EXCLUDED: tracked `.DS_Store` modifications (left unstaged).
 - Approver: Hirekaan Micheal Hemen
-- Commit range authorized: `354dbbe..<head>` for the round-4 code/deploy commits; the record, spec, and module docs ride commits on top whose SHAs cannot be self-referential
+- Commit range authorized: `354dbbe..b8651d4` (six commits: `465241b`, `8765f6e`, `5f5aba8`, `3616003`, `2e3b0f3`, `b8651d4`); the record rides the last docs commit whose SHA cannot be self-referential
+- Scope reconciliation (added 2026-12-19 after the evidence review): the pushed range also touched `specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-baseline-checksum.txt` - the regenerated checksum that the auth seed tests consume. It is authorized as part of this round's baseline regeneration; the round-5 record names it explicitly.
 - Owner instructions (verbatim): "yes" (2026-12-19, confirming push 4 after being told it is the last round of the 4-push budget)
 - Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (269 tests), api-service (2452), auth (760); contributions-service `mvn -B verify` (728, branch 96.60%); audit-ledger-service `mvn -B verify` (665, branch 96.36%, 848/880); web `npm run lint && npx tsc -b && npx vitest run --coverage` (270 files / 2483 tests, branches 96.82%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (122 suites / 1140 tests, branches 98.12%); `helm lint`, `helm template`, `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK) and `deploy/scripts/tests/test-helm-render-negative.sh` (22 rejected / 0 not rejected).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+## Decision Record - 2026-12-19 (Odin round-5 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-5 review fixes on PR 25; fifth push, the 4-round cap lifted by the owner)
+- Date: 2026-12-19
+- Scope: `src/api/**` (api-service, announcement, auth, contributions-service, audit-ledger-service, `src/api/modules/grpc-proto/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**`, `.github/workflows/security.yml`, `specs/028-platform-stabilization/**`. EXCLUDED: tracked `.DS_Store` modifications (left unstaged). `specs/007-.../seed-baseline-checksum.txt` is unchanged this round and is not in the range.
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `b8651d4..<head>` (the round-5 code/deploy/test commits); the record and spec docs ride the last commit whose SHA cannot be self-referential
+- Owner instructions (verbatim): "One more fix/push round (Recommended)" (2026-12-19, answer to the round-budget question after Odin round 5) and "else i approve and confirm push 5" (2026-12-19)
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (269 tests), api-service (2467), auth (776, gate scope branch 96.77% with Seeder included), contributions-service `mvn -B verify` (734), audit-ledger-service `mvn -B verify` (669, branch 96.36%); web `npm run lint && npx tsc -b && npx vitest run --coverage` (270 files / 2485 tests, branches 96.87%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (124 suites / 1153 tests, branches 98.13%); `helm lint`, `helm template`, `deploy/scripts/validate-helm-render.sh`, `deploy/scripts/tests/test-helm-render-negative.sh` (45 static + 8 behavioral rejected, 0 not rejected) and `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed).
 - Verify commands (run before and after the authorized action):
   ```bash
   git branch --show-current

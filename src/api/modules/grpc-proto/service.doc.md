@@ -45,7 +45,7 @@ Evidence:
 - Contract source: `src/api/modules/grpc-proto/mikkytrionze-grpc-proto/src/main/proto/church_service.proto:10-21`, `member_service.proto:9-22`.
 - Build generation: `pom.xml:55-72` (`protobuf-maven-plugin`, goals `compile`, `compile-custom`).
 - api-service dependency: `src/api/api-service/pom.xml:224-227` (`mikkytrionze-grpc-proto`).
-- api-service server implementation: `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:40-100` (`extends ChurchServiceGrpc.ChurchServiceImplBase`, implements `getChurchByToken`).
+- api-service server implementation: `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:45-115` (`extends ChurchServiceGrpc.ChurchServiceImplBase`, implements `getChurchByToken` at `:54-74` and resolves identity in `resolveChurch` at `:76-109`).
 - announcement dependency: `src/api/announcement/pom.xml:99-102`.
 - announcement client: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:16-30` (blocking stub call).
 - announcement channel/stub config: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/GrpcConfig.java:14-29`.
@@ -71,13 +71,13 @@ sequenceDiagram
     Note over G: revocation, type=access, uid,<br/>epoch, security state
     G-->>S: ALLOWED or a denial
     S->>IR: resolve(memberRepository, claims, sub)
-    IR->>R: findById(uid), or findByIdentifier(sub) only for uid-less legacy tokens
+    IR->>R: findByUserId(uid), or findByIdentifier(sub) only for uid-less legacy tokens
     R-->>IR: Optional(Member) -> Church
     IR-->>S: Optional(Member)
     S-->>A: GetChurchResponse{churchId, churchName}
 ```
 
-Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:20-30`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:68-100`.
+Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:20-30`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:55-109`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/IdentityResolver.java:75-81` (`findByUserId(uid)` at `:78`, identifier fallback only for uid-less tokens at `:80`).
 
 ### 3.3 Key Failure Path (Invalid/Missing Token)
 
@@ -98,7 +98,7 @@ sequenceDiagram
     end
 ```
 
-Evidence: `GrpcChurchService.java:29-36` (blank/invalid path), `GrpcChurchService.java:60-66` (generic exception maps to `Status.INTERNAL` with `e.getMessage()`; separate failure path). Test evidence: `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/CovPushAdminScopeRound4GrpcTest.java:69-86`.
+Evidence: `GrpcChurchService.java:76-80` (blank/invalid path: `StringUtils.isBlank(token) || !jwtUtil.validateJwt(token)` throws `UNAUTHENTICATED`). The generic failure path is separate: `GrpcChurchService.java:66-73` passes a `StatusRuntimeException` through and maps any other exception to `Status.INTERNAL` with the fixed description `"Internal server error"` (`INTERNAL_FAILURE`, `:48`), logging the exception server-side only (`:69`). Test evidence: `src/api/api-service/src/test/java/com/mikkytrionze/churchmanagement/church/application/service/CovPushAdminScopeRound4GrpcTest.java:156-174` (blank and invalid token) and `:188-198` (unexpected failure maps to generic `INTERNAL` without the cause message).
 
 ## 4. Interfaces and Contracts
 
@@ -122,7 +122,7 @@ Evidence: `church_service.proto:1-21`, `member_service.proto:1-22`.
 
 | Contract | Role | Evidence | Status |
 |---|---|---|---|
-| `ChurchService.GetChurchByToken` | Server implementation | `api-service/.../GrpcChurchService.java:18` extends `ChurchServiceGrpc.ChurchServiceImplBase` | Confirmed |
+| `ChurchService.GetChurchByToken` | Server implementation | `api-service/.../GrpcChurchService.java:45` extends `ChurchServiceGrpc.ChurchServiceImplBase` | Confirmed |
 | `ChurchService.GetChurchByToken` | Client caller | `announcement/.../ChurchGrpcClientImpl.java:16-29` uses `ChurchServiceBlockingStub` | Confirmed |
 | `MemberService.GetMember` | Any implementation/consumer | No `MemberServiceGrpc`/`GetMemberRequest`/`GetMemberResponse` reference outside proto module | `[UNVERIFIED]` / possible `[DEAD CODE]` contract |
 
@@ -144,8 +144,8 @@ Evidence: `church_service.proto:1-21`, `member_service.proto:1-22`.
 - `java_multiple_files = true` in both protos (`church_service.proto:5`, `member_service.proto:5`) generates separate Java classes per message/service support type.
 - Generated sources are present in local `target/` but ignored by git (`.gitignore:4`). A clean checkout has no generated Java unless built. `[UNVERIFIED]` CI build behavior for this module.
 - `javax.annotation-api` is `provided` (`pom.xml:38-43`), so consumers/runtime must supply compatible annotation classes when needed.
-- `GetChurchByToken` contract carries a raw JWT token in `GetChurchRequest.token` (`church_service.proto:15`). Token handling/validation is implemented by consumer/server (`GrpcChurchService.java:26-36`), not by proto module.
-- `GrpcChurchService` maps unexpected exceptions to `Status.INTERNAL` and includes `e.getMessage()` in gRPC description (`GrpcChurchService.java:60-65`). This is a consumer behavior; contract does not constrain error mapping. `[DRIFT]` risk between contract simplicity and service error exposure.
+- `GetChurchByToken` contract carries a raw JWT token in `GetChurchRequest.token` (`church_service.proto:15`). Token handling/validation is implemented by consumer/server (`GrpcChurchService.java:55-109`), not by proto module.
+- `GrpcChurchService` maps unexpected exceptions to `Status.INTERNAL` with the fixed description `"Internal server error"` and logs the exception server-side (`GrpcChurchService.java:68-73`). No exception message is sent to the caller. This is a consumer behavior; contract does not constrain error mapping.
 - `MemberService` contract exists but has no in-repo implementation/consumer reference outside this module. `[DEAD CODE]` candidate / `[UNVERIFIED]`.
 
 ## 8. Local Run, Build, and Test
@@ -170,7 +170,7 @@ Evidence: `church_service.proto:1-21`, `member_service.proto:1-22`.
 |---|---|---|---|---|
 | High | `MemberService` proto has no confirmed consumer or server implementation in `src/api` | `member_service.proto:9-22`; `rg` found references only under `src/api/modules/grpc-proto/mikkytrionze-grpc-proto/src/main/proto` and generated `target/` | Contract can drift or remain dead; maintenance cost without runtime value | `[UNVERIFIED]` / `[DEAD CODE]` candidate |
 | High | Auth token is carried as raw string in gRPC request contract | `church_service.proto:14-16` (`GetChurchRequest.token`); client sends token (`ChurchGrpcClientImpl.java:24-29`) | Sensitive credential crosses service boundary; logging/interceptor mistakes can leak tokens | Confirmed contract design |
-| Medium | Server maps internal errors to gRPC `INTERNAL` with raw exception message | `GrpcChurchService.java:60-66` returns `"An error occurred! " + e.getMessage()`; test expects message contains internal detail (`CovPushAdminScopeRound4GrpcTest.java:111-124`) | Internal error details can leak to caller | Confirmed in consumer implementation |
+| Low | Server maps internal errors to gRPC `INTERNAL` with a generic description; exception detail stays in server logs | `GrpcChurchService.java:68-73` returns the fixed `INTERNAL_FAILURE` (`"Internal server error"`, `:48`) and logs the exception (`:69`); `CovPushAdminScopeRound4GrpcTest.java:188-198` asserts the description does not contain the cause message | Callers get no internal detail; residual risk is log-side exposure only | Mitigated in consumer implementation |
 | Medium | No automated tests for proto module | No `src/test` files; `pom.xml` has no test plugins/dependencies | Contract changes (field/type/RPC) can break consumers without module-level detection | `[TODO/GAP]` |
 | Medium | gRPC client channel uses plaintext | `announcement/.../GrpcConfig.java:21-24` uses `ManagedChannelBuilder.forAddress(...).usePlaintext()` | Token and response data can be exposed on untrusted networks | Confirmed in consumer config |
 | Low | Build artifacts (`target/`) are present locally in module directory | `target/` exists; `.gitignore` ignores `target` | Noise in local audits; stale generated artifacts can confuse manual inspection | Confirmed local state |

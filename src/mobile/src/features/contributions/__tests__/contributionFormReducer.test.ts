@@ -9,7 +9,7 @@ import {
   INITIAL_CONTRIBUTION_FORM,
   contributionFormReducer,
   type ContributionFormAction,
-} from '../hooks/useContributionForm';
+} from '../hooks/contributionFormState';
 
 describe('contributionFormReducer', () => {
   it('applies each field action', () => {

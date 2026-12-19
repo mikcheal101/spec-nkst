@@ -12,6 +12,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import App from '../../App';
 import type { ApiFetcher, ApiFetcherResponse } from '../../src/api/client';
 import { FIRST_LOGIN_PATH } from '../../src/features/sign-in';
+import { readSession } from '../../src/security/CredentialStore';
 
 jest.mock('../../global.css', () => ({}), { virtual: true });
 
@@ -120,5 +121,20 @@ describe('sticky leadership denial (H2)', () => {
 
     fireEvent.press(screen.getByTestId('denial-retry-button'));
     expectDenialStillShown();
+  });
+
+  it('lets a leader leave the denial by switching account', async () => {
+    render(<App verificationStatus={null} fetcher={leaderFetcher()} />);
+    await signInAsLeader();
+    expectDenialStillShown();
+
+    fireEvent.press(screen.getByTestId('denial-switch-account-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('signin-username')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('announcements-denial')).toBeNull();
+    // The stored session is gone, so hydration cannot re-apply the denial.
+    expect(await readSession()).toBeNull();
   });
 });

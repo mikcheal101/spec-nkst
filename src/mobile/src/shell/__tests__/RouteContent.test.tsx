@@ -34,6 +34,7 @@ function shell(overrides: Partial<ShellState> = {}): ShellState {
     canSeeContributionsTab: false,
     handleNavPress: jest.fn(),
     handleTierDenialRetry: jest.fn(),
+    handleSwitchAccount: jest.fn(),
     handleSignIn: jest.fn(),
     handleAuthSuccess: jest.fn(),
     handleStartOnboarding: jest.fn(),
@@ -74,5 +75,23 @@ describe('RouteContent', () => {
   it('falls back to the status screen for the status route', () => {
     render(<RouteContent shell={shell({ currentRoute: STATUS_ROUTE })} />);
     expect(screen.getByTestId('status-scroll')).toBeTruthy();
+  });
+});
+
+describe('RouteContent denial exit', () => {
+  it('offers the switch-account exit on a sticky member denial', () => {
+    const handleSwitchAccount = jest.fn();
+    render(
+      <RouteContent
+        shell={shell({
+          currentRoute: TIER_DENIAL_ROUTE,
+          memberDenied: true,
+          handleSwitchAccount,
+        })}
+      />,
+    );
+    expect(screen.getByTestId('announcements-denial')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('denial-switch-account-button'));
+    expect(handleSwitchAccount).toHaveBeenCalledTimes(1);
   });
 });

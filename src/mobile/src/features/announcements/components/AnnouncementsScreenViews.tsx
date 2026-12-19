@@ -47,8 +47,44 @@ export const AnnouncementsLoadingView = () => (
   </View>
 );
 
+/** Denial actions: retry the read, or leave the session for another account. */
+const DenialActions = ({
+  onRetry,
+  onSwitchAccount,
+}: {
+  readonly onRetry?: () => void;
+  readonly onSwitchAccount?: () => void;
+}) => (
+  <>
+    <Pressable
+      testID="denial-retry-button"
+      style={styles.primaryButton}
+      onPress={() => onRetry?.()}
+      accessibilityRole="button"
+      accessibilityLabel="Back to announcements"
+    >
+      <Text style={styles.primaryButtonText}>Back to announcements</Text>
+    </Pressable>
+    <Pressable
+      testID="denial-switch-account-button"
+      style={styles.secondaryButton}
+      onPress={() => onSwitchAccount?.()}
+      accessibilityRole="button"
+      accessibilityLabel="Switch account"
+    >
+      <Text style={styles.secondaryButtonText}>Switch account</Text>
+    </Pressable>
+  </>
+);
+
 /** Denial view with upgrade guidance for restricted deep links. */
-export const AnnouncementsDenialView = ({ onRetry }: { readonly onRetry?: () => void }) => (
+export const AnnouncementsDenialView = ({
+  onRetry,
+  onSwitchAccount,
+}: {
+  readonly onRetry?: () => void;
+  readonly onSwitchAccount?: () => void;
+}) => (
   <ScrollView testID="announcements-scroll" contentContainerStyle={styles.scroll}>
     <View testID="announcements-denial" style={styles.content}>
       <View style={styles.denialCard}>
@@ -58,15 +94,7 @@ export const AnnouncementsDenialView = ({ onRetry }: { readonly onRetry?: () => 
         </Text>
         <Text style={styles.body}>{DENIAL_GUIDANCE}</Text>
         <Text style={styles.body}>{UPGRADE_GUIDANCE}</Text>
-        <Pressable
-          testID="denial-retry-button"
-          style={styles.primaryButton}
-          onPress={() => onRetry?.()}
-          accessibilityRole="button"
-          accessibilityLabel="Back to announcements"
-        >
-          <Text style={styles.primaryButtonText}>Back to announcements</Text>
-        </Pressable>
+        <DenialActions onRetry={onRetry} onSwitchAccount={onSwitchAccount} />
       </View>
     </View>
   </ScrollView>
@@ -124,4 +152,6 @@ const styles = StyleSheet.create({
   warningBannerText: { fontSize: typography.body, color: colors.warning },
   primaryButton: { backgroundColor: colors.primary, padding: spacing.button, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', minHeight: MIN_TOUCH_TARGET, marginTop: spacing.titleGap },
   primaryButtonText: { color: colors.onPrimary, fontSize: typography.body },
+  secondaryButton: { alignItems: 'center', justifyContent: 'center', minHeight: MIN_TOUCH_TARGET, marginTop: spacing.group },
+  secondaryButtonText: { color: colors.primary, fontSize: typography.body },
 });

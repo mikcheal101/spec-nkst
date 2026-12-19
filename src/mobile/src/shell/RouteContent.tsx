@@ -53,7 +53,14 @@ export function RouteContent({ shell }: { shell: ShellState }) {
   }
   if (route === SIGN_IN_ROUTE) return <SignInRoute shell={shell} />;
   if (route === TIER_DENIAL_ROUTE) {
-    return <AnnouncementsScreen announcements={[]} denied onRetry={shell.handleTierDenialRetry} />;
+    return (
+      <AnnouncementsScreen
+        announcements={[]}
+        denied
+        onRetry={shell.handleTierDenialRetry}
+        onSwitchAccount={shell.handleSwitchAccount}
+      />
+    );
   }
   if (isMemberRoute(route)) {
     return (

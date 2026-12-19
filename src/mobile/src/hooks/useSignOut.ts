@@ -62,7 +62,12 @@ export interface UseSignOutOptions {
 
 export interface UseSignOutResult {
   readonly signOut: () => Promise<void>;
-  readonly handleSessionExpiry: () => Promise<void>;
+  /**
+   * M2: `sentAccessToken` is the access token that sent the request whose
+   * 401 requested expiry (passed by `ApiClient`). A callback carrying an
+   * older token than the stored session is stale and changes nothing.
+   */
+  readonly handleSessionExpiry: (sentAccessToken?: string | null) => Promise<void>;
   /**
    * T163: clears the expired render state after a fresh successful
    * authentication (A1/A2 via `handleAuthSuccess`) without touching the
@@ -160,6 +165,9 @@ async function signOutAndClear(resolved: ClearOptions): Promise<boolean> {
   } catch {
     session = null;
   }
+  // M2: check before revoking as well: a stale callback must never spend the
+  // newer session's tokens on the server, even though the clear is skipped.
+  if (resolved.isStale !== undefined && (await resolved.isStale())) return false;
   if (session !== null) {
     await revokeServerSession(session.accessToken, session.refreshToken, resolved);
   }
@@ -193,9 +201,14 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
     setSessionExpired(false);
   }, [authBaseUrl]);
 
-  const handleSessionExpiry = useCallback(async (): Promise<void> => {
+  const handleSessionExpiry = useCallback(async (sentAccessToken?: string | null): Promise<void> => {
     const epoch = authEpochRef.current;
     const token = await storedAccessToken();
+    // M2: a 401 that starts after re-auth captures the NEW epoch and token,
+    // so the epoch alone cannot prove it is current. The token that sent the
+    // failed request can: when the store already holds another session, the
+    // late 401 is stale and must not revoke or clear it.
+    if (sentAccessToken != null && token !== null && token !== sentAccessToken) return;
     const cleared = await signOutAndClear({
       baseUrl: authBaseUrl,
       fetcher: fetcherRef.current,

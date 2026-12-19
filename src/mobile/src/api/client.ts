@@ -86,9 +86,11 @@ export interface ApiClientOptions {
    * `401 UNAUTHENTICATED`). The App shell wires this to
    * `useSignOut.handleSessionExpiry` plus the `sessionExpired` render state,
    * which clears stored credentials and shows the sign-in branch with no
-   * restricted data. Optional so rotation-only callers keep working.
+   * restricted data. The callback receives the access token that sent the
+   * failed request (M2), so a late 401 can never revoke a newer session.
+   * Optional so rotation-only callers keep working.
    */
-  onSessionExpired?: () => void;
+  onSessionExpired?: (sentAccessToken: string | null) => void;
 }
 
 /**
@@ -186,7 +188,7 @@ export class ApiClient {
   private readonly announcementsBaseUrl: string;
   private readonly fetcher: ApiFetcher;
   private readonly onRotationRequired: (route: string) => void;
-  private readonly onSessionExpired: (() => void) | undefined;
+  private readonly onSessionExpired: ((sentAccessToken: string | null) => void) | undefined;
   private session: AuthSession | null = null;
 
   constructor(options: ApiClientOptions) {
@@ -242,13 +244,16 @@ export class ApiClient {
       authBaseUrl: this.authBaseUrl,
       announcementsBaseUrl: this.announcementsBaseUrl,
     });
+    // M2: remember which session sent this request. A 401 that resolves after
+    // re-auth must not expire the session that replaced it.
+    const sentAccessToken = this.session?.accessToken ?? null;
     const response = await this.fetcher(`${origin}${path}`, {
       method: options.method ?? 'GET',
       headers: this.requestHeaders(options),
       body: options.body,
     });
 
-    this.throwForDenial(response.body);
+    this.throwForDenial(response.body, sentAccessToken);
     if (!isSuccessStatus(response.status)) throw withRateLimitWait(response);
     this.syncGateFromBody(path, response.body);
     return response.body as T;
@@ -264,13 +269,17 @@ export class ApiClient {
   }
 
   /** Fires the gate callbacks for an authoritative denial, then throws it. */
-  private throwForDenial(body: unknown): void {
+  private throwForDenial(body: unknown, sentAccessToken: string | null): void {
     if (isRotationRequiredError(body)) {
       this.onRotationRequired(ROTATION_ROUTE);
       throw body;
     }
     if (isSessionExpiredError(body)) {
-      this.onSessionExpired?.();
+      // M2: only the session that sent the request may be expired. When a
+      // newer session is already installed, the late 401 is stale and silent.
+      if ((this.session?.accessToken ?? null) === sentAccessToken) {
+        this.onSessionExpired?.(sentAccessToken);
+      }
       throw body;
     }
   }

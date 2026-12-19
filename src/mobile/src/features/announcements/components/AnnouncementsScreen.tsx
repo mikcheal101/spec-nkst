@@ -46,6 +46,8 @@ export interface AnnouncementsScreenProps {
   readonly offline?: boolean;
   /** Retry the announcement read after a failure or denial. */
   readonly onRetry?: () => void;
+  /** Leave the denied session and open sign-in for another account. */
+  readonly onSwitchAccount?: () => void;
   /** Lifecycle re-guard; offline reads filter through the tier principal. */
   readonly guard?: TierGuardState;
 }
@@ -56,6 +58,7 @@ export const AnnouncementsScreen = ({
   denied = false,
   offline = false,
   onRetry,
+  onSwitchAccount,
   guard,
 }: AnnouncementsScreenProps) => {
   useTierGuard(guard ?? INERT_GUARD);
@@ -65,7 +68,7 @@ export const AnnouncementsScreen = ({
   }
 
   if (denied) {
-    return <AnnouncementsDenialView onRetry={onRetry} />;
+    return <AnnouncementsDenialView onRetry={onRetry} onSwitchAccount={onSwitchAccount} />;
   }
 
   return (

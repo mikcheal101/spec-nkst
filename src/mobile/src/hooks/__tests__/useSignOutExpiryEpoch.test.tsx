@@ -116,3 +116,37 @@ describe('useSignOut expiry token identity (M2)', () => {
     expect(await readSession()).toBeNull();
   });
 });
+
+describe('useSignOut expiry sending-session correlation (M2)', () => {
+  beforeEach(resetKeystore);
+
+  it('skips revocation and clearing when the 401 was sent by an older session', async () => {
+    // The late 401 starts AFTER re-auth: the new epoch/token are current, but
+    // the request that failed was sent with the old token.
+    await saveSession(NEW_SESSION);
+    const fetcher = jest.fn(async (): Promise<ApiFetcherResponse> => ({ status: 200, body: {} }));
+    const { result } = renderHook(() => useSignOut({ baseUrl: 'https://api.test', fetcher }));
+
+    await act(async () => {
+      await result.current.handleSessionExpiry(OLD_SESSION.accessToken);
+    });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.sessionExpired).toBe(false);
+    expect((await readSession())?.accessToken).toBe(NEW_SESSION.accessToken);
+  });
+
+  it('still revokes and clears when the 401 belongs to the stored session', async () => {
+    await saveSession(NEW_SESSION);
+    const fetcher = jest.fn(async (): Promise<ApiFetcherResponse> => ({ status: 200, body: {} }));
+    const { result } = renderHook(() => useSignOut({ baseUrl: 'https://api.test', fetcher }));
+
+    await act(async () => {
+      await result.current.handleSessionExpiry(NEW_SESSION.accessToken);
+    });
+
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.current.sessionExpired).toBe(true);
+    expect(await readSession()).toBeNull();
+  });
+});

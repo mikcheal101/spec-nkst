@@ -36,6 +36,7 @@ function baseHandlers(): Pick<
   | 'setTierSnapshot'
   | 'handleNavPress'
   | 'handleTierDenialRetry'
+  | 'handleSwitchAccount'
   | 'handleSignIn'
   | 'handleAuthSuccess'
   | 'handleStartOnboarding'
@@ -46,6 +47,7 @@ function baseHandlers(): Pick<
     setTierSnapshot: jest.fn(),
     handleNavPress: jest.fn(),
     handleTierDenialRetry: jest.fn(),
+    handleSwitchAccount: jest.fn(),
     handleSignIn: jest.fn(),
     handleAuthSuccess: jest.fn(),
     handleStartOnboarding: jest.fn(),

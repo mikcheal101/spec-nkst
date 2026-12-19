@@ -117,8 +117,8 @@ function makeExpiringClient(responses: StubResponse[]): {
     onRotationRequired: (route: string) => {
       rotations.push(route);
     },
-    onSessionExpired: () => {
-      expiryCalls.push('expired');
+    onSessionExpired: (sentAccessToken) => {
+      expiryCalls.push(sentAccessToken);
     },
   });
   client.setSession(FULL_SESSION);
@@ -214,6 +214,58 @@ describe('mobile API client session-expiry intercept (T092): other denials', () 
     }
     expect(captured.rotations).toEqual([ROTATION_ROUTE]);
     expect(captured.expiryCalls.length).toBe(0);
+  });
+});
+
+/** Client whose one request stays pending until `respond` resolves it. */
+function deferredExpiryClient(): {
+  client: ApiClient;
+  expiryCalls: unknown[];
+  respond: (value: StubResponse) => void;
+} {
+  let respond: (value: StubResponse) => void = () => undefined;
+  const fetch: StubFetch = () =>
+    new Promise<StubResponse>((resolve) => {
+      respond = resolve;
+    });
+  const expiryCalls: unknown[] = [];
+  const client = new ApiClient({
+    baseUrl: 'https://api.test',
+    fetcher: fetch,
+    onRotationRequired: () => undefined,
+    onSessionExpired: (sentAccessToken) => {
+      expiryCalls.push(sentAccessToken);
+    },
+  });
+  client.setSession(FULL_SESSION);
+  return { client, expiryCalls, respond: (value) => respond(value) };
+}
+
+// --- M2: a late 401 must not revoke the session that replaced its sender. ---
+describe('mobile API client session-expiry correlation (M2): sending session', () => {
+  it('reports the access token that sent the request', async () => {
+    const captured = makeExpiringClient([{ status: 401, body: sessionExpiredEnvelope() }]);
+    try {
+      await captured.client.request('/members/restricted', { method: 'GET' });
+    } catch {
+      // Expected denial; only the reported token matters here.
+    }
+    expect(captured.expiryCalls).toEqual([FULL_SESSION.accessToken]);
+  });
+
+  it('does not report a late 401 after another session replaced the sender', async () => {
+    const { client, expiryCalls, respond } = deferredExpiryClient();
+    const pending = client.request('/members/restricted', { method: 'GET' });
+    client.setSession({ ...FULL_SESSION, accessToken: 'replacement-access-token' });
+    respond({ status: 401, body: sessionExpiredEnvelope() });
+    let didThrow = false;
+    try {
+      await pending;
+    } catch {
+      didThrow = true;
+    }
+    expect(didThrow).toBe(true);
+    expect(expiryCalls).toEqual([]);
   });
 });
 

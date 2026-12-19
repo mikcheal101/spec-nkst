@@ -13,6 +13,7 @@ import type {
   ContributionCategory,
   ContributionChannel,
   ContributionCurrencyCode,
+  ContributionStatus,
   VirtualAccount,
 } from '../api/contributionTypes';
 import { CategoryList } from './CategoryList';
@@ -61,6 +62,8 @@ export interface ContributionFormProps {
   readonly transfer?: VirtualAccount | null;
   readonly transferError?: string | null;
   readonly checkoutUrl?: string | null;
+  readonly checkoutChannel?: ContributionChannel | null;
+  readonly checkoutStatus?: ContributionStatus | null;
   readonly awaitingPayment?: boolean;
   readonly checkoutError?: string | null;
   readonly onOpenCheckout?: () => void;
@@ -147,21 +150,29 @@ function SubmitButton(props: ContributionFormProps): ReactElement {
   );
 }
 
+/** Checkout follow-up once an intent exists; nothing before that. */
+function CheckoutSection(props: ContributionFormProps): ReactElement | null {
+  const started = props.checkoutUrl != null || props.awaitingPayment === true;
+  if (!started) return null;
+  return (
+    <ContributionCheckoutAction
+      url={props.checkoutUrl ?? null}
+      channel={props.checkoutChannel ?? null}
+      status={props.checkoutStatus ?? null}
+      onOpen={props.onOpenCheckout}
+      onDismiss={props.onDismissCheckout}
+    />
+  );
+}
+
 /** One contribution form; every value and callback comes from a hook. */
 export function ContributionForm(props: ContributionFormProps): ReactElement {
-  const checkoutStarted = props.checkoutUrl != null || props.awaitingPayment === true;
   return (
     <View testID={props.testID ?? DEFAULT_TEST_ID}>
       <CategorySection {...props} />
       <AmountOptions {...props} />
       <FormAlert message={props.submissionError ?? null} testID="contribution-form-submit-error" />
-      {checkoutStarted ? (
-        <ContributionCheckoutAction
-          url={props.checkoutUrl ?? null}
-          onOpen={props.onOpenCheckout}
-          onDismiss={props.onDismissCheckout}
-        />
-      ) : null}
+      <CheckoutSection {...props} />
       <FormAlert message={props.checkoutError ?? null} testID="contribution-form-checkout-error" />
       <ContributionTransfer account={props.transfer ?? null} />
       <FormAlert message={props.transferError ?? null} testID="contribution-form-transfer-error" />

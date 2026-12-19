@@ -19,6 +19,7 @@ import { isOnboardingIncompleteSession } from './sessionMappings';
 export interface ShellHandlers {
   handleNavPress: (route: string) => void;
   handleTierDenialRetry: () => void;
+  handleSwitchAccount: () => void;
   handleSignIn: () => void;
   handleAuthSuccess: (session: AuthSession) => void;
   handleStartOnboarding: () => void;
@@ -34,6 +35,8 @@ interface ShellHandlerArgs {
   setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
   setMemberDenied: (denied: boolean) => void;
   clearExpiry: () => void;
+  /** Clears the stored and in-memory session (also drops the sticky denial). */
+  signOut: () => Promise<void>;
 }
 
 export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
@@ -43,6 +46,11 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
     // Retry never clears the sticky leadership denial: only a new token check
     // or a cleared session does (the effective route stays on denial).
     handleTierDenialRetry: (): void => args.setCurrentRoute(STATUS_ROUTE),
+    // H2 exit: a sticky denial is left only by dropping the session; the
+    // cleared hook drops `memberDenied`, then sign-in opens for another account.
+    handleSwitchAccount: (): void => {
+      void args.signOut().finally(() => args.setCurrentRoute(SIGN_IN_ROUTE));
+    },
     handleSignIn: (): void =>
       args.onSignIn === undefined ? args.setCurrentRoute(SIGN_IN_ROUTE) : args.onSignIn(),
     handleAuthSuccess: (session: AuthSession): void => applyAuthSession(session, args),

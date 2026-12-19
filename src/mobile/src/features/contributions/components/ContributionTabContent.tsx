@@ -26,24 +26,39 @@ export function isSafeCheckoutUrl(url: string): boolean {
   return url.startsWith('https://') && url.length > 'https://'.length;
 }
 
+interface CheckoutFailure {
+  readonly url: string | null;
+  readonly message: string;
+}
+
 interface CheckoutOpener {
   readonly open: () => void;
+  readonly dismiss: () => void;
   readonly error: string | null;
 }
 
-/** Opens the hosted checkout with scheme validation and a visible failure. */
-function useCheckoutOpener(url: string | null): CheckoutOpener {
-  const [error, setError] = useState<string | null>(null);
+/**
+ * Opens the hosted checkout with scheme validation and a visible failure.
+ * The failure is keyed by the URL that produced it, so a changed link (or a
+ * dismissed checkout) never shows a stale error; dismiss also clears it.
+ */
+function useCheckoutOpener(url: string | null, onDismiss?: () => void): CheckoutOpener {
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null);
+  const error = failure !== null && failure.url === url ? failure.message : null;
   const open = useCallback((): void => {
     if (url === null) return;
     if (!isSafeCheckoutUrl(url)) {
-      setError(UNSAFE_CHECKOUT_MESSAGE);
+      setFailure({ url, message: UNSAFE_CHECKOUT_MESSAGE });
       return;
     }
-    setError(null);
-    Linking.openURL(url).catch(() => setError(OPEN_CHECKOUT_FAILED_MESSAGE));
+    setFailure(null);
+    Linking.openURL(url).catch(() => setFailure({ url, message: OPEN_CHECKOUT_FAILED_MESSAGE }));
   }, [url]);
-  return { open, error };
+  const dismiss = useCallback((): void => {
+    setFailure(null);
+    onDismiss?.();
+  }, [onDismiss]);
+  return { open, dismiss, error };
 }
 
 /** Every form prop except the checkout-opener slot. */
@@ -76,6 +91,8 @@ function giveFormProps(
     transfer: form.transfer,
     transferError: form.transferError,
     checkoutUrl: form.checkoutUrl,
+    checkoutChannel: form.checkoutChannel,
+    checkoutStatus: form.checkoutStatus,
     awaitingPayment: form.awaitingPayment,
     onDismissCheckout: form.dismissCheckout,
   };
@@ -83,11 +100,12 @@ function giveFormProps(
 
 /** Payment form bound to the draft, submit, and category hooks. */
 export function GiveTab({ form, categories }: GiveTabProps): ReactElement {
-  const checkout = useCheckoutOpener(form.checkoutUrl);
+  const checkout = useCheckoutOpener(form.checkoutUrl, form.dismissCheckout);
   return (
     <ContributionForm
       {...giveFormProps(form, categories)}
       onOpenCheckout={checkout.open}
+      onDismissCheckout={checkout.dismiss}
       checkoutError={checkout.error}
     />
   );

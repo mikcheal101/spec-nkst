@@ -126,12 +126,41 @@ describe('ContributionForm checkout follow-up', () => {
     })} />);
 
     expect(screen.getByTestId('contribution-checkout-url')).toBeTruthy();
+    expect(screen.getByText('Contribution started. Open the secure checkout to pay.')).toBeTruthy();
     fireEvent.press(screen.getByTestId('contribution-checkout-open'));
     expect(onOpenCheckout).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByTestId('contribution-checkout-dismiss'));
     expect(onDismissCheckout).toHaveBeenCalledTimes(1);
   });
+});
 
+describe('ContributionForm payment guidance', () => {
+  it('guides a bank transfer instead of the hosted checkout', () => {
+    render(
+      <ContributionForm
+        {...props({
+          checkoutUrl: null,
+          awaitingPayment: true,
+          checkoutChannel: 'DEDICATED_VIRTUAL_ACCOUNT',
+        })}
+      />,
+    );
+    expect(screen.getByText(/Transfer to the account below/)).toBeTruthy();
+  });
+
+  it('does not ask for payment on a settled contribution', () => {
+    render(
+      <ContributionForm
+        {...props({
+          checkoutUrl: null,
+          awaitingPayment: true,
+          checkoutStatus: 'SETTLED',
+          checkoutChannel: 'DEDICATED_VIRTUAL_ACCOUNT',
+        })}
+      />,
+    );
+    expect(screen.getByText(/settled/i)).toBeTruthy();
+  });
 });
 
 describe('ContributionForm checkout controls', () => {

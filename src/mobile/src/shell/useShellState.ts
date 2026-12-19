@@ -42,9 +42,8 @@ export function useShellState(props: AppProps): ShellState {
   useRotationGuard(securityState, currentRoute, setCurrentRoute);
   const clients = useShellTransport(
     props, setCurrentRoute, setSecurityState, tier.setTierSnapshot, setMemberDenied);
-  const verificationStatus = useMemberVerificationStatusState(
-    props, clients.apiClient, securityState !== null);
-  useVerificationStatus(verificationStatus, currentRoute, setCurrentRoute);
+  const verificationStatus = useGatedVerificationStatus(
+    props, clients.apiClient, currentRoute, setCurrentRoute, securityState !== null);
   const handlers = useShellHandlers({
     verificationStatus,
     setCurrentRoute,
@@ -54,6 +53,7 @@ export function useShellState(props: AppProps): ShellState {
     setTierSnapshot: tier.setTierSnapshot,
     setMemberDenied,
     clearExpiry: clients.clearExpiry,
+    signOut: clients.signOut,
   });
   return {
     verificationStatus,
@@ -67,6 +67,19 @@ export function useShellState(props: AppProps): ShellState {
     ...tier,
     ...handlers,
   };
+}
+
+/** Verification status plus the lifecycle re-guard on the current route. */
+function useGatedVerificationStatus(
+  props: AppProps,
+  apiClient: ApiClient,
+  currentRoute: string,
+  setCurrentRoute: (route: string) => void,
+  sessionReady: boolean,
+): VerificationGateStatus {
+  const status = useMemberVerificationStatusState(props, apiClient, sessionReady);
+  useVerificationStatus(status, currentRoute, setCurrentRoute);
+  return status;
 }
 
 /** Status the shell renders: the prop when given, else the server value. */

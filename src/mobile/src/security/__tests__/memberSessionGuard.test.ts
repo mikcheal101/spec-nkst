@@ -58,6 +58,14 @@ describe('denialFromAccessToken', () => {
   });
 });
 
+describe('denialFromAccessToken titles wiring', () => {
+  it('denies a member authority carrying a non-blank leadership title', () => {
+    expect(
+      denialFromAccessToken(token({ authorities: ['ROLE_MEMBER'], titles: ['Youth Leader'] }))?.code,
+    ).toBe('AUTHZ_FORBIDDEN');
+  });
+});
+
 describe('payloadOf', () => {
   it('decodes base64url claims and rejects non-object payloads', () => {
     expect(payloadOf(token({ uid: 7 }))).toEqual({ uid: 7 });

@@ -5,7 +5,7 @@
  * Runner: Jest plus React Native Testing Library. Strict TS.
  */
 
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import type { ApiClient } from '../../api/client';
 import type { AuthSession, SecurityState } from '../../api/types';
@@ -65,6 +65,7 @@ function setup(overrides: Partial<HandlerArgs> = {}): {
     setTierSnapshot: jest.fn(),
     setMemberDenied: jest.fn(),
     clearExpiry: jest.fn(),
+    signOut: jest.fn(async () => undefined),
     ...overrides,
   };
   const { result } = renderHook(() => useShellHandlers(args));
@@ -107,6 +108,16 @@ describe('useShellHandlers navigation', () => {
     result.current.handleSignIn();
     expect(onSignIn).toHaveBeenCalledTimes(1);
     expect(args.setCurrentRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('useShellHandlers switch account', () => {
+  it('signs out before routing to the sign-in screen', async () => {
+    const signOut = jest.fn(async () => undefined);
+    const { args, result } = setup({ signOut });
+    act(() => result.current.handleSwitchAccount());
+    await waitFor(() => expect(args.setCurrentRoute).toHaveBeenCalledWith(SIGN_IN_ROUTE));
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 });
 

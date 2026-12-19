@@ -37,7 +37,7 @@ interface ClientPairArgs extends ShellConstants {
   authBaseUrl: string;
   announcementsBaseUrl: string;
   fetcherRef: { current: ApiFetcher | undefined };
-  handleSessionExpiryRef: { current: () => Promise<void> };
+  handleSessionExpiryRef: { current: (sentAccessToken?: string | null) => Promise<void> };
   onRotationRequired: (route: string) => void;
 }
 
@@ -48,8 +48,8 @@ function createShellClient(args: ClientPairArgs): ApiClient {
     announcementsBaseUrl: args.announcementsBaseUrl,
     fetcher: (url, init) => (args.fetcherRef.current ?? createGlobalFetcher())(url, init),
     onRotationRequired: args.onRotationRequired,
-    onSessionExpired: () => {
-      void args.handleSessionExpiryRef.current();
+    onSessionExpired: (sentAccessToken) => {
+      void args.handleSessionExpiryRef.current(sentAccessToken);
     },
   });
 }

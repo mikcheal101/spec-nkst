@@ -33,6 +33,8 @@ function formOf(overrides: Partial<UseContributionFormResult> = {}): UseContribu
     transfer: null,
     transferError: null,
     checkoutUrl: CHECKOUT_URL,
+    checkoutChannel: null,
+    checkoutStatus: null,
     awaitingPayment: true,
     dismissCheckout: jest.fn(),
     submit: jest.fn(async () => undefined),
@@ -86,5 +88,36 @@ describe('GiveTab checkout opener (M5)', () => {
     render(<GiveTab form={formOf()} categories={CATEGORIES} />);
     fireEvent.press(screen.getByTestId('contribution-checkout-open'));
     expect(await screen.findByText('Could not open the checkout page. Try again.')).toBeTruthy();
+  });
+});
+
+describe('GiveTab checkout failure reset (M5)', () => {
+  it('clears a stale checkout failure when the URL changes', () => {
+    const { rerender } = render(
+      <GiveTab form={formOf({ checkoutUrl: 'intent://evil' })} categories={CATEGORIES} />,
+    );
+    fireEvent.press(screen.getByTestId('contribution-checkout-open'));
+    expect(screen.getByTestId('contribution-form-checkout-error')).toBeTruthy();
+
+    rerender(<GiveTab form={formOf({ checkoutUrl: CHECKOUT_URL })} categories={CATEGORIES} />);
+
+    expect(screen.queryByTestId('contribution-form-checkout-error')).toBeNull();
+  });
+
+  it('clears a stale checkout failure when the checkout is dismissed', () => {
+    const dismissCheckout = jest.fn();
+    render(
+      <GiveTab
+        form={formOf({ checkoutUrl: 'intent://evil', dismissCheckout })}
+        categories={CATEGORIES}
+      />,
+    );
+    fireEvent.press(screen.getByTestId('contribution-checkout-open'));
+    expect(screen.getByTestId('contribution-form-checkout-error')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('contribution-checkout-dismiss'));
+
+    expect(screen.queryByTestId('contribution-form-checkout-error')).toBeNull();
+    expect(dismissCheckout).toHaveBeenCalledTimes(1);
   });
 });

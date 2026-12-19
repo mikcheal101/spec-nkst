@@ -10,7 +10,8 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import type { ContributionTransport } from '../api/contributionsApi';
 import type { Contribution } from '../api/contributionTypes';
-import { paymentReducer, useContributionForm } from '../hooks/useContributionForm';
+import { useContributionForm } from '../hooks/useContributionForm';
+import { paymentReducer } from '../hooks/usePaymentFlow';
 
 const CREATED: Contribution = {
   id: '42',
@@ -75,6 +76,9 @@ describe('useContributionForm awaiting payment (M7/H1)', () => {
     expect(result.current.awaitingPayment).toBe(true);
     expect(result.current.canSubmit).toBe(false);
 
+    // Refill the draft WITHOUT dismissing: the repeat block must come from the
+    // created contribution id, not from the cleared draft being invalid.
+    fillDraft(result.current);
     await act(async () => {
       await result.current.submit();
     });
@@ -189,6 +193,8 @@ describe('paymentReducer', () => {
       transferError: null,
       checkoutUrl: null,
       awaitingPaymentId: null,
+      channel: null,
+      status: null,
     });
     expect(paymentReducer(initial, { type: 'unknown' } as never)).toBe(initial);
   });

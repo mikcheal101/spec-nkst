@@ -140,7 +140,7 @@ sequenceDiagram
 
 - No backend secrets are embedded in web source/Dockerfile. The image builds static assets and serves them with Nginx (`src/web/Dockerfile`).
 - Auth tokens are stored in browser `localStorage` (`accessToken`, `refreshToken`) (`src/web/src/context/AuthContextSession.ts`, `src/web/src/services/api.ts`). This is a session-persistence design choice; XSS impact would be high. `[TODO/GAP]` No CSP/HSTS config visible in web app/nginx config here (HSTS is configured at ingress in Helm values/templates).
-- Nginx strips inbound `X-Ssl-Client-Verified` and `X-Ssl-Client-CN` at server level, before proxying; every proxied location inherits the clears (`src/web/nginx.conf`, Helm configmap). Good defense against client-supplied identity header spoofing at this hop. A node test (`scripts/nginx-identity-headers.test.mjs`) fails if a location overrides headers without the clears.
+- Nginx strips inbound `X-Ssl-Client-Verified` and `X-Ssl-Client-CN` at server level, before proxying; every proxied location inherits the clears (`src/web/nginx.conf`, Helm configmap). Good defense against client-supplied identity header spoofing at this hop. A node test (`src/test/nginx-identity-headers.test.ts`) fails if a location overrides headers without the clears.
 
 ## Feature Flags / Runtime Toggles
 

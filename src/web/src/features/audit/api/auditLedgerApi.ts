@@ -47,10 +47,12 @@ function firstScalar(...values: unknown[]): string | number | null {
 }
 
 /**
- * The auth service serves snake_case (`event_id`, `occurred_at`, `actor_id`, ...);
- * the table renders camelCase. Accept both so the real payload is never
- * silently blank, and keep unknown fields out of the row. An alias that holds a
- * non-string (a number, a Date) is skipped instead of shadowing a later valid one.
+ * The auth AuditLog serializes camelCase (`occurredAt`, `actorUserId`,
+ * `resourceType`, ...) with no snake_case naming strategy; the legacy ledger
+ * shape used snake_case keys (`event_id`, `occurred_at`, `actor_id`, ...).
+ * Accept both so a payload from either source is never silently blank, and
+ * keep unknown fields out of the row. An alias that holds a non-string (a
+ * number, a Date) is skipped instead of shadowing a later valid one.
  */
 function toAuditRow(raw: unknown, index: number): AuditEventRow {
   const r = (raw ?? {}) as Record<string, unknown>

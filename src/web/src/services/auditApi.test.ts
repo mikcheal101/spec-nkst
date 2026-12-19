@@ -34,11 +34,14 @@ describe('auditApi page conventions', () => {
     expect(lastUrl()).toContain('page=0')
   })
 
-  it('sends a numeric actor as actorUserId and a username as actor', async () => {
+  it('keeps a digit-only actor as a username and sends an explicit actor id only when given', async () => {
     const { auditApi } = await import('./api')
     await auditApi.listEvents({ page: 1, actor: '42' })
-    expect(lastUrl()).toContain('actorUserId=42')
-    expect(lastUrl()).not.toContain('actor=42')
+    expect(lastUrl()).toContain('actor=42')
+    expect(lastUrl()).not.toContain('actorUserId')
+    await auditApi.listEvents({ page: 1, actorUserId: 7 })
+    expect(lastUrl()).toContain('actorUserId=7')
+    expect(lastUrl()).not.toContain('actor=')
     await auditApi.listEvents({ page: 1, actor: ' alice ' })
     expect(lastUrl()).toContain('actor=alice')
     expect(lastUrl()).not.toContain('actorUserId')

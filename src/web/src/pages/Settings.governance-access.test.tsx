@@ -38,8 +38,8 @@ describe('Settings governance authorization', () => {
     expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
   })
 
-  it('shows audit tab for authorized governance user', async () => {
-    mockAuthUser.permissions = ['SETTINGS:READ', 'AUDIT:READ']
+  it('shows audit tab for an AUDIT:READ holder without settings roles', async () => {
+    mockAuthUser.permissions = ['AUDIT:READ']
     render(<Settings />)
     expect(screen.getByText('Audit Logs')).toBeInTheDocument()
   })

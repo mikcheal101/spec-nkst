@@ -1422,8 +1422,10 @@ export interface AuditEventsRequest {
   page?: number
   size?: number
   action?: string
-  /** Username, or a numeric actor id (sent as `actorUserId`). */
+  /** Username filter, sent as `actor` (a digit-only username stays a username). */
   actor?: string
+  /** Explicit numeric actor id, sent as `actorUserId`. */
+  actorUserId?: number
 }
 
 export const auditApi = {
@@ -1436,8 +1438,8 @@ export const auditApi = {
    * Portal audit read with a one-based display page, converted to the server's
    * zero-based page. The auth service owns /api/v1/audit-logs for the portal;
    * the ledger read API stays service-only until it can translate a verified
-   * member session into AUDIT:READ plus church authorities. A numeric actor
-   * filter is sent as `actorUserId`, anything else as the `actor` username.
+   * member session into AUDIT:READ plus church authorities. `actor` is always
+   * the username filter; only an explicit `actorUserId` is sent as an id.
    */
   listEvents(params?: AuditEventsRequest) {
     const actor = params?.actor?.trim()
@@ -1445,7 +1447,8 @@ export const auditApi = {
       page: params?.page === undefined ? undefined : Math.max(params.page - 1, 0),
       size: params?.size,
       action: params?.action,
-      ...(actor ? (/^\d+$/.test(actor) ? { actorUserId: Number(actor) } : { actor }) : {}),
+      ...(actor ? { actor } : {}),
+      ...(params?.actorUserId === undefined ? {} : { actorUserId: params.actorUserId }),
     })
   },
 }

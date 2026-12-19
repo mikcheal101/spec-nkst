@@ -1,88 +1,45 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, type ProxyOptions } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+
+/**
+ * One dev-proxy entry. Browser origin headers are stripped so the dev server
+ * forwards the same identity shape the nginx edge does.
+ */
+function upstream(target: string): ProxyOptions {
+  return {
+    target,
+    changeOrigin: true,
+    configure: (proxy) => {
+      proxy.on('proxyReq', (proxyReq) => {
+        proxyReq.removeHeader('origin')
+        proxyReq.removeHeader('referer')
+      })
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [tailwindcss(), react()],
   server: {
     port: 5173,
     proxy: {
-      '/api/v1/auth': {
-        target: 'http://localhost:81',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      '/api/v1/roles': {
-        target: 'http://localhost:81',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      // Auth-owned portal reads. These must precede the generic '/api/' entry:
-      // Vite matches proxy keys in insertion order, and nginx routes the same
-      // paths to the auth service in production.
-      '/api/v1/audit-logs': {
-        target: 'http://localhost:81',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      '/api/v1/me': {
-        target: 'http://localhost:81',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      '/api/v1/system-configurations': {
-        target: 'http://localhost:81',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      // /api/v1/users is split between auth and api-service (nested
-      // church-scopes/conversations), so dev keeps it on the generic route.
-      '/api/v1/announcements': {
-        target: 'http://localhost:83',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
-      '/api/': {
-        target: 'http://localhost:82',
-        changeOrigin: true,
-        configure: (proxy) => {
-          proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.removeHeader('origin')
-            proxyReq.removeHeader('referer')
-          })
-        },
-      },
+      '/api/v1/auth': upstream('http://localhost:81'),
+      '/api/v1/roles': upstream('http://localhost:81'),
+      // Auth-owned portal reads. Regex keys mirror nginx's `location ~` rules
+      // and must precede the generic '/api/' entry: Vite matches proxy keys in
+      // insertion order.
+      '/api/v1/audit-logs': upstream('http://localhost:81'),
+      '^/api/v1/me(/|$)': upstream('http://localhost:81'),
+      '/api/v1/system-configurations': upstream('http://localhost:81'),
+      // Nested user resources stay on api-service; nginx matches them before
+      // the auth-owned user routes, so the dev proxy keeps the same order.
+      '^/api/v1/users/[^/]+/(church-scopes|conversations)(/|$)': upstream('http://localhost:82'),
+      '^/api/v1/users(/|$)': upstream('http://localhost:81'),
+      '^/api/v1/profile/change-password$': upstream('http://localhost:81'),
+      '/api/v1/announcements': upstream('http://localhost:83'),
+      '/api/': upstream('http://localhost:82'),
     },
   },
   test: {

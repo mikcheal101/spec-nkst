@@ -6,6 +6,7 @@ describe('permissions utils', () => {
     expect(normalizePermission('CAN_READ_MEMBERS')).toBe('MEMBERS:READ')
     expect(normalizePermission('can_update_church')).toBe('CHURCHES:UPDATE')
     expect(normalizePermission('CAN_MANAGE_USERS')).toBe('USERS:UPDATE')
+    expect(normalizePermission('CAN_READ_AUDIT')).toBe('AUDIT:READ')
   })
 
   it('normalizes object and canonical forms', () => {

@@ -260,9 +260,27 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 - Date: 2026-12-19
 - Scope: `src/api/**` (includes the new `src/api/modules/*/service.doc.md` docs), `src/web/**`, `src/mobile/**`, `deploy/**` (includes `deploy/infra.doc.md`), `docker-compose.yaml`, `specs/028-platform-stabilization/**`, `specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-baseline-checksum.txt`, `.specify/memory/constitution.md`. EXCLUDED: the three tracked `.DS_Store` modifications (left unstaged).
 - Approver: Hirekaan Micheal Hemen
-- Commit range authorized: `cc7a3a0..0ff8888` for the eight code/deploy commits (`4017f62`, `4e42de8`, `a4d24b3`, `fae11fa`, `ce30f50`, `922d26e`, `ed38080`, `0ff8888`); the record, spec, and module docs ride three docs commits on top whose SHAs cannot be self-referential
+- Commit range authorized: `cc7a3a0..0ff8888` for the eight code/deploy commits (`4017f62`, `4e42de8`, `a4d24b3`, `fae11fa`, `ce30f50`, `922d26e`, `ed38180`, `0ff8888`); the record, spec, and module docs ride three docs commits on top whose SHAs cannot be self-referential
 - Owner instructions (verbatim): "Approve: per-layer commits, then push" (2026-12-19, answer to the gate-matrix approval question)
 - Final-tree verification before this approval (exact CI commands, all exit 0): `./mvnw -B verify` for announcement (267 tests), api-service (2418), auth (752); `mvn -B verify` for contributions-service (705) and audit-ledger-service (654); web `npm run lint && npx tsc -b && npx vitest run --coverage` (267 files / 2466 tests, branches 96.82%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (122 suites / 1119 tests, branches 98.13%); `helm lint`, `helm template`, and `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+## Decision Record - 2026-12-19 (Odin round-3 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-3 review fixes on PR 25)
+- Date: 2026-12-19
+- Scope: `src/api/**` (includes `src/api/modules/*/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**`, `docker-compose.yaml`, `docker-compose.e2e.yaml`, `specs/028-platform-stabilization/**`, `.specify/memory/constitution.md`. EXCLUDED: tracked `.DS_Store` modifications (left unstaged).
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `bd958b6..4b26ab5` for the eight code/deploy commits (`899c847`, `737bc47`, `df11025`, `6541438`, `ee96ed5`, `a6a0d36`, `001d5b1`, `4b26ab5`); the docs (specs, module notes, constitution) ride commits on top whose SHAs cannot be self-referential
+- Owner instructions (verbatim): "Approve: per-layer commits, then push" and, on the lessons: all six proposed rules ("Docs verified against tree, Red-first proof required, Guards wired into CI, Hooks independent of release resources, Denial states need an exit, Fail-closed claims rule") (2026-12-19)
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (269 tests), api-service (2452), auth (760); contributions-service `mvn -B verify` (718); audit-ledger-service `mvn -B verify` (660); web `npm run lint && npx tsc -b && npx vitest run --coverage` (269 files / 2476 tests, branches 96.82%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (122 suites / 1131 tests, branches 98.03%); `helm lint`, `helm template`, and `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK).
 - Verify commands (run before and after the authorized action):
   ```bash
   git branch --show-current

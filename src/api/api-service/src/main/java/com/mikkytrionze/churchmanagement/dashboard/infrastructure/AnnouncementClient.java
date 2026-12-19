@@ -35,27 +35,36 @@ public class AnnouncementClient {
             return CounterAvailability.unavailable(CounterUnavailableReason.NO_PROVIDER_CONFIGURED);
         }
         try {
-            RestClient.RequestHeadersSpec<?> request = restClient.get().uri("/api/v1/announcements/count");
-            String token = bearerToken();
-            if (token != null) {
-                request = request.header("Authorization", token);
-            }
-            Map<?, ?> body = request.retrieve().body(Map.class);
-            Object count = body == null ? null : body.get("count");
-            if (!(count instanceof Number number)) {
-                return CounterAvailability.error(CounterUnavailableReason.PROVIDER_ERROR);
-            }
-            return CounterAvailability.available(number.longValue());
+            return fetchCount();
         } catch (HttpClientErrorException exception) {
-            if (exception.getStatusCode().value() == 401 || exception.getStatusCode().value() == 403) {
-                return CounterAvailability.unavailable(CounterUnavailableReason.FORBIDDEN);
-            }
-            return CounterAvailability.error(CounterUnavailableReason.PROVIDER_ERROR);
+            return clientError(exception);
         } catch (ResourceAccessException exception) {
             return CounterAvailability.unavailable(CounterUnavailableReason.PROVIDER_TIMEOUT);
         } catch (RuntimeException exception) {
             return CounterAvailability.error(CounterUnavailableReason.PROVIDER_ERROR);
         }
+    }
+
+    private CounterAvailability fetchCount() {
+        RestClient.RequestHeadersSpec<?> request = restClient.get().uri("/api/v1/announcements/count");
+        String token = bearerToken();
+        if (token != null) {
+            request = request.header("Authorization", token);
+        }
+        Map<?, ?> body = request.retrieve().body(Map.class);
+        Object count = body == null ? null : body.get("count");
+        if (!(count instanceof Number number)) {
+            return CounterAvailability.error(CounterUnavailableReason.PROVIDER_ERROR);
+        }
+        return CounterAvailability.available(number.longValue());
+    }
+
+    private static CounterAvailability clientError(HttpClientErrorException exception) {
+        int status = exception.getStatusCode().value();
+        if (status == 401 || status == 403) {
+            return CounterAvailability.unavailable(CounterUnavailableReason.FORBIDDEN);
+        }
+        return CounterAvailability.error(CounterUnavailableReason.PROVIDER_ERROR);
     }
 
     private String bearerToken() {

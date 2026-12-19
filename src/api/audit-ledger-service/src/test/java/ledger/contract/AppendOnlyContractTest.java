@@ -32,7 +32,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * <p>Create path accepts one event and returns 201.
  * Update and delete paths stay absent: each PUT, PATCH, and DELETE
  * to the ledger returns 405 or a defined denial with zero side effects.
- * Uses its own MySQL container with Flyway migrations, and a church-7
+ * Uses its own MySQL container with the Liquibase changelog, and a church-7
  * caller per request, so the test proves route shape, not the mTLS
  * layer (covered by T025).</p>
  */
@@ -178,8 +178,8 @@ class AppendOnlyContractTest {
     }
 
     private TestingAuthenticationToken caller() {
-        TestingAuthenticationToken token =
-                new TestingAuthenticationToken("contract-test", null, "ROLE_CHURCH_7");
+        TestingAuthenticationToken token = new TestingAuthenticationToken(
+                "contract-test", null, "ROLE_CHURCH_7", "AUDIT:READ");
         token.setAuthenticated(true);
         return token;
     }

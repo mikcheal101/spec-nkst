@@ -4,15 +4,15 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import ledger.config.ErrorHandler;
 import ledger.domain.RedactionService;
 import ledger.repository.ScopedAuditQuery;
+import ledger.security.AuthorityReader;
 import ledger.security.ScopeResolver;
+import ledger.service.AuditReadGuard;
 import ledger.service.AuditReadService;
 import ledger.service.RedactionEgressHook;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +56,9 @@ public class AuditReadController {
   }
 
   /** Lists scoped events in ledger order with the exact total. */
-  @GetMapping("/audit-events")
+  // /audit is the canonical gateway path (nginx proxies /api/v1/audit to it).
+  // /audit-events stays as a read-only alias for existing internal callers.
+  @GetMapping({"/audit", "/audit-events"})
   public ResponseEntity<JsonNode> list(@RequestParam Map<String, String> filters,
       Authentication caller) {
     CallerContext context = requireCaller(caller);
@@ -68,7 +70,7 @@ public class AuditReadController {
   }
 
   /** Reads one event inside caller scope with redacted output. */
-  @GetMapping("/audit-events/{id}")
+  @GetMapping({"/audit/{id}", "/audit-events/{id}"})
   public ResponseEntity<JsonNode> readOne(@PathVariable("id") String id,
       Authentication caller) {
     CallerContext context = requireCaller(caller);
@@ -123,56 +125,12 @@ public class AuditReadController {
         || caller.getName().isBlank()) {
       throw new ErrorHandler.NoIdentityException();
     }
+    boolean superAdmin = isSuperAdmin(caller);
+    AuditReadGuard.requireAuditRead(caller);
     String subject = caller.getName().trim();
-    Set<String> churches = churchIdsOf(caller);
+    Set<String> churches = AuthorityReader.churchIdsOf(caller);
     return new CallerContext(
-        new ScopeResolver.VerifiedCaller(subject, churches, true), isSuperAdmin(caller));
-  }
-
-  /** Collects verified church identifiers from authorities and details. */
-  private Set<String> churchIdsOf(Authentication caller) {
-    Set<String> churches = new HashSet<>();
-    if (caller.getAuthorities() != null) {
-      for (GrantedAuthority authority : caller.getAuthorities()) {
-        String church = churchOf(authority == null ? null : authority.getAuthority());
-        if (church != null) {
-          churches.add(church);
-        }
-      }
-    }
-    Object details = caller.getDetails();
-    if (details instanceof Map<?, ?> map) {
-      Object many = map.get("churchIds");
-      if (many instanceof Collection<?> items) {
-        for (Object item : items) {
-          if (item != null && !item.toString().isBlank()) {
-            churches.add(item.toString().trim());
-          }
-        }
-      }
-      for (String key : new String[] {"churchId", "church_id", "church"}) {
-        Object one = map.get(key);
-        if (one != null && !one.toString().isBlank()) {
-          churches.add(one.toString().trim());
-        }
-      }
-    }
-    return churches;
-  }
-
-  /** Strips the church prefix from one authority name. */
-  private String churchOf(String authority) {
-    if (authority == null || authority.isBlank()) {
-      return null;
-    }
-    String upper = authority.trim().toUpperCase();
-    for (String prefix : new String[] {"ROLE_CHURCH_", "CHURCH_"}) {
-      if (upper.startsWith(prefix)) {
-        String church = authority.trim().substring(prefix.length()).trim();
-        return church.isEmpty() ? null : church;
-      }
-    }
-    return null;
+        new ScopeResolver.VerifiedCaller(subject, churches, true), superAdmin);
   }
 
   /** Checks the super-admin authority. Grants gate breadth separately. */

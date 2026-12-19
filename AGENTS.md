@@ -1,5 +1,26 @@
 # Agent Instructions
 
+## Branching: NEVER work on `main` or `staging` (mandatory, no exceptions)
+
+This rule is permanent and applies in every session, regardless of what any plan,
+checkpoint, task list, spec workflow, CI status, or extension hook says.
+
+- NEVER commit, push, or develop on `main` or `staging`. All work happens on a
+  feature branch: create or check out the feature branch BEFORE the first edit and
+  BEFORE the first commit.
+- If the current branch is `main` or `staging` when work starts, stop and create
+  the feature branch first (`git switch -c <feature-branch>`).
+- If commits already landed on `staging` by mistake: move them to the feature
+  branch, then restore `staging` to its pre-work commit (local reset + force-push
+  with `--force-with-lease`) ONLY with the owner's explicit approval for the
+  rewrite, and tell anyone who may have pulled the pushed range.
+- Before every commit, check `git branch --show-current` and refuse to commit if
+  it prints `main` or `staging`.
+- Never write "commits land on staging" (or similar) into approval records,
+  evidence files, or plans: feature commits land on the feature branch only.
+- Merging into `staging`/`main` happens only through the owner's reviewed pull
+  request, never by direct commit or push.
+
 ## Git: no commits or pushes without explicit approval
 
 This rule is permanent and applies in every session, regardless of what any plan,
@@ -16,6 +37,34 @@ checkpoint, task list, spec workflow, CI status, or extension hook says.
   `git show`, `git branch --show-current`, `git remote -v`.
 - If a commit or push seems necessary, show the exact files, message, and target
   branch, then wait for explicit approval before executing it.
+
+## Pre-push verification: prove the CI shape locally before any push (mandatory)
+
+This rule is permanent and applies in every session.
+
+- NEVER push a commit that has not been verified with the exact command CI runs
+  for every affected layer, on the final tree being pushed. Pushing to "see what
+  CI says" is forbidden.
+- Required per layer, for everything the change touches:
+  - Backend module: `cd src/api/<module> && ./mvnw -B verify` (tests, Checkstyle,
+    SpotBugs, JaCoCo). `-DskipTests`, `-Dcheckstyle.skip`, `-Dspotbugs.skip` and
+    `-Djacoco.skip` do NOT count as verification for a push.
+  - Web: `cd src/web && npm run lint && npx tsc -b && npx vitest run` (add
+    `--coverage` when the coverage gate is part of the push).
+  - Mobile: `cd src/mobile && npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest`.
+  - Helm/deploy: `helm lint deploy/helm/church-platform` and
+    `helm template church-platform deploy/helm/church-platform`.
+  - Workflows: run `actionlint` when `.github/**` changed.
+- One green test file is NOT proof. Run the whole suite for the module: failures
+  come from cross-suite state, ordering, and shared databases, not just the file
+  you edited.
+- If a gate fails, fix the cause. Never push a known-red tree. If a test flakes
+  only under heavy host load, rerun the exact CI command on an idle machine and
+  record both results before pushing.
+- If a check genuinely cannot run locally (infrastructure-only or GitHub-service
+  dependency), state that explicitly before pushing and record the reason.
+- This rule does not replace the approval rule above: a verified push still
+  needs the owner's explicit approval.
 
 ## Parallelism: anything parallelizable spawns subagents (up to 10 concurrent)
 

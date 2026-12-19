@@ -26,7 +26,12 @@ public class ScopeService {
     }
 
     public boolean isSuperAdmin(Authentication auth) {
-        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
+        if (auth == null) {
+            return false;
+        }
+        // One predicate across the module: a member-shaped principal is never a
+        // platform super admin, even when it also carries the super-admin grant.
+        return PrincipalAuthorities.isSuperAdmin(PrincipalAuthorities.canonicalAuthorities(auth));
     }
 
     /**

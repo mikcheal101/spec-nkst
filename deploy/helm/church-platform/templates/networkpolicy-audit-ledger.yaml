@@ -1,0 +1,117 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: audit-ledger
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # The ledger read API is service-to-service only and is no longer routed
+    # through the web portal gateway, so the web tier has no ingress path here.
+    # Only the ingress/gateway path (when enabled) may reach the ledger
+    # directly; no monitoring scraper or other workload may open a connection.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auditLedger.port }}
+{{- if .Values.ingress.gateway.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.gateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.gateway.podLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auditLedger.port }}
+{{- end }}
+  egress:
+{{- if and .Values.mesh.enabled (eq .Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
+    # Name resolution only; no other egress shares the DNS rule.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Audit database: the ledger's only data-store path.
+    - to:
+      {{- if .Values.networkPolicy.auditDbNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.auditDbNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.auditDbPodLabels | nindent 14 }}
+      {{- else }}
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.auditDbPodLabels | nindent 14 }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.auditDb.port }}
+    # Kafka: replay signal only. Ledger truth stays in MySQL.
+    - to:
+      {{- if .Values.networkPolicy.kafkaNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.kafkaNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.kafkaPodLabels | nindent 14 }}
+      {{- else }}
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.kafkaPodLabels | nindent 14 }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.kafkaPort }}
+{{- if .Values.auditDb.migration.enabled }}
+    # Kubernetes API: the wait-for-migration init container reads this
+    # release's migration Job status. The API server is not a pod, so it can
+    # only be scoped by CIDR; narrow networkPolicy.apiServer.cidr to the
+    # cluster's API server range whenever it is known.
+    - to:
+        - ipBlock:
+            cidr: {{ required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServer.port }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx"
+  ],
+  "project": [
+    "**/*.{js,jsx,ts,tsx,mjs,cjs,css}"
+  ],
+  "ignore": [
+    "dist/**",
+    "coverage/**",
+    "coverage-json/**",
+    "playwright-report/**",
+    "test-results/**",
+    "src/coverage/**",
+    "e2e/**",
+    "tests/**"
+  ]
+}

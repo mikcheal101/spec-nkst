@@ -7,7 +7,6 @@ import com.mikkytrionze.churchmanagement.member.domain.repository.MemberReposito
 import com.mikkytrionze.churchmanagement.shared.audit.AuditLogEntity;
 import com.mikkytrionze.churchmanagement.shared.audit.AuditLogRepository;
 import com.mikkytrionze.churchmanagement.shared.audit.MemberTierAuditPayload;
-import com.mikkytrionze.churchmanagement.shared.exception.TierDenialProblem;
 import com.mikkytrionze.churchmanagement.shared.security.TierScopeResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

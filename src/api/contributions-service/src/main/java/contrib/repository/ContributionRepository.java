@@ -35,14 +35,16 @@ public interface ContributionRepository extends Repository<Contribution, Long> {
   Optional<Contribution> findByChurchIdAndId(Long churchId, Long id);
 
   /**
-   * Find one contribution by per-church idempotency key.
-   * The same key in another church starts a separate submission.
-   * Cross-church access returns empty.
+   * Find one contribution by member-scoped idempotency key.
+   * The same key for another member or church starts a separate submission.
+   * Cross-member and cross-church access return empty.
    * @param churchId the owning church identifier, never null
-   * @param idempotencyKey the per-church submission key, never null
-   * @return the contribution only when the church scope matches
+   * @param memberId the giving member identifier, never null
+   * @param idempotencyKey the per-member submission key, never null
+   * @return the contribution only when church and member scope match
    */
-  Optional<Contribution> findByChurchIdAndIdempotencyKey(Long churchId, String idempotencyKey);
+  Optional<Contribution> findByChurchIdAndMemberIdAndIdempotencyKey(
+      Long churchId, Long memberId, String idempotencyKey);
 
   /**
    * Find one contribution by per-church gateway reference.

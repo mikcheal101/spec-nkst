@@ -113,6 +113,54 @@ Fully qualified in-cluster service names.
 {{- end }}
 
 {{/*
+Audit database address. Empty auditDb.host renders the in-namespace service
+name. Shared by the runtime ConfigMap and the migration Job so the two can
+never target different endpoints.
+*/}}
+{{- define "church-platform.auditDbHost" -}}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- default (printf "audit-db.%s.svc.cluster.local" $ns) .Values.auditDb.host -}}
+{{- end }}
+
+{{/*
+JDBC TLS parameters for the MySQL-compatible databases. Encrypted transport is
+mandatory when required: reject plaintext at the connector as well as at the
+server. Public-key retrieval is only needed for the unencrypted local path.
+*/}}
+{{- define "church-platform.mysqlSslParams" -}}
+{{- $sslMode := .Values.mysql.tls.sslMode | default "DISABLED" -}}
+{{- ternary (printf "sslMode=%s&requireSSL=true&allowPublicKeyRetrieval=false&enabledTLSProtocols=TLSv1.2,TLSv1.3" $sslMode) "useSSL=false&allowPublicKeyRetrieval=true" .Values.mysql.tls.required -}}
+{{- end }}
+
+{{/*
+Audit ledger JDBC URL. One definition for the runtime ConfigMap and the
+migration Job: endpoint, port, database, and TLS parameters cannot drift.
+*/}}
+{{- define "church-platform.auditDbUrl" -}}
+{{- printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" (include "church-platform.auditDbHost" .) .Values.auditDb.port .Values.auditDb.database (include "church-platform.mysqlSslParams" .) -}}
+{{- end }}
+
+{{/*
+Revision-scoped audit-ledger migration Job name. The ledger rollout gate
+reads this exact Job's status through the Kubernetes API, and the Role that
+authorizes the read is scoped to the same name, so the three references are
+rendered from this one helper and can never drift.
+*/}}
+{{- define "church-platform.auditMigrationJobName" -}}
+{{- $base := include "church-platform.fullname" . | trunc 34 | trimSuffix "-" -}}
+{{- printf "%s-audit-ledger-migration-%d" $base (int .Release.Revision) -}}
+{{- end }}
+
+{{/*
+Identity of the audit-ledger gate in the external audit database. The run
+record is keyed by this value, so two releases sharing one database can never
+satisfy each other's rollout gate.
+*/}}
+{{- define "church-platform.auditGateReleaseKey" -}}
+{{- printf "%s/%s" (include "church-platform.namespace" .) .Release.Name -}}
+{{- end }}
+
+{{/*
 Secret name helpers.
 */}}
 {{- define "church-platform.dbSecretName" -}}
@@ -271,7 +319,7 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- fail "production requires observability.alerts.certificateExpiryDays >= 14" }}
 {{- end }}
 {{- $missing := list }}
-{{- range $name := list "web" "apiService" "auth" }}
+{{- range $name := list "web" "apiService" "auth" "auditLedger" }}
 {{- $img := index $.Values.images $name }}
 {{- if or (not $img.digest) (not (regexMatch "^sha256:[a-f0-9]{64}$" $img.digest)) }}
 {{- $missing = append $missing $name }}

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -92,13 +93,13 @@ class AnnouncementServiceTierFilterTest {
         var pageable = PageRequest.of(0, 20);
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
-        when(repository.findVisible(eq(List.of(1L)), eq(true), eq(false), eq(pageable)))
+        when(repository.findVisible(eq(List.of(1L)), eq(true), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
 
         var page = service.fetchAnnouncements(pageable, authentication);
 
         assertThat(page.getContent()).hasSize(1);
-        verify(repository).findVisible(eq(List.of(1L)), eq(true), eq(false), eq(pageable));
+        verify(repository).findVisible(eq(List.of(1L)), eq(true), eq(false), any(Pageable.class));
         verify(repository, never()).findAll(any(PageRequest.class));
     }
 

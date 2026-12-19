@@ -89,18 +89,8 @@ public class InternalCredentialController {
         boolean hasIssuedCredential = existing.getPassword() != null && !existing.getPassword().isBlank()
                 && existing.getPasswordIssuedAt() != null;
 
-        // A credential-less placeholder that belongs to a different member must not be rebound
-        // silently either; only the same member may resume an interrupted provisioning.
-        if (existing.getProvisionedMemberId() != null
-                && !existing.getProvisionedMemberId().equals(request.memberId())
-                && !alreadyLinkedToThisMember) {
-            throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRES_VERIFICATION",
-                    "An account already exists for this username and requires ownership verification");
-        }
-
-        if (hasIssuedCredential && !provisionedForThisMember && !alreadyLinkedToThisMember) {
-            // Never silently attach an existing account (notably an account-only super admin)
-            // to a new member by phone/email. Ownership must be verified out of band.
+        if (requiresOwnershipVerification(existing, request.memberId(), provisionedForThisMember,
+                alreadyLinkedToThisMember, hasIssuedCredential)) {
             throw new ApiException(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRES_VERIFICATION",
                     "An account already exists for this username and requires ownership verification");
         }
@@ -144,8 +134,21 @@ public class InternalCredentialController {
                 result.linked(), result.replayed()));
     }
 
-    private Set<Role> resolveRoles(java.util.List<String> roleNames) {
-        if (roleNames == null || roleNames.isEmpty()) {
+    // A credential-less placeholder for another member must not be rebound silently;
+    // only the same member may resume interrupted provisioning. An issued credential is
+    // never attached to a new member without out-of-band ownership verification.
+    private static boolean requiresOwnershipVerification(User existing, Long memberId,
+            boolean provisionedForThisMember, boolean alreadyLinkedToThisMember,
+            boolean hasIssuedCredential) {
+        if (hasIssuedCredential && !provisionedForThisMember && !alreadyLinkedToThisMember) {
+            return true;
+        }
+        return existing.getProvisionedMemberId() != null
+                && !existing.getProvisionedMemberId().equals(memberId)
+                && !alreadyLinkedToThisMember;
+    }
+
+    private Set<Role> resolveRoles(java.util.List<String> roleNames) {        if (roleNames == null || roleNames.isEmpty()) {
             return Set.of();
         }
         return roleNames.stream().map(name -> {

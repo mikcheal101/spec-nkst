@@ -30,6 +30,7 @@ import {
   PagingNextIcon,
   PagingLastIcon,
 } from '../components/icons'
+import { ClearAction } from '../components/ui/ClearAction'
 
 const FOCUSABLE_SELECTOR = 'input:not([disabled]), button:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -412,10 +413,11 @@ export default function Churches() {
             onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
           />
           {query && (
-            <button aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0 search-clear"onClick={() => handleSearch('')}
-            >
-              <XIcon size={13} />
-            </button>
+            <ClearAction
+              onClear={() => handleSearch('')}
+              label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 search-clear"
+            />
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1 ml-auto min-w-0 max-w-full">

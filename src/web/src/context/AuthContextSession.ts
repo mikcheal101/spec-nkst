@@ -69,7 +69,7 @@ export function parseToken(token: string): User | null {
   }
 }
 
-export function readUser(): User | null {
+function readUser(): User | null {
   const token = localStorage.getItem('accessToken')
   return token ? parseToken(token) : null
 }

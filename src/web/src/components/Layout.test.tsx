@@ -81,6 +81,14 @@ describe('Layout', () => {
     expect(screen.queryByText('nav.settings')).not.toBeInTheDocument()
   })
 
+  it('shows settings nav to an audit-only principal, matching the route', () => {
+    const saved = { ...mockAuthData.user }
+    mockAuthData.user = { ...saved, permissions: ['AUDIT:READ'] }
+    renderLayout()
+    expect(screen.getAllByText('nav.settings').length).toBeGreaterThanOrEqual(1)
+    mockAuthData.user = saved
+  })
+
   it('shows no admins nav even when any governance permission is granted', () => {
     const saved = { ...mockAuthData.user }
     mockAuthData.user = { ...saved, permissions: ['CHURCH:UPDATE'] }
@@ -201,11 +209,7 @@ describe('Layout', () => {
   })
 
   it('renders active NavLink when route matches', () => {
-    render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <Layout>Child content</Layout>
-      </MemoryRouter>
-    )
+    render(<MemoryRouter initialEntries={['/dashboard']}><Layout>Child content</Layout></MemoryRouter>)
     const dashLinks = screen.getAllByText('nav.dashboard')
     const activeLink = dashLinks.find((el) => el.closest('a')?.classList.contains('active'))
     expect(activeLink).toBeTruthy()

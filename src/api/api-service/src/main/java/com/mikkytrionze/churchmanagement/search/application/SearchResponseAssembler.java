@@ -49,48 +49,53 @@ public class SearchResponseAssembler {
 
     private Map<Long, SearchResult> hydrate(SearchEntityType type, List<SearchResult> rawResults) {
         List<Long> ids = rawResults.stream().map(SearchResult::id).toList();
-        Map<Long, SearchResult> hydrated = new LinkedHashMap<>();
         if (ids.isEmpty()) {
-            return hydrated;
+            return new LinkedHashMap<>();
         }
-        if (type == SearchEntityType.CHURCH) {
-            for (Church church : churchRepository.findAllWithParentByIdIn(ids)) {
-                if (church.isDeleted()) {
-                    continue;
-                }
-                hydrated.put(church.getId(), new SearchResult(
-                        SearchEntityType.CHURCH,
-                        church.getId(),
-                        church.getName(),
-                        church.getAddress(),
-                        church.getParentChurch() == null ? null : "Sub-church of " + church.getParentChurch().getName(),
-                        "/churches/" + church.getId(),
-                        church.getChurchType() == null ? List.of() : List.of(church.getChurchType())));
-            }
-        } else {
-            List<Member> members = memberRepository.findAllWithChurchByIdIn(ids);
-            Map<Long, List<String>> rolesByMember = roleFacetResolver == null
-                    ? Map.of()
-                    : roleFacetResolver.resolveAll(members);
-            for (Member member : members) {
-                if (member.isDeleted()) {
-                    continue;
-                }
-                List<String> facets = rolesByMember.getOrDefault(member.getId(), legacyFacets(member));
-                String title = String.join(" ",
-                        member.getFirstName() == null ? "" : member.getFirstName(),
-                        member.getLastName() == null ? "" : member.getLastName()).trim();
-                hydrated.put(member.getId(), new SearchResult(
-                        SearchEntityType.MEMBER,
-                        member.getId(),
-                        title,
-                        member.getTel(),
-                        member.getChurch() == null ? null : member.getChurch().getName(),
-                        "/members/" + member.getId(),
-                        facets));
+        return type == SearchEntityType.CHURCH ? hydrateChurches(ids) : hydrateMembers(ids);
+    }
+
+    private Map<Long, SearchResult> hydrateChurches(List<Long> ids) {
+        Map<Long, SearchResult> hydrated = new LinkedHashMap<>();
+        for (Church church : churchRepository.findAllWithParentByIdIn(ids)) {
+            if (!church.isDeleted()) {
+                hydrated.put(church.getId(), churchResult(church));
             }
         }
         return hydrated;
+    }
+
+    private static SearchResult churchResult(Church church) {
+        String parent = church.getParentChurch() == null
+                ? null : "Sub-church of " + church.getParentChurch().getName();
+        List<String> facets = church.getChurchType() == null
+                ? List.of() : List.of(church.getChurchType());
+        return new SearchResult(SearchEntityType.CHURCH, church.getId(), church.getName(),
+                church.getAddress(), parent, "/churches/" + church.getId(), facets);
+    }
+
+    private Map<Long, SearchResult> hydrateMembers(List<Long> ids) {
+        Map<Long, SearchResult> hydrated = new LinkedHashMap<>();
+        List<Member> members = memberRepository.findAllWithChurchByIdIn(ids);
+        Map<Long, List<String>> rolesByMember = roleFacetResolver == null
+                ? Map.of()
+                : roleFacetResolver.resolveAll(members);
+        for (Member member : members) {
+            if (!member.isDeleted()) {
+                List<String> facets = rolesByMember.getOrDefault(member.getId(), legacyFacets(member));
+                hydrated.put(member.getId(), memberResult(member, facets));
+            }
+        }
+        return hydrated;
+    }
+
+    private static SearchResult memberResult(Member member, List<String> facets) {
+        String title = String.join(" ",
+                member.getFirstName() == null ? "" : member.getFirstName(),
+                member.getLastName() == null ? "" : member.getLastName()).trim();
+        String church = member.getChurch() == null ? null : member.getChurch().getName();
+        return new SearchResult(SearchEntityType.MEMBER, member.getId(), title,
+                member.getTel(), church, "/members/" + member.getId(), facets);
     }
 
     private List<String> legacyFacets(Member member) {

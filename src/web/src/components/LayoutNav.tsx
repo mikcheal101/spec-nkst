@@ -57,7 +57,7 @@ export interface NavItem {
   labelKey: string
   permission?: string | string[]
 }
-export const leadershipNavItems: NavItem[] = [
+const leadershipNavItems: NavItem[] = [
   { to: '/pastors', icon: 'cross', labelKey: 'nav.pastors', permission: 'can_read_pastor' },
   { to: '/elders', icon: 'user', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: 'handshake', labelKey: 'nav.deacons', permission: 'can_read_deacons' },
@@ -71,7 +71,8 @@ export const navItems: NavItem[] = [
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: 'megaphone', labelKey: 'nav.announcements', permission: 'can_read_announcements' },
   { to: '/notifications', icon: 'bell', labelKey: 'nav.notifications', permission: 'can_read_notification' },
-  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: 'can_read_settings' },
+  // Matches the /settings route (App.tsx): audit-only principals can open it.
+  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: ['can_read_settings', 'AUDIT:READ'] },
 ]
 // Phone bottom bar shows this many primary destinations.
 export const BOTTOM_BAR_PRIMARY_COUNT = 4

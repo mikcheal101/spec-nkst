@@ -3,6 +3,8 @@ package com.mikkytrionze.churchmanagement.contract;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -46,6 +48,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -108,6 +111,7 @@ class MemberProfileContractTest {
     @Autowired MemberProfileRepository memberProfileRepository;
     @Autowired MediaAssetRepository mediaAssetRepository;
     @Autowired MemberVerificationStatusRepository verificationStatusRepository;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     /**
      * T044 fixture seeding (setup only, zero assertion changes). The T042
@@ -124,11 +128,7 @@ class MemberProfileContractTest {
      */
     @BeforeEach
     void setUp(TestInfo info) throws Exception {
-        memberProfileRepository.deleteAll();
-        mediaAssetRepository.deleteAll();
-        verificationStatusRepository.deleteAll();
-        memberRepository.deleteAll();
-        churchRepository.deleteAll();
+        wipeChurchGraph();
 
         Church churchA = churchRepository.save(Church.builder()
                 .name("Contract Church A").address("1 Contract Way").status("ACTIVE")
@@ -177,6 +177,78 @@ class MemberProfileContractTest {
     }
 
     /**
+     * Every cached Spring context in this JVM shares the same H2 database, and
+     * several non-transactional suites commit rows that reference churches. The
+     * churches table self-references through {@code churches.church_id} (the
+     * parent FK), so a committed parent/child pair survives child-table cleanup
+     * and blocks {@code churchRepository.deleteAll()}. Null the parent links
+     * first, clear the direct church children bottom-up, then the JPA-owned
+     * member graph, and finally assert the graph is empty so a future leak
+     * fails loudly instead of surfacing as a mysterious 401 downstream.
+     */
+    private void wipeChurchGraph() {
+        clearChurchDependents();
+        memberProfileRepository.deleteAll();
+        mediaAssetRepository.deleteAll();
+        verificationStatusRepository.deleteAll();
+        memberRepository.deleteAll();
+        churchRepository.deleteAll();
+        churchRepository.flush();
+        assertChurchGraphIsEmpty();
+    }
+
+    private void clearChurchDependents() {
+        // Break the churches self-reference before deleting any church row.
+        jdbcTemplate.update("update churches set church_id = null");
+        jdbcTemplate.update("delete from church_admin_outbox_events");
+        jdbcTemplate.update("delete from subchurch_admin_assignment_audit");
+        jdbcTemplate.update("delete from subchurch_admin_assignments");
+        jdbcTemplate.update("delete from user_church_scopes");
+        jdbcTemplate.update("delete from pastors");
+        jdbcTemplate.update("delete from elders");
+        jdbcTemplate.update("delete from deacons");
+    }
+
+    private void assertChurchGraphIsEmpty() {
+        for (String table : CHURCH_GRAPH_TABLES) {
+            Integer remaining = jdbcTemplate.queryForObject(
+                    "select count(*) from " + table, Integer.class);
+            assertEquals(0, remaining == null ? -1 : remaining,
+                    table + " must be empty after the fixture wipe");
+        }
+    }
+
+    /** Church graph wiped by {@link #wipeChurchGraph()}, including the self-referencing root. */
+    private static final List<String> CHURCH_GRAPH_TABLES = List.of(
+            "churches", "members", "member_profiles", "member_media_assets",
+            "member_verification_status", "church_admin_outbox_events",
+            "subchurch_admin_assignment_audit", "subchurch_admin_assignments",
+            "user_church_scopes", "pastors", "elders", "deacons");
+
+    /**
+     * Regression: a committed parent/child church pair (another suite's
+     * leftover) must not break the wipe. Runs without a test transaction so
+     * the pair is really committed before the wipe, exactly like the shared-DB
+     * leftovers the cleanup exists for.
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void wipeClearsACommittedParentChildChurchPair() {
+        Church parent = churchRepository.saveAndFlush(Church.builder()
+                .name("Committed Parent " + UUID.randomUUID())
+                .address("1 Parent Way").status("ACTIVE").churchType("PARENT").build());
+        Church child = churchRepository.saveAndFlush(Church.builder()
+                .name("Committed Child " + UUID.randomUUID())
+                .address("2 Child Way").status("ACTIVE").churchType("SUB")
+                .parentChurch(parent).build());
+
+        wipeChurchGraph();
+
+        assertFalse(churchRepository.existsById(parent.getId()));
+        assertFalse(churchRepository.existsById(child.getId()));
+    }
+
+    /**
      * Obtains the numeric {@code photoId} for submit bodies through the real P3
      * flow (multipart upload as the default member). A fresh idempotency key per
      * test keeps the controller ledger free of cross-test replay hits.
@@ -187,12 +259,23 @@ class MemberProfileContractTest {
                         .param("consent", "true")
                         .param("idempotencyKey", "photo-setup-" + UUID.randomUUID())
                         .header("Authorization", memberBearer()))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.photoId").exists())
                 .andReturn();
-        Number photoId = com.jayway.jsonpath.JsonPath.read(
-                result.getResponse().getContentAsString(), "$.photoId");
-        return photoId.longValue();
+        var response = result.getResponse();
+        String body = response.getContentAsString();
+        if (response.getStatus() != 201) {
+            throw new AssertionError("Photo setup upload failed: status="
+                    + response.getStatus()
+                    + ", contentType=" + response.getContentType()
+                    + ", wwwAuthenticate=" + response.getHeader("WWW-Authenticate")
+                    + ", body=" + (body.length() > 500 ? body.substring(0, 500) : body));
+        }
+        try {
+            Number photoId = com.jayway.jsonpath.JsonPath.read(body, "$.photoId");
+            return photoId.longValue();
+        } catch (RuntimeException malformed) {
+            throw new AssertionError("Photo setup upload response has no numeric photoId: body="
+                    + body, malformed);
+        }
     }
     @MockitoBean MemberService memberService;
     @MockitoBean ChurchService churchService;

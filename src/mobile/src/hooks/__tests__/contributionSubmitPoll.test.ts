@@ -4,9 +4,9 @@
  * these pin the extraction. Runner: Jest. Strict TS: no `any`.
  */
 
-import type { PostOutcome } from '../contributionSubmitApi';
-import type { ContributionRequest, ContributionSubmitInput } from '../contributionSubmitState';
-import { openedReceiptOf, pollReceipt, submitInputError } from '../contributionSubmitPoll';
+import type { PostOutcome } from '../../features/contributions/api/contributionSubmitApi';
+import type { ContributionRequest, ContributionSubmitInput } from '../../features/contributions/api/contributionSubmitState';
+import { openedReceiptOf, pollReceipt, submitInputError } from '../../features/contributions/hooks/contributionSubmitPoll';
 
 const INPUT: ContributionSubmitInput = { categoryId: 'cat-1', amountMinor: 500, currency: 'NGN' };
 
@@ -82,7 +82,9 @@ describe('pollReceipt', () => {
     const outcome = await pollReceipt(requestOf([new Error('down')]), 'c-1', 2, 1, () => false, jest.fn());
     expect(outcome).toEqual({ kind: 'timeout', offline: true });
   });
+});
 
+describe('pollReceipt: terminal and cancel', () => {
   it('maps terminal payment statuses to their message', async () => {
     const outcome = await pollReceipt(
       requestOf([{ ...settled(), status: 'failed' }]),

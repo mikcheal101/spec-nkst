@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import contrib.config.ErrorHandler;
 import contrib.controller.CallerBinding;
+import contrib.domain.ContributionChannel;
 import contrib.security.ScopeResolver;
 import java.security.Principal;
 import java.util.Arrays;
@@ -245,6 +246,20 @@ class CallerBindingTest {
     assertNull(CallerBinding.asString(null));
     assertEquals("x", CallerBinding.asString("x"));
     assertEquals("5", CallerBinding.asString(5));
+  }
+
+  @Test
+  void asChannel_parsesKnownChannelsOrDefaults() {
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, CallerBinding.asChannel(null));
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, CallerBinding.asChannel("  "));
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT,
+        CallerBinding.asChannel("paystack_checkout"));
+    assertEquals(ContributionChannel.DEDICATED_VIRTUAL_ACCOUNT,
+        CallerBinding.asChannel(" dedicated_virtual_account "));
+    ErrorHandler.ValidationFailedException bad = assertThrows(
+        ErrorHandler.ValidationFailedException.class,
+        () -> CallerBinding.asChannel("cash"));
+    assertEquals("channel", bad.fieldName());
   }
 
   @Test

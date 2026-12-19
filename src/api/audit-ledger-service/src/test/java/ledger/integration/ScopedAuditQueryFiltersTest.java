@@ -15,7 +15,6 @@ import ledger.domain.AuditEvent;
 import ledger.config.ErrorHandler;
 import ledger.repository.ScopedAuditQuery;
 import ledger.security.ScopeResolver;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,11 +56,8 @@ class ScopedAuditQueryFiltersTest {
 
   @BeforeAll
   static void migrate() throws Exception {
-    Flyway.configure()
-        .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(),
+        MYSQL.getPassword());
     SimpleDriverDataSource dataSource = new SimpleDriverDataSource();
     dataSource.setDriverClass(com.mysql.cj.jdbc.Driver.class);
     dataSource.setUrl(MYSQL.getJdbcUrl());

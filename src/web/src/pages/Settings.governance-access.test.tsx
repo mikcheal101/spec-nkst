@@ -10,7 +10,7 @@ vi.mock('react-router-dom', async () => {
 })
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../shared/utils/swal', () => ({ showSuccessToast: vi.fn(), showErrorToast: vi.fn(), showConfirm: vi.fn().mockResolvedValue(true) }))
-vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { list: vi.fn().mockResolvedValue({ data: [] }) } } })
+vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { listEvents: vi.fn().mockResolvedValue({ data: [] }) } } })
 
 const mockAuthUser: any = { username: 'limited', permissions: [], churchId: '1', roles: ['CHURCH_ADMIN'] }
 vi.mock('../context/AuthContext', () => ({
@@ -30,16 +30,17 @@ vi.mock('../hooks/useConfig', () => ({ useConfig: () => ({ data: {}, isLoading: 
 import Settings from './Settings'
 
 describe('Settings governance authorization', () => {
-  it('hides audit/config tabs and shows role-access denial when unauthorized', () => {
+  it('hides every tab and panel when unauthorized', () => {
     mockAuthUser.permissions = []
     render(<Settings />)
     expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument()
     expect(screen.queryByText('settings.configuration')).not.toBeInTheDocument()
-    expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(screen.queryByText("You don't have permission to view roles.")).not.toBeInTheDocument()
   })
 
-  it('shows audit tab for authorized governance user', async () => {
-    mockAuthUser.permissions = ['SETTINGS:READ', 'AUDIT:READ']
+  it('shows audit tab for an AUDIT:READ holder without settings roles', async () => {
+    mockAuthUser.permissions = ['AUDIT:READ']
     render(<Settings />)
     expect(screen.getByText('Audit Logs')).toBeInTheDocument()
   })

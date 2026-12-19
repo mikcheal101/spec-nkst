@@ -41,8 +41,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -138,7 +137,16 @@ describe('Phase 13 shell convergence (T162, T166)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('onboarding-route')).toBeTruthy();
     });
-    expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    });
+  });
+});
+
+describe('Phase 13 post-rotation with PROFILE missing (T162)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
   });
 
   it('T162: post-rotation success with PROFILE missing navigates to onboarding', async () => {
@@ -162,7 +170,16 @@ describe('Phase 13 shell convergence (T162, T166)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('onboarding-route')).toBeTruthy();
     });
-    expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    });
+  });
+});
+
+describe('Phase 13 post-rotation without PROFILE missing (T162)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
   });
 
   it('T162: post-rotation success without PROFILE missing navigates to the status route', async () => {
@@ -188,6 +205,13 @@ describe('Phase 13 shell convergence (T162, T166)', () => {
     });
     expect(screen.queryByTestId('onboarding-route')).toBeNull();
   });
+});
+
+describe('Phase 13 resubmit route (T166)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
+  });
 
   it('T166: resubmit on rejected navigates into onboarding', async () => {
     render(
@@ -202,6 +226,8 @@ describe('Phase 13 shell convergence (T162, T166)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('onboarding-route')).toBeTruthy();
     });
-    expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-form')).toBeTruthy();
+    });
   });
 });

@@ -48,6 +48,23 @@ public class PasswordPolicyService {
         String candidate = newPassword == null ? "" : newPassword;
         String normalized = candidate.toLowerCase(Locale.ROOT);
 
+        addCompositionViolations(violations, candidate);
+        if (COMMON_PASSWORDS.contains(normalized)) {
+            violations.add("COMMON_PASSWORD");
+        }
+        if (currentPassword != null && !currentPassword.isEmpty() && candidate.equals(currentPassword)) {
+            violations.add("SAME_AS_CURRENT");
+        }
+        if (containsIdentity(candidate, identity)) {
+            violations.add("CONTAINS_IDENTITY");
+        }
+        if (confirmation != null && !confirmation.equals(candidate)) {
+            violations.add("MISMATCH");
+        }
+        return Collections.unmodifiableList(violations);
+    }
+
+    private static void addCompositionViolations(List<String> violations, String candidate) {
         if (candidate.codePointCount(0, candidate.length()) < MIN_LENGTH) {
             violations.add("TOO_SHORT");
         }
@@ -63,19 +80,6 @@ public class PasswordPolicyService {
         if (candidate.codePoints().noneMatch(cp -> SYMBOLS.indexOf(cp) >= 0)) {
             violations.add("MISSING_SYMBOL");
         }
-        if (COMMON_PASSWORDS.contains(normalized)) {
-            violations.add("COMMON_PASSWORD");
-        }
-        if (currentPassword != null && !currentPassword.isEmpty() && candidate.equals(currentPassword)) {
-            violations.add("SAME_AS_CURRENT");
-        }
-        if (containsIdentity(candidate, identity)) {
-            violations.add("CONTAINS_IDENTITY");
-        }
-        if (confirmation != null && !confirmation.equals(candidate)) {
-            violations.add("MISMATCH");
-        }
-        return Collections.unmodifiableList(violations);
     }
 
     public String generateTemporaryPassword(PasswordIdentity identity) {

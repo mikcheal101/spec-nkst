@@ -130,8 +130,8 @@ export function canViewAnnouncement(
   return announcement.eligibleStandard === true;
 }
 
-/** Sermons open only for eligible Standard Members and Communicants. */
-export function canOpenSermons(
+/** Contributions open for eligible Standard Members and Communicants. */
+export function canOpenContributions(
   principal: TierPrincipal | null | undefined,
   resource: TierResourceScope | null | undefined,
   eligibleStandard: boolean,
@@ -140,15 +140,6 @@ export function canOpenSermons(
   const tier = effectiveTier(principal);
   if (tier === 'VERIFIED_COMMUNICANT') return true;
   return tier === 'STANDARD_MEMBER' && eligibleStandard;
-}
-
-/** Contributions mirror the sermon eligibility rule (privilege matrix). */
-export function canOpenContributions(
-  principal: TierPrincipal | null | undefined,
-  resource: TierResourceScope | null | undefined,
-  eligibleStandard: boolean,
-): boolean {
-  return canOpenSermons(principal, resource, eligibleStandard);
 }
 
 /** Communicant-only features open only for Verified Communicants. */

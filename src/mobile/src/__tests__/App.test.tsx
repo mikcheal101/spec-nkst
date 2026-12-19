@@ -104,7 +104,9 @@ describe('App shell session-expiry wiring (T105, FR-303)', () => {
     expect(screen.queryByTestId('nav-directory-restricted')).toBeNull();
     expect(screen.queryByTestId('nav-workflows-restricted')).toBeNull();
   });
+});
 
+describe('App shell non-expiry denial (T105)', () => {
   it('does not show the expiry branch for a non-expiry denial', async () => {
     const { fetcher } = stubFetcherFor({ status: 403, body: rotationRequiredEnvelope() });
     let shared: ApiClient | null = null;

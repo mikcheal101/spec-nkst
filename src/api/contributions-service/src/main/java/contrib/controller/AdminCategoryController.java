@@ -186,7 +186,7 @@ public class AdminCategoryController {
         body.currency(), body.active(), null, null);
   }
 
-  // Presents one category with canonical codes (custom-other, NGN/USD).
+  // Presents one category with canonical codes (custom-other, currency enum name).
   private static CategoryResponse present(ContributionCategory category) {
     String type = category.getType() == null ? null
         : category.getType().name().toLowerCase(Locale.ROOT).replace('_', '-');

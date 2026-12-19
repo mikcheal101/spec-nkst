@@ -3,6 +3,10 @@
 # stay blank here (allowed by NoCommittedSecretsTest for test resources).
 # Datasource truth comes from @ServiceConnection Testcontainers; SSL stays off.
 spring:
+  # The test-token seam is inert unless an explicit non-production profile is
+  # active; every Spring suite runs under the test profile.
+  profiles:
+    active: test
   datasource:
     password:
 # Contract-test token seam (T064). On here so Spring suites keep the

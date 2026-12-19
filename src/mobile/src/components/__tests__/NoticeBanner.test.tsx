@@ -33,7 +33,9 @@ describe('NoticeBanner (notifications surface)', () => {
     expect(flat.backgroundColor).toBe(colors.warningBg);
     expect(flat.borderColor).toBe(colors.warning);
   });
+});
 
+describe('NoticeBanner (dismiss and overrides)', () => {
   it('renders a dismiss control only when onDismiss is provided', () => {
     const onDismiss: jest.Mock = jest.fn();
     const { rerender } = render(<NoticeBanner variant="success" message="Done." />);

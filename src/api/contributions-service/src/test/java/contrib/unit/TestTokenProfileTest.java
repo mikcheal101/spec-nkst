@@ -2,6 +2,8 @@ package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.NestedExceptionUtils;
 
 // Profile gate for the contract-test token seam. Tokens resolve only when
 // contrib.auth.test-tokens-enabled is true; otherwise unknown tokens fail
@@ -22,7 +25,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class TestTokenProfileTest {
 
   private final ApplicationContextRunner runner = new ApplicationContextRunner()
-      .withConfiguration(AutoConfigurations.of(CallerBinding.TestTokens.class));
+      .withConfiguration(AutoConfigurations.of(CallerBinding.TestTokens.class,
+          CallerBinding.ProductionTokenGuard.class));
 
   @BeforeEach
   void gateOff() {
@@ -76,9 +80,38 @@ class TestTokenProfileTest {
   }
 
   @Test
-  void springPropertyTrue_enablesGate() {
+  void springPropertyTrueWithoutProfile_leavesGateOff() {
     runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .run(context -> assertFalse(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderTestProfile_enablesGate() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("test"))
         .run(context -> assertTrue(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderE2eProfile_enablesGate() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("e2e"))
+        .run(context -> assertTrue(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderUnrelatedProfile_leavesGateOff() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("staging"))
+        .run(context -> assertFalse(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderProdAndTestProfiles_failsStartup() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment()
+            .setActiveProfiles("test", "prod"))
+        .run(context -> assertNotNull(context.getStartupFailure()));
   }
 
   @Test
@@ -90,6 +123,35 @@ class TestTokenProfileTest {
   void springPropertyFalse_leavesGateOff() {
     runner.withPropertyValues("contrib.auth.test-tokens-enabled=false")
         .run(context -> assertFalse(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderProdProfile_failsStartup() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("prod"))
+        .run(context -> {
+          assertNotNull(context.getStartupFailure());
+          assertTrue(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure())
+              .getMessage().contains("forbidden"));
+          assertFalse(CallerBinding.isTestTokensEnabled());
+        });
+  }
+
+  @Test
+  void springPropertyTrueUnderProductionProfile_failsStartup() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("production"))
+        .run(context -> assertNotNull(context.getStartupFailure()));
+  }
+
+  @Test
+  void springPropertyFalseUnderProdProfile_staysClosed() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=false")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("prod"))
+        .run(context -> {
+          assertNull(context.getStartupFailure());
+          assertFalse(CallerBinding.isTestTokensEnabled());
+        });
   }
 
   @Test

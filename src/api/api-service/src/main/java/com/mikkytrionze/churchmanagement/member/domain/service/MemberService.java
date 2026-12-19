@@ -5,9 +5,6 @@ import com.mikkytrionze.role.application.dto.UserUpdatedEvent;
 import com.mikkytrionze.churchmanagement.member.api.request.UpdateMemberRequest;
 import com.mikkytrionze.churchmanagement.member.api.response.MemberResponse;
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
-import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;
-import jakarta.validation.Valid;
-import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 

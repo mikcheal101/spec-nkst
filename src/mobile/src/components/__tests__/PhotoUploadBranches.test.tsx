@@ -1,14 +1,15 @@
 /**
- * T081 slice B — PhotoUpload global-coverage slice (auth scope only).
+ * T081 slice B - PhotoUpload global-coverage slice, part 1 (auth scope only):
+ * pure helper branches plus the consent/disabled guards and gate forwarding.
  *
- * Covers the branches the focused suites miss on `PhotoUpload`: consent and
- * disabled guards, rotation redirect plus gate-denial forwarding through an
- * injected client, numeric ids with alternate preview keys, token-less and
- * non-record success bodies, unparseable idempotent replays, keystore-lock
- * tolerance, double-upload guard, late resume adoption without clobbering,
- * error clearing, and the `validatePhotoFile` / `describePhotoUploadError`
- * unit branches (both-slots type check, case normalization, size bounds,
- * non-envelope failures).
+ * Covers `validatePhotoFile` / `describePhotoUploadError` unit branches
+ * (both-slots type check, case normalization, size bounds, non-envelope
+ * failures), consent and disabled guards, rotation redirect, and gate-denial
+ * forwarding through an injected client.
+ *
+ * Success/replay bodies and resume adoption live in
+ * PhotoUploadBranchesReplay.test.tsx (028-platform-stabilization T009: split
+ * to keep every file under 300 lines and every function under 35).
  *
  * Runner: Jest plus React Native Testing Library. Strict TS.
  */
@@ -33,8 +34,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -73,7 +73,12 @@ function consentAndUpload(): void {
   fireEvent.press(screen.getByTestId('photo-upload-button'));
 }
 
-describe('validatePhotoFile branches', () => {
+function resetUploadMocks(): void {
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async () => undefined);
+}
+
+describe('validatePhotoFile branches: accepted files', () => {
   const base: PendingPhoto = { uri: 'file:///p.jpg', name: 'p.jpg', mimeType: 'image/jpeg', sizeBytes: 240000 };
 
   it('accepts upper-case mime and extension spellings', () => {
@@ -85,6 +90,10 @@ describe('validatePhotoFile branches', () => {
   it('accepts webp within bounds', () => {
     expect(validatePhotoFile({ ...base, name: 'p.webp', mimeType: 'image/webp' })).toBeNull();
   });
+});
+
+describe('validatePhotoFile branches: rejected files', () => {
+  const base: PendingPhoto = { uri: 'file:///p.jpg', name: 'p.jpg', mimeType: 'image/jpeg', sizeBytes: 240000 };
 
   it('rejects a dotless filename on the extension slot', () => {
     expect(
@@ -138,11 +147,8 @@ describe('describePhotoUploadError branches', () => {
   });
 });
 
-describe('PhotoUpload guards and gate forwarding', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async () => undefined);
-  });
+describe('PhotoUpload guards: consent and disabled', () => {
+  beforeEach(resetUploadMocks);
 
   it('rejects an upload without consent and without a network call', () => {
     const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve({} as unknown as T));
@@ -164,6 +170,10 @@ describe('PhotoUpload guards and gate forwarding', () => {
     expect(screen.queryByTestId('photo-preview')).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
+});
+
+describe('PhotoUpload guards: unchecked consent and error clearing', () => {
+  beforeEach(resetUploadMocks);
 
   it('stays blocked after consent is unchecked again', () => {
     const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve({} as unknown as T));
@@ -186,6 +196,10 @@ describe('PhotoUpload guards and gate forwarding', () => {
     expect(screen.queryByText(CONSENT_REQUIRED_MESSAGE)).toBeNull();
     expect(screen.getByTestId('photo-preview')).toBeTruthy();
   });
+});
+
+describe('PhotoUpload guards: client-side rotation redirect', () => {
+  beforeEach(resetUploadMocks);
 
   it('reports the client-side rotation redirect and forwards it to the prop', async () => {
     const onRotationRequired = jest.fn();
@@ -197,6 +211,10 @@ describe('PhotoUpload guards and gate forwarding', () => {
     });
     expect(onRotationRequired).toHaveBeenCalledWith(ROTATION_ROUTE);
   });
+});
+
+describe('PhotoUpload guards: authoritative gate forwarding', () => {
+  beforeEach(resetUploadMocks);
 
   it('forwards a 403 ROTATION_REQUIRED denial to the prop fail-closed', async () => {
     const onRotationRequired = jest.fn();
@@ -229,6 +247,10 @@ describe('PhotoUpload guards and gate forwarding', () => {
     expect(onPhotoUploaded).not.toHaveBeenCalled();
     expect(screen.queryByTestId('photo-preview')).toBeNull();
   });
+});
+
+describe('PhotoUpload guards: double upload press', () => {
+  beforeEach(resetUploadMocks);
 
   it('ignores a second upload press while the upload is in flight', async () => {
     let resolveRequest!: (value: unknown) => void;
@@ -247,218 +269,5 @@ describe('PhotoUpload guards and gate forwarding', () => {
       expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
     });
     expect(request).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('PhotoUpload success and replay bodies', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async () => undefined);
-  });
-
-  it('adopts a numeric photo id with an alternate preview key', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({ photoId: 123, storageReference: 'https://media.test/p123' }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(screen.getByTestId('photo-preview')).toBeTruthy();
-    });
-    expect(onPhotoUploaded).toHaveBeenCalledWith({
-      photoId: '123',
-      previewUrl: 'https://media.test/p123',
-      replayed: false,
-    });
-  });
-
-  it('prefers previewUrl over the storage references', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({
-      photoId: 'p-2',
-      previewUrl: 'https://media.test/preview',
-      storageReference: 'https://media.test/storage',
-    }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    });
-    expect(onPhotoUploaded.mock.calls[0][0].previewUrl).toBe('https://media.test/preview');
-  });
-
-  it('fails closed when the success body carries no usable photo reference', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({}));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(screen.getByText(UPLOAD_RETRY_MESSAGE)).toBeTruthy();
-    });
-    expect(onPhotoUploaded).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('photo-preview')).toBeNull();
-  });
-
-  it('fails closed when the success body is not a record', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => 'oops');
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(screen.getByText(UPLOAD_RETRY_MESSAGE)).toBeTruthy();
-    });
-    expect(onPhotoUploaded).not.toHaveBeenCalled();
-  });
-
-  it('keeps the picked preview when the server returns no preview reference', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({ photoId: 'p-9' }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    fireEvent.press(screen.getByTestId('photo-pick-button'));
-    consentAndUpload();
-    await waitFor(() => {
-      expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    });
-    expect(onPhotoUploaded.mock.calls[0][0]).toEqual({ photoId: 'p-9', previewUrl: null, replayed: false });
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
-  });
-
-  it('treats an idempotent replay without a photo id as an ordinary failure', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => Promise.reject({
-      status: 409,
-      error: 'Conflict',
-      code: 'UPLOAD_ALREADY_COMPLETED',
-      message: 'This upload already completed.',
-      correlationId: 'corr-photo-branches',
-    }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(screen.getByText('This upload already completed.')).toBeTruthy();
-    });
-    expect(onPhotoUploaded).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('photo-preview')).toBeNull();
-  });
-
-  it('keeps the upload green when the keystore is locked', async () => {
-    setItemMock.mockRejectedValueOnce(new Error('locked store'));
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({ photoId: 'p-1', previewUrl: 'https://media.test/p-1' }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    });
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
-  });
-});
-
-describe('PhotoUpload resume adoption', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async () => undefined);
-  });
-
-  it('renders a numeric resumed id with its preview without interaction', () => {
-    const client = stubRequest(async () => ({}));
-    render(
-      <PhotoUpload client={client} initialPhotoId={7} initialPreviewUrl="https://media.test/p7" />,
-    );
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
-  });
-
-  it('adopts a numeric resumed id without a preview reference', () => {
-    const client = stubRequest(async () => ({}));
-    const rendered = render(<PhotoUpload client={client} />);
-    expect(screen.queryByTestId('photo-preview')).toBeNull();
-    rendered.rerender(<PhotoUpload client={client} initialPhotoId={7} />);
-    expect(screen.queryByTestId('photo-preview')).toBeNull();
-    fireEvent.press(screen.getByTestId('photo-pick-button'));
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
-  });
-
-  it('adopts late resume data without clobbering a fresh upload', async () => {
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({ photoId: 'p-fresh', previewUrl: 'https://media.test/fresh' }));
-    const rendered = render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    rendered.rerender(
-      <PhotoUpload
-        client={client}
-        initialPhotoId="p-resumed"
-        initialPreviewUrl="https://media.test/resumed"
-        onPhotoUploaded={onPhotoUploaded}
-      />,
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId('photo-preview')).toBeTruthy();
-    });
-    consentAndUpload();
-    await waitFor(() => {
-      expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    });
-    expect(onPhotoUploaded.mock.calls[0][0].photoId).toBe('p-fresh');
-    rendered.rerender(
-      <PhotoUpload
-        client={client}
-        initialPhotoId="p-other"
-        initialPreviewUrl="https://media.test/other"
-        onPhotoUploaded={onPhotoUploaded}
-      />,
-    );
-    expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
-  });
-});
-
-describe('PhotoUpload token-carrying success and callback-free paths', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async () => undefined);
-  });
-
-  it('succeeds without the optional callback', async () => {
-    const client = stubRequest(async () => ({ photoId: 'p-1', previewUrl: 'https://media.test/p-1' }));
-    render(<PhotoUpload client={client} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(screen.getByTestId('photo-preview')).toBeTruthy();
-    });
-  });
-
-  it('adopts a preview-less replay without a callback and without a preview', async () => {
-    const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.reject({
-      status: 409,
-      error: 'Conflict',
-      code: 'UPLOAD_ALREADY_COMPLETED',
-      message: 'This upload already completed.',
-      photoId: 'p-first',
-      correlationId: 'corr-photo-branches',
-    } as unknown as T));
-    render(<PhotoUpload client={{ request } as RequestStub} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-    expect(screen.queryByTestId('photo-preview')).toBeNull();
-    expect(screen.queryByText(UPLOAD_RETRY_MESSAGE)).toBeNull();
-  });
-
-  it('keeps the upload green when a token-carrying body meets a locked keystore', async () => {
-    setItemMock.mockRejectedValueOnce(new Error('locked store'));
-    const onPhotoUploaded = jest.fn();
-    const client = stubRequest(async () => ({
-      photoId: 'p-1',
-      previewUrl: 'https://media.test/p-1',
-      accessToken: 'photo-access-token-locked',
-      refreshToken: 'photo-refresh-token-locked',
-      rotationRequired: false,
-      credentialState: 'ACTIVE',
-    }));
-    render(<PhotoUpload client={client} onPhotoUploaded={onPhotoUploaded} />);
-    consentAndUpload();
-    await waitFor(() => {
-      expect(onPhotoUploaded).toHaveBeenCalledTimes(1);
-    });
-    expect(screen.getByTestId('photo-preview')).toBeTruthy();
   });
 });

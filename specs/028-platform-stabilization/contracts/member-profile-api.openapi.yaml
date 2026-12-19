@@ -1,0 +1,206 @@
+openapi: 3.0.3
+info:
+  title: Member Profile API
+  version: 1.0.0
+  description: Member self-service profile, photo, and password change. The profile paths are owned by api-service. The password path is owned by the auth service.
+servers:
+  - url: /
+paths:
+  /api/v1/members/me/profile:
+    get:
+      operationId: getMyProfile
+      summary: Read the signed-in member profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The member profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    patch:
+      operationId: updateMyProfile
+      summary: Update allowed profile fields
+      description: Only phone, email, and address are accepted. Name, class, role, church, and status are admin-controlled and rejected.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: The updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberProfile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/members/me/profile/photo:
+    post:
+      operationId: uploadMyPhoto
+      summary: Upload or replace the passport photo
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: The stored photo id
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photoId]
+                properties:
+                  photoId:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/profile/change-password:
+    post:
+      operationId: changePassword
+      summary: Change the password of the signed-in account
+      description: The auth service validates the current password, the password policy, and the rate limit. A sensitive change requires a fresh step-up confirmation. On `403 STEP_UP_REQUIRED`, mint a one-time token via `POST /api/v1/auth/step-up` with the current password, then retry this call once with `stepUpToken`. A successful change keeps the current session valid.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password changed. The session stays valid.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Missing session or wrong current password. The code is non-disclosing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Step-up confirmation is required before this sensitive change. The code is `STEP_UP_REQUIRED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthenticated:
+      description: No valid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: A field failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    MemberProfile:
+      type: object
+      required: [id, firstName, lastName, memberClass, role, churchId, status, phone]
+      properties:
+        id:
+          type: integer
+          format: int64
+        firstName:
+          type: string
+        lastName:
+          type: string
+        memberClass:
+          type: string
+        role:
+          type: string
+        churchId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        phone:
+          type: string
+          description: Mandatory. One canonical normalized form.
+        email:
+          type: string
+          nullable: true
+          description: Optional. Null when the stored value is blank.
+        address:
+          type: string
+          nullable: true
+        photoId:
+          type: integer
+          format: int64
+          nullable: true
+    ProfileUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        phone:
+          type: string
+          minLength: 7
+        email:
+          type: string
+          nullable: true
+          description: A blank value is stored as null.
+        address:
+          type: string
+          nullable: true
+          maxLength: 500
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword, confirmPassword]
+      additionalProperties: false
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+        confirmPassword:
+          type: string
+        stepUpToken:
+          type: string
+          description: One-time token minted by `POST /api/v1/auth/step-up` after a `403 STEP_UP_REQUIRED` denial. Optional in the request body; required by the server for this sensitive change.
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

@@ -149,6 +149,6 @@ describe('api wrappers', () => {
     await api.announcementApi.create({ title: 't', message: 'm', sendEmail: false, churchId: 1 })
     await api.announcementApi.update('1', { title: 't', message: 'm', sendEmail: false, churchId: 1 })
     await api.announcementApi.delete('1')
-    await api.auditApi.list({ page: 0, size: 20, action: 'A' })
+    await api.auditApi.listServerPage({ page: 0, size: 20, action: 'A' })
   })
 })

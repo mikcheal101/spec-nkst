@@ -8,7 +8,7 @@ const DEFAULT_TEST_ID = 'icon-church';
  * 24x24 outline paths: steeple cross, nave body, door.
  * Stroke: `color`. Rendered by `IconBase`.
  */
-export const CHURCH_PATHS: readonly string[] = [
+const CHURCH_PATHS: readonly string[] = [
   'M12 1v3M10 2h4',
   'M4 21V10l8-6 8 6v11',
   'M10 21v-4a2 2 0 0 1 4 0v4',

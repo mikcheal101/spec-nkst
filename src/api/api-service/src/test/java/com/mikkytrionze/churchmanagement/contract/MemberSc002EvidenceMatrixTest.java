@@ -28,6 +28,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 /**
  * T139 (019-member-mobile-onboarding, SC-002/SC-003/SC-004, partial): cross-service
@@ -65,6 +67,11 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 @Import(TestCacheConfig.class)
 class MemberSc002EvidenceMatrixTest {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     private static final String ACCESS_URL = "/api/v1/members/me/verification/access";
 

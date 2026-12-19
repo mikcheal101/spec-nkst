@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { SearchIcon, XIcon } from '../components/icons'
+import { SearchIcon } from '../components/icons'
+import { ClearAction } from '../components/ui/ClearAction'
 
 interface AnnouncementsToolbarProps {
   query: string
@@ -22,11 +23,11 @@ export default function AnnouncementsToolbar({ query, setQuery, filteredCount }:
           onBlur={(e) => e.currentTarget.style.borderColor = 'var(--color-line)'}
         />
         {query && (
-          <button className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-4.5 h-4.5 border-0 rounded-full bg-page text-ink-muted cursor-pointer p-0"onClick={() => setQuery('')}
-            aria-label="Clear search"
-          >
-            <XIcon size={13} />
-          </button>
+          <ClearAction
+            onClear={() => setQuery('')}
+            label="Clear search"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2"
+          />
         )}
       </div>
       <span className="text-xs text-ink-muted whitespace-nowrap ml-auto">

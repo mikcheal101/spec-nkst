@@ -9,18 +9,18 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
-import type { PostOutcome } from '../contributionSubmitApi';
-import { delay, postContribution, readReceipt } from '../contributionSubmitApi';
+import type { PostOutcome } from '../../features/contributions/api/contributionSubmitApi';
+import { delay, postContribution, readReceipt } from '../../features/contributions/api/contributionSubmitApi';
 import type {
   ContributionReceipt,
   ContributionRequest,
   ContributionSubmitInput,
   ContributionTransfer,
-} from '../contributionSubmitState';
-import { useContributionSubmit } from '../useContributionSubmit';
+} from '../../features/contributions/api/contributionSubmitState';
+import { useContributionSubmit } from '../../features/contributions/hooks/useContributionSubmit';
 
-jest.mock('../contributionSubmitApi', () => {
-  const actual = jest.requireActual('../contributionSubmitApi');
+jest.mock('../../features/contributions/api/contributionSubmitApi', () => {
+  const actual = jest.requireActual('../../features/contributions/api/contributionSubmitApi');
   return { ...actual, postContribution: jest.fn(), readReceipt: jest.fn(), delay: jest.fn() };
 });
 
@@ -105,7 +105,9 @@ describe('useContributionSubmit', () => {
     await submit(result);
     expect(postMock.mock.calls[0][3]).not.toHaveProperty('churchId');
   });
+});
 
+describe('useContributionSubmit: polling', () => {
   it('polls a pending receipt until it settles', async () => {
     postMock.mockResolvedValueOnce({ kind: 'receipt', receipt: receipt() });
     readMock
@@ -135,7 +137,9 @@ describe('useContributionSubmit', () => {
       phase: 'error', loading: false, timedOut: false, offline: false, error: 'Receipt failed (503).',
     });
   });
+});
 
+describe('useContributionSubmit: network retry', () => {
   it('retries a network POST once and then succeeds', async () => {
     postMock
       .mockResolvedValueOnce({ kind: 'network' })
@@ -158,7 +162,9 @@ describe('useContributionSubmit', () => {
       error: 'Network unavailable. Check your connection and try again.',
     });
   });
+});
 
+describe('useContributionSubmit: validation', () => {
   const invalid: Array<[ContributionSubmitInput, string]> = [
     [{ ...input, currency: 'GBP' }, 'Unsupported currency GBP. Use NGN or USD.'],
     [{ ...input, amountMinor: 1.5 }, 'Enter a positive amount.'],
@@ -172,7 +178,9 @@ describe('useContributionSubmit', () => {
     expect(result.current).toMatchObject({ phase: 'error', error: message });
     expect(postMock).not.toHaveBeenCalled();
   });
+});
 
+describe('useContributionSubmit: transfer', () => {
   it('maps a bank-transfer response to a pending receipt and polls it', async () => {
     postMock.mockResolvedValueOnce({ kind: 'transfer', transfer });
     readMock.mockResolvedValueOnce({ kind: 'receipt', receipt: settledReceipt() });
@@ -202,7 +210,9 @@ describe('useContributionSubmit', () => {
     expect((await submit(result))?.status).toBe('settled');
     expect(readMock).toHaveBeenCalledTimes(2);
   });
+});
 
+describe('useContributionSubmit: terminal statuses', () => {
   it.each([
     ['failed', true],
     ['reversed', true],
@@ -218,7 +228,9 @@ describe('useContributionSubmit', () => {
     });
     if (opened) expect(readMock).not.toHaveBeenCalled();
   });
+});
 
+describe('useContributionSubmit: timeouts', () => {
   const timeouts: Array<[PostOutcome, string, boolean]> = [
     [{ kind: 'receipt', receipt: receipt() }, 'Confirmation timed out. Your payment may still settle.', false],
     [{ kind: 'network' }, 'Network unavailable. Check your connection and try again.', true],
@@ -232,7 +244,9 @@ describe('useContributionSubmit', () => {
     expect(readMock).toHaveBeenCalledTimes(2);
     expect(result.current).toMatchObject({ phase: 'error', loading: false, timedOut: true, offline, error: message });
   });
+});
 
+describe('useContributionSubmit: reset', () => {
   it('resets all state back to idle', async () => {
     postMock.mockResolvedValueOnce({ kind: 'denial', message: 'nope' });
     const { result } = renderHook(() => useContributionSubmit(options));
@@ -244,7 +258,9 @@ describe('useContributionSubmit', () => {
       phase: 'idle', loading: false, error: null, timedOut: false, offline: false, receipt: null, transfer: null,
     });
   });
+});
 
+describe('useContributionSubmit: unmount during POST or poll', () => {
   it('ignores a POST result that resolves after unmount', async () => {
     const gate = deferred<PostOutcome>();
     postMock.mockReturnValueOnce(gate.promise);
@@ -261,7 +277,9 @@ describe('useContributionSubmit', () => {
     await expect(pending).resolves.toBeNull();
     expect(readMock).not.toHaveBeenCalled();
   });
+});
 
+describe('useContributionSubmit: unmount while waiting for the poll interval', () => {
   it('stops after unmount while waiting for the poll interval', async () => {
     const gate = deferred<void>();
     delayMock.mockReturnValueOnce(gate.promise);
@@ -280,7 +298,9 @@ describe('useContributionSubmit', () => {
     await expect(pending).resolves.toBeNull();
     expect(readMock).not.toHaveBeenCalled();
   });
+});
 
+describe('useContributionSubmit: unmount during receipt read', () => {
   it('ignores a receipt read that resolves after unmount', async () => {
     const gate = deferred<PostOutcome>();
     postMock.mockResolvedValueOnce({ kind: 'receipt', receipt: receipt() });

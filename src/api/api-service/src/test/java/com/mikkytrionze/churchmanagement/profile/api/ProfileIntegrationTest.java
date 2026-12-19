@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -33,6 +35,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(TestCacheConfig.class)
 class ProfileIntegrationTest {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     @Autowired MockMvc mockMvc;
     @Autowired JwtUtil jwtUtil;

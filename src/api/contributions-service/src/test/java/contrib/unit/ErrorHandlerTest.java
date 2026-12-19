@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Collections;
@@ -72,6 +73,15 @@ class ErrorHandlerTest {
         new ErrorHandler.ValidationFailedException("eventType"), requestWith("c-1"));
     assertBody(res, HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
         "Request validation failed.", "c-1");
+  }
+
+  @Test
+  void currencyUnsupportedMaps422() {
+    ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleCurrencyUnsupported(
+        new CurrencyUnsupportedException("gbp"), requestWith("c-16"));
+    assertBody(res, HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_UNSUPPORTED",
+        "Payment channel does not support the requested currency.", "c-16");
+    assertEquals(null, new CurrencyUnsupportedException(null).currency());
   }
 
   @Test

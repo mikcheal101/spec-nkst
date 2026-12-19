@@ -288,8 +288,8 @@ describe('services/api additional branch coverage', () => {
     )
 
     const { auditApi } = await import('./api')
-    await auditApi.list()
-    await auditApi.list({ actor: 'alice', correlationId: 'corr-1' })
+    await auditApi.listServerPage()
+    await auditApi.listServerPage({ actor: 'alice', correlationId: 'corr-1' })
 
     const urls = fetchMock.mock.calls.map((call) => String(call[0]))
     expect(urls[0]).not.toContain('?')

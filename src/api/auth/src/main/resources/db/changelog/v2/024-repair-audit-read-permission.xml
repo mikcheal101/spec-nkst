@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.30.xsd">
+
+    <!--
+      Repair for the retired 023-audit-read-permission changeset (removed in 3bc38b7).
+      On a database that ran 023 while `permissions` was empty, the raw insert took
+      id=1 from AUTO_INCREMENT while permissions_seq.next_val stayed 1. Hibernate's
+      table generator (block 50) reads permissions_seq, so the next Seeder insert
+      requested id 1, hit the duplicate primary key, rolled the seed back, and the
+      CommandLineRunner failure kept the auth pod from starting.
+
+      DATABASECHANGELOG may still hold the 023 row: update/validate tolerate it and
+      rollback silently skips it. The id must never be reused. This changeset only
+      resyncs the sequence; it never deletes the AUDIT:READ row (the Seeder
+      reconciles it by canonical key).
+    -->
+    <changeSet id="024-repair-audit-read-permission" author="opencode-eng">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="permissions"/>
+                <tableExists tableName="permissions_seq"/>
+                <sqlCheck expectedResult="1">
+                    SELECT COUNT(*) FROM permissions
+                    WHERE key_name = 'AUDIT:READ' AND created_by = 'liquibase-seed'
+                </sqlCheck>
+            </and>
+        </preConditions>
+        <sql>
+            UPDATE permissions_seq
+            SET next_val = (SELECT COALESCE(MAX(id), 0) + 1 FROM permissions)
+            WHERE next_val &lt;= (SELECT COALESCE(MAX(id), 0) FROM permissions)
+        </sql>
+        <rollback>
+            <!-- Sequence state is not meaningfully reversible; the repaired value is kept. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

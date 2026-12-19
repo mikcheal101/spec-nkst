@@ -54,13 +54,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
+		<!-- Schema migrations. Liquibase owns the ledger schema; Hibernate
+			validates it and never mutates it. -->
 		<dependency>
-			<groupId>org.flywaydb</groupId>
-			<artifactId>flyway-core</artifactId>
-		</dependency>
-		<dependency>
-			<groupId>org.flywaydb</groupId>
-			<artifactId>flyway-mysql</artifactId>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-liquibase</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>com.mysql</groupId>
@@ -250,4 +248,40 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- T005: `mvn test -Pprivilege-it` runs only the ledger privilege
+			integration tests (T072 runtime privilege denial and T073 trigger
+			denial for elevated sessions) against Testcontainers MySQL. The
+			default build is unchanged; those classes still run with the regular
+			suite. The MySQL driver stays parent-managed (runtime scope) and
+			Testcontainers stays at the repo pin 1.21.4 declared above. -->
+		<profile>
+			<id>privilege-it</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>privilege-it-tests</id>
+								<phase>test</phase>
+								<goals>
+									<goal>test</goal>
+								</goals>
+								<configuration>
+									<includes>
+										<include>**/integration/RuntimePrivilegeDenialTest.java</include>
+										<include>**/integration/ImmutabilityTriggerTest.java</include>
+									</includes>
+									<failIfNoTests>true</failIfNoTests>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

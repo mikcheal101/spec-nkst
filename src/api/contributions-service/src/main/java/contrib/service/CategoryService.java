@@ -1,8 +1,10 @@
 package contrib.service;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import contrib.domain.ContributionAuditEvent;
 import contrib.domain.ContributionCategory;
+import contrib.domain.CurrencyCodes;
 import contrib.repository.ContributionAuditEventRepository;
 import contrib.repository.ContributionCategoryRepository;
 import contrib.security.ScopeResolver;
@@ -21,8 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
-// Admin category governance (FR-003/FR-004). Church-admins act in their own church,
-// super-admins anywhere, everyone else 403. Deactivation stops submits; past rows stay.
+// Admin category governance (FR-003/FR-004): church-admins in their own church, super-admins anywhere, else 403; deactivation stops submits, past rows stay.
 @Service
 public class CategoryService {
   private static final Logger LOG = LoggerFactory.getLogger(CategoryService.class);
@@ -78,10 +79,8 @@ public class CategoryService {
   public List<ContributionCategory> list(ScopeResolver.VerifiedCaller caller,
       Set<String> roles, Long churchId, Boolean active) {
     requireCategoryAdmin(caller, roles, churchId);
-    if (active == null) {
-      return List.copyOf(categories.findByChurchId(churchId));
-    }
-    return List.copyOf(categories.findByChurchIdAndActive(churchId, active));
+    return active == null ? List.copyOf(categories.findByChurchId(churchId))
+        : List.copyOf(categories.findByChurchIdAndActive(churchId, active));
   }
   // Flips the flag on the same row; deactivation stops submits, past rows stay.
   private ContributionCategory setActive(ScopeResolver.VerifiedCaller caller,
@@ -143,15 +142,19 @@ public class CategoryService {
     return parseEnum(raw, ContributionCategory.CategoryType.class, "type");
   }
   private ContributionCategory.Currency parseCurrency(String raw) {
-    return parseEnum(raw, ContributionCategory.Currency.class, "currency");
+    ContributionCategory.Currency parsed = parseEnum(raw, ContributionCategory.Currency.class, "currency");
+    if (!CurrencyCodes.isAccepted(parsed.name())) {
+      throw new CurrencyUnsupportedException(parsed.name());
+    }
+    return parsed;
   }
-  // Parses tithe/offering/custom-other and NGN/USD case-insensitively.
+  // Parses tithe/offering/custom-other and currency codes case-insensitively.
   private <E extends Enum<E>> E parseEnum(String raw, Class<E> type, String field) {
     if (raw == null || raw.isBlank()) {
       throw new ErrorHandler.ValidationFailedException(field);
     }
     try {
-      return Enum.valueOf(type, raw.trim().toUpperCase().replace('-', '_'));
+      return Enum.valueOf(type, CurrencyCodes.normalize(raw).replace('-', '_'));
     } catch (IllegalArgumentException ex) {
       throw new ErrorHandler.ValidationFailedException(field);
     }
@@ -176,11 +179,9 @@ public class CategoryService {
   // Appends one audit fact, then emits the outbox step only after commit.
   private ContributionAuditEvent audit(Long churchId, String actor,
       String action, Long entityId, String reasonCode) {
-    String reason = reasonCode == null || reasonCode.isBlank()
-        ? "ADMIN_REQUEST" : reasonCode.trim();
-    ContributionAuditEvent saved = audits.save(new ContributionAuditEvent(
-        churchId, actor, action, ContributionAuditEvent.EntityType.CATEGORY,
-        entityId, reason, Instant.now()));
+    String reason = reasonCode == null || reasonCode.isBlank() ? "ADMIN_REQUEST" : reasonCode.trim();
+    ContributionAuditEvent saved = audits.save(new ContributionAuditEvent(churchId, actor, action,
+        ContributionAuditEvent.EntityType.CATEGORY, entityId, reason, Instant.now()));
     afterCommit(() -> LOG.info("code=CATEGORY_AUDIT_OUTBOX action={} entity={}", action, entityId));
     return saved;
   }
@@ -189,12 +190,11 @@ public class CategoryService {
       task.run();
       return;
     }
-    TransactionSynchronizationManager.registerSynchronization(
-        new TransactionSynchronization() {
-          @Override
-          public void afterCommit() {
-            task.run();
-          }
-        });
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        task.run();
+      }
+    });
   }
 }

@@ -71,27 +71,7 @@ public class PendingRoleGrantService {
         List<ERole> applied = new ArrayList<>();
         List<PendingRoleGrant> resolved = new ArrayList<>();
         for (PendingRoleGrant grant : grants) {
-            ERole roleName;
-            try {
-                roleName = ERole.valueOf(grant.getRoleName());
-            } catch (IllegalArgumentException unknownRole) {
-                log.warn("Dropping deferred grant for unknown role {}", grant.getRoleName());
-                resolved.add(grant);
-                continue;
-            }
-            Role role = roleService.findByName(roleName).orElse(null);
-            if (role == null) {
-                log.warn("Deferred role {} is not configured; leaving grant pending", roleName);
-                continue;
-            }
-            boolean alreadyGranted = user.getRoles().stream()
-                    .anyMatch(existing -> existing != null && existing.getId() != null
-                            && existing.getId().equals(role.getId()));
-            if (!alreadyGranted) {
-                user.getRoles().add(role);
-            }
-            applied.add(roleName);
-            resolved.add(grant);
+            applyOne(grant, user, applied, resolved);
         }
         if (!applied.isEmpty()) {
             userRepository.save(user);
@@ -102,5 +82,30 @@ public class PendingRoleGrantService {
             repository.deleteAll(resolved);
         }
         return Set.copyOf(applied).stream().toList();
+    }
+
+    private void applyOne(PendingRoleGrant grant, User user, List<ERole> applied,
+            List<PendingRoleGrant> resolved) {
+        ERole roleName;
+        try {
+            roleName = ERole.valueOf(grant.getRoleName());
+        } catch (IllegalArgumentException unknownRole) {
+            log.warn("Dropping deferred grant for unknown role {}", grant.getRoleName());
+            resolved.add(grant);
+            return;
+        }
+        Role role = roleService.findByName(roleName).orElse(null);
+        if (role == null) {
+            log.warn("Deferred role {} is not configured; leaving grant pending", roleName);
+            return;
+        }
+        boolean alreadyGranted = user.getRoles().stream()
+                .anyMatch(existing -> existing != null && existing.getId() != null
+                        && existing.getId().equals(role.getId()));
+        if (!alreadyGranted) {
+            user.getRoles().add(role);
+        }
+        applied.add(roleName);
+        resolved.add(grant);
     }
 }

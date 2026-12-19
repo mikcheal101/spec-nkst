@@ -100,31 +100,23 @@ public final class ExceptionScrubber {
      * @return the fixed error code, never null
      */
     public static String codeFor(Throwable failure) {
-        if (failure instanceof ErrorHandler.ValidationFailedException
-                || failure instanceof MethodArgumentNotValidException
-                || failure instanceof ConstraintViolationException
-                || failure instanceof HttpMessageNotReadableException) {
+        if (isValidationFailure(failure)) {
             return "VALIDATION_FAILED";
         }
-        if (failure instanceof ErrorHandler.NoIdentityException) {
-            return "NO_IDENTITY";
-        }
-        if (failure instanceof ErrorHandler.ForbiddenException) {
-            return "FORBIDDEN";
-        }
-        if (failure instanceof ErrorHandler.ScopeDeniedException) {
-            return "SCOPE_DENIED";
-        }
-        if (failure instanceof ErrorHandler.KeyConflictException) {
-            return "KEY_CONFLICT";
-        }
-        if (failure instanceof ErrorHandler.EventIdConflictException) {
-            return "EVENT_ID_CONFLICT";
-        }
-        if (failure instanceof ErrorHandler.RateExceededException) {
-            return "RATE_EXCEEDED";
-        }
+        if (failure instanceof ErrorHandler.NoIdentityException) return "NO_IDENTITY";
+        if (failure instanceof ErrorHandler.ForbiddenException) return "FORBIDDEN";
+        if (failure instanceof ErrorHandler.ScopeDeniedException) return "SCOPE_DENIED";
+        if (failure instanceof ErrorHandler.KeyConflictException) return "KEY_CONFLICT";
+        if (failure instanceof ErrorHandler.EventIdConflictException) return "EVENT_ID_CONFLICT";
+        if (failure instanceof ErrorHandler.RateExceededException) return "RATE_EXCEEDED";
         return "RETRYABLE_FAULT";
+    }
+
+    private static boolean isValidationFailure(Throwable failure) {
+        return failure instanceof ErrorHandler.ValidationFailedException
+                || failure instanceof MethodArgumentNotValidException
+                || failure instanceof ConstraintViolationException
+                || failure instanceof HttpMessageNotReadableException;
     }
 
     /**

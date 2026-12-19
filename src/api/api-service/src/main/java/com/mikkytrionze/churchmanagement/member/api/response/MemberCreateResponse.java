@@ -2,7 +2,11 @@ package com.mikkytrionze.churchmanagement.member.api.response;
 
 import com.mikkytrionze.churchmanagement.church.application.dto.ChurchDTO;
 import com.mikkytrionze.churchmanagement.member.application.dto.BaptismRecordDTO;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /**
  * Additive create response. Every existing {@link MemberResponse} field is preserved so

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.api.request.CommunicantApprovalRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.TierControlRequest;
 import com.mikkytrionze.churchmanagement.member.api.request.TierDowngradeRequest;

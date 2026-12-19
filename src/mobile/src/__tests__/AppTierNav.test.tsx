@@ -1,13 +1,12 @@
 /**
  * App shell strict user scope (feature 020).
  *
- * Scope: auth + contributions + announcements + notifications. The shell
- * exposes NO sermons/communicant tabs (`nav-sermons`, `nav-communicant` are
- * absent); the only tier denial surface is the `TIER_DENIAL_ROUTE`
- * announcements denial view for contributions/announcements reads that the
- * pure `tierGuard` matrix blocks for Guests. Auth paths route through the
- * derived auth origin so sign-in reaches the auth service
- * (mobile-matrix §10.3).
+ * Scope: auth + contributions + announcements. The shell exposes no
+ * leadership or approval tabs; the only tier denial surface is the
+ * `TIER_DENIAL_ROUTE` announcements denial view for
+ * contributions/announcements reads that the pure `tierGuard` matrix blocks
+ * for Guests. Auth paths route through the derived auth origin so sign-in
+ * reaches the auth service (mobile-matrix §10.3).
  *
  * Runner: Jest plus React Native Testing Library. Strict TS.
  */
@@ -17,7 +16,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import App from '../../App';
 import type { ApiClient, ApiFetcher, ApiFetcherResponse } from '../../src/api/client';
-import { FIRST_LOGIN_PATH } from '../../src/screens/SignInScreen';
+import { FIRST_LOGIN_PATH } from '../../src/features/sign-in';
 import { isRouteBlockedForTier, type TierPrincipal } from '../../src/security/tierGuard';
 
 jest.mock('../../global.css', () => ({}), { virtual: true });
@@ -37,8 +36,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -72,6 +70,29 @@ const COMMUNICANT: TierPrincipal = { tier: 'VERIFIED_COMMUNICANT', churchId: 'ch
 // Contributions tab must stay hidden for them too (T086 run6 fail-closed).
 const SUSPENDED: TierPrincipal = { tier: 'VERIFIED_COMMUNICANT', churchId: 'church-a', suspended: true };
 
+function authOriginFetcher(calls: string[]): ApiFetcher {
+  return async (url) => {
+    calls.push(url);
+    if (url.endsWith(FIRST_LOGIN_PATH)) {
+      return { status: 200, body: limitedA1() } as ApiFetcherResponse;
+    }
+    return { status: 200, body: {} } as ApiFetcherResponse;
+  };
+}
+
+async function openSignInAndSubmit(): Promise<void> {
+  fireEvent.press(screen.getByTestId('sign-in-button'));
+  await waitFor(() => {
+    expect(screen.getByTestId('signin-username')).toBeTruthy();
+  });
+  fireEvent.changeText(screen.getByTestId('signin-username'), 'member-001');
+  fireEvent.changeText(screen.getByTestId('signin-temporary-password'), 'TempPass123!');
+  fireEvent.press(screen.getByTestId('signin-submit'));
+  await waitFor(() => {
+    expect(screen.getByTestId('rotation-current-password')).toBeTruthy();
+  });
+}
+
 describe('App shell strict user scope', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -82,7 +103,6 @@ describe('App shell strict user scope', () => {
     render(<App verificationStatus={null} />);
     // Tier-absent defaults to Guest-level access, so the tab is absent.
     expect(screen.queryByTestId('nav-contributions')).toBeNull();
-    expect(screen.queryByTestId('nav-sermons')).toBeNull();
     expect(screen.queryByTestId('nav-communicant')).toBeNull();
     // Strict scope: directory_restricted/workflows_restricted tabs removed.
     expect(screen.queryByTestId('nav-directory-restricted')).toBeNull();
@@ -93,13 +113,20 @@ describe('App shell strict user scope', () => {
     const first = render(<App verificationStatus="verified" tierPrincipal={STANDARD} />);
     expect(screen.getByTestId('nav-contributions')).toBeTruthy();
     fireEvent.press(screen.getByTestId('nav-contributions'));
-    expect(screen.getByTestId('restricted-content')).toBeTruthy();
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
     first.unmount();
 
     render(<App verificationStatus="verified" tierPrincipal={COMMUNICANT} />);
     expect(screen.getByTestId('nav-contributions')).toBeTruthy();
     fireEvent.press(screen.getByTestId('nav-contributions'));
-    expect(screen.getByTestId('restricted-content')).toBeTruthy();
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
+  });
+});
+
+describe('App shell strict user scope: Guests and suspended principals', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    installKeystore();
   });
 
   it('keeps Guests fail-closed on contributions without any tier tab', () => {
@@ -109,7 +136,6 @@ describe('App shell strict user scope', () => {
     // Unverified Guests stay on the status route, never on tier content.
     expect(screen.getByTestId('status-loading')).toBeTruthy();
     expect(screen.queryByTestId('tier-content')).toBeNull();
-    expect(screen.queryByTestId('nav-sermons')).toBeNull();
     expect(screen.queryByTestId('nav-communicant')).toBeNull();
     expect(screen.queryByTestId('nav-directory-restricted')).toBeNull();
     expect(screen.queryByTestId('nav-workflows-restricted')).toBeNull();
@@ -118,9 +144,11 @@ describe('App shell strict user scope', () => {
   it('hides contributions from suspended principals (fail-closed to Guest-level)', () => {
     render(<App verificationStatus="verified" tierPrincipal={SUSPENDED} />);
     expect(screen.queryByTestId('nav-contributions')).toBeNull();
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
   });
+});
 
+describe('App shell strict user scope: pure tier matrix', () => {
   it('denies Guests on contributions/announcements reads only (pure matrix)', () => {
     expect(isRouteBlockedForTier('/contributions', GUEST)).toBe(true);
     expect(isRouteBlockedForTier('/announcements/targeted', GUEST)).toBe(true);
@@ -137,37 +165,19 @@ describe('App shell strict user scope', () => {
 
   it('routes the sign-in path through the derived auth origin (§10.3)', async () => {
     const calls: string[] = [];
-    const fetcher: ApiFetcher = async (url) => {
-      calls.push(url);
-      if (url.endsWith(FIRST_LOGIN_PATH)) {
-        return { status: 200, body: limitedA1() } as ApiFetcherResponse;
-      }
-      return { status: 200, body: {} } as ApiFetcherResponse;
-    };
     let shared: ApiClient | null = null;
     render(
       <App
         verificationStatus={null}
         apiBaseUrl="http://localhost:82"
-        fetcher={fetcher}
+        fetcher={authOriginFetcher(calls)}
         onClientReady={(client) => {
           shared = client;
         }}
       />,
     );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    fireEvent.press(screen.getByTestId('sign-in-button'));
-    await waitFor(() => {
-      expect(screen.getByTestId('signin-username')).toBeTruthy();
-    });
-    fireEvent.changeText(screen.getByTestId('signin-username'), 'member-001');
-    fireEvent.changeText(screen.getByTestId('signin-temporary-password'), 'TempPass123!');
-    fireEvent.press(screen.getByTestId('signin-submit'));
-    await waitFor(() => {
-      expect(screen.getByTestId('rotation-current-password')).toBeTruthy();
-    });
+    expect(shared).not.toBeNull();
+    await openSignInAndSubmit();
     const a1 = calls.find((url) => url.endsWith(FIRST_LOGIN_PATH));
     // `:82` API origin derives the `:81` auth origin for `/api/v1/auth/*`.
     expect(a1).toBe(`http://localhost:81${FIRST_LOGIN_PATH}`);

@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import type { ReactNode } from 'react';
+import { View, type ViewStyle } from 'react-native';
 
 /**
  * Default icon paint: navy.
@@ -16,7 +17,7 @@ const OUTLINE_FILL = 'transparent';
 const DEFAULT_ACCENT_COLOR = '#ffffff';
 const EMPTY_PATHS: readonly string[] = [];
 
-export interface IconGlyphProps {
+interface IconGlyphProps {
   /**
    * SVG path data in a 24x24 viewBox. This is the single source of truth
    * for the glyph shape: when `react-native-svg` is approved as a
@@ -47,7 +48,7 @@ export interface IconGlyphProps {
  * decorative announcement lives on the outer `IconBase` view only, so screen
  * readers still meet a single `image` node per icon.
  */
-export function IconGlyph(props: IconGlyphProps) {
+function IconGlyph(props: IconGlyphProps) {
   return (
     <View
       testID={props.testID}
@@ -112,37 +113,72 @@ export function IconBase({
 }: IconBaseProps) {
   const id = testID ?? 'icon';
   const fill = filled ? color : OUTLINE_FILL;
+  const glyphs = renderPathGlyphs(paths, id, { stroke: color, fill }, strokeWidth, 'path');
+  const accents = renderPathGlyphs(
+    accentPaths,
+    id,
+    { stroke: accentColor, fill: OUTLINE_FILL },
+    strokeWidth,
+    'accent',
+  );
 
-  const glyphs = paths.map((d, index) => (
+  return (
+    <IconFrame
+      decorative={decorative}
+      accessibleLabel={accessibleLabel}
+      testID={testID}
+      style={iconFrameStyle(size, color)}
+    >
+      {glyphs}
+      {accents}
+    </IconFrame>
+  );
+}
+
+interface GlyphPaint {
+  stroke: string;
+  fill: string;
+}
+
+function renderPathGlyphs(
+  paths: readonly string[],
+  id: string,
+  paint: GlyphPaint,
+  strokeWidth: number,
+  suffix: 'path' | 'accent',
+) {
+  return paths.map((d, index) => (
     <IconGlyph
-      key={`${id}-path-${index}`}
+      key={`${id}-${suffix}-${index}`}
       d={d}
-      stroke={color}
-      fill={fill}
+      stroke={paint.stroke}
+      fill={paint.fill}
       strokeWidth={strokeWidth}
-      testID={`${id}-path-${index}`}
+      testID={`${id}-${suffix}-${index}`}
     />
   ));
+}
 
-  const accents = accentPaths.map((d, index) => (
-    <IconGlyph
-      key={`${id}-accent-${index}`}
-      d={d}
-      stroke={accentColor}
-      fill={OUTLINE_FILL}
-      strokeWidth={strokeWidth}
-      testID={`${id}-accent-${index}`}
-    />
-  ));
-
-  const style = {
+function iconFrameStyle(size: number, color: string): ViewStyle {
+  return {
     width: size,
     height: size,
     borderRadius: 0,
     borderWidth: 0,
     borderColor: color,
   };
+}
 
+interface IconFrameProps {
+  decorative: boolean;
+  accessibleLabel: string;
+  testID?: string;
+  style: ViewStyle;
+  children: ReactNode;
+}
+
+/** Chooses the accessible or the decorative wrapper view for one icon. */
+function IconFrame({ decorative, accessibleLabel, testID, style, children }: IconFrameProps) {
   if (decorative) {
     return (
       <View
@@ -152,8 +188,7 @@ export function IconBase({
         testID={testID}
         style={style}
       >
-        {glyphs}
-        {accents}
+        {children}
       </View>
     );
   }
@@ -166,8 +201,7 @@ export function IconBase({
       testID={testID}
       style={style}
     >
-      {glyphs}
-      {accents}
+      {children}
     </View>
   );
 }

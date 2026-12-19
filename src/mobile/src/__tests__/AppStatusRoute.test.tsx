@@ -38,13 +38,48 @@ function stubFetcher(response: ApiFetcherResponse): ApiFetcher {
 // tap tests must carry this fixture rather than relying on status alone.
 const STANDARD_MEMBER: TierPrincipal = { tier: 'STANDARD_MEMBER', churchId: 'church-a' };
 
+async function expireRenderedSession(onSignIn?: () => void): Promise<void> {
+  const expired: ApiFetcherResponse = {
+    status: 401,
+    body: {
+      status: 401,
+      error: 'Unauthorized',
+      code: 'UNAUTHENTICATED',
+      message: 'Session is missing, invalid, or expired.',
+      path: '/api/v1/members/restricted',
+      correlationId: 'corr-t144-signin',
+    },
+  };
+  let shared: ApiClient | null = null;
+  render(
+    <App
+      verificationStatus="verified"
+      fetcher={stubFetcher(expired)}
+      onClientReady={(client) => {
+        shared = client;
+      }}
+      onSignIn={onSignIn}
+    />,
+  );
+  if (shared === null) {
+    throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
+  }
+  const client: ApiClient = shared;
+  await waitFor(async () => {
+    await client.request('/restricted/contributions');
+  }).catch(() => undefined);
+  await waitFor(() => {
+    expect(screen.getByTestId('session-expired')).toBeTruthy();
+  });
+}
+
 describe('App shell status-route content (T132, FR-303/FR-306)', () => {
   it('renders the pending status screen on the status route', () => {
     render(<App verificationStatus="pending_verification" />);
 
     expect(screen.getByTestId('status-content')).toBeTruthy();
     expect(screen.getByTestId('status-pending-guidance')).toBeTruthy();
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
   });
 
   it('keeps non-verified sessions fail-closed with no contributions tab (T086 run6)', () => {
@@ -55,7 +90,7 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
 
     expect(screen.getByTestId('status-content')).toBeTruthy();
     expect(screen.getByTestId('status-pending-guidance')).toBeTruthy();
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
   });
 
   it('lets a verified tap reach restricted content (US3/AC3)', () => {
@@ -63,10 +98,12 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
 
     fireEvent.press(screen.getByTestId('nav-contributions'));
 
-    expect(screen.getByTestId('restricted-content')).toBeTruthy();
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
     expect(screen.queryByTestId('status-pending-guidance')).toBeNull();
   });
+});
 
+describe('App shell strict scope and missing status (T132)', () => {
   it('exposes no directory/workflow tabs under strict scope — verified members keep contributions only', () => {
     render(<App verificationStatus="verified" tierPrincipal={STANDARD_MEMBER} />);
 
@@ -78,7 +115,7 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
     // Verification-gate behavior is unchanged: a verified tap still reaches
     // the contributions restricted content (US3/AC3).
     fireEvent.press(screen.getByTestId('nav-contributions'));
-    expect(screen.getByTestId('restricted-content')).toBeTruthy();
+    expect(screen.getByTestId('contributions-screen')).toBeTruthy();
   });
 
   it('fails closed for a missing status: no contributions tab, stays on the status route', () => {
@@ -87,85 +124,20 @@ describe('App shell status-route content (T132, FR-303/FR-306)', () => {
     // Tier-absent sessions see no contributions tab at all (T086 run6).
     expect(screen.queryByTestId('nav-contributions')).toBeNull();
 
-    expect(screen.queryByTestId('restricted-content')).toBeNull();
+    expect(screen.queryByTestId('contributions-screen')).toBeNull();
     expect(screen.getByTestId('status-loading')).toBeTruthy();
   });
 
   it('defaults sign-in navigation to the sign-in route when no onSignIn is provided (T144)', async () => {
-    const expired: ApiFetcherResponse = {
-      status: 401,
-      body: {
-        status: 401,
-        error: 'Unauthorized',
-        code: 'UNAUTHENTICATED',
-        message: 'Session is missing, invalid, or expired.',
-        path: '/api/v1/members/restricted',
-        correlationId: 'corr-t144-default-signin',
-      },
-    };
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={stubFetcher(expired)}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-      />,
-    );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
-    await waitFor(async () => {
-      await client.request('/restricted/contributions');
-    }).catch(() => undefined);
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
-
+    await expireRenderedSession();
     fireEvent.press(screen.getByTestId('sign-in-button'));
-
     expect(screen.getByTestId('sign-in-route')).toBeTruthy();
   });
 
   it('still calls a provided onSignIn instead of the default route (T144)', async () => {
-    const expired: ApiFetcherResponse = {
-      status: 401,
-      body: {
-        status: 401,
-        error: 'Unauthorized',
-        code: 'UNAUTHENTICATED',
-        message: 'Session is missing, invalid, or expired.',
-        path: '/api/v1/members/restricted',
-        correlationId: 'corr-t144-provided-signin',
-      },
-    };
     const onSignIn = jest.fn();
-    let shared: ApiClient | null = null;
-    render(
-      <App
-        verificationStatus="verified"
-        fetcher={stubFetcher(expired)}
-        onClientReady={(client) => {
-          shared = client;
-        }}
-        onSignIn={onSignIn}
-      />,
-    );
-    if (shared === null) {
-      throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
-    }
-    const client: ApiClient = shared;
-    await waitFor(async () => {
-      await client.request('/restricted/contributions');
-    }).catch(() => undefined);
-    await waitFor(() => {
-      expect(screen.getByTestId('session-expired')).toBeTruthy();
-    });
-
+    await expireRenderedSession(onSignIn);
     fireEvent.press(screen.getByTestId('sign-in-button'));
-
     expect(onSignIn).toHaveBeenCalledTimes(1);
   });
 });

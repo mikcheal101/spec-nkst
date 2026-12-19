@@ -1,6 +1,6 @@
-export const SECURITY_STATE_VERSION = 1
+const SECURITY_STATE_VERSION = 1
 
-export type CredentialState = 'TEMPORARY' | 'ACTIVE' | 'EXPIRED'
+type CredentialState = 'TEMPORARY' | 'ACTIVE' | 'EXPIRED'
 export type OnboardingRequirement = 'PASSWORD' | 'PROFILE'
 
 export interface SecurityState {
@@ -11,7 +11,7 @@ export interface SecurityState {
   credentialEpoch: number
 }
 
-export type SecurityStateIssue = 'ABSENT' | 'UNSUPPORTED_VERSION' | 'MALFORMED'
+type SecurityStateIssue = 'ABSENT' | 'UNSUPPORTED_VERSION' | 'MALFORMED'
 
 export interface ParsedSecurityState {
   state: SecurityState | null

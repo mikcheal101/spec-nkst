@@ -55,7 +55,7 @@ class PaystackClientTest {
   }
 
   PaystackClient client(String url, String key, int maxAttempts) {
-    return new PaystackClient(url, key, 500, maxAttempts, 1L, mapper);
+    return new PaystackClient(url, key, 500, maxAttempts, 1L, "", mapper);
   }
 
   PaystackClient client(int maxAttempts) {
@@ -237,7 +237,7 @@ class PaystackClientTest {
 
   @Test
   void nullConfigurationIsTreatedAsUnconfigured() {
-    PaystackClient client = new PaystackClient(null, null, 0, 1, 0L, mapper);
+    PaystackClient client = new PaystackClient(null, null, 0, 1, 0L, "", mapper);
     assertThrows(ErrorHandler.RetryableFaultException.class,
         () -> client.verify("ref", "corr-17"));
   }

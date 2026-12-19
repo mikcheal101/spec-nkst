@@ -72,18 +72,21 @@ function isContributionsPath(url) {
 /** Copies request headers and rewrites only the ones the route needs. */
 function headersFor(request, target, contributions) {
   const headers = { ...request.headers };
-  // Strip any caller-supplied identity first: the bridge is the only writer
-  // of the test identity and mTLS headers, so spoofed values never pass
-  // through on either route.
+  // The bridge is the only writer of mTLS identity headers, so strip any
+  // caller-supplied values on both routes: a spoofed mTLS identity never
+  // passes through.
   for (const name of Object.keys(headers)) {
-    const lower = name.toLowerCase();
-    if (lower === 'authorization' || lower.startsWith('x-ssl-client-')) {
+    if (name.toLowerCase().startsWith('x-ssl-client-')) {
       delete headers[name];
     }
   }
   delete headers.host;
   headers.host = target.host;
   if (contributions) {
+    // This route carries the seeded test identity, so the caller's token is
+    // replaced and never forwarded. Every other route keeps the caller's
+    // Authorization so the app's real member session still works.
+    delete headers.authorization;
     headers.authorization = `Bearer ${CONTRIB_TEST_TOKEN}`;
     headers['x-ssl-client-verified'] = 'SUCCESS';
     headers['x-ssl-client-cn'] = CONTRIB_SERVICE_NAME;

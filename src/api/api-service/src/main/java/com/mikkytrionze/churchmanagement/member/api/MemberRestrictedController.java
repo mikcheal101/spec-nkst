@@ -6,7 +6,6 @@ import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationS
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,13 +72,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MemberRestrictedController {
 
-    /**
-     * The only restricted feature in user scope. Directory and workflow
-     * surfaces live outside user scope: they are rejected as unknown
-     * features ({@code 422 VALIDATION_FAILED}), never granted.
-     */
-    private static final Set<String> RESTRICTED_FEATURES = Set.of("contributions");
-
     private final MemberVerificationService verificationService;
     private final SecurityUtils securityUtils;
 
@@ -96,52 +88,42 @@ public class MemberRestrictedController {
         if (!isAuthenticated()) {
             return denial(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required", null);
         }
-
-        Map<String, Object> request = body == null ? Map.of() : body;
-        Map<String, String> fields = new LinkedHashMap<>();
-
-        String feature = textOrNull(request.get("feature"));
-        if (feature == null) {
-            fields.put("feature", "feature is required");
-        } else if (!RESTRICTED_FEATURES.contains(feature)) {
-            fields.put("feature", "feature must be contributions");
+        RestrictedAccessRequest request = RestrictedAccessRequest.parse(body);
+        if (!request.valid()) {
+            return validationFailed(request.fields());
         }
-
-        Long churchId = longOrNull(request.get("churchId"));
-        if (churchId == null) {
-            fields.put("churchId", "churchId is required");
-        }
-        if (!fields.isEmpty()) {
-            return validationFailed(fields);
-        }
-
         Member member = currentMemberOrNull();
         Long memberId = member == null ? null : member.getId();
         Long memberChurchId = memberChurchIdOrNull(member);
-
-        if (memberChurchId != null && !memberChurchId.equals(churchId)) {
+        if (memberChurchId != null && !memberChurchId.equals(request.churchId())) {
             log.warn("Restricted access cross-church denial for feature");
             return denial(HttpStatus.FORBIDDEN, "CROSS_CHURCH_DENIED",
                     "Request targets a church outside the member scope", null);
         }
-
         String currentStatus = memberId == null
                 ? MemberVerificationStatus.ONBOARDING_INCOMPLETE
                 : verificationService.currentStatusOf(memberId);
         if (!MemberVerificationStatus.VERIFIED.equals(currentStatus)) {
-            Map<String, Object> denial = denialBody(HttpStatus.FORBIDDEN, "STATUS_GATED",
-                    "Current verification status does not permit this restricted feature");
-            denial.put("currentStatus", currentStatus);
-            denial.put("requestedStatus", MemberVerificationStatus.VERIFIED);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(denial);
+            return statusGated(currentStatus);
         }
+        return ResponseEntity.ok(granted(request));
+    }
 
+    private ResponseEntity<Map<String, Object>> statusGated(String currentStatus) {
+        Map<String, Object> denial = denialBody(HttpStatus.FORBIDDEN, "STATUS_GATED",
+                "Current verification status does not permit this restricted feature");
+        denial.put("currentStatus", currentStatus);
+        denial.put("requestedStatus", MemberVerificationStatus.VERIFIED);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(denial);
+    }
+
+    private static Map<String, Object> granted(RestrictedAccessRequest request) {
         Map<String, Object> granted = new LinkedHashMap<>();
         granted.put("granted", true);
-        granted.put("feature", feature);
-        granted.put("churchId", churchId);
+        granted.put("feature", request.feature());
+        granted.put("churchId", request.churchId());
         granted.put("status", MemberVerificationStatus.VERIFIED);
-        return ResponseEntity.ok(granted);
+        return granted;
     }
 
     /**
@@ -203,26 +185,5 @@ public class MemberRestrictedController {
         denial.put("message", message);
         denial.put("requestId", UUID.randomUUID().toString());
         return denial;
-    }
-
-    private String textOrNull(Object raw) {
-        if (raw instanceof String text && !text.isBlank()) {
-            return text;
-        }
-        return null;
-    }
-
-    private Long longOrNull(Object raw) {
-        if (raw instanceof Number number) {
-            return number.longValue();
-        }
-        if (raw instanceof String text && !text.isBlank()) {
-            try {
-                return Long.parseLong(text.trim());
-            } catch (NumberFormatException notNumeric) {
-                return null;
-            }
-        }
-        return null;
     }
 }

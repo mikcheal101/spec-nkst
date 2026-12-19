@@ -43,24 +43,29 @@ final class MemberEventOutboxDispatchSupport {
             lease.finalize(row.getId(), workerId, MemberOutboxEvent.Status.SENT, attempts, null,
                     java.time.Instant.now());
         } catch (Exception failure) {
-            int nextAttempts = attempts + 1;
-            MemberOutboxEvent.Status next = nextAttempts >= MemberEventOutbox.MAX_ATTEMPTS
-                    ? MemberOutboxEvent.Status.FAILED
-                    : MemberOutboxEvent.Status.PENDING;
-            String reason = failure.getMessage() == null
-                    ? failure.getClass().getSimpleName()
-                    : failure.getMessage();
-            if (reason.length() > MemberEventOutbox.MAX_LAST_ERROR_CHARS) {
-                reason = reason.substring(0, MemberEventOutbox.MAX_LAST_ERROR_CHARS);
-            }
-            lease.finalize(row.getId(), workerId, next, nextAttempts, reason, java.time.Instant.now());
-            meterRegistry.counter("member.outbox.dispatch.failure").increment();
-            if (next == MemberOutboxEvent.Status.FAILED) {
-                log.error("Member outbox event {} reached terminal FAILED: {}", row.getId(), reason);
-            } else {
-                log.warn("Member outbox event {} remains PENDING after {} attempt(s): {}",
-                        row.getId(), nextAttempts, reason);
-            }
+            handleFailure(row, lease, workerId, attempts, failure, meterRegistry);
+        }
+    }
+
+    private static void handleFailure(MemberOutboxEvent row, MemberOutboxLease lease, String workerId,
+                                      int attempts, Exception failure, MeterRegistry meterRegistry) {
+        int nextAttempts = attempts + 1;
+        MemberOutboxEvent.Status next = nextAttempts >= MemberEventOutbox.MAX_ATTEMPTS
+                ? MemberOutboxEvent.Status.FAILED
+                : MemberOutboxEvent.Status.PENDING;
+        String reason = failure.getMessage() == null
+                ? failure.getClass().getSimpleName()
+                : failure.getMessage();
+        if (reason.length() > MemberEventOutbox.MAX_LAST_ERROR_CHARS) {
+            reason = reason.substring(0, MemberEventOutbox.MAX_LAST_ERROR_CHARS);
+        }
+        lease.finalize(row.getId(), workerId, next, nextAttempts, reason, java.time.Instant.now());
+        meterRegistry.counter("member.outbox.dispatch.failure").increment();
+        if (next == MemberOutboxEvent.Status.FAILED) {
+            log.error("Member outbox event {} reached terminal FAILED: {}", row.getId(), reason);
+        } else {
+            log.warn("Member outbox event {} remains PENDING after {} attempt(s): {}",
+                    row.getId(), nextAttempts, reason);
         }
     }
 }

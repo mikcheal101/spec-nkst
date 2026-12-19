@@ -23,8 +23,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -33,18 +32,21 @@ const deleteItemMock = SecureStore.deleteItemAsync as unknown as jest.Mock;
 
 const LEGACY_SESSION_KEY_V1 = 'nkst.member.session.v1';
 
-describe('CredentialStore gate persistence (T134, FR-010)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+/** In-memory SecureStore so key completeness is observable. */
+function resetKeystore(): void {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
+describe('CredentialStore gate persistence (T134, FR-010): round-trip', () => {
+  beforeEach(resetKeystore);
 
   it('round-trips a LIMITED session gate exactly', async () => {
     await saveSession({
@@ -80,6 +82,11 @@ describe('CredentialStore gate persistence (T134, FR-010)', () => {
     });
   });
 
+});
+
+describe('CredentialStore gate persistence (T134): fail-closed defaults', () => {
+  beforeEach(resetKeystore);
+
   it('defaults a tokens-only save to LIMITED fail-closed', async () => {
     await saveSession({
       accessToken: 'bare-access-t134',
@@ -110,6 +117,11 @@ describe('CredentialStore gate persistence (T134, FR-010)', () => {
     });
   });
 
+});
+
+describe('CredentialStore gate persistence (T134): invariants and clearing', () => {
+  beforeEach(resetKeystore);
+
   it('T186 forces rotationRequired=true whenever credentialState is not ACTIVE', async () => {
     await saveSession({
       accessToken: 'mismatch-access-t186',
@@ -135,6 +147,11 @@ describe('CredentialStore gate persistence (T134, FR-010)', () => {
     ).rejects.toThrow();
     expect(setItemMock).not.toHaveBeenCalled();
   });
+
+});
+
+describe('CredentialStore gate persistence (T134): clear', () => {
+  beforeEach(resetKeystore);
 
   it('clearSession removes versioned and legacy keys so hydration finds nothing', async () => {
     await saveSession({

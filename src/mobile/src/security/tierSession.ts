@@ -28,7 +28,7 @@ export interface TierSnapshot {
 }
 
 /** Minimal request transport (the rotation-gated `ApiClient` in the shell). */
-export interface TierRequestOptions {
+interface TierRequestOptions {
   readonly method?: string;
   readonly headers?: Record<string, string>;
   readonly body?: string | FormData;
@@ -155,6 +155,11 @@ async function clearAndReportLost(
   return { snapshot: null, privilegeLost: lost };
 }
 
+/** Superseded read: no snapshot authority, no keystore write, no callback. */
+function cancelledRefresh(): TierRefreshResult {
+  return { snapshot: null, privilegeLost: false };
+}
+
 /**
  * Re-reads the current tier from authoritative server-side data and
  * persists the fresh snapshot. Downgrade, suspension, or revocation reports
@@ -162,21 +167,26 @@ async function clearAndReportLost(
  * (`undefined`) read carries no authority and fails closed the same way —
  * never silently keeping a stale previous. Fires `onPrivilegeLost` exactly
  * once when privilege is lost so the caller purges cached restricted data.
+ * `isCancelled` (Odin round 5) makes a superseded read inert: it resolves
+ * `cancelledRefresh()` without writing the keystore or firing the callback.
  */
 export async function refreshTierSession(
   client: TierRequestClient,
   previous: TierSnapshot | null,
   onPrivilegeLost?: () => void,
+  isCancelled: () => boolean = () => false,
 ): Promise<TierRefreshResult> {
   let body: unknown;
   try {
     body = await client.request(TIER_STATUS_PATH, { method: 'GET' });
   } catch (error: unknown) {
+    if (isCancelled()) return cancelledRefresh();
     if (isTierDeniedError(error)) {
       return clearAndReportLost(previous, onPrivilegeLost);
     }
     throw error;
   }
+  if (isCancelled()) return cancelledRefresh();
   if (body === undefined) {
     // ASD-STE100 (020, N4): the rotation gate refused the read, so no
     // authoritative tier exists — keeping `previous` would surface a stale

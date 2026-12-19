@@ -110,6 +110,7 @@ class VirtualAccountSharedStoreTest {
   @Test
   void prePopulatedStoreMakesNoGatewayRequest() {
     VirtualAccountService.Gateway gateway = mock(VirtualAccountService.Gateway.class);
+    when(gateway.supports("NGN")).thenReturn(true);
     MapStore store = new MapStore();
     store.claim("known-ref", () -> new VirtualAccountService.Issuance(account("known-ref"),
         java.time.Instant.now().plusSeconds(60)));

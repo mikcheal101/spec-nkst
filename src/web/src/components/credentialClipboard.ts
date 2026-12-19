@@ -15,7 +15,7 @@ export function formatCredentialExpiry(value: string | Date): string {
  * Returns true on success, false when the clipboard is missing or the write
  * throws. The plaintext is never stored, logged, or placed in a URL.
  */
-export async function copyTemporaryPassword(text: string): Promise<boolean> {
+async function copyTemporaryPassword(text: string): Promise<boolean> {
   try {
     const clipboard = navigator.clipboard
     if (!clipboard?.writeText) return false

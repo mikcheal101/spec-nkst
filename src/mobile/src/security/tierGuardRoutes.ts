@@ -16,7 +16,6 @@ export type RouteTier = 'GUEST' | 'STANDARD_MEMBER' | 'VERIFIED_COMMUNICANT' | n
 
 /** Restricted routes that Guests never open (spec US1, privilege matrix). */
 export const GUEST_BLOCKED_ROUTES: readonly string[] = [
-  '/sermons',
   '/contributions',
   '/announcements/targeted',
   '/communicant',

@@ -3,7 +3,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useDashboardCounters } from '../hooks/useDashboard'
 import Skeleton from '../shared/components/Skeleton'
-import { badgeBase, badgeVariants, cardBase } from '../shared/ui/primitives'
+import { cardBase } from '../shared/ui/primitives'
+import { Badge } from '../components/ui/Badge'
 import {
   BanknoteIcon,
   ChurchIcon,
@@ -80,7 +81,7 @@ function ModuleCard({ titleKey, descKey, Icon }: ModuleDef) {
   return (
     <div className={`${cardBase} module-card min-w-0 max-w-full p-5 transition-transform duration-150 ease-standard hover:-translate-y-0.5 hover:shadow-raised`}>
       <h2 className="min-w-0 max-w-full break-words">
-        <span className={`${badgeBase} ${badgeVariants.info} module-badge`}><Icon size={16} /></span> {t(titleKey)}
+        <Badge tone="info" className="module-badge"><Icon size={16} /></Badge> {t(titleKey)}
       </h2>
       <p className="min-w-0 max-w-full break-words">{t(descKey)}</p>
     </div>

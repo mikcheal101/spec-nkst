@@ -52,7 +52,9 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
       }),
     ).toBe(true);
   });
+});
 
+describe('isVerificationGatedError: rejections (T091)', () => {
   it('rejects the same code on a different status (401 carries no STATUS_GATED denial)', () => {
     expect(
       isVerificationGatedError({
@@ -74,6 +76,9 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     ).toBe(false);
   });
 
+});
+
+describe('isVerificationGatedError: near-miss codes (T091)', () => {
   it('rejects near-miss codes on 403', () => {
     for (const code of ['STATUS_GATE', 'STATUS_GATED2', 'STATUS-GATED', 'status_gated']) {
       expect(
@@ -89,6 +94,9 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     }
   });
 
+});
+
+describe('isVerificationGatedError: other codes and gate constants (T091)', () => {
   it('rejects other 403 codes and envelopes with no machine-code slot', () => {
     expect(
       isVerificationGatedError({
@@ -113,6 +121,9 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
     expect(isVerificationGatedError('STATUS_GATED')).toBe(false);
   });
 
+});
+
+describe('verification gate constants (T091/T196)', () => {
   it('T196 strips #fragment: restricted route with fragment still counts as restricted', () => {
     expect(shouldRedirectToStatus('pending_verification', '/restricted/contributions#x')).toBe(true);
     expect(shouldRedirectToStatus('verified', '/restricted/contributions#x')).toBe(false);
@@ -130,18 +141,18 @@ describe('isVerificationGatedError (T091; verification-contract section 4)', () 
   });
 });
 
+const E2E_KEY = 'EXPO_PUBLIC_E2E_VERIFICATION_STATUS';
+
+afterEach(() => {
+  delete process.env[E2E_KEY];
+});
+
 describe('E2E-only verification override (EXPO_PUBLIC_E2E_VERIFICATION_STATUS)', () => {
   // The Detox shell has no verification-status source wired into App, so the
   // giving spec opts in through Metro env. Production never sets it.
-  const KEY = 'EXPO_PUBLIC_E2E_VERIFICATION_STATUS';
-
-  afterEach(() => {
-    delete process.env[KEY];
-  });
-
   async function gateWithEnv(value?: string): Promise<typeof canAccessRestricted> {
-    if (value === undefined) delete process.env[KEY];
-    else process.env[KEY] = value;
+    if (value === undefined) delete process.env[E2E_KEY];
+    else process.env[E2E_KEY] = value;
     let gate: typeof canAccessRestricted = () => false;
     jest.isolateModules(() => {
       // Fresh module registry so the inlined env read re-evaluates.
@@ -166,13 +177,15 @@ describe('E2E-only verification override (EXPO_PUBLIC_E2E_VERIFICATION_STATUS)',
     const gate = await gateWithEnv('pending_verification');
     expect(gate(null)).toBe(false);
   });
+});
 
+describe('E2E override is dev-only', () => {
   it('stays fail-closed in a production build even with the override set', async () => {
     const slot = globalThis as unknown as { __DEV__?: unknown };
     const previous = slot.__DEV__;
     slot.__DEV__ = false;
     try {
-      process.env[KEY] = 'verified';
+      process.env[E2E_KEY] = 'verified';
       let gate: typeof canAccessRestricted = () => false;
       jest.isolateModules(() => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -182,7 +195,7 @@ describe('E2E-only verification override (EXPO_PUBLIC_E2E_VERIFICATION_STATUS)',
       expect(gate('verified')).toBe(true);
     } finally {
       slot.__DEV__ = previous;
-      delete process.env[KEY];
+      delete process.env[E2E_KEY];
     }
   });
 });

@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { rolesApi, type Role } from '../services/api'
 import { unwrap } from './useApi'
 
-export function useRolesList() {
+export function useRolesList(options?: { enabled?: boolean }) {
   return useQuery<Role[]>({
     queryKey: ['roles'],
     queryFn: () => unwrap(rolesApi.list()),
+    enabled: options?.enabled ?? true,
   })
 }
 

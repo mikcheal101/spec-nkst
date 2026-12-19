@@ -37,10 +37,6 @@ export const labelWrap = 'min-w-0 max-w-full whitespace-normal break-words'
 
 export const buttonWrap = 'min-w-0 max-w-full whitespace-normal break-words text-center'
 
-// Second-stage fallback only: single-line ellipsis. Requires title tooltip
-// or expansion disclosure at the call site. Do not use as the default.
-export const textOverflowEllipsis = 'min-w-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap'
-
 export const inputBase =
   'w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:cursor-not-allowed disabled:bg-surface-muted'
 

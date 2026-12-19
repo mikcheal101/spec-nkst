@@ -9,9 +9,48 @@ volumes:
   church_auth_db:
   church_api_db:
   church_contributions_db:
+  church_audit_ledger_db:
   es-data:
   kafka-data:
   redis-data:
+
+# First-boot provisioning for the audit ledger database, mounted into the
+# MySQL image's init directory. It stays inline in this file so no
+# credential-bearing script exists on disk: every value is read from the
+# container environment at init time.
+configs:
+  audit-db-init:
+    content: |
+      #!/bin/bash
+      # The MySQL image has already created MYSQL_DATABASE and MYSQL_USER (the
+      # migration identity) when this runs. Create the runtime identity, keep
+      # it SELECT-only at the schema level (the migration tool adds the append grants),
+      # and give the migration identity the grant option and role creation
+      # V2/V5 need. Credentials come from the environment only.
+      #
+      # The entrypoint sources non-executable init files, so the body runs in
+      # a subshell: its shell options and any failure never leak into the
+      # entrypoint, and a failed statement still aborts the init.
+      (
+      set -euo pipefail
+
+      escaped_value="$(printf '%s' "$${MYSQL_PASSWORD}" | sed "s/'/''/g")"
+      # LIKE-escaped spelling of the database name, matching the row the
+      # image entrypoint pre-grants to MYSQL_USER (audit_migrator) without
+      # GRANT OPTION. With both spellings present, the migration identity is
+      # denied table-scope GRANT/REVOKE (MySQL 1142), which breaks the V2/V5/V7
+      # ledger migrations. The upgrade below restores delegation in place.
+      escaped_db="$(printf '%s' "$${MYSQL_DATABASE}" | sed 's/\\/\\\\/g; s/_/\\_/g; s/%/\\%/g')"
+
+      MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysql --protocol=socket -uroot <<SQL
+      CREATE USER IF NOT EXISTS 'audit_app'@'%' IDENTIFIED BY '$${escaped_value}';
+      GRANT SELECT ON \`$${MYSQL_DATABASE}\`.* TO 'audit_app'@'%';
+      GRANT ALL PRIVILEGES ON \`$${MYSQL_DATABASE}\`.* TO 'audit_migrator'@'%' WITH GRANT OPTION;
+      GRANT ALL PRIVILEGES ON \`$${escaped_db}\`.* TO 'audit_migrator'@'%' WITH GRANT OPTION;
+      GRANT CREATE ROLE ON *.* TO 'audit_migrator'@'%';
+      FLUSH PRIVILEGES;
+      SQL
+      )
 
 services:
   # ──────────────────────────────────────────────
@@ -274,6 +313,75 @@ services:
       start_period: 45s
     restart: unless-stopped
 
+  # One-shot schema migration for the ledger, mirroring the Helm model: the
+  # migrator identity and Liquibase live only here, and the runtime service
+  # waits for this container to exit 0. `--migration.only=true` disables the web
+  # server and closes the context right after the changelog is applied.
+  audit-ledger-migration:
+    container_name: identity-audit-ledger-migration
+    build:
+      context: src/api
+      dockerfile: audit-ledger-service/Dockerfile
+    networks:
+      - church-network
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      # Placeholder datasource identity so the context can build its DataSource;
+      # Liquibase connects with the migration identity below.
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_ENABLED: "true"
+      SPRING_LIQUIBASE_USER: audit_migrator
+      SPRING_LIQUIBASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    command: ["--migration.only=true"]
+    restart: "no"
+
+  audit-ledger-service:
+    container_name: identity-audit-ledger-service
+    build:
+      context: src/api
+      dockerfile: audit-ledger-service/Dockerfile
+    networks:
+      - church-network
+    ports:
+      # Loopback only: the ledger is an internal surface reached through the
+      # web gateway, never published on all interfaces.
+      - "127.0.0.1:8086:86"
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      audit-ledger-migration:
+        condition: service_completed_successfully
+    environment:
+      SERVER_PORT: 86
+      # TLS terminates upstream in deployment. These placeholders in
+      # application.yaml must still resolve; no key material exists here.
+      SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-TEST-ONLY-changeit}
+      SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-TEST-ONLY-changeit}
+      SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      # Runtime identity: reads and appends only. Schema DDL ran once in
+      # audit-ledger-migration as the migration identity, so this container
+      # never receives that identity and never runs Liquibase.
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_ENABLED: "false"
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/86' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    restart: unless-stopped
+
   web:
     container_name: church-web
     build:
@@ -382,6 +490,36 @@ services:
       - "127.0.0.1:3309:3306"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u sa -p$$MYSQL_PASSWORD || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  audit-db:
+    container_name: identity-audit-db
+    image: mysql:8.0
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
+    networks:
+      - church-network
+    volumes:
+      - church_audit_ledger_db:/var/lib/mysql
+    configs:
+      # Creates the runtime identity and completes the migration identity on
+      # the first boot of a fresh volume.
+      - source: audit-db-init
+        target: /docker-entrypoint-initdb.d/01-audit-users.sh
+        mode: 0444
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env or your secret store}
+      MYSQL_DATABASE: church_audit_ledger_db
+      # Migration identity: owns schema DDL and the V2/V5 role grants.
+      MYSQL_USER: audit_migrator
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+    ports:
+      - "127.0.0.1:3311:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u audit_migrator -p$$MYSQL_PASSWORD || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10

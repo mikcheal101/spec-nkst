@@ -10,7 +10,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { AnnouncementsScreen } from '../AnnouncementsScreen';
+import { AnnouncementsScreen } from '../../features/announcements';
 
 const ROWS = [
   { id: 'a-1', title: 'Sunday service', audience: 'all' },
@@ -29,20 +29,29 @@ describe('AnnouncementsScreen Guest gating (US1)', () => {
     expect(content.props.style.maxWidth <= 375).toBe(true);
   });
 
-  it('renders the empty state when no general rows exist', () => {
+  });
+
+describe('AnnouncementsScreen Guest gating 2', () => {
+it('renders the empty state when no general rows exist', () => {
     render(<AnnouncementsScreen announcements={[]} />);
     expect(screen.getByTestId('announcements-empty')).toBeTruthy();
     expect(screen.queryByTestId('announcements-denial')).toBeNull();
   });
 
-  it('renders loading with no content and no denial', () => {
+  });
+
+describe('AnnouncementsScreen Guest gating 3', () => {
+it('renders loading with no content and no denial', () => {
     render(<AnnouncementsScreen announcements={[]} isLoading />);
     expect(screen.getByTestId('announcements-loading')).toBeTruthy();
     expect(screen.queryByTestId('announcements-content')).toBeNull();
     expect(screen.queryByTestId('announcements-denial')).toBeNull();
   });
 
-  it('renders the denial view with guidance for deep-link denial and no rows', () => {
+  });
+
+describe('AnnouncementsScreen Guest gating 4', () => {
+it('renders the denial view with guidance for deep-link denial and no rows', () => {
     const onRetry: jest.Mock = jest.fn();
     render(<AnnouncementsScreen announcements={[]} denied onRetry={onRetry} />);
     expect(screen.getByTestId('announcements-denial')).toBeTruthy();
@@ -53,7 +62,10 @@ describe('AnnouncementsScreen Guest gating (US1)', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
-  it('shows offline guidance while keeping general rows visible', () => {
+  });
+
+describe('AnnouncementsScreen Guest gating 5', () => {
+it('shows offline guidance while keeping general rows visible', () => {
     render(<AnnouncementsScreen announcements={ROWS} offline />);
     expect(screen.getByTestId('announcements-offline-guidance')).toBeTruthy();
     expect(screen.getByText(/You are offline/)).toBeTruthy();

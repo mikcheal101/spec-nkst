@@ -1,8 +1,31 @@
 package com.mikkytrionze.churchmanagement.member.application.service;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.calls;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.church.domain.model.Church;
 import com.mikkytrionze.churchmanagement.member.api.request.CommunicantEvidenceValidator;
@@ -39,7 +62,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCreator;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -782,21 +804,20 @@ class CovPushServiceBranchTest {
     // ---------------------------------------------------------------------------------
 
     @Test
-    void loggedInUserMapsRepositoryFailures() {
+    void loggedInUserPropagatesRepositoryFailures() {
         authenticate("member@x.test");
         doThrow(new NullPointerException("gone")).when(memberRepository)
                 .findByIdentifier("member@x.test");
-        assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        assertThrows(NullPointerException.class, () -> realSecurityUtils().getLoggedInUser());
 
         doThrow(new IllegalStateException("down")).when(memberRepository)
                 .findByIdentifier("member@x.test");
-        assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        assertThrows(IllegalStateException.class, () -> realSecurityUtils().getLoggedInUser());
     }
 
     @Test
-    void currentMemberResolvesThroughUidFallback() {
+    void currentMemberResolvesThroughUid() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
@@ -807,9 +828,8 @@ class CovPushServiceBranchTest {
     }
 
     @Test
-    void loggedInUserResolvesThroughUidFallback() {
+    void loggedInUserResolvesThroughUid() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
@@ -1472,13 +1492,13 @@ class CovPushServiceBranchTest {
     @Test
     void currentMemberUidFallbackMissReturnsNull() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertNull(realSecurityUtils().getCurrentMemberOrNull());
+        verify(memberRepository, never()).findByIdentifier(anyString());
     }
 
     @Test
@@ -1680,13 +1700,13 @@ class CovPushServiceBranchTest {
     @Test
     void loggedInUserWithUnknownUidDenies() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        verify(memberRepository, never()).findByIdentifier(anyString());
     }
 
     @Test

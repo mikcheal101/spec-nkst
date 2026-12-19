@@ -6,7 +6,7 @@ import { useUpdateChurch, useAssignSubChurchAdmin, useChangeSubChurchAdmin, useR
 import { peopleApi, type Church, type ChurchRequest, type Person, type PositionHolder, type SubChurchAdminAssignmentResponse } from '../services/api'
 
 export type PositionKey = 'pastors' | 'elders' | 'deacons'
-export const PERSON_PAGE_SIZE = 6
+const PERSON_PAGE_SIZE = 6
 export interface PersonFilters { name: string; email: string; phone: string }
 
 // All focusable stops inside a dialog, in DOM order.
@@ -74,7 +74,7 @@ export function getLinkedAssigneeUserId(person: Person): number | null {
   const n = Number(raw)
   return Number.isFinite(n) && n > 0 ? n : null
 }
-export function buildUpdate(church: Church, overrides: Partial<ChurchRequest>): ChurchRequest {
+function buildUpdate(church: Church, overrides: Partial<ChurchRequest>): ChurchRequest {
   return {
     name: church.name,
     address: church.address,

@@ -26,6 +26,7 @@ import contrib.repository.PaymentReconciliationRepository;
 import contrib.service.ContributionService;
 import contrib.service.ContributionService.SubmitCommand;
 import contrib.service.IdempotencyService;
+import contrib.gateway.CheckoutGateway;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.util.Optional;
@@ -41,7 +42,7 @@ class ContributionSubmitRaceTest {
   private ContributionCategoryRepository categories;
   private IdempotencyService idempotency;
   private OutboxRelay outbox;
-  private PaystackClient gateway;
+  private CheckoutGateway gateway;
   private ContributionService service;
 
   @BeforeEach
@@ -52,11 +53,11 @@ class ContributionSubmitRaceTest {
     ContributionAuditEventRepository audits = mock(ContributionAuditEventRepository.class);
     idempotency = mock(IdempotencyService.class);
     outbox = mock(OutboxRelay.class);
-    gateway = mock(PaystackClient.class);
+    gateway = mock(CheckoutGateway.class);
     service = new ContributionService(contributions, categories, reconciliations, audits,
         idempotency, outbox, gateway, mock(VirtualAccountService.class));
     when(categories.findByChurchIdAndId(7L, 3L)).thenReturn(Optional.of(activeCategory()));
-    when(idempotency.findExisting(7L, "key-1")).thenReturn(Optional.empty());
+    when(idempotency.findExisting(7L, 9L, "key-1")).thenReturn(Optional.empty());
   }
 
   private static ContributionCategory activeCategory() {

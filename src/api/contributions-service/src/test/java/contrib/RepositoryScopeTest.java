@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import contrib.config.ContributionPagingProperties;
-import contrib.config.FlywayMigrationConfig;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionCategory;
 import contrib.domain.PaymentReconciliation;
@@ -27,7 +26,6 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -44,13 +42,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 class RepositoryScopeTest {
 
-  // Minimal data slice: entities, repositories, and Flyway only. Sibling
+  // Minimal data slice: entities, repositories, and Liquibase only. Sibling
   // service and controller work never blocks data-layer verification.
   @Configuration
   @EnableAutoConfiguration
   @EntityScan(basePackages = "contrib.domain")
   @EnableJpaRepositories(basePackages = "contrib.repository")
-  @Import(FlywayMigrationConfig.class)
   static class DataSlice {
   }
 

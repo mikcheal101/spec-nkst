@@ -139,7 +139,7 @@ class CheckoutSubmitDenialContractTest {
     assertFalse(body.contains("\"id\"") || body.contains("\"category_id\""),
         "denial leaks an id field");
     assert contributions.findByChurchId(1L).isEmpty() : "denial wrote a contribution row";
-    assert contributions.findByChurchIdAndIdempotencyKey(1L, key).isEmpty()
+    assert contributions.findByChurchIdAndMemberIdAndIdempotencyKey(1L, 1L, key).isEmpty()
         : "denial consumed the idempotency key";
     assert audits.findByChurchIdOrderByOccurredAtAsc(1L).isEmpty() : "denial wrote audit";
     assert audits.findByChurchIdOrderByOccurredAtAsc(2L).isEmpty() : "denial touched victim audits";

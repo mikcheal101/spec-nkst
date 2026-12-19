@@ -48,7 +48,11 @@ class PaystackClientUriTest {
   }
 
   PaystackClient client(String baseUrl) {
-    return new PaystackClient(baseUrl, "sk_test_only", 500, 1, 1L, mapper);
+    return client(baseUrl, "");
+  }
+
+  PaystackClient client(String baseUrl, String stubHosts) {
+    return new PaystackClient(baseUrl, "sk_test_only", 500, 1, 1L, stubHosts, mapper);
   }
 
   @Test
@@ -89,6 +93,26 @@ class PaystackClientUriTest {
         () -> client("ftp://api.paystack.co").verify("ref", "corr-4"));
     assertThrows(ErrorHandler.RetryableFaultException.class,
         () -> client("not-a-uri::::").verify("ref", "corr-5"));
+  }
+
+  @Test
+  void stubHostIsRejectedWithoutExplicitAllowlist() {
+    assertThrows(ErrorHandler.RetryableFaultException.class,
+        () -> client("http://paystack-stub:8080").verify("ref", "corr-6"));
+  }
+
+  @Test
+  void configuredStubHostBuildsHttpUriOnPort8080() {
+    URI uri = client("http://paystack-stub:8080", "paystack-stub").uri("/transaction/initialize");
+    assertEquals("http", uri.getScheme());
+    assertEquals("paystack-stub", uri.getHost());
+    assertEquals(8080, uri.getPort());
+  }
+
+  @Test
+  void stubAllowlistDoesNotPermitOtherHosts() {
+    assertThrows(ErrorHandler.RetryableFaultException.class,
+        () -> client("http://evil.example:8080", "paystack-stub").verify("ref", "corr-7"));
   }
 
   @Test

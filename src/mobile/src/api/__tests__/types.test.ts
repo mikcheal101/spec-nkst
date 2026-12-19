@@ -30,7 +30,9 @@ describe('types errorCodeOf (server `code` wins, legacy `error` falls back)', ()
   it('falls back to a legacy UPPER_SNAKE `error` when `code` is absent', () => {
     expect(errorCodeOf({ error: 'ROTATION_REQUIRED' })).toBe('ROTATION_REQUIRED');
   });
+});
 
+describe('types errorCodeOf: legacy fallback and rejection', () => {
   it('falls back to legacy `error` when `code` is empty or non-string', () => {
     expect(errorCodeOf({ code: '', error: 'ROTATION_REQUIRED' })).toBe(
       'ROTATION_REQUIRED',
@@ -97,7 +99,9 @@ describe('types retryAfterSecondsOf (top level wins, then `details`)', () => {
     expect(retryAfterSecondsOf({ retryAfterSeconds: 45 })).toBe(45);
     expect(retryAfterSecondsOf({ retryAfterSeconds: 30.2 })).toBe(31);
   });
+});
 
+describe('types retryAfterSecondsOf: details fallback', () => {
   it('rejects non-positive, non-finite, and non-numeric top-level values', () => {
     expect(retryAfterSecondsOf({ retryAfterSeconds: 0 })).toBeUndefined();
     expect(retryAfterSecondsOf({ retryAfterSeconds: -5 })).toBeUndefined();

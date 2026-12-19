@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { Church } from '../services/api'
 
-export interface MenuStatusProps {
+interface MenuStatusProps {
   showTotal: boolean
   totalElements: number
   isLoading: boolean
@@ -13,7 +13,7 @@ export interface MenuStatusProps {
 }
 
 /** Total count, loading, error, and empty states above the option list. */
-export function MenuStatus({ showTotal, totalElements, isLoading, isError, showEmpty, showNoManagedChurches, refetch, t }: MenuStatusProps) {
+function MenuStatus({ showTotal, totalElements, isLoading, isError, showEmpty, showNoManagedChurches, refetch, t }: MenuStatusProps) {
   return (
     <>
       {showTotal && (
@@ -59,7 +59,7 @@ function MenuEmptyState({ showNoManagedChurches, t }: { showNoManagedChurches: b
   )
 }
 
-export interface ChurchOptionProps {
+interface ChurchOptionProps {
   church: Church
   selected: boolean
   active: boolean
@@ -69,7 +69,7 @@ export interface ChurchOptionProps {
 }
 
 /** One church result row with name, address, and parent church. */
-export function ChurchOption({ church, selected, active, optionId, onSelect, onHover }: ChurchOptionProps) {
+function ChurchOption({ church, selected, active, optionId, onSelect, onHover }: ChurchOptionProps) {
   return (
     <div
       key={church.id}
@@ -97,7 +97,7 @@ export function ChurchOption({ church, selected, active, optionId, onSelect, onH
   )
 }
 
-export interface MenuFooterProps {
+interface MenuFooterProps {
   hasNextPage: boolean
   isFetchingNextPage: boolean
   fetchNextPage: () => void
@@ -106,7 +106,7 @@ export interface MenuFooterProps {
 }
 
 /** Load-more control and end-of-results marker at the menu bottom. */
-export function MenuFooter({ hasNextPage, isFetchingNextPage, fetchNextPage, showEndOfResults, t }: MenuFooterProps) {
+function MenuFooter({ hasNextPage, isFetchingNextPage, fetchNextPage, showEndOfResults, t }: MenuFooterProps) {
   return (
     <>
       {hasNextPage && (

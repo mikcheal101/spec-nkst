@@ -1,6 +1,8 @@
 package ledger.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,12 +64,23 @@ class AuditPermissionScopeTest {
 
   @Test
   void auditReadPermissionIsSeededReadOnlyAndHeldByNoDefaultRole() throws Exception {
-    String json = Files.readString(PERMISSION_BASELINE);
+    JsonNode baseline = mapper.readTree(Files.readString(PERMISSION_BASELINE));
 
-    assertTrue(json.contains("\"key\": \"AUDIT:READ\""), "canonical permission key seeded");
-    assertTrue(json.contains("\"resource\": \"AUDIT\""), "resource is AUDIT");
-    assertTrue(json.contains("\"action\": \"READ\""), "action is READ only");
-    assertTrue(!json.contains("\"permissionId\": 56"), "no default role holds AUDIT_READ");
+    JsonNode auditRead = null;
+    for (JsonNode permission : baseline.path("permissions")) {
+      if (AUDIT_READ.equals(permission.path("key").asText())) {
+        auditRead = permission;
+      }
+    }
+    assertNotNull(auditRead, "canonical permission key seeded");
+    assertEquals("AUDIT", auditRead.path("resource").asText(), "resource is AUDIT");
+    assertEquals("READ", auditRead.path("action").asText(), "action is READ only");
+    int permissionId = auditRead.path("id").asInt();
+    assertTrue(permissionId > 0, "seeded permission has an id");
+    for (JsonNode rolePermission : baseline.path("rolePermissions")) {
+      assertNotEquals(permissionId, rolePermission.path("permissionId").asInt(),
+          "no default role holds AUDIT_READ");
+    }
   }
 
   @Test

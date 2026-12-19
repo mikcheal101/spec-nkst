@@ -1,1 +1,1 @@
-DROP PROCEDURE v7_revoke_runtime_schema_privileges;
+DROP PROCEDURE IF EXISTS v7_revoke_runtime_schema_privileges;

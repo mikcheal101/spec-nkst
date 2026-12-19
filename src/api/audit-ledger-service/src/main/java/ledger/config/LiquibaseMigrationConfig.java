@@ -1,6 +1,7 @@
 package ledger.config;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseConnectionDetails;
 import org.springframework.context.annotation.Bean;
@@ -21,8 +22,15 @@ import org.springframework.core.env.Environment;
  * <p>The runtime role is intentionally DDL-denied by V7, so migrating through
  * it fails with CREATE denied on a clean boot. Deployment always sets the
  * migrator identity; the fallback can never escalate privilege.</p>
+ *
+ * <p>The whole configuration backs off when Liquibase is disabled
+ * ({@code spring.liquibase.enabled=false}): the runtime pod starts without
+ * migration credentials, and only the deploy migration Job (which enables
+ * Liquibase and supplies the migrator identity) runs the changelog.</p>
  */
 @Configuration
+@ConditionalOnProperty(name = "spring.liquibase.enabled", havingValue = "true",
+    matchIfMissing = true)
 public class LiquibaseMigrationConfig {
 
   /**

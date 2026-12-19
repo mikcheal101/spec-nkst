@@ -73,7 +73,7 @@ class RollbackRehearsalTest {
   }
 
   @Test
-  void allSevenMigrationsApplyAsMigrationIdentity() {
+  void allMigrationsApplyAsMigrationIdentity() {
     assertEquals(7, appliedMigrations);
   }
 

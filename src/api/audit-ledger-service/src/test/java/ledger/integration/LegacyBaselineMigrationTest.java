@@ -39,13 +39,15 @@ class LegacyBaselineMigrationTest {
 
     assertEquals(1, count(url, "SELECT COUNT(*) FROM DATABASECHANGELOG"
         + " WHERE ID = '000-baseline-legacy' AND EXECTYPE = 'EXECUTED'"));
-    assertEquals(4, count(url, "SELECT COUNT(*) FROM DATABASECHANGELOG"
+    assertEquals(8, count(url, "SELECT COUNT(*) FROM DATABASECHANGELOG"
         + " WHERE ID IN ('001-audit-event', '002-append-only-guards',"
-        + " '003-fallback-column-names', '004-prior-hash-unique')"
+        + " '003a-fallback-intent-sequence', '003b-fallback-retry-time',"
+        + " '004a-prior-hash-unique-drop-wrong-shape', '004-prior-hash-unique',"
+        + " '006-immutability-triggers-no-update', '006-immutability-triggers-no-delete')"
         + " AND EXECTYPE = 'MARK_RAN'"));
-    // Re-runnable by construction: the security changesets apply every time.
-    assertEquals(3, count(url, "SELECT COUNT(*) FROM DATABASECHANGELOG"
-        + " WHERE ID IN ('005-revoke-ddl-from-app-roles', '006-immutability-triggers',"
+    // Run-always security changesets apply every time.
+    assertEquals(2, count(url, "SELECT COUNT(DISTINCT ID) FROM DATABASECHANGELOG"
+        + " WHERE ID IN ('005-revoke-ddl-from-app-roles',"
         + " '007-runtime-least-privilege') AND EXECTYPE = 'EXECUTED'"));
     assertEquals(2, count(url, "SELECT COUNT(*) FROM information_schema.triggers"
         + " WHERE trigger_schema = DATABASE() AND event_object_table = 'audit_event'"));
@@ -65,13 +67,14 @@ class LegacyBaselineMigrationTest {
 
     LedgerSchema.migrate(url, user(), password());
 
-    assertEquals(1, count(url, "SELECT COUNT(*) FROM DATABASECHANGELOG"
-        + " WHERE ID = '006-immutability-triggers' AND EXECTYPE = 'EXECUTED'"));
     assertEquals(2, count(url, "SELECT COUNT(*) FROM information_schema.triggers"
         + " WHERE trigger_schema = DATABASE() AND event_object_table = 'audit_event'"));
     assertEquals(0, count(url, "SELECT COUNT(*) FROM information_schema.schema_privileges"
         + " WHERE table_schema = DATABASE() AND grantee = '''audit_app''@''%'''"
         + " AND privilege_type = 'ALTER'"));
+    assertEquals(2, count(url, "SELECT COUNT(DISTINCT ID) FROM DATABASECHANGELOG"
+        + " WHERE ID IN ('005-revoke-ddl-from-app-roles', '007-runtime-least-privilege')"
+        + " AND EXECTYPE = 'EXECUTED'"));
   }
 
   /** One throwaway database per test method; the container is shared. */

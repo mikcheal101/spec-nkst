@@ -8,12 +8,21 @@
 #  - 000-baseline-legacy carries onFail:MARK_RAN keyed on the core audit_event
 #    table, so it is recorded without touching an existing schema;
 #  - 001-audit-event is marked ran when audit_event already exists;
-#  - 002..004 are marked ran only when their own artifact already exists, so a
-#    ledger migrated only part-way still receives the missing versions;
-#  - 005..007 are re-runnable by construction (grant-then-revoke pairs, a
-#    cursor-driven revoke procedure that only removes present privileges and
-#    then verifies) and always run, so the newest security controls apply to
-#    every database, however far the legacy migrator got.
+#  - 002..004 are marked ran only when EVERY artifact they own already exists
+#    (both denial triggers plus the append grant, both renamed columns, and a
+#    unique single-column prior_hash index), so a ledger migrated only
+#    part-way still receives the missing pieces;
+#  - 005..007 carry runAlways:true. They assert security state rather than
+#    schema shape: the DDL revokes, the canonical denial triggers, and the
+#    least-privilege revokes must apply to every database on every migration,
+#    however far the legacy migrator got and whatever was re-granted since.
+#    Re-running them is safe: 005 uses REVOKE IF EXISTS (MySQL 8.0.30+), 006
+#    recreates a trigger only when it is missing or differs, and 007 removes
+#    grants through blind grant-then-revoke pairs. MySQL has no
+#    CREATE OR REPLACE TRIGGER, so a genuine recreation still opens a short
+#    DROP/CREATE window inside one changeset: run migrations in a maintenance
+#    window when trigger drift is possible. A canonical trigger is untouched.
+#    If a V7 run fails, its procedure is dropped first on the next V7 run.
 # A fresh database has no audit_event, so every changeset executes in order.
 #
 # Contexts name each legacy version so tests can rehearse partial states
@@ -54,8 +63,21 @@ databaseChangeLog:
         - onFail: MARK_RAN
         - not:
             - sqlCheck:
-                expectedResult: 1
-                sql: SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'trg_audit_event_no_update'
+                expectedResult: 3
+                # Both denial triggers and the runtime append grant must be
+                # present before this changeset is considered applied.
+                sql: >-
+                  SELECT
+                    (SELECT COUNT(*) FROM information_schema.TRIGGERS
+                     WHERE TRIGGER_SCHEMA = DATABASE()
+                       AND EVENT_OBJECT_TABLE = 'audit_event'
+                       AND TRIGGER_NAME IN ('trg_audit_event_no_update',
+                                           'trg_audit_event_no_delete'))
+                    + (SELECT COUNT(*) FROM information_schema.TABLE_PRIVILEGES
+                       WHERE TABLE_SCHEMA = DATABASE()
+                         AND TABLE_NAME = 'audit_event'
+                         AND GRANTEE = '''audit_app''@''%'''
+                         AND PRIVILEGE_TYPE = 'INSERT')
       changes:
         - sqlFile:
             path: sql/v2-append-only-guards.sql
@@ -75,8 +97,10 @@ databaseChangeLog:
             relativeToChangelogFile: true
             splitStatements: false
 
+  # V3 is split per column so a half-applied rename never blocks the other
+  # column. Each changeset is guarded by the column it owns.
   - changeSet:
-      id: 003-fallback-column-names
+      id: 003a-fallback-intent-sequence
       author: audit-ledger
       context: v3
       preConditions:
@@ -87,19 +111,68 @@ databaseChangeLog:
                 columnName: ledger_intent_sequence
       changes:
         - sqlFile:
-            path: sql/v3-fallback-column-names.sql
+            path: sql/v3a-fallback-intent-sequence.sql
+            relativeToChangelogFile: true
+
+  - changeSet:
+      id: 003b-fallback-retry-time
+      author: audit-ledger
+      context: v3
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: fallback_buffer
+                columnName: next_retry_time
+      changes:
+        - sqlFile:
+            path: sql/v3b-fallback-retry-time.sql
+            relativeToChangelogFile: true
+
+  # A same-named index with the wrong shape (non-unique, wrong column, or more
+  # than one column) is dropped first; the create changeset then rebuilds the
+  # canonical unique index. A wrong-shaped index is never left in place.
+  - changeSet:
+      id: 004a-prior-hash-unique-drop-wrong-shape
+      author: audit-ledger
+      context: v4
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: >-
+              SELECT CASE WHEN COUNT(*) > 0
+                           AND (COUNT(*) <> 1 OR MIN(NON_UNIQUE) <> 0
+                                OR MIN(COLUMN_NAME) <> 'prior_hash')
+                     THEN 1 ELSE 0 END
+              FROM information_schema.STATISTICS
+              WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'audit_event'
+                AND INDEX_NAME = 'uq_audit_event_prior_hash'
+      changes:
+        - sqlFile:
+            path: sql/v4-prior-hash-unique-drop-wrong-shape.sql
             relativeToChangelogFile: true
 
   - changeSet:
       id: 004-prior-hash-unique
       author: audit-ledger
       context: v4
+      runAlways: true
       preConditions:
         - onFail: MARK_RAN
         - not:
-            - indexExists:
-                tableName: audit_event
-                indexName: uq_audit_event_prior_hash
+            - sqlCheck:
+                expectedResult: 1
+                # Exactly one column, unique, on prior_hash.
+                sql: >-
+                  SELECT CASE WHEN COUNT(*) = 1 AND MIN(NON_UNIQUE) = 0
+                               AND MIN(COLUMN_NAME) = 'prior_hash'
+                         THEN 1 ELSE 0 END
+                  FROM information_schema.STATISTICS
+                  WHERE TABLE_SCHEMA = DATABASE()
+                    AND TABLE_NAME = 'audit_event'
+                    AND INDEX_NAME = 'uq_audit_event_prior_hash'
       changes:
         - sqlFile:
             path: sql/v4-prior-hash-unique.sql
@@ -109,15 +182,35 @@ databaseChangeLog:
       id: 005-revoke-ddl-from-app-roles
       author: audit-ledger
       context: v5
+      runAlways: true
       changes:
         - sqlFile:
-            path: sql/v5-revoke-ddl-from-app-roles.sql
+            path: sql/v5-revoke-ddl-if-exists.sql
             relativeToChangelogFile: true
 
+  # Per-trigger changesets: a trigger is dropped and recreated only when it is
+  # missing or its stored statement differs from the canonical denial body.
+  # A canonical trigger is left untouched, so re-running never opens a
+  # DROP/CREATE window on a healthy ledger.
   - changeSet:
-      id: 006-immutability-triggers
+      id: 006-immutability-triggers-no-update
       author: audit-ledger
       context: v6
+      runAlways: true
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: >-
+              SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END
+              FROM information_schema.TRIGGERS
+              WHERE TRIGGER_SCHEMA = DATABASE()
+                AND TRIGGER_NAME = 'trg_audit_event_no_update'
+                AND EVENT_MANIPULATION = 'UPDATE'
+                AND EVENT_OBJECT_TABLE = 'audit_event'
+                AND ACTION_TIMING = 'BEFORE'
+                AND ACTION_STATEMENT LIKE '%AUDIT_LEDGER_DENY_UPDATE%'
+                AND ACTION_STATEMENT LIKE '%MYSQL_ERRNO = 1644%'
       changes:
         - sqlFile:
             path: sql/v6-trigger-no-update-drop.sql
@@ -126,6 +219,27 @@ databaseChangeLog:
             path: sql/v6-trigger-no-update-create.sql
             relativeToChangelogFile: true
             splitStatements: false
+
+  - changeSet:
+      id: 006-immutability-triggers-no-delete
+      author: audit-ledger
+      context: v6
+      runAlways: true
+      preConditions:
+        - onFail: MARK_RAN
+        - sqlCheck:
+            expectedResult: 1
+            sql: >-
+              SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END
+              FROM information_schema.TRIGGERS
+              WHERE TRIGGER_SCHEMA = DATABASE()
+                AND TRIGGER_NAME = 'trg_audit_event_no_delete'
+                AND EVENT_MANIPULATION = 'DELETE'
+                AND EVENT_OBJECT_TABLE = 'audit_event'
+                AND ACTION_TIMING = 'BEFORE'
+                AND ACTION_STATEMENT LIKE '%AUDIT_LEDGER_DENY_DELETE%'
+                AND ACTION_STATEMENT LIKE '%MYSQL_ERRNO = 1645%'
+      changes:
         - sqlFile:
             path: sql/v6-trigger-no-delete-drop.sql
             relativeToChangelogFile: true
@@ -138,6 +252,7 @@ databaseChangeLog:
       id: 007-runtime-least-privilege
       author: audit-ledger
       context: v7
+      runAlways: true
       changes:
         - sqlFile:
             path: sql/v7-runtime-table-revokes.sql

@@ -111,6 +111,16 @@ management:
     env:
       enabled: false
 
+# One-shot migration mode for the deploy Job. When true the web server is
+# disabled and the context closes right after startup, so the process exits 0
+# once Liquibase has applied the changelog:
+#   java -jar app.jar --migration.only=true
+# The deploy Job also sets SPRING_LIQUIBASE_ENABLED=true and the migrator
+# identity; the normal runtime pod runs with Liquibase disabled and never
+# sets this flag.
+migration:
+  only: ${MIGRATION_ONLY:false}
+
 # Ledger policy knobs. Defaults encode the plan: 100 rows max per page,
 # 3 bounded retry attempts, verifier every 5 minutes with 5 minutes max lag.
 ledger:

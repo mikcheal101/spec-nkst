@@ -20,12 +20,30 @@ class PrincipalAuthoritiesTest {
     }
 
     @Test
-    void canonicalStripsEveryLeadingRolePrefix() {
+    void canonicalStripsAtMostOneLeadingRolePrefix() {
         assertThat(PrincipalAuthorities.canonical(null)).isEmpty();
         assertThat(PrincipalAuthorities.canonical("   ")).isEmpty();
         assertThat(PrincipalAuthorities.canonical(" role_admin ")).isEqualTo("ADMIN");
-        assertThat(PrincipalAuthorities.canonical("ROLE_ROLE_SUPER_ADMIN")).isEqualTo("SUPER_ADMIN");
         assertThat(PrincipalAuthorities.canonical("MEMBER")).isEqualTo("MEMBER");
+        // Permission keys are added verbatim as authorities, so a nested prefix
+        // must survive: ROLE_ROLE_SUPER_ADMIN is not the platform grant.
+        assertThat(PrincipalAuthorities.canonical("ROLE_ROLE_SUPER_ADMIN")).isEqualTo("ROLE_SUPER_ADMIN");
+        assertThat(PrincipalAuthorities.canonical("role_role_member")).isEqualTo("ROLE_MEMBER");
+    }
+
+    @Test
+    void doublyPrefixedGrantsAreNotPromotedToSuperAdmin() {
+        assertThat(PrincipalAuthorities.isSuperAdmin(
+                PrincipalAuthorities.canonicalAuthorities(auth("ROLE_ROLE_SUPER_ADMIN")))).isFalse();
+        assertThat(PrincipalAuthorities.isMemberShaped(
+                PrincipalAuthorities.canonicalAuthorities(auth("ROLE_ROLE_MEMBER")))).isFalse();
+
+        // The real single-prefixed grant still resolves, and the member-shaped
+        // demotion still wins over it.
+        assertThat(PrincipalAuthorities.isSuperAdmin(
+                PrincipalAuthorities.canonicalAuthorities(auth("ROLE_SUPER_ADMIN")))).isTrue();
+        assertThat(PrincipalAuthorities.isSuperAdmin(
+                PrincipalAuthorities.canonicalAuthorities(auth("ROLE_SUPER_ADMIN", "ROLE_MEMBER")))).isFalse();
     }
 
     @Test

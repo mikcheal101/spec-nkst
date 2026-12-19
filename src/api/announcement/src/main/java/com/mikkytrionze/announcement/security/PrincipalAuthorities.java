@@ -11,11 +11,13 @@ import org.springframework.security.core.GrantedAuthority;
  * the module.
  *
  * <p>Authority strings arrive in mixed shapes ({@code ROLE_MEMBER},
- * {@code member}, {@code ROLE_ROLE_ADMIN}), so each value is stripped,
- * upper-cased, and freed of every leading {@code ROLE_} prefix before it is
- * compared. Keeping the canonicalization here means the member and super-admin
- * predicates cannot drift apart between the scope, permission, and audience
- * checks.
+ * {@code member}, {@code ROLE_ADMIN}), so each value is stripped, upper-cased,
+ * and freed of at most one leading {@code ROLE_} prefix before it is compared.
+ * Nested prefixes are preserved on purpose: permission keys are added verbatim
+ * as authorities, so collapsing {@code ROLE_ROLE_SUPER_ADMIN} would promote a
+ * doubly-prefixed grant to the platform super admin. Keeping the
+ * canonicalization here means the member and super-admin predicates cannot
+ * drift apart between the scope, permission, and audience checks.
  */
 public final class PrincipalAuthorities {
 
@@ -24,14 +26,17 @@ public final class PrincipalAuthorities {
     private PrincipalAuthorities() {
     }
 
-    /** Canonical form: stripped, upper-cased, without any leading ROLE_ prefixes. */
+    /**
+     * Canonical form: stripped, upper-cased, with at most one leading ROLE_
+     * prefix removed. A nested prefix is data, not decoration, and is kept.
+     */
     public static String canonical(String authority) {
         if (authority == null) {
             return "";
         }
         String upper = authority.strip().toUpperCase(Locale.ROOT);
-        while (upper.startsWith(ROLE_PREFIX)) {
-            upper = upper.substring(ROLE_PREFIX.length());
+        if (upper.startsWith(ROLE_PREFIX)) {
+            return upper.substring(ROLE_PREFIX.length());
         }
         return upper;
     }

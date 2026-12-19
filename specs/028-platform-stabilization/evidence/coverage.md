@@ -9,22 +9,22 @@ Scope: final branch coverage for every required layer, measured after the last
 
 | Layer | Test command | Tests | Branch coverage | Gate result |
 |---|---|---|---|---|
-| api-service | `./mvnw verify` | 2404 | JaCoCo module gate | MET |
-| auth | `./mvnw verify` | 741 | JaCoCo module gate | MET |
-| announcement | `./mvnw verify` | 261 | JaCoCo gate on 3 classes | MET |
-| contributions-service | `mvn -B verify` | 661 | JaCoCo gate | MET |
-| audit-ledger-service | `mvn -B verify` | 637 | 95% instruction/branch checks | MET |
-| web | `npx vitest run --coverage` | 2452 | 96.69% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1083 | 98.05% | MET (min 95) |
+| api-service | `./mvnw verify` | 2418 | JaCoCo module gate | MET |
+| auth | `./mvnw verify` | 752 | JaCoCo module gate | MET |
+| announcement | `./mvnw verify` | 267 | JaCoCo gate on 3 classes | MET (module branch 431/452 = 95.35%) |
+| contributions-service | `mvn -B verify` | 705 | JaCoCo gate | MET (branch 96.60%) |
+| audit-ledger-service | `mvn -B verify` | 654 | 95% instruction/branch checks | MET (branch 96.36%) |
+| web | `npx vitest run --coverage` | 2466 | 96.82% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1119 | 98.13% | MET (min 95) |
 
-Web also reports statements 98.32%, functions 98.57%, lines 98.86%.
-Mobile also reports statements 98.58%, functions 98.13%, lines 99.15%.
+Web also reports statements 98.39%, functions 98.57%, lines 98.86%.
+Mobile also reports statements 98.82%, functions 98.63%, lines 99.34%.
 
 ## Notes and residual risks
 
 - The announcement JaCoCo `check` covers the configured service/controller
   classes with 95% instruction and branch minimums, and it passes. The
-  module-wide bundle is branches 437/458 = 95.41% and lines 85%+ after the
+  module-wide bundle is branches 431/452 = 95.35% and lines 85%+ after the
   final branch-coverage push (it was 78.60% when the review found it); the
   remaining uncovered branches sit in reflective error-path fallbacks.
 - Auth's JaCoCo gate passes with the T102 baseline exclusions recorded in

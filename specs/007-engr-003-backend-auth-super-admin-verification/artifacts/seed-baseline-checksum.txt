@@ -1,4 +1,5 @@
-sha256=b4e54954b685a5ed1b4755c53ab5e66e9aa45c869f4df4ce32282b431c8d6dd9
+sha256=72a89cb335456993b834a6cb961729c46eca84aac5046c2d32e6c37688b9625c
 manifest=src/api/auth/src/main/resources/seed/canonical-baseline.json
-capturedAt=2026-11-22T00:00:00Z
+capturedAt=2026-12-19T00:00:00Z
 source=identity-auth-db/church_auth_db
+note=revalidated after 028 added AUDIT:READ to the baseline

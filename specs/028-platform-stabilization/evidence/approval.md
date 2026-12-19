@@ -252,6 +252,24 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
   ```
 - Reconciliation note: every earlier range in this file is historical. This record covers the whole unpushed range from the last pushed tip `e9b8599` to `5f81987`, so no commit on the branch is outside a recorded authorization.
 
+## Decision Record - 2026-12-19 (Odin round-2 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-2 review fixes on PR 25)
+- Date: 2026-12-19
+- Scope: `src/api/**` (includes the new `src/api/modules/*/service.doc.md` docs), `src/web/**`, `src/mobile/**`, `deploy/**` (includes `deploy/infra.doc.md`), `docker-compose.yaml`, `specs/028-platform-stabilization/**`, `specs/007-engr-003-backend-auth-super-admin-verification/artifacts/seed-baseline-checksum.txt`, `.specify/memory/constitution.md`. EXCLUDED: the three tracked `.DS_Store` modifications (left unstaged).
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `cc7a3a0..0ff8888` for the eight code/deploy commits (`4017f62`, `4e42de8`, `a4d24b3`, `fae11fa`, `ce30f50`, `922d26e`, `ed38080`, `0ff8888`); the record, spec, and module docs ride three docs commits on top whose SHAs cannot be self-referential
+- Owner instructions (verbatim): "Approve: per-layer commits, then push" (2026-12-19, answer to the gate-matrix approval question)
+- Final-tree verification before this approval (exact CI commands, all exit 0): `./mvnw -B verify` for announcement (267 tests), api-service (2418), auth (752); `mvn -B verify` for contributions-service (705) and audit-ledger-service (654); web `npm run lint && npx tsc -b && npx vitest run --coverage` (267 files / 2466 tests, branches 96.82%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (122 suites / 1119 tests, branches 98.13%); `helm lint`, `helm template`, and `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
 ## Threat Notes (governance reviewer)
 
 - The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.

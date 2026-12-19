@@ -63,20 +63,20 @@ Note: The audit-ledger-service module has no local `mvnw`; the api-service wrapp
 - No repository update/delete surface exists for `AuditEvent` records.
 
 ### Retained endpoints (canonical and compatibility)
-- Canonical portal read path: `GET /audit` and `GET /audit/{id}` (ledger service).
+- Ledger read API (internal/service callers, not the portal): `GET /audit` and `GET /audit/{id}` (ledger service).
 - Read alias retained: `GET /audit-events` and `GET /audit-events/{id}` (ledger service, read-only alias).
 - Internal read: `GET /internal/audit-events` and `GET /internal/audit-events/{eventId}` (ledger service, scoped/mTLS-authenticated path per controller guard).
 - Internal append: `POST /internal/audit-events` (ledger service ingest; not a portal mutation path).
-- Auth-local audit log endpoint retained: `GET /api/v1/audit-logs` in auth service (`AuditLogController`, `SETTINGS:READ`/`ROLES:READ` authority path). This remains for auth-local operations.
+- Portal audit read: `GET /api/v1/audit-logs` in the auth service (`AuditLogController`). The auth service owns this portal read path.
 
 ### Gateway / web routing impact
-- `src/web/nginx.conf` routes `GET/POST`-level path prefix `/api/v1/audit` to `audit_ledger_service` as canonical portal read (`proxy_pass http://audit_ledger_service/audit`).
-- `src/web/nginx.conf` keeps `/api/v1/audit-logs` routed to auth service (longer prefix match). Auth keeps ownership of auth-local audit-log reads.
-- `src/web/src/services/api.ts` uses `/api/v1/audit-logs` for `listAuditLogs` (auth-local) and `/api/v1/audit` for `listAuditEvents` (canonical ledger read, `AUDIT_API_BASE`).
+- `src/web/nginx.conf` routes `/api/v1/audit-logs` to the auth service.
+- The gateway does NOT expose the audit-ledger service to portal clients. The ledger route and upstream were removed.
+- `src/web/src/services/api.ts` uses `/api/v1/audit-logs` for the portal audit read. The portal no longer calls `/api/v1/audit`.
 
 ### Callers affected
-- Portal callers that read canonical ledger events should use `/api/v1/audit` (gateway) -> ledger `/audit`. Existing internal callers that still read `/audit-events` remain compatible (alias).
-- Portal callers that need auth-local audit logs continue to use `/api/v1/audit-logs` (auth-owned). No migration to ledger required for auth-local operations.
+- Portal callers read audit rows from `/api/v1/audit-logs` (auth-owned).
+- Internal callers that read ledger events use `/audit` or the `/audit-events` alias directly on the ledger service. They are not routed through the web gateway.
 - Any client attempting to mutate ledger entries via HTTP receives `405` and must not retry as a write; ledger is append-only.
 
 ### Migration notes

@@ -12,13 +12,17 @@ Scope: final branch coverage for every required layer, measured after the last
 | api-service | `./mvnw verify` | 2452 | JaCoCo module gate | MET |
 | auth | `./mvnw verify` | 760 | JaCoCo module gate | MET |
 | announcement | `./mvnw verify` | 269 | JaCoCo gate on 3 classes | MET (module branch 431/452 = 95.35%) |
-| contributions-service | `mvn -B verify` | 718 | JaCoCo gate | MET (branch 96.48%) |
-| audit-ledger-service | `mvn -B verify` | 660 | 95% instruction/branch checks | MET (branch 96.36%) |
-| web | `npx vitest run --coverage` | 2476 | 96.82% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1131 | 98.03% | MET (min 95) |
+| contributions-service | `mvn -B verify` | 728 | JaCoCo gate | MET (branch 96.60%, 1024/1060) |
+| audit-ledger-service | `mvn -B verify` | 665 | 95% instruction/branch checks | MET (branch 96.36%, 848/880) |
+| web | `npx vitest run --coverage` | 2483 | 96.82% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1140 | 98.12% | MET (min 95) |
 
 Web also reports statements 98.39%, functions 98.57%, lines 98.86%.
-Mobile also reports statements 98.80%, functions 98.65%, lines 99.35%.
+Mobile also reports statements 98.87%, functions 98.65%, lines 99.42%.
+
+These are the final numbers from the full-tree matrix run on the final tree
+after the Odin round-4 fixes (2026-12-19): all five backend `verify` runs,
+the web gate, the mobile gate and the Helm gate were green in the same pass.
 
 ## Notes and residual risks
 

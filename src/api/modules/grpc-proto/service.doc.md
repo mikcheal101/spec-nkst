@@ -57,19 +57,20 @@ Evidence:
 sequenceDiagram
     participant A as announcement ChurchGrpcClientImpl
     participant S as api-service GrpcChurchService
+    participant G as AccessTokenGate
     participant J as JwtUtil
-    participant Rev as TokenRevocationService
     participant IR as IdentityResolver
     participant R as MemberRepository
 
     A->>S: GetChurchByToken(GetChurchRequest{token})
     S->>J: validateJwt(token)
     J-->>S: true
-    S->>Rev: isBlacklisted(getTokenIdFromToken(token))
-    Rev-->>S: false
     S->>J: getAllClaims(token)
     J-->>S: claims (uid, sub, perm_epoch, ...)
-    S->>IR: uidFrom(claims) / resolve(memberRepository, claims, sub)
+    S->>G: evaluate(claims, jti)
+    Note over G: revocation, type=access, uid,<br/>epoch, security state
+    G-->>S: ALLOWED or a denial
+    S->>IR: resolve(memberRepository, claims, sub)
     IR->>R: findById(uid), or findByIdentifier(sub) only for uid-less legacy tokens
     R-->>IR: Optional(Member) -> Church
     IR-->>S: Optional(Member)

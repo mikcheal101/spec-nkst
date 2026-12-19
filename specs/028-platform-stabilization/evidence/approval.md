@@ -288,6 +288,24 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
   git status --short | wc -l
   ```
 
+## Decision Record - 2026-12-19 (Odin round-4 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-4 review fixes on PR 25; fourth and final push of the owner's 4-round budget)
+- Date: 2026-12-19
+- Scope: `src/api/**` (includes `src/api/modules/*/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**` (includes `deploy/infra.doc.md` and `deploy/scripts/tests/`), `specs/028-platform-stabilization/**`. EXCLUDED: tracked `.DS_Store` modifications (left unstaged).
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `354dbbe..<head>` for the round-4 code/deploy commits; the record, spec, and module docs ride commits on top whose SHAs cannot be self-referential
+- Owner instructions (verbatim): "yes" (2026-12-19, confirming push 4 after being told it is the last round of the 4-push budget)
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (269 tests), api-service (2452), auth (760); contributions-service `mvn -B verify` (728, branch 96.60%); audit-ledger-service `mvn -B verify` (665, branch 96.36%, 848/880); web `npm run lint && npx tsc -b && npx vitest run --coverage` (270 files / 2483 tests, branches 96.82%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (122 suites / 1140 tests, branches 98.12%); `helm lint`, `helm template`, `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK) and `deploy/scripts/tests/test-helm-render-negative.sh` (22 rejected / 0 not rejected).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
 ## Threat Notes (governance reviewer)
 
 - The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.

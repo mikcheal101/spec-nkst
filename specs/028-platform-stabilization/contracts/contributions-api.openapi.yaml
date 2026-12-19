@@ -160,7 +160,16 @@ paths:
               $ref: '#/components/schemas/BankTransferRequest'
       responses:
         '200':
-          description: The canonical contribution presentation plus the issued account
+          description: The replayed transfer intent - canonical contribution presentation plus the issued account
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Contribution'
+                  - type: object
+                    required: [account]
+        '201':
+          description: The newly issued transfer intent - canonical contribution presentation plus the issued account
           content:
             application/json:
               schema:
@@ -276,7 +285,7 @@ components:
         status:
           type: string
           description: Lower-cased served status.
-          enum: [pending, settled, failed]
+          enum: [pending, settled, reversed, failed]
         channel:
           type: string
           enum: [PAYSTACK_CHECKOUT, DEDICATED_VIRTUAL_ACCOUNT]

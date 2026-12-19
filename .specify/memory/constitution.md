@@ -1,5 +1,12 @@
 <!--
 Sync Impact Report
+- Version change: 3.2.1 → 3.3.0 (MINOR: six owner-approved rules from the Odin round-3
+  findings. III: a present-but-unparseable claim denies like a malformed claim. IV:
+  recorded red-first proof and CI-wired guards. VII: sticky denial states need an exit.
+  X: pre-release workloads must not depend on regular release resources. Verification
+  Cadence: documentation and evidence claims re-verified against the final tree before
+  push. No control weakened or removed; Last Amended 2026-12-19.)
+- Prior history retained below (3.1.4 → 3.1.5 → 3.1.6 → 3.2.0 → 3.2.1 preserved unchanged).
 - Version change: 3.2.0 → 3.2.1 (PATCH: XII now requires the exact size/complexity
   lint gate to run on the final tree immediately before every push or merge request,
   and a size-gate failure to be fixed by decomposition - never by squeezing lines,
@@ -40,7 +47,7 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.2.1 |
+| **Constitution Version** | 3.3.0 |
 | **Ratified** | 2026-11-29 |
 | **Last Amended** | 2026-12-19 |
 
@@ -98,7 +105,7 @@ Every protected UI action, API endpoint, service endpoint, event handler, and ad
 RBAC MUST be explicit. RBAC MUST use least privilege. RBAC MUST deny by default for protected resources. RBAC MUST be auditable. Authorization decisions MUST run server-side. Client-side checks are UX aids only. Client-side checks MUST NOT provide security.
 
 - Tenant and church hierarchy scope MUST derive strictly from verified server-side principal claims and authoritative authorization data. Client-supplied church IDs, tenant IDs, and user IDs MUST NOT grant scope. Developers MUST validate each client-supplied ID against the authorized subtree of the principal before use in any query, mutation, or response.
-- Authorization MUST fail closed. Missing claims MUST deny the operation. Malformed claims MUST deny the operation. Expired claims MUST deny the operation. Unverifiable claims MUST deny the operation. Authorization errors MUST deny the operation. Authorization-dependency failures MUST deny the operation. Failures MUST return a standardized error. Failures MUST NOT fall back to broader scope.
+- Authorization MUST fail closed. Missing claims MUST deny the operation. Malformed claims MUST deny the operation. Expired claims MUST deny the operation. Unverifiable claims MUST deny the operation. Authorization errors MUST deny the operation. Authorization-dependency failures MUST deny the operation. Failures MUST return a standardized error. Failures MUST NOT fall back to broader scope. A credential or token claim that is present but unparseable MUST be treated exactly like a malformed claim: deny. Leniency for a genuinely absent legacy claim MUST be explicit, documented, and covered by a test.
 - Self-role assignment is prohibited. Self-elevation is prohibited. Role mutations, permission mutations, scope mutations, and assignment mutations MUST be authorized by a principal with independent authority. Mutations MUST NOT accept self-attestation from the target principal.
 - Any account created with a default, generated, imported, or otherwise predictable credential MUST complete mandatory password rotation at first successful login. Rotation MUST occur before the account receives protected access, data, or administrative capability. Rotation MUST invalidate the predictable credential. Rotation MUST be auditable.
 - Authentication endpoints, password reset endpoints (including administrator-issued credential reset), credential verification endpoints, token refresh endpoints, and first-login rotation endpoints MUST enforce rate limiting with per-principal limits and per-source limits. Rate-limited attempts MUST return standardized, non-disclosing `429` responses with `Retry-After`. A rate-limited attempt MUST change no state. A rate-limited attempt MUST NOT disclose whether the account exists.
@@ -119,7 +126,7 @@ Input validation, output encoding and serialization safety, secure defaults, and
 
 ### IV. Comprehensive Test Execution & 95% Coverage Mandate (NON-NEGOTIABLE)
 
-All production changes MUST include a risk-appropriate automated test strategy. During active feature implementation, teams MUST prioritize core functionality, targeted tests for touched behavior, and fast scoped test runs that provide rapid feedback. Before feature completion, release-gate verification, or merge, all required in-scope test layers MUST be properly executed (not skipped, not disabled, not pending) with auditable evidence. Test-first/TDD is REQUIRED for new behavior and bug fixes. Teams MUST define or update tests first. Teams MUST verify failure for the intended reason. Teams MUST then implement. Teams MUST then refactor while tests stay green.
+All production changes MUST include a risk-appropriate automated test strategy. During active feature implementation, teams MUST prioritize core functionality, targeted tests for touched behavior, and fast scoped test runs that provide rapid feedback. Before feature completion, release-gate verification, or merge, all required in-scope test layers MUST be properly executed (not skipped, not disabled, not pending) with auditable evidence. Test-first/TDD is REQUIRED for new behavior and bug fixes. Teams MUST define or update tests first. Teams MUST verify failure for the intended reason. The red-first proof MUST be recorded: the test MUST be shown to fail against the pre-fix code for the intended reason. A test that passes before the fix is not evidence for it. Teams MUST then implement. Teams MUST then refactor while tests stay green.
 
 **Active development (mandatory fast feedback)**: After each change to a touched file or flow, developers MUST run the targeted unit, integration, contract, and Playwright tests that cover that change. Targeted runs MUST complete and pass before the next implementation task begins. Any failing targeted test MUST be fixed before further implementation work. Multi-layer coverage matrices, full cross-stack E2E suites, full critical-journey Playwright suites, and migration rollout/rollback rehearsals are release-gate activities. Teams MUST NOT use release-gate activities as mid-build convergence loops while tasks remain incomplete. Deferral does not waive the final obligation.
 
@@ -148,7 +155,7 @@ Exclusions MUST be narrow. Exclusions MUST be documented. Exclusions MUST be jus
 
 Bug fixes MUST include executed regression tests. Contract and schema changes MUST include executed compatibility tests. Security-sensitive changes MUST include executed negative and authorization tests.
 
-CI and local verification gates MUST fail on any test failure. Gates MUST fail on missing required test layer execution. Gates MUST fail on coverage below 95% for any required in-scope test layer at release-gate/merge time. Gates MUST fail on unapproved coverage exceptions. An exception is valid only when documented with owner, rationale, risk assessment, expiry date, and remediation plan.
+CI and local verification gates MUST fail on any test failure. Gates MUST fail on missing required test layer execution. Gates MUST fail on coverage below 95% for any required in-scope test layer at release-gate/merge time. Gates MUST fail on unapproved coverage exceptions. An exception is valid only when documented with owner, rationale, risk assessment, expiry date, and remediation plan. Every new test, guard, or lint rule MUST run inside the exact command CI executes for its layer. A guard outside the CI runner's include set MUST NOT be counted as coverage or enforcement.
 
 **Rationale**: Fast scoped feedback accelerates active development. Failures occur at unit, integration, contract, and workflow boundaries. High coverage across all layers at release gate provides confidence in correctness, compatibility, and regression control.
 
@@ -227,6 +234,7 @@ Playwright E2E coverage MUST target critical user journeys and key UI states int
 
 - Critical journeys MUST include login, registration (where the product supports self-registration; this platform has no public sign-up route and provisions accounts administratively), password reset, first-login password rotation, profile management, navigation into protected areas, sub-church/hierarchy creation and administrator assignment, authorization-denial paths, form submissions that mutate state, and any workflow designated critical by the risk assessment.
 - Key UI states MUST include loading, empty, validation error, conflict, authorization denial, success, timeout/network failure, keyboard/focus, and responsive layouts at 1920px desktop, 768px tablet, and 375px mobile.
+- Every sticky denial, error, or blocked UI state MUST offer an explicit user path out (retry where safe, dismiss, sign out or switch account). A state that traps the user MUST fail review.
 - All interactive components MUST have component/unit coverage for rendering and behavior. Playwright MUST cover those components when they participate in a critical journey or key UI state.
 - Critical journeys MUST be verified on Chrome, Firefox, Safari, and Edge latest versions.
 - Accessibility checks MUST verify ARIA labels, semantic HTML, color contrast >= WCAG AA, and visible focus indicators for critical journeys and key UI states. **WCAG 2.1 AA is the project accessibility standard** referenced by feature requirements. Acceptance criteria MUST name WCAG 2.1 AA explicitly.
@@ -299,6 +307,7 @@ Configuration, migrations, developer tooling, and tests MUST fail safely and pro
 - Dev/test tooling MUST degrade gracefully when optional local binaries (browsers, Edge, test runners) are absent. Configuration loading MUST NOT throw for unrelated suites. Explicitly configured executable paths MUST be honored.
 - Repository and Git automation MUST be opt-in. Automation MUST be scoped to named files or directories. Automation MUST use safe temp-file handling. Automation MUST NOT delete arbitrary caller-supplied paths. Automation hooks MUST NOT use `git add .`.
 - Local compose files MUST bind non-public infrastructure ports (databases, Redis, Kafka, admin UIs, gRPC) to loopback (`127.0.0.1`) unless an explicit, documented, time-bound exception with owner, rationale, and expiry date is approved. Deployed environments MUST use private subnets, TLS, and authentication for the same surfaces.
+- Pre-release workloads (Helm hook Jobs and equivalents) MUST NOT depend on regular release resources that do not exist when they run (ConfigMaps, Secrets, Namespace, ServiceAccounts). Dependencies MUST be rendered inline or waited for explicitly with a bounded timeout and a diagnosable failure.
 - Secret-scanning guards MUST inspect configuration file contents directly across `.properties`, `.yml`/`.yaml`, compose, and script formats. Guards MUST NOT depend on `.git` presence.
 - Test assertions MUST verify exact invariants — exactly one winner, exactly one active row, exact status codes, exact error codes — not loose upper bounds (`<= 2`) or overly broad string matches (for example any message containing "duplicate"). Security controls MUST NOT be mocked away in tests that claim to verify those controls.
 - Code MUST enforce clean modular boundaries. Web code MUST use semantic HTML and heading hierarchy. Web code MUST use accessible aria attributes. Backend code MUST use strict validation, error handling, and observability.
@@ -499,6 +508,9 @@ Active feature development and final release-gate verification MUST be explicitl
 - **No weakening of controls**: Deferring heavy verification to feature completion does NOT waive, reduce, or
   defer the final obligation. Missing release-gate evidence remains merge-blocking unless a time-bound, approved
   exception with owner, rationale, risk assessment, expiry date, and remediation plan is documented.
+- **Final-tree truthfulness**: Every documentation, evidence, or status claim (service docs, coverage figures,
+  commit ranges, gate results) MUST be re-verified against the final tree immediately before push or merge
+  request. Stale documentation is a merge blocker.
 
 PRs MUST include:
 
@@ -586,4 +598,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 3.2.1 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-19
+**Version**: 3.3.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-19

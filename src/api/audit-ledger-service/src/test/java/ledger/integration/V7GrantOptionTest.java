@@ -83,6 +83,42 @@ class V7GrantOptionTest {
         + " WHERE GRANTEE = " + GRANTEE + " AND IS_GRANTABLE = 'YES'"));
   }
 
+  @Test
+  void dynamicGlobalPrivilegeWithGrantOptionLeavesNoStaleRow() throws Exception {
+    // Red proof: revoking GRANT OPTION before the named dynamic privilege
+    // leaves USER_PRIVILEGES reporting SYSTEM_USER / IS_GRANTABLE = YES even
+    // though mysql.global_grants is empty, so the V7 post-check trips.
+    execute("GRANT SYSTEM_USER ON *.* TO '" + RUNTIME + "'@'%' WITH GRANT OPTION");
+    migrate();
+
+    assertEquals(0, count("SELECT COUNT(*) FROM mysql.global_grants WHERE User = '"
+        + RUNTIME + "' AND Priv = 'SYSTEM_USER'"), "the named revoke removes the grant");
+    assertEquals(0, count("SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES"
+        + " WHERE GRANTEE = " + GRANTEE
+        + " AND (PRIVILEGE_TYPE <> 'USAGE' OR IS_GRANTABLE = 'YES')"),
+        "no stale grantable row may survive");
+    // A second V7 run must not trip over metadata left by the first.
+    migrate();
+  }
+
+  @Test
+  void columnGrantOptionOnAnotherTableIsRevoked() throws Exception {
+    // The fixed target loop only covers the two ledger tables; a column
+    // grant WITH GRANT OPTION on any other table stores its grant option in
+    // mysql.tables_priv, so V7 must clear table GRANT OPTION schema-wide.
+    execute("CREATE TABLE IF NOT EXISTS v7_side_table (id INT, note VARCHAR(32))");
+    execute("GRANT SELECT (note) ON v7_side_table TO '" + RUNTIME + "'@'%' WITH GRANT OPTION");
+    migrate();
+
+    assertEquals(0, count("SELECT COUNT(*) FROM information_schema.COLUMN_PRIVILEGES"
+        + " WHERE TABLE_SCHEMA = DATABASE() AND GRANTEE = " + GRANTEE
+        + " AND IS_GRANTABLE = 'YES'"),
+        "a column-only GRANT OPTION must not persist silently");
+    assertEquals(0, count("SELECT COUNT(*) FROM mysql.tables_priv WHERE User = '"
+        + RUNTIME + "' AND Db = '" + DATABASE + "' AND Table_name = 'v7_side_table'"
+        + " AND FIND_IN_SET('Grant', Table_priv) > 0"));
+  }
+
   static void migrate() {
     LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
   }

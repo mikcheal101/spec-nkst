@@ -16,11 +16,15 @@
 -- and SCHEMA_PRIVILEGES then reports it only as USAGE, so each target's
 -- GRANT OPTION is revoked blind before its grant-then-revoke pair. The
 -- global pass revokes every visible global privilege by name (static and
--- dynamic, SELECT/INSERT included) plus the global GRANT OPTION, including
--- an account that holds nothing but grant option (USAGE with
--- IS_GRANTABLE = YES), because the runtime needs nothing global; nothing is
--- re-granted globally. It never uses REVOKE ALL ON *.*, which also drops
--- the table-level grants the runtime must keep.
+-- dynamic, SELECT/INSERT included) and only then the global GRANT OPTION:
+-- revoking the grant option first leaves a stale USER_PRIVILEGES row for a
+-- dynamic privilege (IS_GRANTABLE = YES) that would trip the global
+-- post-check until FLUSH PRIVILEGES. The global pass includes an account
+-- that holds nothing but grant option (USAGE with IS_GRANTABLE = YES),
+-- because the runtime needs nothing global; nothing is re-granted globally.
+-- It never uses REVOKE ALL ON *.*, which also drops the table-level grants
+-- the runtime must keep. Table GRANT OPTION is revoked on every schema
+-- table, not only the two ledger tables.
 -- A revoke that does not settle stops the migration with SQLSTATE 45000
 -- instead of passing silently. Fixed grantees: USER 'audit_app'@'%' and the
 -- pure roles 'audit_writer'@'%' / 'audit_reader'@'%' (V2 rule).
@@ -58,6 +62,7 @@ main: BEGIN
     DECLARE v_li INT DEFAULT 0;
     DECLARE v_gdone INT DEFAULT 0;
     DECLARE v_cdone INT DEFAULT 0;
+    DECLARE v_tdone INT DEFAULT 0;
     DECLARE v_added INT DEFAULT 0;
     DECLARE v_remaining INT DEFAULT 0;
     DECLARE v_priv_count INT DEFAULT 0;
@@ -238,6 +243,45 @@ main: BEGIN
             SET v_li = v_li + 1;
         END WHILE;
 
+        -- Table GRANT OPTION outside the two fixed targets: the loop above
+        -- only covers audit_event and fallback_buffer, so a grant option
+        -- held on any other schema table (a column grant with WITH GRANT
+        -- OPTION stores it there too) would survive. A blind revoke is
+        -- idempotent: 1141 means no grant, 1147 no object, both settled.
+        SET v_tdone = 0;
+        BEGIN
+            DECLARE v_go_table VARCHAR(64);
+            DECLARE cur_go_tables CURSOR FOR
+                SELECT TABLE_NAME FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE()
+                ORDER BY TABLE_NAME;
+            DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_tdone = 1;
+            OPEN cur_go_tables;
+            table_go_loop: LOOP
+                FETCH cur_go_tables INTO v_go_table;
+                IF v_tdone = 1 THEN
+                    LEAVE table_go_loop;
+                END IF;
+                BEGIN
+                    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                    BEGIN
+                        GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                        IF v_errno NOT IN (1141, 1147) THEN
+                            SIGNAL SQLSTATE '45000'
+                                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_TABLE: cannot remove table grant option',
+                                    MYSQL_ERRNO = 1644;
+                        END IF;
+                    END;
+                    SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON `', v_esc, '`.`',
+                        REPLACE(v_go_table, '`', '``'), '` FROM ', v_grantee);
+                    PREPARE v7_stmt FROM @v7_sql;
+                    EXECUTE v7_stmt;
+                    DEALLOCATE PREPARE v7_stmt;
+                END;
+            END LOOP;
+            CLOSE cur_go_tables;
+        END;
+
         -- Column scope: a table revoke does not remove column grants.
         BEGIN
             DECLARE v_col_priv VARCHAR(64);
@@ -347,24 +391,10 @@ main: BEGIN
             IF v_gdone = 1 THEN
                 LEAVE global_loop;
             END IF;
-            -- GRANT OPTION once per grantee, outside the named-privilege
-            -- loop: a grant-option-only account has no named privilege.
-            BEGIN
-                DECLARE EXIT HANDLER FOR SQLEXCEPTION
-                BEGIN
-                    GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
-                    IF v_errno NOT IN (1141, 1147) THEN
-                        SIGNAL SQLSTATE '45000'
-                            SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: cannot remove grant option',
-                                MYSQL_ERRNO = 1644;
-                    END IF;
-                END;
-                SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON *.* FROM ',
-                    v_grantee, ' IGNORE UNKNOWN USER');
-                PREPARE v7_stmt FROM @v7_sql;
-                EXECUTE v7_stmt;
-                DEALLOCATE PREPARE v7_stmt;
-            END;
+            -- Named revokes first. Revoking GRANT OPTION before a dynamic
+            -- privilege leaves a stale USER_PRIVILEGES row (IS_GRANTABLE =
+            -- YES) even though mysql.global_grants is empty, which would
+            -- trip the post-check below until FLUSH PRIVILEGES.
             SET v_pi = 0;
             WHILE v_pi < v_priv_count DO
                 SELECT privilege_type INTO v_priv
@@ -387,6 +417,25 @@ main: BEGIN
                 END;
                 SET v_pi = v_pi + 1;
             END WHILE;
+            -- GRANT OPTION once per grantee, after the named revokes and
+            -- outside their loop: a grant-option-only account has no named
+            -- privilege but still needs this revoke.
+            BEGIN
+                DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                BEGIN
+                    GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                    IF v_errno NOT IN (1141, 1147) THEN
+                        SIGNAL SQLSTATE '45000'
+                            SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: cannot remove grant option',
+                                MYSQL_ERRNO = 1644;
+                    END IF;
+                END;
+                SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON *.* FROM ',
+                    v_grantee, ' IGNORE UNKNOWN USER');
+                PREPARE v7_stmt FROM @v7_sql;
+                EXECUTE v7_stmt;
+                DEALLOCATE PREPARE v7_stmt;
+            END;
         END LOOP;
         CLOSE cur_grantees;
         SET v_gdone = 0;
@@ -436,7 +485,7 @@ main: BEGIN
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.COLUMN_PRIVILEGES
     WHERE TABLE_SCHEMA = v_db
-      AND PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT')
+      AND (PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')
       AND (GRANTEE IN (SELECT grantee FROM v7_reachable)
            OR SUBSTRING_INDEX(GRANTEE, '@', 1) IN
               ('''audit_app''', '''audit_writer''', '''audit_reader'''));

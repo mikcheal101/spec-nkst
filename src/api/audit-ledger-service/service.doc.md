@@ -142,7 +142,7 @@ sequenceDiagram
 - Idempotency: unique `idempotency_key` and `event_id` at DB (`V1`); service checks key before save and resolves race (`IdempotencyService`, `AuditAppendService`).
 - Migrations: Liquibase master `src/main/resources/db/changelog/db.changelog-master.yaml` with SQL files `v1`-`v7` under `db/changelog/sql/` (schema, append-only triggers, fallback column rename, prior-hash unique, DDL revoke, immutability triggers, runtime table revokes). Rollback script: `src/main/resources/db/rollback/R6-R7-rollback.sql`.
 - Database floor: MySQL 8.0.30+ is required (`REVOKE IF EXISTS` and `IGNORE UNKNOWN USER`; 005 and 007 carry a `sqlCheck` precondition on a numeric `VERSION()` comparison and halt below it). There is no supported fallback for older servers.
-- Least privilege (V7): global privileges are revoked one by one by name (static and dynamic, plus the global `GRANT OPTION`, including a grant-option-only account) whenever global metadata is readable; schema-wide privileges are all revoked, including `SELECT`/`INSERT`; schema and table `GRANT OPTION` are revoked blind before the grant-then-revoke pairs; only table-level `SELECT`/`INSERT` on the audit tables remains. The blind grant-then-revoke pair is not atomic: an interrupted run can leave a privilege granted until the next migration (007 is `runAlways`). If the V7 global post-check reports a remaining privilege, remove it manually (`SHOW GRANTS FOR` the grantee) and rerun the migration.
+- Least privilege (V7): global privileges are revoked one by one by name (static and dynamic, plus the global `GRANT OPTION`, including a grant-option-only account) whenever global metadata is readable; schema-wide privileges are all revoked, including `SELECT`/`INSERT`; schema and table `GRANT OPTION` are revoked blind before the grant-then-revoke pairs (table `GRANT OPTION` on every schema table); only non-grantable `SELECT`/`INSERT` at table or column level remains. The blind grant-then-revoke pair is not atomic: an interrupted run can leave a privilege granted until the next migration (007 is `runAlways`). If the V7 global post-check reports a remaining privilege, remove it manually (`SHOW GRANTS FOR` the grantee) and rerun the migration.
 - Migration identity model: `LiquibaseMigrationConfig` resolves migrator URL/user/password; runtime DB user is separate (`audit_app`) and migrator (`audit_migrator`) used by compose/Helm.
 - Retention/purge: `[TODO/GAP]` no retention/purge job or policy found in module code/config.
 
@@ -157,8 +157,8 @@ sequenceDiagram
 - Error scrubbing: `ExceptionScrubber` redacts secret-like values and limits field/correlation IDs; `ErrorHandler` logs code/correlation/field only.
 
 ## Local Run, Build, and Test
-- Build (module): `cd src/api/audit-ledger-service && ./mvnw -B verify` (includes tests, Checkstyle, SpotBugs, JaCoCo gates per `pom.xml`).
-- Local run (Java): `cd src/api/audit-ledger-service && ./mvnw spring-boot:run` (requires env for `SPRING_DATASOURCE_PASSWORD` and SSL passwords when SSL enabled; see `application.yaml`).
+- Build (module): `cd src/api/audit-ledger-service && mvn -B verify` (includes tests, Checkstyle, SpotBugs, JaCoCo gates per `pom.xml`).
+- Local run (Java): `cd src/api/audit-ledger-service && mvn spring-boot:run` (requires env for `SPRING_DATASOURCE_PASSWORD` and SSL passwords when SSL enabled; see `application.yaml`).
 - Docker compose service: `audit-ledger-service` in `docker-compose.yaml` (build context `src/api`, dockerfile `audit-ledger-service/Dockerfile`, port `127.0.0.1:8086:86`, depends on `audit-db` and `kafka` healthy).
 - Compose DB init: `audit-db` uses inline config `audit-db-init` to create `audit_app` and grant migrator privileges; runtime uses `audit_app`, Liquibase uses `audit_migrator`.
 - Tests present: unit tests under `src/test/java/ledger/unit/` and test config under `src/test/resources/application.yaml`. `[UNVERIFIED]` no integration test run in this task.

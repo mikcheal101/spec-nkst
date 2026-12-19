@@ -189,16 +189,21 @@ databaseChangeLog:
       runAlways: true
       # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+. The
       # Liquibase 5 XSD has no dbms version attribute (unknown YAML children
-      # are dropped), so the floor is checked numerically on VERSION().
+      # are dropped), so the floor is checked numerically on VERSION() and the
+      # DBMS type is gated separately: MariaDB is numerically newer but is not
+      # MySQL. The patch component comes from the numeric core before any
+      # distro suffix, so '8.0.35-0ubuntu0.22.04.1' is 8.0.35, not 8.0.1.
       preConditions:
         - onFail: HALT
+        - dbms:
+            type: mysql
         - sqlCheck:
             expectedResult: 1
             sql: >-
               SELECT CASE WHEN
                 CAST(SUBSTRING_INDEX(VERSION(), '.', 1) AS UNSIGNED) * 10000
                 + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '.', 2), '.', -1) AS UNSIGNED) * 100
-                + CAST(SUBSTRING_INDEX(VERSION(), '.', -1) AS UNSIGNED) >= 80030
+                + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '-', 1), '.', -1) AS UNSIGNED) >= 80030
               THEN 1 ELSE 0 END
       changes:
         - sqlFile:
@@ -276,16 +281,21 @@ databaseChangeLog:
       runAlways: true
       # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+. The
       # Liquibase 5 XSD has no dbms version attribute (unknown YAML children
-      # are dropped), so the floor is checked numerically on VERSION().
+      # are dropped), so the floor is checked numerically on VERSION() and the
+      # DBMS type is gated separately: MariaDB is numerically newer but is not
+      # MySQL. The patch component comes from the numeric core before any
+      # distro suffix, so '8.0.35-0ubuntu0.22.04.1' is 8.0.35, not 8.0.1.
       preConditions:
         - onFail: HALT
+        - dbms:
+            type: mysql
         - sqlCheck:
             expectedResult: 1
             sql: >-
               SELECT CASE WHEN
                 CAST(SUBSTRING_INDEX(VERSION(), '.', 1) AS UNSIGNED) * 10000
                 + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '.', 2), '.', -1) AS UNSIGNED) * 100
-                + CAST(SUBSTRING_INDEX(VERSION(), '.', -1) AS UNSIGNED) >= 80030
+                + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '-', 1), '.', -1) AS UNSIGNED) >= 80030
               THEN 1 ELSE 0 END
       changes:
         - sqlFile:

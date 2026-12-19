@@ -100,6 +100,9 @@ class MigrationSqlSafetyTest {
     assertTrue(code.contains(
             "(PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')"),
         "table post-check must flag grant option on allowed privileges");
+    assertTrue(code.contains(
+            "AND (PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')"),
+        "column post-check must flag a column-only grant option");
   }
 
   @Test
@@ -111,10 +114,14 @@ class MigrationSqlSafetyTest {
       String code = block.replaceAll("(?m)^\\s*#.*$", "");
       // The dbms version attribute is not in the Liquibase 5 XSD and is
       // silently dropped, so only the numeric VERSION() check is enforceable.
+      // The dbms TYPE gate is enforceable and must stay: MariaDB is
+      // numerically newer but does not support MySQL-only syntax.
       assertTrue(code.contains("sqlCheck:"), id + " needs an enforceable precondition");
       assertTrue(code.contains("VERSION()"), id + " must check the server version");
       assertTrue(code.contains(">= 80030"), id + " needs the MySQL 8.0.30 floor");
-      assertTrue(!code.contains("dbms:"), id + " must not rely on the dropped dbms version");
+      assertTrue(code.contains("dbms:") && code.contains("type: mysql"),
+          id + " must gate on the MySQL DBMS type");
+      assertTrue(!code.contains("version:"), id + " must not rely on the dropped dbms version");
       assertTrue(!code.contains("8.0.30+"), id + " must not rely on an unparsed version string");
     }
   }

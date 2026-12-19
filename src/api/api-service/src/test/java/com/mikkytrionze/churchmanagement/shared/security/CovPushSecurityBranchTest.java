@@ -846,7 +846,7 @@ class CovPushSecurityBranchTest {
     }
 
     @Test
-    void stringUidClaimResolvesToNullUid() throws Exception {
+    void unusableStringUidClaimIsRejectedAsStale() throws Exception {
         io.jsonwebtoken.Claims mixed = io.jsonwebtoken.Jwts.claims()
                 .add("uid", "not-a-number")
                 .add("perm_epoch", 2)
@@ -861,10 +861,6 @@ class CovPushSecurityBranchTest {
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
         when(jwtUtil.getAllClaims("tok")).thenReturn(mixed);
-        when(revocationService.isEpochStale(isNull(), eq(2L))).thenReturn(false);
-        when(jwtUtil.getSubject("tok")).thenReturn("user1");
-        when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class)))
-                .thenReturn(List.of("ROLE_USER"));
         JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
@@ -872,11 +868,9 @@ class CovPushSecurityBranchTest {
 
         filter.doFilter(request, response, new MockFilterChain());
 
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        assertNotNull(auth);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> details = (Map<String, Object>) auth.getDetails();
-        assertFalse(details.containsKey("uid"));
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentAsString().contains("AUTH_TOKEN_STALE"));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test

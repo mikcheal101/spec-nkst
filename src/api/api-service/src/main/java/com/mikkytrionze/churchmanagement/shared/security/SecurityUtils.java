@@ -9,16 +9,18 @@ import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class SecurityUtils {
@@ -78,7 +80,11 @@ public class SecurityUtils {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null) return null;
             return resolveMember(auth).orElse(null);
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
+            log.warn("Member identity lookup failed; propagating the data-access failure", e);
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn("Member identity lookup failed; treating the principal as absent", e);
             return null;
         }
     }
@@ -87,35 +93,14 @@ public class SecurityUtils {
      * Immutable-first identity resolution. The verified {@code uid} claim identifies the
      * account and wins over the mutable login identifier (tel/email), which a member can
      * change through self-service: a stale identifier later claimed by another member must
-     * never select that other member's row. When the uid has no member row, the identifier
-     * fallback is accepted only for an unlinked member - a row linked to another account is
-     * never selected, so the fallback fails closed instead of reopening the IDOR.
+     * never select that other member's row. When the uid has no member row, or the claim is
+     * unusable, resolution fails closed; the identifier fallback exists only for uid-less
+     * legacy tokens. The rule itself lives in {@link IdentityResolver} so the gRPC path
+     * resolves identity exactly the same way.
      */
     private Optional<Member> resolveMember(
             org.springframework.security.core.Authentication auth) {
-        Long uid = uidFrom(auth.getDetails());
-        if (uid != null) {
-            Optional<Member> byUid = memberRepository.findByUserId(uid);
-            if (byUid.isPresent()) return byUid;
-            return memberRepository.findByIdentifier(auth.getName())
-                    .filter(member -> member.getUserId() == null);
-        }
-        return memberRepository.findByIdentifier(auth.getName());
-    }
-
-    /** Reads a numeric (or numeric-string) {@code uid} claim; anything else carries no identity. */
-    private static Long uidFrom(Object details) {
-        if (!(details instanceof Map<?, ?> map)) return null;
-        Object uidObj = map.get("uid");
-        if (uidObj instanceof Number number) return number.longValue();
-        if (uidObj instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text);
-            } catch (NumberFormatException malformed) {
-                return null;
-            }
-        }
-        return null;
+        return IdentityResolver.resolve(memberRepository, auth.getDetails(), auth.getName());
     }
 
     /**
@@ -137,7 +122,7 @@ public class SecurityUtils {
         try {
             var auth = SecurityContextHolder.getContext().getAuthentication();
             if (auth == null) return null;
-            return uidFrom(auth.getDetails());
+            return IdentityResolver.uidFrom(auth.getDetails());
         } catch (Exception ignored) {
             return null;
         }
@@ -303,19 +288,21 @@ public class SecurityUtils {
      * caller's own reads; it never returns another church's rows.
      */
     public Church getLoggedInUserChurch() throws ResourceNotFoundException {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            throw new ResourceNotFoundException("Authentication context is missing");
+        }
         try {
-            Member member = resolveMember(SecurityContextHolder.getContext().getAuthentication())
+            Member member = resolveMember(auth)
                     .orElseThrow(() -> new ResourceNotFoundException("User church not found"));
             if (member.getChurch() == null || member.getChurch().getId() == null) {
                 throw new ResourceNotFoundException("User church not found");
             }
             return churchRepository.findById(member.getChurch().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("User church not found"));
-
-        } catch (NullPointerException e) {
-            throw new ResourceNotFoundException(e.getMessage());
-        } catch (Exception e) {
-            throw new ResourceNotFoundException(e.getMessage());
+        } catch (DataAccessException e) {
+            log.warn("Member identity lookup failed while resolving the logged-in church", e);
+            throw e;
         }
     }
 
@@ -326,17 +313,16 @@ public class SecurityUtils {
      * every downstream data read scope-checks the resolved church.
      */
     public Member getLoggedInUser() throws ResourceNotFoundException {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            throw new ResourceNotFoundException("Authentication context is missing");
+        }
         try {
-            var auth = SecurityContextHolder.getContext().getAuthentication();
-            if (auth == null) throw new ResourceNotFoundException("Authentication context is missing");
             return resolveMember(auth)
                     .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
-        } catch (ResourceNotFoundException e) {
+        } catch (DataAccessException e) {
+            log.warn("Member identity lookup failed while resolving the logged-in user", e);
             throw e;
-        } catch (NullPointerException e) {
-            throw new ResourceNotFoundException("Authentication context is missing");
-        } catch (Exception e) {
-            throw new ResourceNotFoundException(e.getMessage());
         }
     }
 }

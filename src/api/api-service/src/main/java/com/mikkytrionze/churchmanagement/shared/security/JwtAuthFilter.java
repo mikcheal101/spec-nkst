@@ -73,8 +73,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                 Object uidObj = claims.get("uid");
                 Object epochObj = claims.get("perm_epoch");
-                Long uid = uidObj instanceof Number n ? n.longValue() : null;
+                Long uid = IdentityResolver.parseUid(uidObj);
                 Long epoch = epochObj instanceof Number n ? n.longValue() : null;
+                if (IdentityResolver.hasUidClaim(claims) && uid == null) {
+                    // The token asserts an identity we cannot read: never downgrade it to
+                    // the mutable identifier fallback, deny as stale instead.
+                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+                    return;
+                }
                 if (revocationService.isEpochStale(uid, epoch)) {
                     writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
                     return;

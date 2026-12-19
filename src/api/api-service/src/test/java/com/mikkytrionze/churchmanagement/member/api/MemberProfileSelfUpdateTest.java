@@ -80,6 +80,9 @@ class MemberProfileSelfUpdateTest {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(), any())).thenReturn(0);
         service = new MemberProfileService(profiles, statuses, members, assets, media,
                 security, new PhoneNumberNormalizer(), jdbc);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,
+                "searchOutboxService",
+                mock(com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService.class));
         controller = new MemberProfileController(service, media, assets, profiles,
                 statuses, security, jdbc);
     }
@@ -191,6 +194,15 @@ class MemberProfileSelfUpdateTest {
         when(security.getLoggedInUser()).thenReturn(null);
 
         assertThrows(UnauthenticatedException.class,
+                () -> controller.updateMyProfile(body("address", "1 Grace Way")));
+    }
+
+    @Test
+    void dataAccessFailureIsNotMislabeledUnauthenticated() {
+        when(security.getLoggedInUser())
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db down"));
+
+        assertThrows(org.springframework.dao.DataAccessResourceFailureException.class,
                 () -> controller.updateMyProfile(body("address", "1 Grace Way")));
     }
 

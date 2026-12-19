@@ -804,15 +804,15 @@ class CovPushServiceBranchTest {
     // ---------------------------------------------------------------------------------
 
     @Test
-    void loggedInUserMapsRepositoryFailures() {
+    void loggedInUserPropagatesRepositoryFailures() {
         authenticate("member@x.test");
         doThrow(new NullPointerException("gone")).when(memberRepository)
                 .findByIdentifier("member@x.test");
-        assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        assertThrows(NullPointerException.class, () -> realSecurityUtils().getLoggedInUser());
 
         doThrow(new IllegalStateException("down")).when(memberRepository)
                 .findByIdentifier("member@x.test");
-        assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        assertThrows(IllegalStateException.class, () -> realSecurityUtils().getLoggedInUser());
     }
 
     @Test
@@ -1492,13 +1492,13 @@ class CovPushServiceBranchTest {
     @Test
     void currentMemberUidFallbackMissReturnsNull() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertNull(realSecurityUtils().getCurrentMemberOrNull());
+        verify(memberRepository, never()).findByIdentifier(anyString());
     }
 
     @Test
@@ -1700,13 +1700,13 @@ class CovPushServiceBranchTest {
     @Test
     void loggedInUserWithUnknownUidDenies() {
         authenticate("member@x.test");
-        when(memberRepository.findByIdentifier("member@x.test")).thenReturn(Optional.empty());
         var auth = new UsernamePasswordAuthenticationToken("member@x.test", null, List.of());
         auth.setDetails(Map.of("uid", 42L));
         SecurityContextHolder.getContext().setAuthentication(auth);
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> realSecurityUtils().getLoggedInUser());
+        verify(memberRepository, never()).findByIdentifier(anyString());
     }
 
     @Test

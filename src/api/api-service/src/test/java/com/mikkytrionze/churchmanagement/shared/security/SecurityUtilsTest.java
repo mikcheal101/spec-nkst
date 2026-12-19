@@ -164,6 +164,26 @@ class SecurityUtilsTest {
     }
 
     @Test
+    void dataAccessFailurePropagatesInsteadOfLookingLikeAnAbsentPrincipal() {
+        UsernamePasswordAuthenticationToken auth =
+                new UsernamePasswordAuthenticationToken("member@x.com", null, List.of());
+        auth.setDetails(java.util.Map.of("uid", 42L));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+        var failure = new org.springframework.dao.DataAccessResourceFailureException("db down");
+        when(memberRepository.findByUserId(42L)).thenThrow(failure);
+
+        assertSame(failure, assertThrows(
+                org.springframework.dao.DataAccessResourceFailureException.class,
+                () -> securityUtils.getCurrentMemberOrNull()));
+        assertSame(failure, assertThrows(
+                org.springframework.dao.DataAccessResourceFailureException.class,
+                () -> securityUtils.getLoggedInUser()));
+        assertSame(failure, assertThrows(
+                org.springframework.dao.DataAccessResourceFailureException.class,
+                () -> securityUtils.getLoggedInUserChurch()));
+    }
+
+    @Test
     void hasChurchScope_includesDescendantsOfManagedParent() {
         Church parent = ChurchHierarchyTestFixtures.church(1L, "Parent", null);
         Church child = ChurchHierarchyTestFixtures.church(3L, "Child", parent);

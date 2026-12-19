@@ -186,7 +186,7 @@ public class MemberProfileService {
     private final SecurityUtils securityUtils;
     private final PhoneNumberNormalizer phoneNumberNormalizer;
     private final JdbcTemplate jdbcTemplate;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired
     private com.mikkytrionze.churchmanagement.search.application.service.SearchOutboxService searchOutboxService;
 
     // ---------------------------------------------------------------------------------
@@ -364,10 +364,10 @@ public class MemberProfileService {
         try {
             member = securityUtils.getLoggedInUser();
         } catch (RuntimeException notFound) {
+            if (notFound instanceof org.springframework.dao.DataAccessException dataAccess) throw dataAccess;
             throw new UnauthenticatedException();
         }
-        if (member == null || member.getChurch() == null
-                || member.getChurch().getId() == null) {
+        if (member == null || member.getChurch() == null || member.getChurch().getId() == null) {
             throw new UnauthenticatedException();
         }
         return member;
@@ -1389,18 +1389,19 @@ public class MemberProfileService {
     /**
      * Keeps the member search index in step with self-service contact edits.
      * Runs in the caller's transaction, so an enqueue failure rolls the
-     * update back instead of leaving the index silently stale.
+     * update back instead of leaving the index silently stale. The outbox is
+     * a required production collaborator: a changed member without it is a
+     * wiring failure, not a reason to return a successful stale-index result.
      */
     private void enqueueSearchUpsert(Member member) {
-        if (searchOutboxService != null) {
-            searchOutboxService.enqueueUpsert(
-                    com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
-                    member.getId(), System.currentTimeMillis(),
-                    org.slf4j.MDC.get("correlationId"));
-            return;
+        if (searchOutboxService == null) {
+            throw new IllegalStateException("SearchOutboxService is required: member "
+                    + member.getId() + " changed without an index update");
         }
-        log.warn("Search outbox is absent; member {} changed without an index update",
-                member.getId());
+        searchOutboxService.enqueueUpsert(
+                com.mikkytrionze.churchmanagement.search.domain.model.SearchEntityType.MEMBER,
+                member.getId(), System.currentTimeMillis(),
+                org.slf4j.MDC.get("correlationId"));
     }
 
     /** Allow-list gate: administered and unknown keys are field errors, never writes. */

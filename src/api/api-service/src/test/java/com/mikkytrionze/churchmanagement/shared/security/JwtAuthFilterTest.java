@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -243,5 +244,64 @@ class JwtAuthFilterTest {
 
         assertEquals(401, response.getStatus());
         assertTrue(response.getContentAsString().contains("AUTH_ACCOUNT_NOT_ELIGIBLE"));
+    }
+
+    @Test
+    void shouldAcceptNumericStringUidLikeANumber() throws Exception {
+        when(jwtUtil.validateJwt("tok")).thenReturn(true);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
+        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
+        when(jwtUtil.getAllClaims("tok")).thenReturn(claimsWithUid("1"));
+        when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
+        when(jwtUtil.getSubject("tok")).thenReturn("user1");
+        when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class)))
+                .thenReturn(List.of("ROLE_ADMIN"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer tok");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertSame(request, chain.getRequest());
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        assertNotNull(authentication);
+        assertEquals(Map.of("uid", 1L), authentication.getDetails());
+    }
+
+    @Test
+    void shouldReturn401Stale_whenUidClaimIsPresentButUnusable() throws Exception {
+        when(jwtUtil.validateJwt("tok")).thenReturn(true);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
+        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
+        when(jwtUtil.getAllClaims("tok")).thenReturn(claimsWithUid("abc"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer tok");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentAsString().contains("AUTH_TOKEN_STALE"));
+        assertNull(chain.getRequest());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        verify(revocationService, never()).isEpochStale(any(), any());
+        verify(jwtUtil, never()).getSubject(anyString());
+    }
+
+    private io.jsonwebtoken.Claims claimsWithUid(Object uid) {
+        return io.jsonwebtoken.Jwts.claims()
+                .add("uid", uid)
+                .add("perm_epoch", 2)
+                .add("must_change_password", Boolean.FALSE)
+                .add("onboarding_required", Boolean.FALSE)
+                .add("onboarding_missing", List.of())
+                .add("cred_state", "ACTIVE")
+                .add("cred_epoch", 0)
+                .add("sec_state_v", 1)
+                .build();
     }
 }

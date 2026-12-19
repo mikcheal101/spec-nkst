@@ -147,26 +147,31 @@ class MemberProfileIdentityResolutionTest {
         String telOld = tel("c");
         Member unlinked = member(telOld, "c-" + suffix + "@example.test", null);
 
-        // While the token subject still matches the stored contact, the unlinked
-        // caller resolves and may update.
-        String telNew = tel("q");
+        // A uid claim with no member row fails closed even while the subject still
+        // matches the stored contact: no string-match fallback and no update.
         mockMvc.perform(patch(SELF_URL)
                         .header("Authorization", bearer(telOld, noRowUid))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"" + telNew + "\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is(unlinked.getId().intValue())));
+                        .content("{\"phone\":\"" + tel("q") + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error", is("UNAUTHENTICATED")));
 
-        // The auth username does not change with the member contact, so the token
-        // keeps the OLD subject. Another account now claims the freed number.
+        // Simulate the contact rotation that freed the identifier (outside this
+        // token), then another account claims it.
+        unlinked.setTel(tel("q"));
+        memberRepository.saveAndFlush(unlinked);
         Member claimer = member(telOld, "r-" + suffix + "@example.test", uid() + 77);
 
-        // Fail closed: the stale subject must never select the claimer's row.
-        mockMvc.perform(get(SELF_URL).header("Authorization", bearer(telOld, noRowUid)))
-                .andExpect(status().isUnauthorized());
+        // The stale token still presents telOld: deny it and leave the claimer intact.
+        mockMvc.perform(patch(SELF_URL)
+                        .header("Authorization", bearer(telOld, noRowUid))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"address\":\"hijacked\",\"phone\":\"" + tel("zz") + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error", is("UNAUTHENTICATED")));
 
-        Member saved = memberRepository.findById(unlinked.getId()).orElseThrow();
-        org.junit.jupiter.api.Assertions.assertEquals(telNew, saved.getTel());
-        org.junit.jupiter.api.Assertions.assertNotEquals(claimer.getId(), unlinked.getId());
+        Member savedClaimer = memberRepository.findById(claimer.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertNull(savedClaimer.getAddress());
+        org.junit.jupiter.api.Assertions.assertEquals(telOld, savedClaimer.getTel());
     }
 }

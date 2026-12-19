@@ -63,6 +63,14 @@ class MemberProfileSvcCloseoutSelfReadTest {
 
     private static MemberProfileService service(MemberProfileRepository profiles,
             MemberRepository members, Member caller) {
+        MemberProfileService service = rawService(profiles, members, caller);
+        ReflectionTestUtils.setField(service, "searchOutboxService",
+                mock(SearchOutboxService.class));
+        return service;
+    }
+
+    private static MemberProfileService rawService(MemberProfileRepository profiles,
+            MemberRepository members, Member caller) {
         MemberVerificationStatusRepository statuses =
                 mock(MemberVerificationStatusRepository.class);
         when(statuses.findById(42L)).thenReturn(Optional.empty());
@@ -116,7 +124,8 @@ class MemberProfileSvcCloseoutSelfReadTest {
     void unchangedSelfUpdateSkipsTheSearchUpsert() {
         MemberProfileRepository profiles = mock(MemberProfileRepository.class);
         when(profiles.findByMemberId(42L)).thenReturn(Optional.empty());
-        MemberProfileService service = service(profiles, null, member());
+        MemberRepository memberRepo = mock(MemberRepository.class);
+        MemberProfileService service = service(profiles, memberRepo, member());
         SearchOutboxService search = mock(SearchOutboxService.class);
         ReflectionTestUtils.setField(service, "searchOutboxService", search);
 
@@ -125,6 +134,21 @@ class MemberProfileSvcCloseoutSelfReadTest {
         verify(search, org.mockito.Mockito.never()).enqueueUpsert(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 anyLong(), org.mockito.ArgumentMatchers.any());
+        // Unchanged contacts must not flush a write either.
+        verify(memberRepo, org.mockito.Mockito.never()).saveAndFlush(any());
+    }
+
+    @Test
+    void changedSelfUpdateWithoutOutboxFailsLoudly() {
+        MemberProfileRepository profiles = mock(MemberProfileRepository.class);
+        when(profiles.findByMemberId(42L)).thenReturn(Optional.empty());
+        MemberProfileService service =
+                rawService(profiles, mock(MemberRepository.class), member());
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> service.updateSelfProfile(Map.of("phone", "234800000099")));
+
+        assertTrue(failure.getMessage().contains("SearchOutboxService is required"));
     }
 
     @Test

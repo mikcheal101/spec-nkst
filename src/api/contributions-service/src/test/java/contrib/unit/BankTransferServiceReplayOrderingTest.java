@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ class BankTransferServiceReplayOrderingTest {
   private IdempotencyService idempotency;
   private VirtualAccountService.Gateway gateway;
   private InMemoryIssuanceStore store;
+  private VirtualAccountService accounts;
   private BankTransferService service;
 
   @BeforeEach
@@ -50,9 +52,10 @@ class BankTransferServiceReplayOrderingTest {
     idempotency = mock(IdempotencyService.class);
     gateway = mock(VirtualAccountService.Gateway.class);
     store = new InMemoryIssuanceStore();
+    accounts = spy(new VirtualAccountService(gateway, store));
     service = new BankTransferService(mock(ContributionRepository.class), categories,
         mock(ContributionAuditEventRepository.class), idempotency, mock(OutboxRelay.class),
-        new VirtualAccountService(gateway, store));
+        accounts);
   }
 
   @Test
@@ -78,6 +81,18 @@ class BankTransferServiceReplayOrderingTest {
     assertThrows(VirtualAccountUnavailableException.class,
         () -> service.submitBankTransfer(usdCommand()));
     verify(gateway, never()).request(any(), any(), anyLong(), any(), any());
+  }
+
+  @Test
+  void unavailableReplayNeverReleasesOrDeactivatesTheAccount() {
+    stubReplay(storedUsdIntent());
+
+    assertThrows(VirtualAccountUnavailableException.class,
+        () -> service.submitBankTransfer(usdCommand()));
+
+    verify(accounts, never()).release(any());
+    verify(accounts, never()).deactivate(any());
+    verify(gateway, never()).deactivate(any());
   }
 
   @Test

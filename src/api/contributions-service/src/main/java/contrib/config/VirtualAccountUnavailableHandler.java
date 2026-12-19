@@ -31,8 +31,7 @@ public class VirtualAccountUnavailableHandler {
   @ExceptionHandler(VirtualAccountUnavailableException.class)
   public ResponseEntity<ErrorHandler.ErrorResponse> handle(
       VirtualAccountUnavailableException ex, HttpServletRequest request) {
-    String correlationId = ExceptionScrubber.safeCorrelationId(
-        request.getHeader("X-Correlation-Id"));
+    String correlationId = ErrorHandler.resolveCorrelation(request);
     LOG.warn("code={} correlation={}", CODE, correlationId);
     return ResponseEntity.status(HttpStatus.CONFLICT)
         .body(new ErrorHandler.ErrorResponse(CODE, SAFE_MESSAGE, correlationId));

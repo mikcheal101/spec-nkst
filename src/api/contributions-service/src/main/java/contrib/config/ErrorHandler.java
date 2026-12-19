@@ -164,7 +164,7 @@ public class ErrorHandler {
         return ResponseEntity.status(status).body(new ErrorResponse(code, messageFor(code), correlationId));
     }
 
-    private String resolveCorrelation(HttpServletRequest request) {
+    static String resolveCorrelation(HttpServletRequest request) {
         String header = request != null ? request.getHeader(CORRELATION_HEADER) : null;
         if (header != null && !header.isBlank()) {
             String safe = ExceptionScrubber.safeCorrelationId(header);

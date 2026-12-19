@@ -92,7 +92,7 @@ describe('useSignOut branch coverage (T081-C): locked read and clearExpiry', () 
     const { result } = renderHook(() => useSignOut());
 
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
     expect(result.current.sessionExpired).toBe(true);
 

@@ -61,7 +61,7 @@ describe('useSignOut expiry epoch (M2)', () => {
 
     let expiry: Promise<void> = Promise.resolve();
     act(() => {
-      expiry = result.current.handleSessionExpiry();
+      expiry = result.current.handleSessionExpiry(OLD_SESSION.accessToken);
     });
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
 
@@ -89,7 +89,7 @@ describe('useSignOut expiry token identity (M2)', () => {
 
     let expiry: Promise<void> = Promise.resolve();
     act(() => {
-      expiry = result.current.handleSessionExpiry();
+      expiry = result.current.handleSessionExpiry(OLD_SESSION.accessToken);
     });
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
 
@@ -109,7 +109,7 @@ describe('useSignOut expiry token identity (M2)', () => {
     const { result } = renderHook(() => useSignOut({ baseUrl: 'https://api.test', fetcher }));
 
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(OLD_SESSION.accessToken);
     });
 
     expect(result.current.sessionExpired).toBe(true);
@@ -148,5 +148,36 @@ describe('useSignOut expiry sending-session correlation (M2)', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(result.current.sessionExpired).toBe(true);
     expect(await readSession()).toBeNull();
+  });
+});
+
+describe('useSignOut expiry without token correlation (M2)', () => {
+  beforeEach(resetKeystore);
+
+  it('never revokes or clears a stored session for a session-less 401', async () => {
+    // No sent token means no correlation is possible: the 401 cannot prove
+    // the stored session expired, and clearing it could kill a session that
+    // was stored after the request started.
+    await saveSession(NEW_SESSION);
+    const fetcher = jest.fn(async (): Promise<ApiFetcherResponse> => ({ status: 200, body: {} }));
+    const { result } = renderHook(() => useSignOut({ baseUrl: 'https://api.test', fetcher }));
+
+    await act(async () => {
+      await result.current.handleSessionExpiry(null);
+    });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.sessionExpired).toBe(false);
+    expect((await readSession())?.accessToken).toBe(NEW_SESSION.accessToken);
+  });
+
+  it('still runs the empty-store expiry path when no session exists', async () => {
+    const { result } = renderHook(() => useSignOut({ baseUrl: 'https://api.test', fetcher: jest.fn() }));
+
+    await act(async () => {
+      await result.current.handleSessionExpiry(null);
+    });
+
+    expect(result.current.sessionExpired).toBe(true);
   });
 });

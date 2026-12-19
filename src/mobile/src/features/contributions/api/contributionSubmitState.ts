@@ -169,9 +169,16 @@ function categoryIdOf(value: Record<string, unknown>): string | null {
   return typeof value.categoryId === 'string' ? value.categoryId : null;
 }
 
-/** Parses one receipt body defensively; returns null when the shape is wrong. */
-export function receiptOf(value: unknown): ContributionReceipt | null {
-  if (!isRecord(value)) return null;
+/** Parsed required receipt fields, or null when any is missing or malformed. */
+interface ReceiptCore {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly amountMinor: number;
+  readonly currency: ContributionCurrency;
+  readonly status: ContributionStatusValue;
+}
+
+function receiptCoreOf(value: Record<string, unknown>): ReceiptCore | null {
   const id = nonEmptyStringOf(value.id);
   const categoryId = categoryIdOf(value);
   const amountMinor = integerOf(value.amountMinor);
@@ -180,13 +187,20 @@ export function receiptOf(value: unknown): ContributionReceipt | null {
     return null;
   }
   if (!isStatusValue(value.status)) return null;
+  return { id, categoryId, amountMinor, currency, status: value.status };
+}
+
+/** Parses one receipt body defensively; returns null when the shape is wrong. */
+export function receiptOf(value: unknown): ContributionReceipt | null {
+  // A nested account marks the bank-transfer presentation (mapped to the
+  // transfer view); it is never a receipt, even though the outer row carries
+  // every receipt field.
+  if (!isRecord(value) || value.account != null) return null;
+  const core = receiptCoreOf(value);
+  if (core === null) return null;
   return {
-    id,
+    ...core,
     churchId: typeof value.church_id === 'string' ? value.church_id : null,
-    categoryId,
-    amountMinor,
-    currency,
-    status: value.status,
     gatewayReference: typeof value.gateway_reference === 'string' ? value.gateway_reference : null,
   };
 }

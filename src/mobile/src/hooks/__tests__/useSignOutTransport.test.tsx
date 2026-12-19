@@ -140,7 +140,7 @@ describe('useSignOut fires onCleared (T163, FR-006)', () => {
 
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
     expect(calls).toEqual(['cleared', 'cleared']);
     expect(result.current.sessionExpired).toBe(true);

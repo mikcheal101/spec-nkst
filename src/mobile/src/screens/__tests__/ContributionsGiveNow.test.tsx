@@ -36,12 +36,20 @@ function receipt(): Record<string, unknown> {
 
 function transferBody(expiresAt: string | null): Record<string, unknown> {
   return {
-    contribution_id: 'contrib-bt-1',
-    account_number: '0123456789',
-    bank_name: 'Gateway Bank',
-    reference: 'gw-bt-1',
+    id: 'contrib-bt-1',
+    category_id: '7',
     amountMinor: 1250,
     currency: 'NGN',
+    status: 'pending',
+    channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+    account: {
+      accountNumber: '0123456789',
+      bankName: 'Gateway Bank',
+      accountName: 'Gateway Member',
+      amountMinor: 1250,
+      currency: 'NGN',
+      reference: 'gw-bt-1',
+    },
     ...(expiresAt === null ? {} : { expires_at: expiresAt }),
   };
 }

@@ -22,13 +22,26 @@ import {
 
 const INPUT: ContributionSubmitInput = { categoryId: 'category-1', amountMinor: 125000, currency: 'NGN' };
 const RECEIPT_BODY = { id: 'contribution-1', category_id: 'category-1', amountMinor: 125000, currency: 'NGN', status: 'pending' };
+/** Canonical DVA presentation: the contribution row plus the issued account. */
 const TRANSFER_BODY = {
-  contribution_id: 'contribution-1',
-  account_number: '0123456789',
-  bank_name: 'Example Bank',
+  id: 'contribution-1',
+  church_id: 'church-1',
+  category_id: 'category-1',
+  member_id: 'member-1',
   amountMinor: 125000,
   currency: 'NGN',
-  reference: 'gateway-ref-1',
+  status: 'pending',
+  channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+  gateway_reference: 'gateway-ref-1',
+  createdAt: '2026-12-10T00:00:00.000Z',
+  account: {
+    accountNumber: '0123456789',
+    bankName: 'Example Bank',
+    accountName: 'Example Member',
+    amountMinor: 125000,
+    currency: 'NGN',
+    reference: 'gateway-ref-1',
+  },
   expires_at: '2026-12-12T00:00:00.000Z',
 };
 
@@ -80,10 +93,12 @@ describe('postContribution: outcomes', () => {
     expect(outcome.kind === 'receipt' && outcome.receipt.id).toBe('contribution-1');
   });
 
-  it('returns the transfer on the bank-transfer path', async () => {
+  it('returns the transfer (never a receipt) for the canonical DVA body', async () => {
     const request = requestOf(TRANSFER_BODY);
     const outcome = await postContribution(asRequest(request), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT);
+    expect(outcome.kind).toBe('transfer');
     expect(outcome.kind === 'transfer' && outcome.transfer.bankName).toBe('Example Bank');
+    expect(outcome.kind === 'transfer' && outcome.transfer.accountNumber).toBe('0123456789');
   });
 
   it('denies a thrown coded error with the server message', async () => {
@@ -123,7 +138,10 @@ describe('postContribution: rotation and unexpected bodies', () => {
       kind: 'denial',
       message: 'Unexpected response. Try again.',
     });
-    const badTransfer = requestOf({ ...TRANSFER_BODY, currency: 'GBP' });
+    const badTransfer = requestOf({
+      ...TRANSFER_BODY,
+      account: { ...TRANSFER_BODY.account, currency: 'GBP' },
+    });
     expect(await postContribution(asRequest(badTransfer), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT)).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',
@@ -172,6 +190,14 @@ describe('readReceipt: paths and denials', () => {
 describe('readReceipt: unexpected bodies', () => {
   it('denies an unexpected 2xx body', async () => {
     const request = requestOf({ id: '' });
+    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
+      kind: 'denial',
+      message: 'Unexpected response. Try again.',
+    });
+  });
+
+  it('denies the bank-transfer presentation instead of reading it as a receipt', async () => {
+    const request = requestOf(TRANSFER_BODY);
     expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
       kind: 'denial',
       message: 'Unexpected response. Try again.',

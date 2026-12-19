@@ -1,7 +1,7 @@
 // Shell state composition (028-platform-stabilization T009: extracted from
 // App.tsx so the default export stays a thin view composition).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ApiClient } from '../api/client';
 import type { SecurityState } from '../api/types';
@@ -14,7 +14,7 @@ import { useRotationGuard } from '../hooks/useRotationGuard';
 import { useTierGuard } from '../hooks/useTierGuard';
 import type { TierSnapshot } from '../security/tierSession';
 import type { AppProps } from './types';
-import { useShellClients } from './useShellClients';
+import { useLatestRef, useShellClients } from './useShellClients';
 import { useShellHandlers, type ShellHandlers } from './useShellHandlers';
 import { useShellTier, type ShellTier } from './useShellTier';
 import { useSessionHydration } from './useSessionHydration';
@@ -94,7 +94,21 @@ function useMemberVerificationStatusState(
     props.verificationStatus === undefined && sessionReady,
     setStatus,
   );
+  useDropStatusWithoutSession(sessionReady, () => setStatus(props.verificationStatus ?? null));
   return status;
+}
+
+/**
+ * Odin round 4: when the session goes away, drop the loaded verification
+ * status. Otherwise the next account inherits the previous account's gate
+ * (the fetch only re-runs once the session-derived enable flag flips). A
+ * configured prop override stays in force.
+ */
+function useDropStatusWithoutSession(sessionReady: boolean, reset: () => void): void {
+  const resetRef = useLatestRef(reset);
+  useEffect(() => {
+    if (!sessionReady) resetRef.current();
+  }, [sessionReady, resetRef]);
 }
 
 /** Creates the shell clients and hydrates the stored session once. */
@@ -113,6 +127,9 @@ function useShellTransport(
     setCurrentRoute,
     setSecurityState,
     onSessionCleared: () => {
+      // Odin round 4: clear the whole session-derived guard state. A stale
+      // rotation gate would bounce sign-in back to /rotation with no session.
+      setSecurityState(null);
       setMemberDenied(false);
       // Same fail-closed GUEST default as a fresh mount (null is revoked).
       setTierSnapshot(undefined);

@@ -52,37 +52,41 @@ function textOf(record: Record<string, unknown>, snake: string, camel: string): 
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
 }
 
-/** Parses one virtual-account body; accepts snake_case or camelCase keys. */
+/**
+ * Parses one bank-transfer body: the canonical contribution presentation
+ * (the outer row carries the id) plus the issued nested `account`. Without
+ * that account there is no transfer to show; snake_case and camelCase
+ * aliases are both accepted.
+ */
 export function transferOf(value: unknown): ContributionTransfer | null {
-  if (!isRecord(value)) return null;
-  const fields = transferFieldsOf(value);
-  if (fields === null) return null;
-  const amountMinor = positiveIntegerOf(value.amountMinor);
-  if (amountMinor === null || !isSupportedCurrency(value.currency)) return null;
+  if (!isRecord(value) || !isRecord(value.account)) return null;
+  const account = value.account;
+  const contributionId = textOf(value, 'id', 'contributionId');
+  const fields = transferFieldsOf(account);
+  const amountMinor = positiveIntegerOf(account.amountMinor);
+  if (contributionId === null || fields === null || amountMinor === null) return null;
+  if (!isSupportedCurrency(account.currency)) return null;
   const expires = value.expires_at ?? value.expiresAt;
   return {
+    contributionId,
     ...fields,
     amountMinor,
-    currency: value.currency,
+    currency: account.currency,
     expiresAt: typeof expires === 'string' ? expires : null,
   };
 }
 
-/** Required text fields of one transfer body, or null when any is missing. */
-function transferFieldsOf(value: Record<string, unknown>): {
-  contributionId: string;
+/** Required text fields of one issued account, or null when any is missing. */
+function transferFieldsOf(account: Record<string, unknown>): {
   accountNumber: string;
   bankName: string;
   reference: string;
 } | null {
-  const contributionId = textOf(value, 'contribution_id', 'contributionId');
-  const accountNumber = textOf(value, 'account_number', 'accountNumber');
-  const bankName = textOf(value, 'bank_name', 'bankName');
-  const reference = textOf(value, 'reference', 'gateway_reference');
-  if (contributionId === null || accountNumber === null || bankName === null || reference === null) {
-    return null;
-  }
-  return { contributionId, accountNumber, bankName, reference };
+  const accountNumber = textOf(account, 'account_number', 'accountNumber');
+  const bankName = textOf(account, 'bank_name', 'bankName');
+  const reference = textOf(account, 'reference', 'gateway_reference');
+  if (accountNumber === null || bankName === null || reference === null) return null;
+  return { accountNumber, bankName, reference };
 }
 
 /** Strictly positive integer (minor units), or null. */
@@ -193,12 +197,14 @@ export async function postContribution(
     return { kind: 'denial', message: errorMessageOf(error, fallbackWithStatus('Contribution failed', error)) };
   }
   if (outcome === undefined) return { kind: 'denial', message: CONTRIBUTION_ROTATION_MESSAGE };
-  const receipt = receiptOf(outcome);
-  if (receipt !== null) return { kind: 'receipt', receipt };
+  // The bank-transfer presentation nests the issued account: map it to the
+  // transfer view before the strict receipt parser sees the outer row.
   if (path === CONTRIBUTION_BANK_TRANSFER_PATH) {
     const transfer = transferOf(outcome);
     if (transfer !== null) return { kind: 'transfer', transfer };
   }
+  const receipt = receiptOf(outcome);
+  if (receipt !== null) return { kind: 'receipt', receipt };
   return { kind: 'denial', message: 'Unexpected response. Try again.' };
 }
 

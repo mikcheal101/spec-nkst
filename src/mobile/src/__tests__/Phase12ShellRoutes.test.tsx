@@ -113,13 +113,10 @@ describe('Phase 12 shell routes (T151/T156/T157)', () => {
   });
 });
 
-async function expireWithRecordedCalls(): Promise<Array<{ url: string; init?: unknown }>> {
-  await saveSession({ accessToken: 'phase12-access', refreshToken: 'phase12-refresh' });
-  const calls: Array<{ url: string; init?: unknown }> = [];
-  const fetcher: ApiFetcher = async (url, init) => {
-    calls.push({ url, init });
-    return expired();
-  };
+const STORED_SESSION = { accessToken: 'phase12-access', refreshToken: 'phase12-refresh' };
+
+/** Renders App and returns the shared client carrying the stored session. */
+function renderWithSession(fetcher: ApiFetcher): ApiClient {
   let shared: ApiClient | null = null;
   render(
     <App
@@ -134,6 +131,20 @@ async function expireWithRecordedCalls(): Promise<Array<{ url: string; init?: un
     throw new Error('App exposes no shared ApiClient (onClientReady never fired).');
   }
   const client: ApiClient = shared;
+  // The request that receives the 401 must have carried the stored session:
+  // a session-less 401 never correlates with (or clears) a stored session.
+  client.setSession({ ...STORED_SESSION, rotationRequired: false, credentialState: 'ACTIVE' });
+  return client;
+}
+
+async function expireWithRecordedCalls(): Promise<Array<{ url: string; init?: unknown }>> {
+  await saveSession({ ...STORED_SESSION, rotationRequired: false, credentialState: 'ACTIVE' });
+  const calls: Array<{ url: string; init?: unknown }> = [];
+  const fetcher: ApiFetcher = async (url, init) => {
+    calls.push({ url, init });
+    return expired();
+  };
+  const client = renderWithSession(fetcher);
   await act(async () => {
     await expect(client.request('/restricted/contributions')).rejects.toBeDefined();
   });

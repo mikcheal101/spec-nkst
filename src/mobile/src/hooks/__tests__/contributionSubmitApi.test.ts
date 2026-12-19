@@ -21,12 +21,24 @@ import {
 } from '../../features/contributions/api/contributionSubmitApi';
 
 const TRANSFER_BODY = {
-  contribution_id: 'contribution-1',
-  account_number: '0123456789',
-  bank_name: 'Example Bank',
+  id: 'contribution-1',
+  church_id: 'church-1',
+  category_id: 'category-1',
+  member_id: 'member-1',
   amountMinor: 125000,
   currency: 'NGN',
-  reference: 'gateway-ref-1',
+  status: 'pending',
+  channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+  gateway_reference: 'gateway-ref-1',
+  createdAt: '2026-12-10T00:00:00.000Z',
+  account: {
+    accountNumber: '0123456789',
+    bankName: 'Example Bank',
+    accountName: 'Example Member',
+    amountMinor: 125000,
+    currency: 'NGN',
+    reference: 'gateway-ref-1',
+  },
   expires_at: '2026-12-12T00:00:00.000Z',
 };
 
@@ -147,7 +159,7 @@ describe('transferOf', () => {
     for (const value of [null, undefined, 'text', 42, true]) expect(transferOf(value)).toBeNull();
   });
 
-  it('parses snake_case virtual-account details', () => {
+  it('maps the nested canonical account to the transfer view', () => {
     expect(transferOf(TRANSFER_BODY)).toEqual({
       contributionId: 'contribution-1',
       accountNumber: '0123456789',
@@ -159,38 +171,55 @@ describe('transferOf', () => {
     });
   });
 
-  it('accepts camelCase keys and defaults expiresAt to null', () => {
+  it('accepts snake_case account aliases and defaults expiresAt to null', () => {
     const parsed = transferOf({
-      contributionId: 'contribution-2',
-      accountNumber: '9876543210',
-      bankName: 'Camel Bank',
-      gateway_reference: 'gateway-ref-2',
-      amountMinor: 500,
-      currency: 'USD',
+      id: 'contribution-2',
+      account: {
+        account_number: '9876543210',
+        bank_name: 'Camel Bank',
+        reference: 'gateway-ref-2',
+        amountMinor: 500,
+        currency: 'USD',
+      },
     });
     expect(parsed?.contributionId).toBe('contribution-2');
-    expect(parsed?.reference).toBe('gateway-ref-2');
+    expect(parsed?.bankName).toBe('Camel Bank');
     expect(parsed?.expiresAt).toBeNull();
     expect(transferOf({ ...TRANSFER_BODY, expires_at: 12345 })?.expiresAt).toBeNull();
   });
+
 });
 
 describe('transferOf: rejections', () => {
-  it('rejects missing, empty or non-string required text fields', () => {
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: '' })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: 42 })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, account_number: undefined })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, bank_name: null })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, reference: '' })).toBeNull();
+  function withAccount(overrides: Record<string, unknown>): unknown {
+    return { ...TRANSFER_BODY, account: { ...TRANSFER_BODY.account, ...overrides } };
+  }
+
+  it('is not a transfer without a nested account (canonical receipt row)', () => {
+    expect(transferOf({ ...TRANSFER_BODY, account: undefined })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, account: 'unexpected' })).toBeNull();
+  });
+
+  it('rejects a missing, empty or non-string outer contribution id', () => {
+    expect(transferOf({ ...TRANSFER_BODY, id: undefined })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, id: '' })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, id: 42 })).toBeNull();
+  });
+
+  it('rejects missing, empty or non-string account text fields', () => {
+    expect(transferOf(withAccount({ accountNumber: '' }))).toBeNull();
+    expect(transferOf(withAccount({ accountNumber: 42 }))).toBeNull();
+    expect(transferOf(withAccount({ bankName: undefined }))).toBeNull();
+    expect(transferOf(withAccount({ reference: null }))).toBeNull();
     // The snake_case slot (even empty) wins over the camelCase fallback.
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: '', contributionId: 'x' })).toBeNull();
+    expect(transferOf(withAccount({ account_number: '', accountNumber: 'x' }))).toBeNull();
   });
 
   it('rejects invalid amounts and unsupported currencies', () => {
     for (const amountMinor of ['125000', 1.5, 0, -10]) {
-      expect(transferOf({ ...TRANSFER_BODY, amountMinor })).toBeNull();
+      expect(transferOf(withAccount({ amountMinor }))).toBeNull();
     }
-    expect(transferOf({ ...TRANSFER_BODY, currency: 'GBP' })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, currency: undefined })).toBeNull();
+    expect(transferOf(withAccount({ currency: 'GBP' }))).toBeNull();
+    expect(transferOf(withAccount({ currency: undefined }))).toBeNull();
   });
 });

@@ -11,7 +11,7 @@
  * regardless of the key names `CredentialStore` (T015) uses:
  *   - `signOut()` deletes every key previously written by `saveSession`, and
  *     `readSession` returns null afterwards
- *   - `handleSessionExpiry()` deletes every key previously written by
+ *   - `handleSessionExpiry(token)` deletes every key previously written by
  *     `saveSession`, and `readSession` returns null afterwards
  *   - both are safe when no session is stored (null stays null, no throw)
  *
@@ -114,7 +114,7 @@ describe('useSignOut: expiry clears every key', () => {
 
     const { result } = renderHook(() => useSignOut());
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
 
     const deleted = deletedKeys();
@@ -137,7 +137,7 @@ describe('useSignOut: empty store and expiry state', () => {
       await result.current.signOut();
     });
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
 
     expect(await readSession()).toBeNull();
@@ -150,7 +150,7 @@ describe('useSignOut: empty store and expiry state', () => {
     expect(result.current.sessionExpired).toBe(false);
 
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
     expect(result.current.sessionExpired).toBe(true);
     expect(await readSession()).toBeNull();
@@ -164,19 +164,33 @@ describe('useSignOut: empty store and expiry state', () => {
 
 });
 
-describe('useSignOut: T177 always-cleanup', () => {
+describe('useSignOut: keystore clear failures', () => {
   beforeEach(resetKeystore);
 
-  it('T177 always-cleanup: store delete failure still calls onCleared, resolves, and marks sessionExpired', async () => {
+  it('retries once and completes when the keystore recovers', async () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     const onCleared = jest.fn();
     const { result } = renderHook(() => useSignOut({ onCleared }));
     deleteItemMock.mockRejectedValueOnce(new Error('keystore locked'));
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
     expect(onCleared).toHaveBeenCalledTimes(1);
     expect(result.current.sessionExpired).toBe(true);
+    expect(await readSession()).toBeNull();
+  });
+
+  it('keeps the session and never claims it is gone when every clear attempt fails', async () => {
+    await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
+    const onCleared = jest.fn();
+    const { result } = renderHook(() => useSignOut({ onCleared }));
+    deleteItemMock.mockRejectedValue(new Error('keystore locked'));
+    await act(async () => {
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
+    });
+    expect(onCleared).not.toHaveBeenCalled();
+    expect(result.current.sessionExpired).toBe(false);
+    expect((await readSession())?.accessToken).toBe(ACCESS_TOKEN);
   });
 
 });
@@ -188,7 +202,7 @@ describe('useSignOut: session-expired no-leak proof', () => {
     await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
     const { result } = renderHook(() => useSignOut());
     await act(async () => {
-      await result.current.handleSessionExpiry();
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
     });
     expect(result.current.sessionExpired).toBe(true);
 

@@ -228,6 +228,14 @@ describe('Phase 13 revocation origin and expiry precedence (T164, T167)', () => 
       routeFetcher({ '/restricted/contributions': expired('/restricted') }, calls),
       'https://api.test',
     );
+    // The 401 that expires the session must have been sent with it: a
+    // session-less 401 never correlates with (or clears) a stored session.
+    client.setSession({
+      accessToken: 'phase13-access',
+      refreshToken: 'phase13-refresh',
+      rotationRequired: false,
+      credentialState: 'ACTIVE',
+    });
     await expireSession(client, '/restricted/contributions');
 
     const revocation = calls.find(({ url }) => url.endsWith(SIGN_OUT_PATH));

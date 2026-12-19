@@ -131,15 +131,15 @@ async function revokeServerSession(
 }
 
 /**
- * One clear attempt: optional staleness check, revoke-then-clear shared by
- * explicit sign-out and session expiry (T177: always-cleanup). The keystore
- * clear is wrapped in `try/catch` and `onCleared` runs afterwards, so a
- * locked/failing store can never reject the callback or skip the shell hook:
- * both callbacks resolve with the local state cleared as far as the device
- * allows. A throwing `read` likewise falls through to the clear instead of
- * rejecting for store reasons (revocation itself is already best-effort and
- * never throws). Resolves false when the caller's staleness check says a
- * newer session owns the store.
+ * One clear cycle: optional staleness check, revoke-then-clear shared by
+ * explicit sign-out and session expiry. The keystore clear retries once and
+ * `onCleared` runs only after it succeeds: a locked/failing store must never
+ * be reported as a cleared session (the keystore would re-apply it on the
+ * next launch), and both callbacks still resolve instead of rejecting. A
+ * throwing `read` likewise falls through to the clear (revocation itself is
+ * already best-effort and never throws). Resolves false when the caller's
+ * staleness check says a newer session owns the store, or when the keystore
+ * could not be cleared.
  */
 interface ClearOptions {
   baseUrl: string;
@@ -172,14 +172,26 @@ async function signOutAndClear(resolved: ClearOptions): Promise<boolean> {
     await revokeServerSession(session.accessToken, session.refreshToken, resolved);
   }
   if (resolved.isStale !== undefined && (await resolved.isStale())) return false;
-  try {
-    await clearSession();
-  } catch {
-    // Locked/failing keystore: the session is already unusable in memory
-    // and revocation was attempted; never reject for store reasons.
-  }
+  if (!(await clearStoredSession())) return false;
   resolved.onCleared?.();
   return true;
+}
+
+/**
+ * Clears the keystore with one retry for a transient locked store. Resolves
+ * false when the session may still be stored, so the caller keeps the
+ * in-memory session and never pretends the sign-out completed.
+ */
+async function clearStoredSession(): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await clearSession();
+      return true;
+    } catch {
+      // Locked/failing keystore: retry once, then report the failure.
+    }
+  }
+  return false;
 }
 
 export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
@@ -208,7 +220,10 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
     // so the epoch alone cannot prove it is current. The token that sent the
     // failed request can: when the store already holds another session, the
     // late 401 is stale and must not revoke or clear it.
-    if (sentAccessToken != null && token !== null && token !== sentAccessToken) return;
+    // A null sent token is no correlation at all (the request was
+    // session-less): it can never prove the stored session expired, so it
+    // never clears one either.
+    if (token !== null && sentAccessToken !== token) return;
     const cleared = await signOutAndClear({
       baseUrl: authBaseUrl,
       fetcher: fetcherRef.current,

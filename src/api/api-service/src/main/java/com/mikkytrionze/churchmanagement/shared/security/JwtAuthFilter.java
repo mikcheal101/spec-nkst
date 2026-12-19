@@ -23,10 +23,12 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * Applies the shared B1 matrix to signed auth tokens. Unknown or malformed security claims
- * are never permissive: they deny with {@code 401 AUTH_TOKEN_STALE}; rotation-incomplete
- * principals deny with authoritative {@code 403 ROTATION_REQUIRED} (contracts win); other
- * known gates deny with {@code 403 AUTH_SECURITY_STATE_REQUIRED}. No denial mutates state.
+ * Applies the shared B1 matrix to signed auth tokens through {@link AccessTokenGate}, the
+ * exact same admission rule the internal gRPC edge uses. Unknown or malformed security
+ * claims are never permissive: they deny with {@code 401 AUTH_TOKEN_STALE};
+ * rotation-incomplete principals deny with authoritative {@code 403 ROTATION_REQUIRED}
+ * (contracts win); other known gates deny with {@code 403 AUTH_SECURITY_STATE_REQUIRED}.
+ * No denial mutates state.
  *
  * <p>api-service hosts no pre-rotation endpoints (sign-in, refresh, forced rotation and
  * the login-flow rotation-status read all live in auth), so the exact-path allow-list is
@@ -40,8 +42,7 @@ import java.util.*;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
-    private final TokenRevocationService revocationService;
-    private final SecurityStateReader securityStateReader;
+    private final AccessTokenGate accessTokenGate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -60,8 +61,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             String token = extracStringToken(request);
             if (StringUtils.hasText(token)) {
                 if (!jwtUtil.validateJwt(token)) { writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED"); return; }
-                String jti = jwtUtil.getTokenIdFromToken(token);
-                if (revocationService.isBlacklisted(jti)) { writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED"); return; }
 
                 Map<String, Object> claims;
                 try {
@@ -71,42 +70,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     return;
                 }
 
-                Object uidObj = claims.get("uid");
-                Object epochObj = claims.get("perm_epoch");
-                Long uid = IdentityResolver.parseUid(uidObj);
-                Long epoch = epochObj instanceof Number n ? n.longValue() : null;
-                if (IdentityResolver.hasUidClaim(claims) && uid == null) {
-                    // The token asserts an identity we cannot read: never downgrade it to
-                    // the mutable identifier fallback, deny as stale instead.
-                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
-                    return;
-                }
-                if (revocationService.isEpochStale(uid, epoch)) {
-                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+                AccessTokenGate.Denial denial = accessTokenGate.evaluate(claims, jwtUtil.getTokenIdFromToken(token));
+                if (denial != null) {
+                    writeGateDenial(request, response, correlationId, denial);
                     return;
                 }
 
-                SecurityStateReader.ReadResult read = securityStateReader.read(claims);
-                if (!read.isValid()) {
-                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
-                    return;
-                }
-                SecurityStateReader.SecurityState state = read.state();
-                if ("EXPIRED".equals(state.credentialState())) {
-                    writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE");
-                    return;
-                }
-                if (state.mustChangePassword() || "TEMPORARY".equals(state.credentialState())) {
-                    writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "ROTATION_REQUIRED");
-                    return;
-                }
-                if (state.onboardingRequired()
-                        || !state.onboardingMissing().isEmpty()
-                        || !"ACTIVE".equals(state.credentialState())) {
-                    writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED");
-                    return;
-                }
-
+                Long uid = IdentityResolver.parseUid(claims.get(IdentityResolver.UID_CLAIM));
                 String subject = jwtUtil.getSubject(token);
                 List<?> raw = jwtUtil.getClaim(token, "authorities", List.class);
                 List<SimpleGrantedAuthority> authorities = raw == null ? List.of() : raw.stream().map(a -> new SimpleGrantedAuthority(a.toString())).toList();
@@ -119,6 +89,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             filterChain.doFilter(request, response);
         } finally {
             MDC.remove("correlationId");
+        }
+    }
+
+    private void writeGateDenial(HttpServletRequest request, HttpServletResponse response,
+                                 String correlationId, AccessTokenGate.Denial denial) throws IOException {
+        switch (denial) {
+            case REVOKED -> writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_REVOKED");
+            case STALE -> writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_TOKEN_STALE");
+            case NOT_ELIGIBLE -> writeError(request, response, correlationId, HttpStatus.UNAUTHORIZED, "AUTH_ACCOUNT_NOT_ELIGIBLE");
+            case ROTATION_REQUIRED -> writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "ROTATION_REQUIRED");
+            case SECURITY_STATE_REQUIRED -> writeError(request, response, correlationId, HttpStatus.FORBIDDEN, "AUTH_SECURITY_STATE_REQUIRED");
         }
     }
 

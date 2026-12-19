@@ -77,6 +77,12 @@ class GrpcChurchIdentityResolutionTest {
             claims.put("uid", uid);
         }
         claims.put("perm_epoch", 0L);
+        claims.put("must_change_password", false);
+        claims.put("onboarding_required", false);
+        claims.put("onboarding_missing", java.util.List.of());
+        claims.put("cred_state", "ACTIVE");
+        claims.put("cred_epoch", 0);
+        claims.put("sec_state_v", 1);
         return jwtUtil.generateToken(subject, 3_600_000L, "access", claims);
     }
 

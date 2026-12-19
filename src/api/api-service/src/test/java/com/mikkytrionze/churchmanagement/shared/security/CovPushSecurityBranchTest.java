@@ -160,6 +160,7 @@ class CovPushSecurityBranchTest {
     private io.jsonwebtoken.Claims claims(Object credState, boolean mustChange, boolean onboardingRequired,
             List<String> missing, Object churchId) {
         var builder = io.jsonwebtoken.Jwts.claims()
+                .add("type", "access")
                 .add("uid", 1)
                 .add("perm_epoch", 2)
                 .add("must_change_password", mustChange)
@@ -184,7 +185,7 @@ class CovPushSecurityBranchTest {
 
     @Test
     void scrapeCredentialNeverRevalidatedAsJwt() throws Exception {
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer not-a-jwt");
         request.setAttribute(MetricsScrapeAuthFilter.AUTHENTICATED_ATTRIBUTE, Boolean.TRUE);
@@ -201,10 +202,8 @@ class CovPushSecurityBranchTest {
     @Test
     void malformedClaimsDenyStale() throws Exception {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
-        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
-        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
         when(jwtUtil.getAllClaims("tok")).thenThrow(new IllegalArgumentException("bad claims"));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members");
@@ -220,7 +219,7 @@ class CovPushSecurityBranchTest {
     @Test
     void rotationGateFiresOnMustChangeAlone() throws Exception {
         validTokenSetup("tok", claims("ACTIVE", true, false, List.of(), null));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members");
@@ -236,7 +235,7 @@ class CovPushSecurityBranchTest {
     @Test
     void onboardingRequiredDeniesSecurityState() throws Exception {
         validTokenSetup("tok", claims("ACTIVE", false, true, List.of(), null));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members");
@@ -251,7 +250,7 @@ class CovPushSecurityBranchTest {
     @Test
     void onboardingMissingDeniesSecurityState() throws Exception {
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of("PROFILE"), null));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members");
@@ -266,7 +265,7 @@ class CovPushSecurityBranchTest {
     @Test
     void temporaryCredentialRotatesWithoutMustChangeFlag() throws Exception {
         validTokenSetup("tok", claims("TEMPORARY", false, false, List.of(), null));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members");
@@ -285,7 +284,7 @@ class CovPushSecurityBranchTest {
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of(), 7));
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class))).thenReturn(List.of("ROLE_USER"));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -305,7 +304,7 @@ class CovPushSecurityBranchTest {
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of(), " 7 "));
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class))).thenReturn(null);
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -325,7 +324,7 @@ class CovPushSecurityBranchTest {
         validTokenSetup("tok", claims("ACTIVE", false, false, List.of(), "not-a-church"));
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class))).thenReturn(List.of("ROLE_USER"));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -343,7 +342,7 @@ class CovPushSecurityBranchTest {
     @Test
     void profilePathDenialUsesContractEnvelope() throws Exception {
         when(jwtUtil.validateJwt("tok")).thenReturn(false);
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members/me/profile/photo");
@@ -832,7 +831,7 @@ class CovPushSecurityBranchTest {
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class)))
                 .thenReturn(List.of("ROLE_USER"));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.addHeader("X-Correlation-ID", "   ");
@@ -848,6 +847,7 @@ class CovPushSecurityBranchTest {
     @Test
     void unusableStringUidClaimIsRejectedAsStale() throws Exception {
         io.jsonwebtoken.Claims mixed = io.jsonwebtoken.Jwts.claims()
+                .add("type", "access")
                 .add("uid", "not-a-number")
                 .add("perm_epoch", 2)
                 .add("must_change_password", Boolean.FALSE)
@@ -861,7 +861,7 @@ class CovPushSecurityBranchTest {
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
         when(jwtUtil.getAllClaims("tok")).thenReturn(mixed);
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -879,7 +879,7 @@ class CovPushSecurityBranchTest {
         when(jwtUtil.getSubject("tok")).thenReturn("user1");
         when(jwtUtil.getClaim(eq("tok"), eq("authorities"), eq(List.class)))
                 .thenReturn(List.of("ROLE_USER"));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
 
@@ -895,7 +895,7 @@ class CovPushSecurityBranchTest {
     @Test
     void forbiddenOnProfilePathUsesContractEnvelope() throws Exception {
         validTokenSetup("tok", claims("TEMPORARY", false, false, List.of(), null));
-        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        JwtAuthFilter filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer tok");
         request.setRequestURI("/api/v1/members/me/profile/photo");

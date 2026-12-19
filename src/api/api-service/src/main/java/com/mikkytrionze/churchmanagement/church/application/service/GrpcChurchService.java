@@ -2,8 +2,8 @@ package com.mikkytrionze.churchmanagement.church.application.service;
 
 import com.mikkytrionze.churchmanagement.member.domain.model.Member;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
+import com.mikkytrionze.churchmanagement.shared.security.AccessTokenGate;
 import com.mikkytrionze.churchmanagement.shared.security.IdentityResolver;
-import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 import com.mikkytrionze.infrastructure.jwt.JwtUtil;
 import com.mikkytrionze.proto.church.ChurchServiceGrpc;
 import com.mikkytrionze.proto.church.GetChurchRequest;
@@ -22,10 +22,11 @@ import java.util.Optional;
 /**
  * Internal service-to-service gRPC church lookup ({@code ChurchService.GetChurchByToken}),
  * consumed by sibling services (for example announcement) over the plaintext gRPC channel on
- * port 7075 - it is not an end-user surface. The HTTP edge ({@code JwtAuthFilter}) owns the
- * credential/onboarding gates before a user token is forwarded here; this endpoint repeats
- * the signature/expiry validation plus the revocation (jti blacklist) and permission-epoch
- * staleness checks so a revoked or stale token cannot resolve identity either way.
+ * port 7075 - it is not an end-user surface. The HTTP edge ({@code JwtAuthFilter}) and this
+ * endpoint share the same {@link AccessTokenGate}: signature/expiry validation plus
+ * revocation, access-token type, permission-epoch staleness and the credential/onboarding
+ * security-state gates, so a refresh token, revoked token, stale token or gated principal
+ * cannot resolve identity either way.
  *
  * <p>Identity is resolved immutable-first through {@link IdentityResolver}: the verified
  * {@code uid} claim wins over the mutable subject identifier (tel/email), and a token that
@@ -33,15 +34,22 @@ import java.util.Optional;
  * closed with {@code UNAUTHENTICATED}. Identifier lookup remains only for uid-less legacy
  * tokens, so a member who changed tel/email cannot hand their old identifier (and church) to
  * whoever claims it next.</p>
+ *
+ * <p>Rejections never disclose which check failed, the subject, or a database message:
+ * identity misses are {@code UNAUTHENTICATED} with a generic description, other failures are
+ * a generic {@code INTERNAL}; details go to the log only.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class GrpcChurchService extends ChurchServiceGrpc.ChurchServiceImplBase {
 
+    private static final String AUTHENTICATION_FAILED = "Invalid or expired JWT token";
+    private static final String INTERNAL_FAILURE = "Internal server error";
+
     private final MemberRepository memberRepository;
     private final JwtUtil jwtUtil;
-    private final TokenRevocationService tokenRevocationService;
+    private final AccessTokenGate accessTokenGate;
 
     @Override
     public void getChurchByToken(GetChurchRequest getChurchRequest, StreamObserver<GetChurchResponse> responseObserver) {
@@ -60,7 +68,7 @@ public class GrpcChurchService extends ChurchServiceGrpc.ChurchServiceImplBase {
         } catch (Exception e) {
             log.error("Error processing getChurchByToken gRPC call", e);
             responseObserver.onError(Status.INTERNAL
-                    .withDescription("An error occurred! " + e.getMessage())
+                    .withDescription(INTERNAL_FAILURE)
                     .asRuntimeException());
         }
     }
@@ -68,34 +76,41 @@ public class GrpcChurchService extends ChurchServiceGrpc.ChurchServiceImplBase {
     private com.mikkytrionze.churchmanagement.church.domain.model.Church resolveChurch(String token) {
         if (StringUtils.isBlank(token) || !jwtUtil.validateJwt(token)) {
             log.warn("Invalid or missing JWT token received in gRPC request");
-            throw Status.UNAUTHENTICATED
-                    .withDescription("Invalid or expired JWT token")
-                    .asRuntimeException();
-        }
-        if (tokenRevocationService.isBlacklisted(jwtUtil.getTokenIdFromToken(token))) {
-            throw Status.UNAUTHENTICATED
-                    .withDescription("Revoked JWT token")
-                    .asRuntimeException();
+            throw unauthenticated();
         }
 
-        Map<String, Object> claims = jwtUtil.getAllClaims(token);
-        Long uid = IdentityResolver.uidFrom(claims);
-        Long epoch = claims.get("perm_epoch") instanceof Number number ? number.longValue() : null;
-        if (tokenRevocationService.isEpochStale(uid, epoch)) {
-            throw Status.UNAUTHENTICATED
-                    .withDescription("Stale JWT token")
-                    .asRuntimeException();
+        Map<String, Object> claims;
+        String jti;
+        try {
+            claims = jwtUtil.getAllClaims(token);
+            jti = jwtUtil.getTokenIdFromToken(token);
+        } catch (RuntimeException malformed) {
+            log.warn("Unreadable JWT claims received in gRPC request");
+            throw unauthenticated();
+        }
+        AccessTokenGate.Denial denial = accessTokenGate.evaluate(claims, jti);
+        if (denial != null) {
+            log.warn("gRPC token denied by the shared access-token gate: {}", denial);
+            throw unauthenticated();
         }
 
         String identifier = claims.get("sub") == null ? null : claims.get("sub").toString();
         Optional<Member> member = IdentityResolver.resolve(memberRepository, claims, identifier);
-        if (member.isEmpty() && IdentityResolver.hasUidClaim(claims)) {
-            throw Status.UNAUTHENTICATED
-                    .withDescription("No member for the token identity")
-                    .asRuntimeException();
+        if (member.isEmpty()) {
+            log.warn("No member resolved for the gRPC token identity");
+            throw unauthenticated();
         }
         return member.map(Member::getChurch)
                 .filter(church -> church != null && church.getId() != null)
-                .orElseThrow(() -> new RuntimeException("Church not found for identifier: " + identifier));
+                .orElseThrow(() -> {
+                    log.warn("Resolved member has no usable church for the gRPC token identity");
+                    return unauthenticated();
+                });
+    }
+
+    private static StatusRuntimeException unauthenticated() {
+        return Status.UNAUTHENTICATED
+                .withDescription(AUTHENTICATION_FAILED)
+                .asRuntimeException();
     }
 }

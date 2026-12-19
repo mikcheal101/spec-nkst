@@ -34,11 +34,12 @@ class JwtAuthFilterTest {
 
     @BeforeEach
     void setUp() {
-        filter = new JwtAuthFilter(jwtUtil, revocationService, securityStateReader);
+        filter = new JwtAuthFilter(jwtUtil, new AccessTokenGate(revocationService, securityStateReader));
     }
 
     private io.jsonwebtoken.Claims claims(Object credState) {
         return io.jsonwebtoken.Jwts.claims()
+                .add("type", "access")
                 .add("uid", 1)
                 .add("perm_epoch", 2)
                 .add("must_change_password", Boolean.FALSE)
@@ -182,6 +183,7 @@ class JwtAuthFilterTest {
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
         io.jsonwebtoken.Claims claims = io.jsonwebtoken.Jwts.claims()
+                .add("type", "access")
                 .add("uid", 1).add("perm_epoch", 2)
                 .add("must_change_password", Boolean.TRUE)
                 .add("onboarding_required", Boolean.TRUE)
@@ -213,7 +215,8 @@ class JwtAuthFilterTest {
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
         when(jwtUtil.getAllClaims("tok")).thenReturn(
-                io.jsonwebtoken.Jwts.claims().add("uid", 1).add("perm_epoch", 2).build());
+                io.jsonwebtoken.Jwts.claims().add("type", "access")
+                        .add("uid", 1).add("perm_epoch", 2).build());
         when(revocationService.isEpochStale(1L, 2L)).thenReturn(false);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -294,6 +297,7 @@ class JwtAuthFilterTest {
 
     private io.jsonwebtoken.Claims claimsWithUid(Object uid) {
         return io.jsonwebtoken.Jwts.claims()
+                .add("type", "access")
                 .add("uid", uid)
                 .add("perm_epoch", 2)
                 .add("must_change_password", Boolean.FALSE)

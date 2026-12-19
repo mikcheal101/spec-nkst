@@ -18,7 +18,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 @ExtendWith(MockitoExtension.class)
 class AuditLogQueryFilterTest {
@@ -32,6 +31,10 @@ class AuditLogQueryFilterTest {
 
     private final Pageable pageable = PageRequest.of(0, 20);
 
+    private java.security.Principal principal() {
+        return () -> "tester";
+    }
+
     @Test
     void everyFilterIsForwardedToTheQueryBeforePagination() {
         Page<AuditLog> page = new PageImpl<>(List.of(AuditLog.builder().id("1").build()), pageable, 1);
@@ -39,7 +42,7 @@ class AuditLogQueryFilterTest {
                 eq("USER"), eq("corr-1"), eq(pageable))).thenReturn(page);
 
         Page<AuditLog> result = controller.list(" USER_ROLE_ASSIGNED ", " admin-a ", 100L, 7L,
-                " corr-1 ", pageable, new MockHttpServletRequest());
+                " corr-1 ", pageable, principal());
 
         assertThat(result.getTotalElements()).isEqualTo(1);
         verify(repository).search("USER_ROLE_ASSIGNED", "admin-a", 100L, "7", "USER", "corr-1", pageable);
@@ -50,7 +53,7 @@ class AuditLogQueryFilterTest {
         when(repository.search(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of()));
 
-        controller.list("  ", "", null, null, "  ", pageable, new MockHttpServletRequest());
+        controller.list("  ", "", null, null, "  ", pageable, principal());
 
         verify(repository).search(null, null, null, null, null, null, pageable);
     }
@@ -62,7 +65,7 @@ class AuditLogQueryFilterTest {
                 .thenReturn(page);
 
         Page<AuditLog> result = controller.list(null, null, 100L, null, null, pageable,
-                new MockHttpServletRequest());
+                principal());
 
         assertThat(result.getTotalElements()).isEqualTo(1);
         verify(repository).search(null, null, 100L, null, null, null, pageable);

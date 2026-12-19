@@ -8,6 +8,16 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
+
+/**
+ * Auth-local audit trail read endpoint.
+ *
+ * <p>{@code AUDIT:READ} is a global-governance authority: this endpoint has no church
+ * predicate, so holding it exposes the whole installation's audit trail. Grant it only to
+ * installation-wide governance principals; church-scoped audit reads belong to the audit
+ * ledger service, which resolves church scope from the caller.
+ */
 @RestController
 @RequestMapping("/api/v1/audit-logs")
 @RequiredArgsConstructor
@@ -25,8 +35,12 @@ public class AuditLogController {
                                @RequestParam(required = false) Long targetUserId,
                                @RequestParam(required = false) String correlationId,
                                Pageable pageable,
-                               jakarta.servlet.http.HttpServletRequest request) {
-        rateLimitService.check("audit:list:" + request.getRemoteAddr(), 60, 1);
+                               Principal principal) {
+        // Key by authenticated principal, not the socket address: behind the nginx ingress
+        // every request shares the nginx pod IP, which turned the budget into one bucket for
+        // the whole portal. The limiter is single-dimension per call, so a per-source check
+        // would reintroduce that shared ceiling; the principal is the meaningful dimension.
+        rateLimitService.check("audit:list:" + principal.getName(), 60, 1);
         return repo.search(blankToNull(action), blankToNull(actor), actorUserId,
                 targetUserId == null ? null : String.valueOf(targetUserId),
                 targetUserId == null ? null : "USER",

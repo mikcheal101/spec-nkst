@@ -232,6 +232,34 @@ class AuditLogControllerTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void rateLimitIsPerPrincipalNotPerRemoteAddress() throws Exception {
+        User alice = auditReader();
+        User bob = auditReader();
+
+        for (int i = 0; i < 60; i++) {
+            mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(alice)))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(alice)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        // Same remote address (MockMvc's default), different principal: own budget.
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(bob)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void auditReadAloneGrantsTheAuditEndpointAndNoOtherGovernanceSurface() throws Exception {
+        User auditOnly = auditReader();
+
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(auditOnly)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/system-configurations").header("Authorization", bearer(auditOnly)))
+                .andExpect(status().isForbidden());
+    }
+
     private User auditReader() {
         return userWithPermission(AUDIT_READ_PERMISSION, "can_read_audit", "AUDIT", "READ");
     }

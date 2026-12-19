@@ -153,6 +153,20 @@ public class Seeder {
         for (CanonicalBaseline.RolePermissionSeed rp : baseline.rolePermissions()) {
             rolePermIds.computeIfAbsent(rp.roleId(), k -> new HashSet<>()).add(rp.permissionId());
         }
+        Set<String> baselinePermissionKeys = baseline.permissions().stream()
+                .map(CanonicalBaseline.PermissionSeed::key)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        // Grants the baseline actually manages: a permission handed to at least one baseline
+        // role. Permissions that are catalogued but granted to nobody (AUDIT:READ) are
+        // deliberately unmanaged, so an administrator's grant survives a restart.
+        Set<String> baselineManagedGrantKeys = rolePermIds.values().stream()
+                .flatMap(Set::stream)
+                .map(permissionsById::get)
+                .filter(Objects::nonNull)
+                .map(Permission::getKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         Map<Long, Role> byBaselineId = new HashMap<>();
         for (CanonicalBaseline.RoleSeed seed : baseline.roles()) {
             ERole erole = ERole.valueOf(seed.name());
@@ -161,17 +175,20 @@ public class Seeder {
             boolean isNew = role.getId() == null;
             Set<Permission> desired = rolePermIds.getOrDefault(seed.id(), Set.of()).stream()
                     .map(permissionsById::get).filter(Objects::nonNull).collect(Collectors.toSet());
+            Set<Permission> current = role.getPermissions() == null ? Set.of() : new HashSet<>(role.getPermissions());
+            Set<Permission> reconciled = reconcileRolePermissions(
+                    seed, current, desired, baselinePermissionKeys, baselineManagedGrantKeys, report);
             boolean changed = isNew
                     || !Objects.equals(role.getDisplayName(), seed.displayName())
                     || role.isSystem() != Boolean.TRUE.equals(seed.isSystem())
                     || role.isProtectedRole() != Boolean.TRUE.equals(seed.isProtected())
                     || role.isActive() != Boolean.TRUE.equals(seed.active())
-                    || !samePermissionIds(role.getPermissions(), desired);
+                    || !samePermissionIds(current, reconciled);
             role.setDisplayName(seed.displayName());
             role.setSystem(Boolean.TRUE.equals(seed.isSystem()));
             role.setProtectedRole(Boolean.TRUE.equals(seed.isProtected()));
             role.setActive(Boolean.TRUE.equals(seed.active()));
-            role.setPermissions(desired);
+            role.setPermissions(reconciled);
             if (role.getCreatedBy() == null) role.setCreatedBy("seed-baseline");
             Role saved = roleRepository.save(role);
             byBaselineId.put(seed.id(), saved);
@@ -180,6 +197,45 @@ public class Seeder {
             else report.addUnchanged("role:" + seed.name());
         }
         return byBaselineId;
+    }
+
+    /**
+     * Keeps grants the baseline does not manage, keeps still-desired baseline grants, adds
+     * desired baseline grants, and drops baseline-managed grants the baseline removed.
+     * Dropped grants are reported so a deliberate revocation is never silent.
+     */
+    private Set<Permission> reconcileRolePermissions(CanonicalBaseline.RoleSeed seed, Set<Permission> current,
+            Set<Permission> desired, Set<String> baselinePermissionKeys,
+            Set<String> baselineManagedGrantKeys, SeedReconciliationReport report) {
+        Set<Long> desiredIds = desired.stream()
+                .map(Permission::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Permission> reconciled = new HashSet<>(desired);
+        for (Permission existing : current) {
+            if (!isBaselineManagedGrant(existing, baselinePermissionKeys, baselineManagedGrantKeys)) {
+                reconciled.add(existing);
+            } else if (existing.getId() != null && !desiredIds.contains(existing.getId())) {
+                report.addWarning("role:" + seed.name() + ": revoked baseline permission "
+                        + permissionLabel(existing));
+            }
+        }
+        return reconciled;
+    }
+
+    private boolean isBaselineManagedGrant(Permission permission, Set<String> baselinePermissionKeys,
+            Set<String> baselineManagedGrantKeys) {
+        String key = permission.getKey();
+        if (key == null) return false;
+        if (baselineManagedGrantKeys.contains(key)) return true;
+        // A permission the baseline used to catalogue but no longer lists was intentionally
+        // removed; its seed-created grants must not survive as if an administrator made them.
+        return !baselinePermissionKeys.contains(key) && "seed-baseline".equals(permission.getCreatedBy());
+    }
+
+    private String permissionLabel(Permission permission) {
+        if (permission.getKey() != null) return permission.getKey();
+        if (permission.getLegacyAlias() != null) return permission.getLegacyAlias();
+        if (permission.getName() != null) return permission.getName();
+        return String.valueOf(permission.getId());
     }
 
     private void reconcileUsers(CanonicalBaseline baseline, Map<Long, Role> rolesById, SeedReconciliationReport report) {

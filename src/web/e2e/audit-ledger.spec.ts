@@ -20,6 +20,12 @@ const AUDIT_PERMISSIONS = ['AUDIT:READ']
 /** Gateway audit read path: the auth-owned portal audit read. */
 const AUDIT_GATEWAY_PATH = '/api/v1/audit-logs'
 
+/** Ledger canonical path: service-to-service only, never a portal route. */
+const AUDIT_LEDGER_PATH = '/api/v1/audit'
+
+const isLedgerPath = (path: string) =>
+  path === AUDIT_LEDGER_PATH || path.startsWith(`${AUDIT_LEDGER_PATH}/`)
+
 const AUDIT_ERROR = 'Audit read failed'
 
 /**
@@ -126,9 +132,15 @@ async function mockPortal(page: Page, mode: AuditMode, state: AuditState) {
     const url = new URL(route.request().url())
     const path = url.pathname
 
-    if (path === AUDIT_GATEWAY_PATH) {
+    // Record every audit read, gateway or ledger, so the assertion can prove
+    // the portal never bypasses the gateway. A direct ledger call is rejected,
+    // never served from the fallback.
+    if (path === AUDIT_GATEWAY_PATH || isLedgerPath(path)) {
       state.paths.push(path)
       state.urls.push(url.toString())
+      if (isLedgerPath(path)) {
+        return fulfillJson(route, { code: 'NOT_FOUND', message: 'Audit ledger is not a portal route' }, 404)
+      }
       if (mode === 'error') {
         return fulfillJson(route, { code: 'INTERNAL_ERROR', message: AUDIT_ERROR }, 500)
       }
@@ -165,10 +177,15 @@ async function openAuditView(page: Page) {
 /**
  * Asserts the audit view read through the gateway only: same origin as the
  * portal, the auth-owned audit route, and never the ledger host port (8086)
- * or the ledger database (3311).
+ * or the ledger database (3311). Any direct ledger call is recorded by the
+ * mock and fails here, even though the mock rejects it with a 404.
  */
 function expectGatewayOnlyAuditRead(state: AuditState, gatewayOrigin: string) {
-  expect(state.paths.length, 'the portal audit view must call a gateway audit route').toBeGreaterThan(0)
+  expect(state.paths, 'the portal audit view must call the gateway audit route').toContain(AUDIT_GATEWAY_PATH)
+  expect(
+    state.paths.filter(isLedgerPath),
+    'the portal must never call the audit ledger directly',
+  ).toEqual([])
   for (const raw of state.urls) {
     const url = new URL(raw)
     expect(url.origin).toBe(gatewayOrigin)

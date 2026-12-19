@@ -240,4 +240,13 @@ describe('Settings.access-gates 4', () => {
     expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument()
     expect(auditApi.listEvents).not.toHaveBeenCalled()
   })
+
+  it('lands an AUDIT-only user on the audit tab without mounting the roles panel', async () => {
+    const { auditApi } = await import('../services/api')
+    mockAuthUser.permissions = ['AUDIT:READ']
+    render(<Settings />)
+    expect(screen.getByText('Audit Logs')).toHaveAttribute('aria-current', 'true')
+    await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalled())
+    expect(useRolesList).not.toHaveBeenCalled()
+  })
 })

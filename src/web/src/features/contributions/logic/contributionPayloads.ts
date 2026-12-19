@@ -52,18 +52,27 @@ function pickOptStr(r: Record<string, unknown>, ...keys: string[]): string | nul
   return null
 }
 
-/** Normalize snake_case/camelCase virtual-account payloads into one shape. */
+/**
+ * Normalize snake_case/camelCase virtual-account payloads into one shape.
+ *
+ * The canonical DVA presentation nests the issued account under `account`
+ * (BankTransferController.presentTransfer). Spreading it over the row keeps
+ * nested values authoritative while flat fields still serve the legacy shape
+ * an older contributions-service can answer with during a rolling deploy.
+ */
 export function normalizeBankTransfer(raw: unknown): BankTransferInitiation {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const account = (r.account && typeof r.account === 'object' ? r.account : {}) as Record<string, unknown>
+  const row = { ...r, ...account }
   const gatewayRef = pickStr(r, 'gateway_reference', 'gatewayReference')
   return {
     id: pickStr(r, 'id', 'contribution_id', 'contributionId'),
-    accountNumber: pickStr(r, 'accountNumber', 'account_number', 'virtualAccountNumber', 'virtual_account_number'),
-    bankName: pickStr(r, 'bankName', 'bank_name', 'bank'),
-    amountMinor: pickNum(r, 'amountMinor', 'amount_minor'),
+    accountNumber: pickStr(row, 'accountNumber', 'account_number', 'virtualAccountNumber', 'virtual_account_number'),
+    bankName: pickStr(row, 'bankName', 'bank_name', 'bank'),
+    amountMinor: pickNum(row, 'amountMinor', 'amount_minor'),
     amount: pickNum(r, 'amount'),
-    currency: pickStr(r, 'currency') || 'NGN',
-    reference: pickStr(r, 'reference', 'transferReference', 'transfer_reference') || gatewayRef,
+    currency: pickStr(row, 'currency') || 'NGN',
+    reference: pickStr(row, 'reference', 'transferReference', 'transfer_reference') || gatewayRef,
     expiresAt: pickOptStr(r, 'expiresAt', 'expires_at'),
     status: pickStr(r, 'status') || 'pending',
     gateway_reference: gatewayRef || undefined,

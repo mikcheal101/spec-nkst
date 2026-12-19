@@ -200,6 +200,49 @@ describe('normalizeBankTransfer', () => {
     })
     expect(normalizeBankTransfer({ gateway_reference: 'GW' }).reference).toBe('GW')
   })
+
+  it('reads the canonical DVA presentation, where the account is nested', () => {
+    // Exact shape of BankTransferController.presentTransfer: the canonical
+    // contribution row plus `account` (accountNumber, bankName, accountName,
+    // amountMinor, currency, reference).
+    const canonical = {
+      id: '55',
+      church_id: '12',
+      category_id: '3',
+      member_id: '9',
+      amountMinor: 2500,
+      currency: 'NGN',
+      status: 'pending',
+      gateway_reference: null,
+      channel: 'BANK_TRANSFER',
+      checkoutUrl: null,
+      createdAt: '2026-12-10T09:30:00Z',
+      account: {
+        accountNumber: '0123456789',
+        bankName: 'Wema Bank',
+        accountName: 'Member One',
+        amountMinor: 2500,
+        currency: 'NGN',
+        reference: 'DVA-REF-1',
+      },
+    }
+    expect(normalizeBankTransfer(canonical)).toMatchObject({
+      id: '55',
+      accountNumber: '0123456789',
+      bankName: 'Wema Bank',
+      amountMinor: 2500,
+      currency: 'NGN',
+      reference: 'DVA-REF-1',
+      status: 'pending',
+    })
+  })
+
+  it('prefers the nested account over flat legacy fields when both are present', () => {
+    expect(normalizeBankTransfer({
+      id: 'c3', accountNumber: 'flat', bankName: 'Flat Bank', amountMinor: 1, currency: 'USD', reference: 'FLAT',
+      account: { accountNumber: 'nested', bankName: 'Nested Bank', amountMinor: 2, currency: 'NGN', reference: 'NESTED' },
+    })).toMatchObject({ accountNumber: 'nested', bankName: 'Nested Bank', amountMinor: 2, currency: 'NGN', reference: 'NESTED' })
+  })
 })
 
 describe('useInitiateBankTransfer', () => {

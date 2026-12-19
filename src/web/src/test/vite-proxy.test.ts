@@ -44,10 +44,10 @@ const AUTH_ROUTES: Array<[key: string, sample: string]> = [
   ['/api/v1/auth', '/api/v1/auth/login'],
   ['/api/v1/roles', '/api/v1/roles'],
   ['/api/v1/audit-logs', '/api/v1/audit-logs?page=0'],
-  ['^/api/v1/me(/|$)', '/api/v1/me/permissions'],
+  ['^/api/v1/me(/|\\?|$)', '/api/v1/me/permissions'],
   ['/api/v1/system-configurations', '/api/v1/system-configurations'],
-  ['^/api/v1/users(/|$)', '/api/v1/users'],
-  ['^/api/v1/profile/change-password$', '/api/v1/profile/change-password'],
+  ['^/api/v1/users(/|\\?|$)', '/api/v1/users'],
+  ['^/api/v1/profile/change-password(\\?|$)', '/api/v1/profile/change-password'],
 ]
 
 describe('vite dev proxy', () => {
@@ -79,6 +79,16 @@ describe('vite dev proxy', () => {
       ['/api/v1/profile', API],
       ['/api/v1/profile/change-password-extra', API],
       ['/api/v1/audit-logs', AUTH],
+      // Vite matches proxy contexts against req.url, query included, while
+      // nginx matches the path only: anchored regexes must tolerate `?`.
+      ['/api/v1/me?x=1', AUTH],
+      ['/api/v1/me/permissions?x=1', AUTH],
+      ['/api/v1/users?page=1', AUTH],
+      ['/api/v1/users/7/roles?x=1', AUTH],
+      ['/api/v1/users/7/church-scopes?x=1', API],
+      ['/api/v1/users/7/conversations/2?x=1', API],
+      ['/api/v1/profile/change-password?x=1', AUTH],
+      ['/api/v1/profile/change-password-extra?x=1', API],
     ]
     for (const [path, target] of cases) {
       expect(targetFor(proxy, path), path).toBe(target)

@@ -29,15 +29,16 @@ export default defineConfig({
       '/api/v1/roles': upstream('http://localhost:81'),
       // Auth-owned portal reads. Regex keys mirror nginx's `location ~` rules
       // and must precede the generic '/api/' entry: Vite matches proxy keys in
-      // insertion order.
+      // insertion order. Vite tests the regex against req.url (query included)
+      // while nginx matches the path only, so every terminator also accepts `?`.
       '/api/v1/audit-logs': upstream('http://localhost:81'),
-      '^/api/v1/me(/|$)': upstream('http://localhost:81'),
+      '^/api/v1/me(/|\\?|$)': upstream('http://localhost:81'),
       '/api/v1/system-configurations': upstream('http://localhost:81'),
       // Nested user resources stay on api-service; nginx matches them before
       // the auth-owned user routes, so the dev proxy keeps the same order.
-      '^/api/v1/users/[^/]+/(church-scopes|conversations)(/|$)': upstream('http://localhost:82'),
-      '^/api/v1/users(/|$)': upstream('http://localhost:81'),
-      '^/api/v1/profile/change-password$': upstream('http://localhost:81'),
+      '^/api/v1/users/[^/]+/(church-scopes|conversations)(/|\\?|$)': upstream('http://localhost:82'),
+      '^/api/v1/users(/|\\?|$)': upstream('http://localhost:81'),
+      '^/api/v1/profile/change-password(\\?|$)': upstream('http://localhost:81'),
       '/api/v1/announcements': upstream('http://localhost:83'),
       '/api/': upstream('http://localhost:82'),
     },

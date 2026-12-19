@@ -7,17 +7,59 @@ import RolesPanel from './settings/RolesPanel'
 import UsersPanel from './settings/UsersPanel'
 import ConfigPanel from './settings/ConfigPanel'
 
+type SettingsTab = 'roles' | 'users' | 'config' | 'audit'
+
+const TAB_ACTIVE = 'settings-tab is-active inline-flex items-center gap-2 rounded-md bg-accent/10 px-3 py-2 text-sm font-medium text-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+const TAB_IDLE = 'settings-tab inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+
+function tabClass(active: SettingsTab, key: SettingsTab) {
+  return key === active ? TAB_ACTIVE : TAB_IDLE
+}
+
+function TabButton({ active, tab, onSelect, icon, label }: {
+  active: SettingsTab
+  tab: SettingsTab
+  onSelect: (tab: SettingsTab) => void
+  icon: React.ReactNode
+  label: string
+}) {
+  return (
+    <button type="button" className={tabClass(active, tab)} aria-current={active === tab ? true : undefined} onClick={() => onSelect(tab)}>
+      {icon}
+      {label}
+    </button>
+  )
+}
+
+function SettingsTabs({ active, onChange, canManageUsers, canManageConfig, canViewAudit }: {
+  active: SettingsTab
+  onChange: (tab: SettingsTab) => void
+  canManageUsers: boolean
+  canManageConfig: boolean
+  canViewAudit: boolean
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 max-w-full flex-wrap gap-1 border-b border-line pb-2 settings-tabs">
+      <TabButton active={active} tab="roles" onSelect={onChange} icon={<ShieldIcon size={16} />} label={t('settings.roles')} />
+      {canManageUsers && <TabButton active={active} tab="users" onSelect={onChange} icon={<UsersIcon size={16} />} label={t('settings.manageUsers')} />}
+      {canManageConfig && <TabButton active={active} tab="config" onSelect={onChange} icon={<SettingsIconVariant size={16} />} label={t('settings.systemConfig')} />}
+      {canViewAudit && <TabButton active={active} tab="audit" onSelect={onChange} icon={<DocumentIcon size={16} />} label="Audit Logs" />}
+    </div>
+  )
+}
+
 export default function Settings() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
-  const [activeTab, setActiveTab] = useState<'roles' | 'users' | 'config' | 'audit'>('roles')
-
   const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
   const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
   const canViewAudit = hasPermission(['AUDIT:READ'])
-  const tabClass = (key: typeof activeTab) => key === activeTab
-    ? 'settings-tab is-active inline-flex items-center gap-2 rounded-md bg-accent/10 px-3 py-2 text-sm font-medium text-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
-    : 'settings-tab inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
+  const canViewRoles = hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['ROLES:DELETE'])
+  // An audit-only principal reaches /settings for the audit view: land there
+  // instead of mounting the roles panel it cannot read (least privilege).
+  const auditOnly = canViewAudit && !canViewRoles && !canManageUsers && !canManageConfig
+  const [activeTab, setActiveTab] = useState<SettingsTab>(auditOnly ? 'audit' : 'roles')
 
   return (
     <div className="page min-w-0 max-w-full space-y-6 overflow-x-clip">
@@ -28,31 +70,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="flex min-w-0 max-w-full flex-wrap gap-1 border-b border-line pb-2 settings-tabs">
-        <button type="button" className={tabClass('roles')} aria-current={activeTab === 'roles' ? true : undefined} onClick={() => setActiveTab('roles')}>
-          <ShieldIcon size={16} />
-          {t('settings.roles')}
-        </button>
-        {canManageUsers && (
-          <button type="button" className={tabClass('users')} aria-current={activeTab === 'users' ? true : undefined} onClick={() => setActiveTab('users')}>
-            <UsersIcon size={16} />
-            {t('settings.manageUsers')}
-          </button>
-        )}
-        {canManageConfig && (
-          <button type="button" className={tabClass('config')} aria-current={activeTab === 'config' ? true : undefined} onClick={() => setActiveTab('config')}>
-            <SettingsIconVariant size={16} />
-            {t('settings.systemConfig')}
-          </button>
-        )}
-
-        {canViewAudit && (
-          <button type="button" className={tabClass('audit')} aria-current={activeTab === 'audit' ? true : undefined} onClick={() => setActiveTab('audit')}>
-            <DocumentIcon size={16} />
-            Audit Logs
-          </button>
-        )}
-      </div>
+      <SettingsTabs active={activeTab} onChange={setActiveTab} canManageUsers={canManageUsers} canManageConfig={canManageConfig} canViewAudit={canViewAudit} />
 
       <div className="pt-4">
         {activeTab === 'roles' && <RolesPanel />}

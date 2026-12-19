@@ -153,7 +153,7 @@ function PortalRoutes() {
       <Route path="/members/:id" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
       <Route path="/projects" element={<Protected permission="can_read_projects"><Projects /></Protected>} />
       <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />
-      <Route path="/settings" element={<Protected permission="can_read_settings"><Settings /></Protected>} />
+      <Route path="/settings" element={<Protected anyPermission={['can_read_settings', 'AUDIT:READ']}><Settings /></Protected>} />
       <Route path="/profile" element={<Protected><Profile /></Protected>} />
       <Route path="/admins" element={<Navigate to="/dashboard" replace />} /><Route path="/invite-admin" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />

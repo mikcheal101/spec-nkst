@@ -88,13 +88,34 @@ class MigrationSqlSafetyTest {
   }
 
   @Test
+  void v7RevokesGrantOptionAndDetectsItInEveryPostCheck() throws Exception {
+    String code = resource(V7_PROCEDURE).replaceAll("(?m)^\\s*--.*$", "");
+
+    assertTrue(code.contains("REVOKE GRANT OPTION ON "),
+        "grant option must be revoked before the blind pair");
+    assertTrue(code.contains("(PRIVILEGE_TYPE <> 'USAGE' OR IS_GRANTABLE = 'YES')"),
+        "schema post-check must count USAGE when it carries grant option");
+    assertTrue(code.contains("(u.PRIVILEGE_TYPE <> 'USAGE' OR u.IS_GRANTABLE = 'YES')"),
+        "global check must see a grant-option-only account");
+    assertTrue(code.contains(
+            "(PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')"),
+        "table post-check must flag grant option on allowed privileges");
+  }
+
+  @Test
   void revokeIfExistsChangesetsDeclareTheMysqlFloor() throws Exception {
     String changelog = resource(CHANGELOG);
     for (String id : List.of("005-revoke-ddl-from-app-roles",
         "007-runtime-least-privilege")) {
       String block = changeset(changelog, id);
-      assertTrue(block.contains("dbms:"), id + " needs a dbms precondition");
-      assertTrue(block.contains("8.0.30+"), id + " needs the MySQL 8.0.30 floor");
+      String code = block.replaceAll("(?m)^\\s*#.*$", "");
+      // The dbms version attribute is not in the Liquibase 5 XSD and is
+      // silently dropped, so only the numeric VERSION() check is enforceable.
+      assertTrue(code.contains("sqlCheck:"), id + " needs an enforceable precondition");
+      assertTrue(code.contains("VERSION()"), id + " must check the server version");
+      assertTrue(code.contains(">= 80030"), id + " needs the MySQL 8.0.30 floor");
+      assertTrue(!code.contains("dbms:"), id + " must not rely on the dropped dbms version");
+      assertTrue(!code.contains("8.0.30+"), id + " must not rely on an unparsed version string");
     }
   }
 

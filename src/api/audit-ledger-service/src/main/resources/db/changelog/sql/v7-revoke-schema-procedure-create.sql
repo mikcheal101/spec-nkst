@@ -11,11 +11,16 @@
 -- Levels covered: schema, each ledger table, each column, and global grants
 -- when that metadata is readable by the current identity. Schema scope is
 -- denied every privilege, including SELECT and INSERT: those belong to the
--- audit tables only, never to the whole schema. The global pass revokes every
--- visible global privilege by name (static and dynamic, SELECT/INSERT
--- included) plus the global GRANT OPTION, because the runtime needs nothing
--- global; nothing is re-granted globally. It never uses REVOKE ALL ON *.*,
--- which also drops the table-level grants the runtime must keep.
+-- audit tables only, never to the whole schema. GRANT OPTION is separate
+-- state: revoking the last named privilege leaves mysql.db.Grant_priv set
+-- and SCHEMA_PRIVILEGES then reports it only as USAGE, so each target's
+-- GRANT OPTION is revoked blind before its grant-then-revoke pair. The
+-- global pass revokes every visible global privilege by name (static and
+-- dynamic, SELECT/INSERT included) plus the global GRANT OPTION, including
+-- an account that holds nothing but grant option (USAGE with
+-- IS_GRANTABLE = YES), because the runtime needs nothing global; nothing is
+-- re-granted globally. It never uses REVOKE ALL ON *.*, which also drops
+-- the table-level grants the runtime must keep.
 -- A revoke that does not settle stops the migration with SQLSTATE 45000
 -- instead of passing silently. Fixed grantees: USER 'audit_app'@'%' and the
 -- pure roles 'audit_writer'@'%' / 'audit_reader'@'%' (V2 rule).
@@ -134,6 +139,29 @@ main: BEGIN
                     SET v_max = 0;
                 END IF;
             END IF;
+
+            -- GRANT OPTION first: mysql.db.Grant_priv (and the table-level
+            -- Grant flag) survives revoking the last named privilege, and a
+            -- grantee that keeps it could persist the next blind GRANT
+            -- elsewhere. A missing grant is 1141, a missing object 1147;
+            -- both are settled. Anything else is loud.
+            BEGIN
+                DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                BEGIN
+                    GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                    IF v_errno NOT IN (1141, 1147) THEN
+                        SIGNAL SQLSTATE '45000'
+                            SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_SCHEMA: cannot remove grant option',
+                                MYSQL_ERRNO = 1644;
+                    END IF;
+                END;
+                SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON ', v_object,
+                    ' FROM ', v_grantee);
+                PREPARE v7_stmt FROM @v7_sql;
+                EXECUTE v7_stmt;
+                DEALLOCATE PREPARE v7_stmt;
+            END;
+
             SET v_pi = 0;
             WHILE v_pi < v_max DO
                 IF v_li IN (0, 3) THEN
@@ -289,12 +317,16 @@ main: BEGIN
     -- REVOKE keeps the table-level SELECT/INSERT grants; REVOKE ALL ON *.*
     -- would drop them too. A revoke that fails stops the migration instead
     -- of leaving the grant in place.
+    --
+    -- An account that holds only grant option appears as USAGE with
+    -- IS_GRANTABLE = YES; excluding USAGE here would make it invisible and
+    -- leave the GRANT OPTION revoke below unexecuted.
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.USER_PRIVILEGES u
     WHERE (u.GRANTEE IN (SELECT grantee FROM v7_reachable)
            OR SUBSTRING_INDEX(u.GRANTEE, '@', 1) IN
               ('''audit_app''', '''audit_writer''', '''audit_reader'''))
-      AND u.PRIVILEGE_TYPE <> 'USAGE';
+      AND (u.PRIVILEGE_TYPE <> 'USAGE' OR u.IS_GRANTABLE = 'YES');
     IF v_remaining > 0 THEN
         DROP TEMPORARY TABLE IF EXISTS v7_global_privs;
         CREATE TEMPORARY TABLE v7_global_privs (
@@ -315,6 +347,24 @@ main: BEGIN
             IF v_gdone = 1 THEN
                 LEAVE global_loop;
             END IF;
+            -- GRANT OPTION once per grantee, outside the named-privilege
+            -- loop: a grant-option-only account has no named privilege.
+            BEGIN
+                DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                BEGIN
+                    GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                    IF v_errno NOT IN (1141, 1147) THEN
+                        SIGNAL SQLSTATE '45000'
+                            SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: cannot remove grant option',
+                                MYSQL_ERRNO = 1644;
+                    END IF;
+                END;
+                SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON *.* FROM ',
+                    v_grantee, ' IGNORE UNKNOWN USER');
+                PREPARE v7_stmt FROM @v7_sql;
+                EXECUTE v7_stmt;
+                DEALLOCATE PREPARE v7_stmt;
+            END;
             SET v_pi = 0;
             WHILE v_pi < v_priv_count DO
                 SELECT privilege_type INTO v_priv
@@ -334,11 +384,6 @@ main: BEGIN
                     PREPARE v7_stmt FROM @v7_sql;
                     EXECUTE v7_stmt;
                     DEALLOCATE PREPARE v7_stmt;
-                    SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON *.* FROM ',
-                        v_grantee, ' IGNORE UNKNOWN USER');
-                    PREPARE v7_stmt FROM @v7_sql;
-                    EXECUTE v7_stmt;
-                    DEALLOCATE PREPARE v7_stmt;
                 END;
                 SET v_pi = v_pi + 1;
             END WHILE;
@@ -351,7 +396,7 @@ main: BEGIN
         WHERE (u.GRANTEE IN (SELECT grantee FROM v7_reachable)
                OR SUBSTRING_INDEX(u.GRANTEE, '@', 1) IN
                   ('''audit_app''', '''audit_writer''', '''audit_reader'''))
-          AND u.PRIVILEGE_TYPE <> 'USAGE';
+          AND (u.PRIVILEGE_TYPE <> 'USAGE' OR u.IS_GRANTABLE = 'YES');
         IF v_remaining > 0 THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: global privilege remains',
@@ -365,7 +410,7 @@ main: BEGIN
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.SCHEMA_PRIVILEGES
     WHERE TABLE_SCHEMA = v_db
-      AND PRIVILEGE_TYPE <> 'USAGE'
+      AND (PRIVILEGE_TYPE <> 'USAGE' OR IS_GRANTABLE = 'YES')
       AND (GRANTEE IN (SELECT grantee FROM v7_reachable)
            OR SUBSTRING_INDEX(GRANTEE, '@', 1) IN
               ('''audit_app''', '''audit_writer''', '''audit_reader'''));
@@ -378,7 +423,7 @@ main: BEGIN
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.TABLE_PRIVILEGES
     WHERE TABLE_SCHEMA = v_db
-      AND PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT')
+      AND (PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')
       AND (GRANTEE IN (SELECT grantee FROM v7_reachable)
            OR SUBSTRING_INDEX(GRANTEE, '@', 1) IN
               ('''audit_app''', '''audit_writer''', '''audit_reader'''));

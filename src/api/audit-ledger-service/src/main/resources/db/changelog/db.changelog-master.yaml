@@ -17,9 +17,10 @@
 #    least-privilege revokes must apply to every database on every migration,
 #    however far the legacy migrator got and whatever was re-granted since.
 #    Re-running them is safe: 005 and 007 use REVOKE IF EXISTS with IGNORE
-#    UNKNOWN USER (MySQL 8.0.30+, enforced by a dbms precondition on both
-#    changesets), 006 recreates a trigger only when it is missing or its
-#    stored body differs from the canonical one, and 007 removes grants
+#    UNKNOWN USER (MySQL 8.0.30+, enforced by a VERSION() sqlCheck
+#    precondition on both changesets), 006 recreates a trigger only when it
+#    is missing or its stored body differs from the canonical one, and 007
+#    removes grants
 #    through blind grant-then-revoke pairs. MySQL has no
 #    CREATE OR REPLACE TRIGGER, so a genuine recreation still opens a short
 #    DROP/CREATE window inside one changeset: run migrations in a maintenance
@@ -186,12 +187,19 @@ databaseChangeLog:
       author: audit-ledger
       context: v5
       runAlways: true
-      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+.
+      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+. The
+      # Liquibase 5 XSD has no dbms version attribute (unknown YAML children
+      # are dropped), so the floor is checked numerically on VERSION().
       preConditions:
         - onFail: HALT
-        - dbms:
-            type: mysql
-            version: 8.0.30+
+        - sqlCheck:
+            expectedResult: 1
+            sql: >-
+              SELECT CASE WHEN
+                CAST(SUBSTRING_INDEX(VERSION(), '.', 1) AS UNSIGNED) * 10000
+                + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '.', 2), '.', -1) AS UNSIGNED) * 100
+                + CAST(SUBSTRING_INDEX(VERSION(), '.', -1) AS UNSIGNED) >= 80030
+              THEN 1 ELSE 0 END
       changes:
         - sqlFile:
             path: sql/v5-revoke-ddl-if-exists.sql
@@ -266,12 +274,19 @@ databaseChangeLog:
       author: audit-ledger
       context: v7
       runAlways: true
-      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+.
+      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+. The
+      # Liquibase 5 XSD has no dbms version attribute (unknown YAML children
+      # are dropped), so the floor is checked numerically on VERSION().
       preConditions:
         - onFail: HALT
-        - dbms:
-            type: mysql
-            version: 8.0.30+
+        - sqlCheck:
+            expectedResult: 1
+            sql: >-
+              SELECT CASE WHEN
+                CAST(SUBSTRING_INDEX(VERSION(), '.', 1) AS UNSIGNED) * 10000
+                + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(VERSION(), '.', 2), '.', -1) AS UNSIGNED) * 100
+                + CAST(SUBSTRING_INDEX(VERSION(), '.', -1) AS UNSIGNED) >= 80030
+              THEN 1 ELSE 0 END
       changes:
         - sqlFile:
             path: sql/v7-runtime-table-revokes.sql

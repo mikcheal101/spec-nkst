@@ -64,19 +64,20 @@ public class BankTransferService {
   @Transactional
   public BankTransferResult submitBankTransfer(BankTransferCommand cmd) {
     Objects.requireNonNull(cmd, "command");
+    Optional<Contribution> existing = cmd.key() == null ? Optional.empty()
+        : idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
+    if (existing.isPresent()) {
+      Contribution.Currency stored = CurrencyGate.parse(cmd.currency());
+      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, stored, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
+      return replay(original);
+    }
     ContributionCategory category = categories.findByChurchIdAndId(cmd.churchId(), cmd.categoryId()).orElseThrow(ErrorHandler.ScopeDeniedException::new);
     if (!category.isActive()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_INACTIVE");
     }
     throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)), cmd.currency());
-    Contribution.Currency currency = parseCurrency(cmd.currency());
+    Contribution.Currency currency = CurrencyGate.parse(cmd.currency());
     accounts.requireSupported(currency.name());
-    Optional<Contribution> existing =
-        idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
-    if (existing.isPresent()) {
-      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
-      return replay(original);
-    }
     String reference = "c-" + UUID.randomUUID().toString().replace("-", "");
     Contribution saved;
     try {
@@ -144,14 +145,6 @@ public class BankTransferService {
   private void emit(Long churchId, String actorId, String status, Contribution contribution, String reason, String corrId) {
     ContributionAuditEvent audit = audits.save(new ContributionAuditEvent(churchId, actorId == null || actorId.isBlank() ? "system" : actorId, status, ContributionAuditEvent.EntityType.CONTRIBUTION, contribution.getId(), reason, Instant.now()));
     outbox.publishAfterCommit(status, audit, Map.of("id", contribution.getId(), "churchId", churchId, "categoryId", contribution.getCategoryId(), "memberId", contribution.getMemberId(), "amountMinor", contribution.getAmountMinor(), "currency", contribution.getCurrency().name(), "status", status, "gatewayReference", contribution.getGatewayReference()), corrId);
-  }
-
-  private Contribution.Currency parseCurrency(String currency) {
-    try {
-      return Contribution.Currency.valueOf(currency.trim().toUpperCase());
-    } catch (RuntimeException ex) {
-      throw new ErrorHandler.ValidationFailedException("currency");
-    }
   }
 
   private void throwIfInvalid(List<Violation> violations, String currency) {

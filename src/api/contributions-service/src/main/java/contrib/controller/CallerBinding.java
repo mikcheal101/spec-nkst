@@ -47,10 +47,12 @@ public final class CallerBinding {
   }
 
   // Test profile gate: contract tokens resolve only when the property
-  // contrib.auth.test-tokens-enabled is true and no production profile is
-  // active. Default false.
+  // contrib.auth.test-tokens-enabled is true AND an explicit non-production
+  // profile (e2e or test) is active. Default false, and no profile means
+  // inert even when the property is true, so a shipped deployment never
+  // accepts the documented test tokens.
   @Configuration
-  @Profile("!prod & !production")
+  @Profile("e2e | test")
   @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
       havingValue = "true", matchIfMissing = false)
   public static class TestTokens {

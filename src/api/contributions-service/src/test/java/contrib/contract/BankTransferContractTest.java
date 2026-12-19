@@ -257,7 +257,6 @@ class BankTransferContractTest {
     assertEquals("GBP", ex.currency());
     assertEquals(0, gatewayCalls.get());
     verify(rows, never()).save(any());
-    verify(idempotency, never()).findExisting(any(), any(), any());
   }
 
   @Test

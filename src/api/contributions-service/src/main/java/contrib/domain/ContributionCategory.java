@@ -120,9 +120,9 @@ public class ContributionCategory {
     updatedAt = Instant.now();
   }
 
-  // Reports true when members may submit to this category.
+  // Reports true when members may submit: active and on the NGN-only runtime policy.
   public boolean isSubmittable() {
-    return active;
+    return active && currency != null && CurrencyCodes.isAccepted(currency.name());
   }
 
   // Applies an admin edit to the managed row so save merges the same row.

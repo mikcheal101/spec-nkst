@@ -24,7 +24,7 @@ public class PaystackCheckoutAdapter implements CheckoutGateway {
 
   @Override
   public boolean supports(String currency) {
-    return "NGN".equals(CurrencyCodes.normalize(currency));
+    return CurrencyCodes.isAccepted(currency);
   }
 
   @Override

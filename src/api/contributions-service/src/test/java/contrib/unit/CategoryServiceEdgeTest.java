@@ -8,10 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import contrib.domain.ContributionAuditEvent;
 import contrib.domain.ContributionCategory;
@@ -105,21 +107,38 @@ class CategoryServiceEdgeTest {
   }
 
   @Test
-  void createAcceptsGbpCurrency() {
-    ContributionCategory saved = service.create(caller("admin-1", "1"),
-        Set.of("church-admin"), 1L,
-        input("Harvest Giving", "tithe", "GBP", true, null, null), "SETUP");
+  void createAndUpdateRejectStoredButNonNgnCurrency() throws Exception {
+    var caller = caller("admin-1", "1");
+    var roles = Set.of("church-admin");
+    var gbp = assertThrows(CurrencyUnsupportedException.class, () -> service.create(
+        caller, roles, 1L, input("Harvest Giving", "tithe", "GBP", true, null, null), "SETUP"));
+    assertEquals("GBP", gbp.currency());
+    when(categories.findByChurchIdAndId(1L, 7L)).thenReturn(Optional.of(existing(true)));
+    var usd = assertThrows(CurrencyUnsupportedException.class, () -> service.update(
+        caller, roles, 1L, 7L, input("Harvest", "custom-other", "USD", true, null, null), null));
+    assertEquals("USD", usd.currency());
+    verify(categories, never()).save(any());
+    verify(audits, never()).save(any());
+  }
 
-    assertEquals(ContributionCategory.Currency.GBP, saved.getCurrency());
+  @Test
+  void listKeepsStoredNonNgnRowsReadable() {
+    ContributionCategory stored = new ContributionCategory(1L, "Mission",
+        ContributionCategory.CategoryType.OFFERING, ContributionCategory.Currency.GBP,
+        true, null, null);
+    when(categories.findByChurchId(1L)).thenReturn(List.of(stored));
+
+    assertEquals(List.of(stored), service.list(caller("admin-1", "1"),
+        Set.of("church-admin"), 1L, null));
   }
 
   @Test
   void createAsSuperAdminRoleOrGrantSkipsScopeCheck() {
     assertTrue(service.create(caller("root-1", "9"), Set.of("super-admin"), 1L,
-        input("Tithe", "tithe", "USD", true, null, null), null).isActive());
+        input("Tithe", "tithe", "NGN", true, null, null), null).isActive());
     when(grants.isSuperAdmin("root-2")).thenReturn(true);
     assertTrue(service.create(caller("root-2", "9"), null, 1L,
-        input("Offering", "offering", "USD", true, null, null), null).isActive());
+        input("Offering", "offering", "NGN", true, null, null), null).isActive());
   }
 
   @Test

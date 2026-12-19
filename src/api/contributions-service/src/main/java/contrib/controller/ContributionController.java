@@ -103,6 +103,9 @@ public class ContributionController {
     Long churchId = CallerBinding.scopeOf(caller);
     List<Map<String, Object>> out = new ArrayList<>();
     for (ContributionCategory category : categories.findByChurchIdAndActive(churchId, true)) {
+      if (!category.isSubmittable()) {
+        continue;
+      }
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("id", String.valueOf(category.getId()));
       row.put("name", category.getName());

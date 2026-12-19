@@ -1,12 +1,27 @@
 package contrib.service;
 
 import contrib.config.CurrencyUnsupportedException;
+import contrib.config.ErrorHandler;
+import contrib.domain.Contribution;
 import contrib.domain.CurrencyCodes;
 
 /** Currency admission shared by virtual-account issuance and its callers. */
 final class CurrencyGate {
 
   private CurrencyGate() {
+  }
+
+  /**
+   * Parses one persisted code, mapping unknown input to the coded validation failure.
+   *
+   * @throws ErrorHandler.ValidationFailedException when the code is blank or undeclared
+   */
+  static Contribution.Currency parse(String raw) {
+    try {
+      return CurrencyCodes.parse(raw);
+    } catch (IllegalArgumentException ex) {
+      throw new ErrorHandler.ValidationFailedException("currency");
+    }
   }
 
   /**
@@ -20,7 +35,7 @@ final class CurrencyGate {
     if (code == null || !CurrencyCodes.DECLARED.contains(code)) {
       throw new IllegalArgumentException("currency is NGN, USD or GBP");
     }
-    if (!CurrencyCodes.ACCEPTED.contains(code) || !gateway.supports(code)) {
+    if (!CurrencyCodes.isAccepted(code) || !gateway.supports(code)) {
       throw new CurrencyUnsupportedException(code);
     }
     return code;

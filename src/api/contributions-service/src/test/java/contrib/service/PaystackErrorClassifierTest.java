@@ -30,6 +30,16 @@ class PaystackErrorClassifierTest {
   }
 
   @Test
+  void ngnCurrencyMentionStaysValidationFailure() {
+    ErrorHandler.ValidationFailedException mapped = assertInstanceOf(
+        ErrorHandler.ValidationFailedException.class,
+        PaystackErrorClassifier.translate(clientError(
+            "{\"message\":\"currency conversion failed\"}"), "NGN"));
+
+    assertEquals("gateway", mapped.fieldName());
+  }
+
+  @Test
   void otherClientErrorStaysValidationFailure() {
     ErrorHandler.ValidationFailedException mapped = assertInstanceOf(
         ErrorHandler.ValidationFailedException.class,

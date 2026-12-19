@@ -7,7 +7,6 @@ import contrib.domain.ContributionAuditEvent;
 import contrib.domain.ContributionCategory;
 import contrib.domain.ContributionChannel;
 import contrib.domain.ContributionValidator;
-import contrib.domain.CurrencyCodes;
 import contrib.domain.ContributionValidator.SubmitRequest;
 import contrib.domain.ContributionValidator.Violation;
 import contrib.domain.PaymentReconciliation;
@@ -74,18 +73,19 @@ public class ContributionService {
   @Transactional
   public SubmitResult submit(SubmitCommand cmd) {
     Objects.requireNonNull(cmd, "command");
+    Optional<Contribution> existing = cmd.key() == null ? Optional.empty()
+        : idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
+    if (existing.isPresent()) {
+      Contribution.Currency stored = CurrencyGate.parse(cmd.currency());
+      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, stored, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
+      return new SubmitResult(original, null, true);
+    }
     ContributionCategory category = categories.findByChurchIdAndId(cmd.churchId(), cmd.categoryId()).orElseThrow(ErrorHandler.ScopeDeniedException::new);
     if (!category.isActive()) {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_INACTIVE");
     }
     throwIfInvalid(ContributionValidator.validateSubmit(new SubmitRequest(cmd.currency(), cmd.amountMinor(), category.getCurrency().name(), category.getMinAmountMinor(), category.getMaxAmountMinor(), cmd.key(), null)), cmd.currency());
-    Contribution.Currency currency = parseCurrency(cmd.currency());
-    Optional<Contribution> existing =
-        idempotency.findExisting(cmd.churchId(), cmd.memberId(), cmd.key());
-    if (existing.isPresent()) {
-      Contribution original = idempotency.replayOrThrow(cmd.churchId(), cmd.key(), attempt(cmd, currency, existing.get().getGatewayReference()), cmd.corr()).orElseThrow(ErrorHandler.ReferenceConflictException::new);
-      return new SubmitResult(original, null, true);
-    }
+    Contribution.Currency currency = CurrencyGate.parse(cmd.currency());
     String reference = "c-" + UUID.randomUUID().toString().replace("-", "");
     Contribution saved;
     try {
@@ -173,14 +173,6 @@ public class ContributionService {
       return email.trim();
     }
     return "member-" + memberId + "@church-" + churchId + ".invalid";
-  }
-
-  private Contribution.Currency parseCurrency(String currency) {
-    try {
-      return Contribution.Currency.valueOf(CurrencyCodes.normalize(currency));
-    } catch (RuntimeException ex) {
-      throw new ErrorHandler.ValidationFailedException("currency");
-    }
   }
 
   private void throwIfInvalid(List<Violation> violations, String currency) {

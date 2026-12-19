@@ -134,11 +134,11 @@ public class VirtualAccountService {
     if (reference.isBlank()) {
       throw new IllegalArgumentException("reference is never blank");
     }
-    String code = CurrencyGate.require(gateway, currency);
     Optional<Issuance> prior = store.find(reference);
     if (prior.isPresent()) {
       return prior.get().account();
     }
+    String code = CurrencyGate.require(gateway, currency);
     return store.claim(reference, () -> new Issuance(
         Objects.requireNonNull(
             gateway.request(churchId, contributionId, amountMinor, code, reference)),

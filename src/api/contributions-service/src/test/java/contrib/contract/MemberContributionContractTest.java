@@ -196,16 +196,16 @@ class MemberContributionContractTest {
   }
 
   @Test
-  void dvaInitiate_returnsVirtualAccountDetails() throws Exception {
+  void dvaInitiate_returnsContributionWithNestedAccount() throws Exception {
     JsonNode issued = initiate(titheId, 5_000L, "NGN", "key-" + UUID.randomUUID(), 201);
-
-    assertFalse(field(issued, "account_number", "accountNumber").isBlank());
-    assertFalse(field(issued, "bank_name", "bankName").isBlank());
-    assertFalse(field(issued, "account_name", "accountName").isBlank(),
-        "VirtualAccount requires accountName (OpenAPI)");
+    assertFalse(issued.path("id").asText().isBlank(), "Contribution requires id");
+    assertFalse(issued.path("createdAt").asText().isBlank(), "Contribution requires createdAt");
+    JsonNode account = issued.path("account");
+    assertFalse(field(account, "account_number", "accountNumber").isBlank());
+    assertFalse(field(account, "bank_name", "bankName").isBlank());
+    assertFalse(field(account, "account_name", "accountName").isBlank(), "accountName required");
     assertEquals(5_000L, issued.path("amountMinor").asLong());
     assertEquals("NGN", issued.path("currency").asText());
-    assertFalse(field(issued, "reference", "gatewayReference").isBlank());
     assertEquals("pending", issued.path("status").asText());
   }
 

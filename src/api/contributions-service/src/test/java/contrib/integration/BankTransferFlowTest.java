@@ -131,12 +131,12 @@ class BankTransferFlowTest {
         ContributionCategory.Currency.NGN, true, null, null));
 
     JsonNode issued = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
-    String id = field(issued, "contribution_id", "contributionId");
+    String id = issued.path("id").asText();
     assertFalse(id.isBlank());
-    String reference = field(issued, "reference", "gateway_reference");
+    String reference = issued.path("account").path("reference").asText();
     assertFalse(reference.isBlank());
-    assertFalse(field(issued, "account_number", "accountNumber").isBlank());
-    assertFalse(field(issued, "bank_name", "bankName").isBlank());
+    assertFalse(issued.path("account").path("accountNumber").asText().isBlank());
+    assertFalse(issued.path("account").path("bankName").asText().isBlank());
     assertEquals(AMOUNT, issued.path("amountMinor").asLong());
     assertEquals("NGN", issued.path("currency").asText());
 
@@ -158,8 +158,8 @@ class BankTransferFlowTest {
     assertEquals(AMOUNT, mapper.readTree(totals.getResponse().getContentAsString()).path("NGN").asLong());
 
     JsonNode issuedMismatch = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
-    String mismatchId = field(issuedMismatch, "contribution_id", "contributionId");
-    String mismatchReference = field(issuedMismatch, "reference", "gateway_reference");
+    String mismatchId = issuedMismatch.path("id").asText();
+    String mismatchReference = issuedMismatch.path("account").path("reference").asText();
     assertEquals(200,
         postWebhook(transferBody("charge.success", MISMATCH_EVENT, mismatchReference, AMOUNT + 1)));
     assertEquals("pending", readReceipt(mismatchId).path("status").asText());
@@ -167,7 +167,7 @@ class BankTransferFlowTest {
         awaitRecon(CHURCH, MISMATCH_EVENT).getMatchResult());
 
     JsonNode issuedStale = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
-    String staleId = field(issuedStale, "contribution_id", "contributionId");
+    String staleId = issuedStale.path("id").asText();
     Contribution stale = contributions.findByChurchIdAndId(CHURCH, Long.parseLong(staleId))
         .orElseThrow();
     assertTrue(timeouts.expireIfStale(stale, Instant.now().plus(Duration.ofHours(25))));

@@ -24,6 +24,29 @@ public final class CurrencyCodes {
   private CurrencyCodes() {
   }
 
+  /** Reports true only when the normalized code is accepted for new money movement. */
+  public static boolean isAccepted(String raw) {
+    String code = normalize(raw);
+    return code != null && ACCEPTED.contains(code);
+  }
+
+  /**
+   * Parses one declared currency code case-insensitively.
+   *
+   * @throws IllegalArgumentException when the code is blank or not declared
+   */
+  public static Contribution.Currency parse(String raw) {
+    String code = normalize(raw);
+    if (code == null) {
+      throw new IllegalArgumentException("currency is required");
+    }
+    try {
+      return Contribution.Currency.valueOf(code);
+    } catch (IllegalArgumentException ex) {
+      throw new IllegalArgumentException("currency is not declared");
+    }
+  }
+
   /** Trims and upper-cases with a fixed locale; null for blank input. */
   public static String normalize(String raw) {
     if (raw == null || raw.isBlank()) {

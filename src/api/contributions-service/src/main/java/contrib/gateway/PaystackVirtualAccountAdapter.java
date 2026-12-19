@@ -18,8 +18,7 @@ import java.util.stream.Stream;
 public final class PaystackVirtualAccountAdapter {
 
   // Paystack issues dedicated accounts in the merchant's settlement currency.
-  // This deployment settles in NGN, so no other currency can ride this rail.
-  private static final String RAIL_CURRENCY = "NGN";
+  // The NGN-only policy lives in CurrencyCodes, shared by every rail.
 
   private PaystackVirtualAccountAdapter() {
   }
@@ -48,7 +47,7 @@ public final class PaystackVirtualAccountAdapter {
 
       @Override
       public boolean supports(String currency) {
-        return RAIL_CURRENCY.equals(CurrencyCodes.normalize(currency));
+        return CurrencyCodes.isAccepted(currency);
       }
     };
   }

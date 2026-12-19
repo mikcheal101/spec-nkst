@@ -103,6 +103,18 @@ class ContributionCategoryTest {
   }
 
   @Test
+  void submittableRequiresAcceptedCurrency() throws Exception {
+    ContributionCategory bare = bare();
+    var active = ContributionCategory.class.getDeclaredField("active");
+    active.setAccessible(true);
+    active.setBoolean(bare, true);
+
+    assertFalse(bare.isSubmittable(), "a row without currency is never submittable");
+    assertFalse(new ContributionCategory(1L, "Mission", CategoryType.OFFERING,
+        Currency.USD, true, null, null).isSubmittable());
+  }
+
+  @Test
   void allowsAmountHonoursOptionalBounds() {
     ContributionCategory open = category(true, null, null);
     assertTrue(open.allowsAmount(0));

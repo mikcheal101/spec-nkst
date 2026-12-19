@@ -80,9 +80,38 @@ class TestTokenProfileTest {
   }
 
   @Test
-  void springPropertyTrue_enablesGate() {
+  void springPropertyTrueWithoutProfile_leavesGateOff() {
     runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .run(context -> assertFalse(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderTestProfile_enablesGate() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("test"))
         .run(context -> assertTrue(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderE2eProfile_enablesGate() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("e2e"))
+        .run(context -> assertTrue(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderUnrelatedProfile_leavesGateOff() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment().setActiveProfiles("staging"))
+        .run(context -> assertFalse(CallerBinding.isTestTokensEnabled()));
+  }
+
+  @Test
+  void springPropertyTrueUnderProdAndTestProfiles_failsStartup() {
+    runner.withPropertyValues("contrib.auth.test-tokens-enabled=true")
+        .withInitializer(context -> context.getEnvironment()
+            .setActiveProfiles("test", "prod"))
+        .run(context -> assertNotNull(context.getStartupFailure()));
   }
 
   @Test

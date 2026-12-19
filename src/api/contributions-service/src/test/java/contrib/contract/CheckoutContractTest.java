@@ -187,9 +187,9 @@ class CheckoutContractTest {
   @Test
   void discovery_listsOnlyActiveOwnChurchCategories() throws Exception {
     mvc.perform(get("/contributions/categories").headers(auth())).andExpect(status().isOk())
-        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$.length()").value(1))
+        .andExpect(jsonPath("$[*].currency", everyItem(is("NGN"))))
         .andExpect(jsonPath("$[*].active", everyItem(is(true))))
-        .andExpect(jsonPath("$[*].currency", everyItem(isIn(CURRENCIES))))
         .andExpect(jsonPath("$[*].type", everyItem(isIn(CATEGORY_TYPES))));
   }
 

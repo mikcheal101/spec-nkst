@@ -1,7 +1,8 @@
 package contrib.unit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -61,9 +62,15 @@ class ContributionControllerChannelTest {
             "channel", "DEDICATED_VIRTUAL_ACCOUNT"), member, null, null);
 
     assertEquals(201, reply.getStatusCode().value());
+    assertEquals("11", reply.getBody().get("id"));
     assertEquals("DEDICATED_VIRTUAL_ACCOUNT", reply.getBody().get("channel"));
-    assertFalse(reply.getBody().containsKey("checkoutUrl"));
-    assertEquals("0123456789", reply.getBody().get("account_number"));
+    assertNotNull(reply.getBody().get("createdAt"));
+    assertNull(reply.getBody().get("checkoutUrl"));
+    @SuppressWarnings("unchecked")
+    Map<String, Object> accountBody = (Map<String, Object>) reply.getBody().get("account");
+    assertEquals("0123456789", accountBody.get("accountNumber"));
+    assertEquals("Wema Bank", accountBody.get("bankName"));
+    assertEquals("Member One", accountBody.get("accountName"));
     verify(contributions, never()).submit(any());
   }
 

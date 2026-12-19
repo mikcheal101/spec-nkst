@@ -120,7 +120,7 @@ describe('Settings.roles 1', () => {
 
   it('shows no read roles permission', () => {
     mockUserPerms.length = 0
-    mockUserPerms.push('can_read_members', 'can_read_settings', 'can_read_config', 'can_read_users', 'can_update_users')
+    mockUserPerms.push('can_update_roles')
     mockAuthUser.permissions = [...mockUserPerms]
     vi.mocked(useRolesList).mockReturnValue({ data: [], isLoading: false, error: null } as any)
     render(<Settings />)

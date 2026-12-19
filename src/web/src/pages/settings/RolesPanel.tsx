@@ -11,11 +11,12 @@ import { normalizeRole, toPermNames, type RoleLike } from './permissionModel'
 export default function RolesPanel() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
-  const { data: rawRoles = [], isLoading, error: queryError } = useRolesList()
+  const canReadRoles = hasPermission('ROLES:READ')
+  // Never issue GET /roles for a principal that cannot read roles.
+  const { data: rawRoles = [], isLoading, error: queryError } = useRolesList({ enabled: canReadRoles })
   const updateMut = useUpdateRole()
   const deleteMut = useDeleteRole()
 
-  const canReadRoles = hasPermission('ROLES:READ')
   const canUpdateRoles = hasPermission('ROLES:UPDATE')
   const canDeleteRoles = hasPermission('ROLES:DELETE')
 
@@ -73,8 +74,6 @@ export default function RolesPanel() {
     }
   }
 
-  if (isLoading) return <Skeleton.Card rows={3} />
-
   if (!canReadRoles) {
     return (
       <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
@@ -84,6 +83,8 @@ export default function RolesPanel() {
       </div>
     )
   }
+
+  if (isLoading) return <Skeleton.Card rows={3} />
 
   if (editingRole) {
     return (

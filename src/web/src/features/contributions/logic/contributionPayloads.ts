@@ -53,17 +53,33 @@ function pickOptStr(r: Record<string, unknown>, ...keys: string[]): string | nul
 }
 
 /**
+ * Account keys the canonical DVA presentation owns. Anything else nested under
+ * `account` (id, status, holdReason, ...) must never shadow the contribution row.
+ */
+const ACCOUNT_FIELDS = new Set([
+  'accountNumber', 'account_number', 'virtualAccountNumber', 'virtual_account_number',
+  'bankName', 'bank_name', 'bank', 'amountMinor', 'amount_minor', 'currency',
+  'reference', 'transferReference', 'transfer_reference',
+])
+
+/**
  * Normalize snake_case/camelCase virtual-account payloads into one shape.
  *
  * The canonical DVA presentation nests the issued account under `account`
- * (BankTransferController.presentTransfer). Spreading it over the row keeps
- * nested values authoritative while flat fields still serve the legacy shape
- * an older contributions-service can answer with during a rolling deploy.
+ * (BankTransferController.presentTransfer). Only the known account fields are
+ * picked over the row, keeping nested values authoritative for those fields
+ * while flat fields still serve the legacy shape an older contributions-service
+ * can answer with during a rolling deploy.
  */
 export function normalizeBankTransfer(raw: unknown): BankTransferInitiation {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const account = (r.account && typeof r.account === 'object' ? r.account : {}) as Record<string, unknown>
-  const row = { ...r, ...account }
+  const row = {
+    ...r,
+    ...Object.fromEntries(
+      Object.entries(account).filter(([key, value]) => ACCOUNT_FIELDS.has(key) && value !== undefined),
+    ),
+  }
   const gatewayRef = pickStr(r, 'gateway_reference', 'gatewayReference')
   return {
     id: pickStr(r, 'id', 'contribution_id', 'contributionId'),

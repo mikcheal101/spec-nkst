@@ -74,6 +74,10 @@ describe('vite dev proxy', () => {
       ['/api/v1/users/7/roles', AUTH],
       ['/api/v1/users/7/church-scopes', API],
       ['/api/v1/users/7/conversations/2', API],
+      // Query text must never redirect a path: nginx matches the path only, so
+      // `/api/v1/users/7` stays on auth even when the query names a nested route.
+      ['/api/v1/users/7?next=/church-scopes', AUTH],
+      ['/api/v1/users/7?next=/conversations/2', AUTH],
       // Only the exact password-change path is auth-owned.
       ['/api/v1/profile/change-password', AUTH],
       ['/api/v1/profile', API],

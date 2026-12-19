@@ -23,6 +23,9 @@ const AUDIT_GATEWAY_PATH = '/api/v1/audit-logs'
 /** Ledger canonical path: service-to-service only, never a portal route. */
 const AUDIT_LEDGER_PATH = '/api/v1/audit'
 
+/** Ledger HTTP port and its database port: no portal request may target them. */
+const LEDGER_PORTS = new Set(['8086', '3311'])
+
 const isLedgerPath = (path: string) =>
   path === AUDIT_LEDGER_PATH || path.startsWith(`${AUDIT_LEDGER_PATH}/`)
 
@@ -115,9 +118,9 @@ const AUDIT_EVENTS = [
 ]
 
 interface AuditState {
-  /** Pathnames of every intercepted audit read. */
+  /** Pathnames of every intercepted API request. */
   paths: string[]
-  /** Full URLs of every intercepted audit read. */
+  /** Full URLs of every intercepted API request. */
   urls: string[]
 }
 
@@ -132,15 +135,16 @@ async function mockPortal(page: Page, mode: AuditMode, state: AuditState) {
     const url = new URL(route.request().url())
     const path = url.pathname
 
-    // Record every audit read, gateway or ledger, so the assertion can prove
-    // the portal never bypasses the gateway. A direct ledger call is rejected,
-    // never served from the fallback.
-    if (path === AUDIT_GATEWAY_PATH || isLedgerPath(path)) {
-      state.paths.push(path)
-      state.urls.push(url.toString())
-      if (isLedgerPath(path)) {
-        return fulfillJson(route, { code: 'NOT_FOUND', message: 'Audit ledger is not a portal route' }, 404)
-      }
+    // Record every API request, whatever its path or host, so the assertion
+    // can prove no call ever targets the ledger origin/port. A direct ledger
+    // call is rejected, never served from the fallback.
+    state.paths.push(path)
+    state.urls.push(url.toString())
+    if (isLedgerPath(path) || LEDGER_PORTS.has(url.port)) {
+      return fulfillJson(route, { code: 'NOT_FOUND', message: 'Audit ledger is not a portal route' }, 404)
+    }
+
+    if (path === AUDIT_GATEWAY_PATH) {
       if (mode === 'error') {
         return fulfillJson(route, { code: 'INTERNAL_ERROR', message: AUDIT_ERROR }, 500)
       }
@@ -177,21 +181,22 @@ async function openAuditView(page: Page) {
 /**
  * Asserts the audit view read through the gateway only: same origin as the
  * portal, the auth-owned audit route, and never the ledger host port (8086)
- * or the ledger database (3311). Any direct ledger call is recorded by the
- * mock and fails here, even though the mock rejects it with a 404.
+ * or the ledger database (3311). Every API request was recorded by the mock,
+ * so a direct ledger call on any path or host fails here even though the mock
+ * rejects it with a 404.
  */
 function expectGatewayOnlyAuditRead(state: AuditState, gatewayOrigin: string) {
+  const urls = state.urls.map((raw) => new URL(raw))
   expect(state.paths, 'the portal audit view must call the gateway audit route').toContain(AUDIT_GATEWAY_PATH)
-  expect(
-    state.paths.filter(isLedgerPath),
-    'the portal must never call the audit ledger directly',
-  ).toEqual([])
-  for (const raw of state.urls) {
-    const url = new URL(raw)
-    expect(url.origin).toBe(gatewayOrigin)
-    expect(url.port).not.toBe('8086')
-    expect(url.port).not.toBe('3311')
-    expect(url.pathname).toBe(AUDIT_GATEWAY_PATH)
+  expect(state.paths.filter(isLedgerPath), 'the portal must never call the audit ledger directly').toEqual([])
+  // Every API request is recorded, so the port check can fail for any call,
+  // not only ones whose path already looked like the ledger.
+  for (const url of urls) {
+    expect(LEDGER_PORTS.has(url.port), `API request must not target the ledger: ${url.href}`).toBe(false)
+  }
+  const auditReads = urls.filter((url) => url.pathname === AUDIT_GATEWAY_PATH)
+  for (const url of auditReads) {
+    expect(url.origin, `audit read must go through the gateway: ${url.href}`).toBe(gatewayOrigin)
   }
 }
 

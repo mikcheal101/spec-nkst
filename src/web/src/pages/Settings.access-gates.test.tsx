@@ -143,12 +143,6 @@ describe('Settings.access-gates 1', () => {
     expect(screen.getByText('Audit Logs')).toBeInTheDocument()
   })
 
-  it('shows audit log tab for authorized user', async () => {
-    mockAuthUser.permissions = [...mockUserPerms, 'AUDIT:READ']
-    render(<Settings />)
-    expect(screen.getByText('Audit Logs')).toBeInTheDocument()
-  })
-
     it('queues step-up instead of mutating for protected targets', async () => {
       const { statusMutate, confirmSpy, stepUpSpy } = await openStepUpDialog()
       try {
@@ -247,6 +241,37 @@ describe('Settings.access-gates 4', () => {
     render(<Settings />)
     expect(screen.getByText('Audit Logs')).toHaveAttribute('aria-current', 'true')
     await waitFor(() => expect(auditApi.listEvents).toHaveBeenCalled())
+    expect(useRolesList).not.toHaveBeenCalled()
+  })
+
+  it('hides the Roles tab from an AUDIT-only principal and never reads roles', async () => {
+    mockAuthUser.permissions = ['AUDIT:READ']
+    const user = userEvent.setup()
+    render(<Settings />)
+    const rolesTab = screen.queryByText('settings.roles')
+    if (rolesTab) await user.click(rolesTab)
+    expect(rolesTab).not.toBeInTheDocument()
+    expect(useRolesList).not.toHaveBeenCalled()
+    expect(screen.queryByText('ADMIN')).not.toBeInTheDocument()
+  })
+
+  it('disables the roles read when Roles is reachable without ROLES:READ', async () => {
+    mockAuthUser.permissions = ['ROLES:UPDATE']
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.roles'))
+    expect(useRolesList).toHaveBeenCalledWith({ enabled: false })
+    expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
+  })
+
+  it('leaves the Roles tab when a permission refresh revokes roles', () => {
+    const { rerender } = render(<Settings />)
+    expect(screen.getByText('settings.roles')).toHaveAttribute('aria-current', 'true')
+    vi.mocked(useRolesList).mockClear()
+    mockAuthUser.permissions = ['AUDIT:READ']
+    rerender(<Settings />)
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(screen.getByText('Audit Logs')).toHaveAttribute('aria-current', 'true')
     expect(useRolesList).not.toHaveBeenCalled()
   })
 })

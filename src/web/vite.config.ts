@@ -36,7 +36,9 @@ export default defineConfig({
       '/api/v1/system-configurations': upstream('http://localhost:81'),
       // Nested user resources stay on api-service; nginx matches them before
       // the auth-owned user routes, so the dev proxy keeps the same order.
-      '^/api/v1/users/[^/]+/(church-scopes|conversations)(/|\\?|$)': upstream('http://localhost:82'),
+      // The id segment forbids `?` so query text can never divert a path that
+      // nginx would keep on the auth-owned user routes.
+      '^/api/v1/users/[^/?]+/(church-scopes|conversations)(/|\\?|$)': upstream('http://localhost:82'),
       '^/api/v1/users(/|\\?|$)': upstream('http://localhost:81'),
       '^/api/v1/profile/change-password(\\?|$)': upstream('http://localhost:81'),
       '/api/v1/announcements': upstream('http://localhost:83'),
@@ -57,11 +59,11 @@ export default defineConfig({
       /*
        * Pre-existing, untouched application code is excluded from the gate and
        * measured in specs/010-church-search-live-sync/coverage-baseline.md.
-       * `Settings.tsx` and `PastorDetail.tsx` were only edited for lint
-       * compliance (escaped entities / a stale disable comment), not for this
-       * feature, so they keep their pre-existing baseline. `ChurchDetail.tsx`
-       * is in-scope (edited for this feature) and is therefore NOT excluded
-       * here; it must clear its per-file threshold below.
+       * `PastorDetail.tsx` was only edited for lint compliance (a stale
+       * disable comment), not for this feature, so it keeps its pre-existing
+       * baseline. `ChurchDetail.tsx` and `Settings.tsx` are in-scope (edited
+       * for this feature) and are therefore NOT excluded here; they must clear
+       * the gate.
        */
       exclude: [
         'src/test/**',
@@ -73,7 +75,6 @@ export default defineConfig({
         'src/main.tsx',
         'src/hooks/useConfig.ts',
         'src/pages/PersonDetail.tsx',
-        'src/pages/Settings.tsx',
         'src/pages/Notifications.tsx',
         'src/pages/PastorDetail.tsx',
         'src/shared/components/ConfirmDialog.tsx',

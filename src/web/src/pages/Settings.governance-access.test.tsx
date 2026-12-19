@@ -30,12 +30,13 @@ vi.mock('../hooks/useConfig', () => ({ useConfig: () => ({ data: {}, isLoading: 
 import Settings from './Settings'
 
 describe('Settings governance authorization', () => {
-  it('hides audit/config tabs and shows role-access denial when unauthorized', () => {
+  it('hides every tab and panel when unauthorized', () => {
     mockAuthUser.permissions = []
     render(<Settings />)
     expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument()
     expect(screen.queryByText('settings.configuration')).not.toBeInTheDocument()
-    expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(screen.queryByText("You don't have permission to view roles.")).not.toBeInTheDocument()
   })
 
   it('shows audit tab for an AUDIT:READ holder without settings roles', async () => {

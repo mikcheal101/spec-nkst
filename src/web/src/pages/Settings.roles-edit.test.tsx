@@ -201,10 +201,12 @@ describe('Settings.roles-edit 3', () => {
 })
 
 describe('Settings.roles-edit 4', () => {
-  it('renders roles with no user permissions', () => {
+  it('renders no panel at all with no permissions', () => {
     mockAuthUser.permissions = []
     render(<Settings />)
-    expect(screen.getByText(/don't have permission/)).toBeInTheDocument()
+    expect(screen.queryByText(/don't have permission/)).not.toBeInTheDocument()
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(useRolesList).not.toHaveBeenCalled()
   })
 
   it('renders roles with object permissions', () => {

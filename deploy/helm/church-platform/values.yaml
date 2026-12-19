@@ -315,8 +315,8 @@ auditDb:
   port: 3311
   database: church_audit_ledger_db
   username: audit_app
-  # Migration identity used only by the pre-deploy migration Job; it owns DDL,
-  # the runtime user does not.
+  # Migration identity used only by the revision-scoped migration Job; it owns
+  # DDL, the runtime user does not.
   migratorUsername: audit_migrator
   # External secret-manager paths. Never secret values.
   passwordRef: church/audit/db/password
@@ -330,8 +330,11 @@ auditDb:
   # wait for an externally provisioned audit database, so fresh installs used to
   # deadlock in CreateContainerConfigError. The Job waits dependencyWaitSeconds
   # for the audit DB port and for the audit Secret, reads its JDBC URL from the
-  # same helper as the runtime ConfigMap, and a failed migration leaves the new
-  # ledger pods failing `ddl-auto=validate` while the previous version serves.
+  # same helper as the runtime ConfigMap, and publishes a revision marker only
+  # after Liquibase succeeds. The ledger Deployment waits for that marker before
+  # starting, so a failed migration (including runAlways security-state
+  # changesets that ddl-auto=validate cannot see) leaves the previous version
+  # serving.
   #
   # Credential rotation is two-phase: rotate the password in the external secret
   # store and wait for External Secrets to refresh the audit Secret

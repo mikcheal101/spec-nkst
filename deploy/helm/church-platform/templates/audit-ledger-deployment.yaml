@@ -71,6 +71,58 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.auditDb.migration.enabled }}
+      initContainers:
+        # Explicit rollout gate: the pod cannot become ready until the
+        # revision-scoped migration Job has published its marker row. The
+        # marker is written only after Liquibase succeeds, so runAlways
+        # security-state changesets (privilege revokes, trigger recreation)
+        # gate the rollout even though ddl-auto=validate cannot see them.
+        # This reads with the runtime identity; the migrator identity stays
+        # on the Job.
+        - name: wait-for-migration
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              until mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_USER" -N \
+                -e "SELECT 1 FROM \`$AUDIT_DB_DATABASE\`.schema_migration_gate WHERE revision = ${MIGRATION_REVISION}" 2>/dev/null | grep -q 1; do
+                sleep 5
+              done
+          env:
+            - name: AUDIT_DB_HOST
+              value: {{ include "church-platform.auditDbHost" . | quote }}
+            - name: AUDIT_DB_PORT
+              value: {{ .Values.auditDb.port | quote }}
+            - name: AUDIT_DB_DATABASE
+              value: {{ .Values.auditDb.database | quote }}
+            - name: AUDIT_DB_USER
+              value: {{ .Values.auditDb.username | quote }}
+            - name: MIGRATION_REVISION
+              value: {{ .Release.Revision | quote }}
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
+                  key: AUDIT_DB_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            # mysql:8.0 defaults to uid 0; the pod requires non-root.
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+      {{- end }}
       containers:
         - name: audit-ledger
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
@@ -94,7 +146,8 @@ spec:
                   key: AUDIT_DB_PASSWORD
             # Schema migrations run in the revision-scoped Job
             # (audit-ledger-migration-job.yaml) with the migration identity.
-            # This pod never runs Liquibase and never receives that credential.
+            # This pod never runs Liquibase and never receives that credential;
+            # the wait-for-migration initContainer gates it on the Job's marker.
             - name: SPRING_LIQUIBASE_ENABLED
               value: "false"
           # Actuator health probes are the only unauthenticated paths. Startup

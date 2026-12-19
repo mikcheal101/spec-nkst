@@ -233,6 +233,40 @@ for env_name in ${ENVIRONMENTS}; do
   audit_port="$(printf '%s\n' "${config_url}" | sed -E 's#^jdbc:mysql://[^/:]+:([0-9]+)/.*#\1#')"
   [[ "${audit_port}" =~ ^[0-9]+$ ]] || fail "${env_name} cannot derive the audit DB port from ${config_url}"
 
+  # The ledger rollout must be gated on the revision marker the Job publishes
+  # only after Liquibase succeeds. A regular Job alone gates nothing, and
+  # runAlways security-state changesets are invisible to ddl-auto=validate.
+  log "audit-ledger rollout gate (${env_name})"
+  migration_init="$(awk '
+    /^      initContainers:$/ { in_init = 1; next }
+    /^      containers:$/ { in_init = 0 }
+    in_init { print }
+  ' "${ledger_deployment}")"
+  grep -q -- '- name: wait-for-migration$' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger Deployment must gate on the migration marker (wait-for-migration init container)"
+  grep -q 'schema_migration_gate' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must read schema_migration_gate"
+  grep -q 'key: AUDIT_DB_PASSWORD' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must read the marker with the runtime credential"
+
+  # The marker is published from a regular container, which starts only after
+  # the migrate init container exits 0, and both sides use the release revision.
+  gate_init="$(awk '/^      initContainers:$/{f=1;next} /^      containers:$/{f=0} f' "${ledger_migration}")"
+  gate_main="$(awk '/^      containers:$/{f=1;next} /^      volumes:$/{f=0} f' "${ledger_migration}")"
+  grep -q -- '- name: migrate$' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must run Liquibase as an init container"
+  grep -q -- '- name: publish-migration-gate$' <<<"${gate_main}" \
+    || fail "${env_name} audit-ledger migration must publish the gate from a post-migration container"
+  grep -q 'INSERT INTO .*schema_migration_gate' <<<"${gate_main}" \
+    || fail "${env_name} audit-ledger migration must insert the gate revision marker"
+  grep -q 'GRANT SELECT ON .*schema_migration_gate' <<<"${gate_main}" \
+    || fail "${env_name} audit-ledger migration must grant the runtime identity read access to the gate"
+
+  deployment_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_deployment}")"
+  job_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_migration}")"
+  [[ -n "${deployment_revision}" && "${deployment_revision}" == "${job_revision}" ]] \
+    || fail "${env_name} audit-ledger gate revision drifts (Deployment ${deployment_revision:-none} != Job ${job_revision:-none})"
+
   # The migration NetworkPolicy must select exactly the Job's pods (a selector
   # drift silently leaves the migration under default-deny) and allow only
   # DNS, the audit DB, and the Istio control plane when a sidecar is injected.

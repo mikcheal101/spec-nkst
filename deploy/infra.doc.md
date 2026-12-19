@@ -217,7 +217,7 @@ sequenceDiagram
 | Announcement service | build `src/api/announcement/Dockerfile`, port `83:83`, depends on announcement-db/api-service healthy | `docker-compose.yaml:247-279` |
 | Contributions service | build `src/api/contributions-service/Dockerfile`, `127.0.0.1:85:85`, depends on contributions-db/kafka | `docker-compose.yaml:281-327` |
 | Audit ledger service | build `src/api/audit-ledger-service/Dockerfile`, `127.0.0.1:8086:86`, depends on audit-db/kafka | `docker-compose.yaml:329-366` |
-| Web | build `src/web/Dockerfile`, `3000:8080`, depends on auth/api-service/announcement healthy | `docker-compose.yaml:354-371` |
+| Web | build `src/web/Dockerfile`, `3000:8080`, depends on auth/api-service/announcement healthy | `docker-compose.yaml:385-406` |
 | DBs | MySQL 8.0 (`auth-db:3307`, `api-db:3308`, `announcement-db:3309`, `contributions-db:3310`, `audit-db:3311`) all loopback host bindings | `docker-compose.yaml:392-520` |
 | E2E override | `docker-compose.e2e.yaml` adds `paystack-stub` (wiremock:3.13.1, `127.0.0.1:8085:8080`) and `mobile-api-bridge` (node:26.14.0-alpine, `127.0.0.1:8088:8080`) | `docker-compose.e2e.yaml:74-133` |
 
@@ -230,7 +230,7 @@ sequenceDiagram
 | Public ingress | Web host `ingress.webHost`, API host `ingress.apiHost`; API routes only `ingress.publicApiPaths` (default `/api`) | `values.yaml:ingress`, `templates/ingress-api.yaml` |
 | Internal/private surfaces denied at edge | Regex deny for `^/(actuator|internal|api/v1/internal)(/|$)` and `/internal/` in web nginx config | `templates/configmap-web-nginx.yaml`, `templates/ingress-api.yaml` |
 | Service ports (chart) | web 8080, api-service 82 + grpc 7075, auth 81, audit-ledger 8086, mysql 3306, redis 6379 | `values.yaml:workloads/mysql/redis/auditDb`, templates |
-| Migration gate contract | `mysql-migration` Job writes `schema_migration_gate` row in gate DB; api/auth initContainers block until revision present | `templates/mysql-migration-job.yaml`, `templates/api-service-deployment.yaml`, `templates/auth-deployment.yaml` |
+| Migration gate contract | `mysql-migration` and `audit-ledger-migration` Jobs write `schema_migration_gate` rows; api/auth/audit-ledger initContainers block until the revision is present | `templates/mysql-migration-job.yaml`, `templates/audit-ledger-migration-job.yaml`, `templates/api-service-deployment.yaml`, `templates/auth-deployment.yaml`, `templates/audit-ledger-deployment.yaml` |
 | Secrets contract | ExternalSecrets only (`external-secrets.io/v1beta1`); `secrets.external.failClosed` defaults true; inline secret keys forbidden by helper | `templates/externalsecret-*.yaml`, `_helpers.tpl:validateNoInlineSecrets/validateSecretsMode` |
 | Observability contract | ServiceMonitor scrapes api-service/auth on `/actuator/prometheus` with bearer token from metrics secret; PrometheusRule alerts for availability/errors/latency/restarts/rollout/probe/cert/secret-sync/backup/data-service-down | `templates/servicemonitor.yaml`, `templates/prometheusrule-alerts.yaml` |
 
@@ -310,12 +310,12 @@ Evidence: `values.yaml:220-246`, `templates/externalsecret-*.yaml`, `templates/*
 
 ### 6.3 Migrations
 
-- Helm migration gate: `mysql-migration` Job (revision-scoped name) bootstraps DBs/grants, applies additive statements from `mysql.migration.statements` (default empty), provisions restore user when restore enabled, writes revision marker into `mysql.gate.database=schema_control` table `schema_migration_gate`. `templates/mysql-migration-job.yaml`, `values.yaml:438-466`.
-- App rollout gate: api-service and auth initContainers wait for matching revision row before becoming ready. `templates/api-service-deployment.yaml:59-100`, `templates/auth-deployment.yaml:59-100`.
-- Audit ledger migration: a pre-deploy Helm hook Job (`audit-ledger-migration-job.yaml`, `--migration.only=true`) applies Liquibase with the migrator identity; the runtime Deployment runs with `SPRING_LIQUIBASE_ENABLED=false` and never receives that identity. Runtime DB user is read/append only. `values.yaml` (`auditDb.migration`), `templates/audit-ledger-migration-job.yaml`, `templates/audit-ledger-deployment.yaml`.
+- Helm migration gate: `mysql-migration` Job (revision-scoped name) bootstraps DBs/grants, applies additive statements from `mysql.migration.statements` (default empty), provisions restore user when restore enabled, writes revision marker into `mysql.gate.database=church_control` table `schema_migration_gate`. `templates/mysql-migration-job.yaml`, `values.yaml:413-427`.
+- App rollout gate: api-service and auth initContainers wait for matching revision row before becoming ready. `templates/api-service-deployment.yaml:50-97`, `templates/auth-deployment.yaml:50-97`.
+- Audit ledger migration: a revision-scoped regular Job (`audit-ledger-migration-job.yaml`, `--migration.only=true`) applies Liquibase with the migrator identity; the runtime Deployment runs with `SPRING_LIQUIBASE_ENABLED=false` and never receives that identity. After Liquibase exits 0, the Job's `publish-migration-gate` container writes the release revision into `schema_migration_gate` (in the audit database) and grants the runtime identity SELECT; the ledger Deployment's `wait-for-migration` initContainer blocks on that row, so a failed migration never rolls out new pods. Runtime DB user is read/append only. `values.yaml` (`auditDb.migration`), `templates/audit-ledger-migration-job.yaml`, `templates/audit-ledger-deployment.yaml`.
 - Compose audit DB init: inline config script creates `audit_app` (SELECT) and adjusts `audit_migrator` grants on fresh volume. `docker-compose.yaml:16-55`.
 
-`[DRIFT]` Migration mechanism differs by component: MySQL services use Helm migration Job gate; audit-ledger migrations run in a pre-deploy hook Job (runtime Liquibase disabled); compose relies on service startup/JDBC/Liquibase behavior and MySQL init script. No single migration runbook in this directory. `[UNVERIFIED]`.
+`[DRIFT]` Migration mechanism differs by component: MySQL and audit-ledger use a Helm migration Job gate with an initContainer rollout wait; compose runs one-shot migration services. No single migration runbook in this directory. `[UNVERIFIED]`.
 
 ## 7. Bells, Whistles, and Hidden Behaviors
 
@@ -373,6 +373,11 @@ Evidence: `deploy/scripts/validate-helm-render.sh`, `values-local.yaml`.
 ```bash
 # Promotion gate script test
 bash deploy/scripts/tests/test-promotion-gate.sh
+
+# Helm render negative proofs (offline: helm only, no cluster/network).
+# Breaks one guarded property per case in a throwaway chart copy and requires
+# validate-helm-render.sh to reject it.
+bash deploy/scripts/tests/test-helm-render-negative.sh
 
 # Deployment/operational verification entrypoints (CLI args UNVERIFIED)
 bash deploy/scripts/verify-deployment.sh
@@ -432,7 +437,7 @@ Evidence: `values.yaml`, `templates/*deployment*.yaml`, `templates/mysql-statefu
 |---|---|---|---|---|
 | High | Image provenance | Production values contain placeholder digests (`sha256:000...000`); real digests must be injected. Mutable tags (`latest`, `1.0.0`, `mysql:8.0`, `redis:7-alpine`) exist in defaults/compose. | `values-production.yaml:19-36`, `docker-compose.yaml:60,96,398,425,454,481,506`, `values.yaml` | `[TODO/GAP]` |
 | High | Compose/Helm drift | Announcement and contributions-service exist in compose but have no Helm chart templates/values bindings. Web routes announcement in compose/nginx but chart nginx returns 503 for `/api/v1/announcements`. | `docker-compose.yaml:247-327`, `templates/` (no announcement/contributions), `templates/configmap-web-nginx.yaml:150-156` | `[DRIFT]` |
-| High | Audit-ledger port/route drift | Compose maps audit-ledger `127.0.0.1:8086:86` and container listens 86; Helm config sets `SERVER_PORT=8086` and service/container port 8086. The portal has no ledger route (audit read is auth-owned); this is by design, not a wiring gap. | `docker-compose.yaml:329-366`, `values.yaml:374-377`, `configmap-app.yaml:157-168`, `src/api/audit-ledger-service/Dockerfile:35-39` | `[DRIFT]` |
+| High | Audit-ledger port/route drift | Compose maps audit-ledger `127.0.0.1:8086:86` and container listens 86; Helm config sets `SERVER_PORT=8086` and service/container port 8086. The portal has no ledger route (audit read is auth-owned); this is by design, not a wiring gap. | `docker-compose.yaml:345-384`, `values.yaml:312-350`, `configmap-app.yaml:115-127`, `src/api/audit-ledger-service/Dockerfile:35-39` | `[DRIFT]` |
 | High | E2E security overrides | E2E override enables test bearer tokens and trusted mTLS headers, disables servlet security auto-config for contributions, and uses HTTP stub credentials/hosts. | `docker-compose.e2e.yaml:57-72` | `[TODO/GAP]` (must remain E2E-only) |
 | Medium | Runtime identity drift | `announcement` Dockerfile uses named user `app`; other service Dockerfiles use numeric UID/GID 10001 with explicit non-root rationale. Chart enforces non-root. | `src/api/announcement/Dockerfile:27-33` vs other Dockerfiles | `[DRIFT]` |
 | Medium | Nginx config drift | Web image bakes `src/web/nginx.conf` (compose service names) while Helm mounts generated ConfigMap nginx config (cluster DNS names, structured logs, correlation header). | `src/web/Dockerfile:20-23`, `src/web/nginx.conf`, `templates/configmap-web-nginx.yaml` | `[DRIFT]` |

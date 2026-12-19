@@ -10,10 +10,12 @@ metadata:
   # audit Secret after install) and cannot wait for an externally provisioned
   # audit database, so a fresh install used to deadlock in
   # CreateContainerConfigError until Helm timed out. As a release resource the
-  # Job starts with the release, waits for its dependencies, and a failed
-  # migration leaves the new ledger pods unable to validate the schema while
-  # the previous version keeps serving. The runtime Deployment has Liquibase
-  # disabled and never receives the migrator identity.
+  # Job starts with the release, waits for its dependencies, and publishes a
+  # revision marker only after Liquibase succeeds. The ledger Deployment waits
+  # for that marker, so a failed migration keeps the previous version serving
+  # instead of rolling out pods that cannot detect runAlways security-state
+  # changes. The runtime Deployment has Liquibase disabled and never receives
+  # the migrator identity.
   name: {{ include "church-platform.fullname" . }}-audit-ledger-migration-{{ .Release.Revision }}
   namespace: {{ include "church-platform.namespace" . }}
   labels:
@@ -89,7 +91,8 @@ spec:
             - name: audit-db-credentials
               mountPath: /var/run/secrets/audit-db
               readOnly: true
-      containers:
+        # Liquibase runs as an init container so the gate publisher below
+        # starts only after it exits 0.
         - name: migrate
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
@@ -140,6 +143,64 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+      containers:
+        # Publishes the revision marker the ledger Deployment waits for. It is
+        # a regular container, so it starts only after the Liquibase init
+        # container exits 0: a failed migration (including the runAlways
+        # security-state changesets that ddl-auto=validate cannot detect)
+        # never publishes the gate. The migrator identity is used here only to
+        # create the gate table and grant the runtime identity read access; it
+        # remains confined to this Job.
+        - name: publish-migration-gate
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
+                -e "CREATE TABLE IF NOT EXISTS \`$AUDIT_DB_DATABASE\`.schema_migration_gate (revision BIGINT NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);"
+              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
+                -e "GRANT SELECT ON \`$AUDIT_DB_DATABASE\`.schema_migration_gate TO '$AUDIT_DB_USER'@'%';"
+              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
+                -e "INSERT INTO \`$AUDIT_DB_DATABASE\`.schema_migration_gate (revision) VALUES ($MIGRATION_REVISION) ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP;"
+              echo "migration gate published for revision ${MIGRATION_REVISION}"
+          env:
+            - name: AUDIT_DB_HOST
+              value: {{ $auditDbHost | quote }}
+            - name: AUDIT_DB_PORT
+              value: {{ .Values.auditDb.port | quote }}
+            - name: AUDIT_DB_DATABASE
+              value: {{ .Values.auditDb.database | quote }}
+            # Runtime identity: the migrator owns the gate table, the ledger
+            # identity only reads it.
+            - name: AUDIT_DB_USER
+              value: {{ .Values.auditDb.username | quote }}
+            - name: AUDIT_DB_MIGRATOR_USER
+              value: {{ .Values.auditDb.migratorUsername | quote }}
+            - name: MIGRATION_REVISION
+              value: {{ .Release.Revision | quote }}
+            # Credentials travel in the environment, never in process arguments.
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_MIGRATOR_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            # mysql:8.0 defaults to uid 0; the pod requires non-root.
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
       volumes:
         - name: tmp
           emptyDir: {}

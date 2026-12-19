@@ -1,5 +1,12 @@
 <!--
 Sync Impact Report
+- Version change: 3.2.0 → 3.2.1 (PATCH: XII now requires the exact size/complexity
+  lint gate to run on the final tree immediately before every push or merge request,
+  and a size-gate failure to be fixed by decomposition - never by squeezing lines,
+  deleting meaningful assertions, or raising a ceiling without a recorded exception.
+  Owner-requested after a CI max-lines failure on an already-pushed tree. No control
+  weakened or removed; Last Amended 2026-12-19.)
+- Prior history retained below (3.1.4 → 3.1.5 → 3.1.6 → 3.2.0 preserved unchanged).
 - Version change: 3.1.6 → 3.2.0 (MINOR: new principle XII ratifies the Article VIII
   mandate — Code Modularity, Single-Responsibility & File Hygiene — across API,
   mobile, and web; no existing control weakened or removed; Last Amended 2026-12-08)
@@ -33,9 +40,9 @@ Sync Impact Report
 | Field | Value |
 |---|---|
 | **Name** | church-management-system |
-| **Constitution Version** | 3.2.0 |
+| **Constitution Version** | 3.2.1 |
 | **Ratified** | 2026-11-29 |
-| **Last Amended** | 2026-12-08 |
+| **Last Amended** | 2026-12-19 |
 
 ---
 
@@ -374,6 +381,12 @@ persistence/storage, and UI/view rendering in one file.
   (`FileLength`, `MethodLength`, `CyclomaticComplexity`) alongside the existing lint,
   type-check, SAST, SCA, secret-scan, and >=95% coverage gates. Violations MUST block
   merge unless a formal time-bound exception by Hirekaan Micheal Hemen is recorded.
+- The exact size/complexity lint command for every touched layer MUST run on the
+  FINAL tree immediately before every push and every merge request. A green run on
+  an earlier tree is not proof. A size-gate failure MUST be fixed by decomposing the
+  file into single-responsibility units, and the fix MUST be re-verified with the
+  full layer lint. Squeezing lines to duck the ceiling, deleting meaningful
+  assertions, or raising a ceiling without a recorded exception is prohibited.
 
 **Rationale**: Small single-purpose files keep transport, auth, domain, storage, and
 rendering failures isolated and reviewable. Hard ceilings make decomposition automatic
@@ -573,4 +586,4 @@ Compliance MUST be reviewed during `/speckit.clarify`, `/speckit.plan`, PR revie
 
 ---
 
-**Version**: 3.2.0 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-08
+**Version**: 3.2.1 | **Ratified**: 2026-11-29 | **Last Amended**: 2026-12-19

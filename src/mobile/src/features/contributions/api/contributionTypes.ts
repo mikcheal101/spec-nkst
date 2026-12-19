@@ -1,14 +1,22 @@
 // Member contributions contract types (028-platform-stabilization US2).
-// Mirrors specs/028-platform-stabilization/contracts/contributions-api.openapi.yaml.
-// The gateway adds /api/v1; scope always derives from the session claims, so no
-// church id is ever part of a request. One shared codebase serves iOS and
-// Android. Strict TS: no `any`.
+// Contract: specs/028-platform-stabilization/contracts/contributions-api.openapi.yaml.
+// Request types mirror the served wire exactly. Response interfaces are the
+// member-facing projection: contributionParsing normalizes ids to strings and
+// the served status case, and drops scope echoes (church_id, member_id) the app
+// never renders. The gateway adds /api/v1; scope always derives from the
+// session claims, so no church id is ever part of a request. One shared
+// codebase serves iOS and Android. Strict TS: no `any`.
 
 /** Member currencies. Amounts are minor units and are never converted. */
 export type ContributionCurrencyCode = 'NGN' | 'USD' | 'GBP';
 
-/** Forward-only contribution statuses. */
-export type ContributionStatus = 'PENDING' | 'SETTLED' | 'FAILED';
+/**
+ * Contribution statuses, normalized to the domain's upper case. The API
+ * serves the lower-case enum pending/settled/reversed/failed (OpenAPI
+ * `Contribution.status`); `statusOf` accepts either case and returns one of
+ * these four values.
+ */
+export type ContributionStatus = 'PENDING' | 'SETTLED' | 'REVERSED' | 'FAILED';
 
 /** Checkout (hosted page) or dedicated virtual account (bank transfer). */
 export type ContributionChannel = 'PAYSTACK_CHECKOUT' | 'DEDICATED_VIRTUAL_ACCOUNT';
@@ -75,9 +83,17 @@ export interface ContributionDraftInput {
   readonly channel: ContributionChannel;
 }
 
-/** Wire payload for one submit; the idempotency key is always sent. */
-export interface SubmitContributionInput extends ContributionDraftInput {
-  readonly idempotencyKey: string;
+/**
+ * POST /api/v1/contributions body (OpenAPI `CreateContributionRequest`).
+ * The idempotency key is NOT part of this body: it travels in the
+ * `Idempotency-Key` header. `email` is the optional gateway receipt address.
+ */
+export interface CreateContributionRequest {
+  readonly category_id: number | string;
+  readonly amountMinor: number;
+  readonly currency: ContributionCurrencyCode;
+  readonly channel?: ContributionChannel;
+  readonly email?: string;
 }
 
 /** Optional history filters plus pagination. */

@@ -13,12 +13,14 @@ export function formatMinor(amountMinor: number, currency: string): string {
 const STATUS_LABELS: Record<ContributionStatus, string> = {
   PENDING: 'Pending',
   SETTLED: 'Settled',
+  REVERSED: 'Reversed',
   FAILED: 'Failed',
 };
 
 const STATUS_TONES: Record<ContributionStatus, BadgeTone> = {
   PENDING: 'warning',
   SETTLED: 'success',
+  REVERSED: 'danger',
   FAILED: 'danger',
 };
 

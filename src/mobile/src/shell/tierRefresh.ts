@@ -13,6 +13,10 @@ import type { ApiClient } from '../api/client';
  * (revoked or malformed) purges restricted cache and lands on the denial
  * route. The store reuses the shell's existing encrypted SecureStore - no
  * new dependency - and the purge never throws.
+ *
+ * Odin round 5: `isCancelled` is the epoch check for this read. A switch or
+ * sign-out supersedes it, so a late response never re-applies the previous
+ * account's snapshot, purges its cache, or routes it to denial.
  */
 const shellTierCacheStore: TierCacheStore = {
   removeItem: (key: string): Promise<void> => SecureStore.deleteItemAsync(key),
@@ -22,6 +26,7 @@ export async function refreshShellTier(
   client: ApiClient,
   setSnapshot: (snapshot: TierSnapshot | null) => void,
   onRevoked: () => void,
+  isCancelled: () => boolean,
 ): Promise<void> {
   let previous: TierSnapshot | null = null;
   try {
@@ -29,19 +34,22 @@ export async function refreshShellTier(
   } catch {
     previous = null;
   }
+  if (isCancelled()) return;
   let snapshot: TierSnapshot | null;
   let privilegeLost = false;
   try {
     const result = await refreshTierSession(client, previous, () => {
+      if (isCancelled()) return;
       void purgeRestrictedCache(shellTierCacheStore).catch(() => undefined);
       onRevoked();
-    });
+    }, isCancelled);
     snapshot = result.snapshot;
     privilegeLost = result.privilegeLost;
   } catch {
     // Unreachable tier read (offline/locked store): keep the GUEST default.
     return;
   }
+  if (isCancelled()) return;
   setSnapshot(snapshot);
   if (snapshot === null && !privilegeLost) {
     // First read establishes access, so no previous privilege was lost -

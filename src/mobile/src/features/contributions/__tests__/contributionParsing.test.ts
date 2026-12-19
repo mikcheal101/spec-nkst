@@ -22,6 +22,7 @@ import {
   totalsOf,
   virtualAccountOf,
 } from '../api/contributionParsing';
+import type { ContributionStatus } from '../api/contributionTypes';
 
 function contributionRow(): Record<string, unknown> {
   return {
@@ -68,9 +69,22 @@ describe('primitive guards', () => {
     expect(currencyOf('GBP')).toBe('GBP');
     expect(currencyOf('EUR')).toBeNull();
     expect(statusOf('FAILED')).toBe('FAILED');
-    expect(statusOf('REVERSED')).toBeNull();
+    expect(statusOf('reversed')).toBe('REVERSED');
+    expect(statusOf('REVERSED')).toBe('REVERSED');
+    expect(statusOf('UNKNOWN')).toBeNull();
     expect(channelOf('DEDICATED_VIRTUAL_ACCOUNT')).toBe('DEDICATED_VIRTUAL_ACCOUNT');
     expect(channelOf('CARD')).toBeNull();
+  });
+});
+
+describe('served status coverage', () => {
+  // Compile-time guard: every served status has a normalized domain value.
+  type ServedStatus = 'pending' | 'settled' | 'reversed' | 'failed';
+  type ServedIsCovered = ServedStatus extends Lowercase<ContributionStatus> ? true : false;
+  const servedIsCovered: ServedIsCovered = true;
+
+  it('covers every served contribution status', () => {
+    expect(servedIsCovered).toBe(true);
   });
 });
 
@@ -126,7 +140,7 @@ describe('contributionOf', () => {
     expect(contributionOf({ ...contributionRow(), id: 0 })).toBeNull();
     expect(contributionOf({ ...contributionRow(), amountMinor: 1.5 })).toBeNull();
     expect(contributionOf({ ...contributionRow(), currency: 'EUR' })).toBeNull();
-    expect(contributionOf({ ...contributionRow(), status: 'REVERSED' })).toBeNull();
+    expect(contributionOf({ ...contributionRow(), status: 'UNKNOWN' })).toBeNull();
     expect(contributionOf({ ...contributionRow(), channel: 'CARD' })).toBeNull();
     expect(contributionOf({ ...contributionRow(), createdAt: '' })).toBeNull();
   });

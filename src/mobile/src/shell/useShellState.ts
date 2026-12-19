@@ -12,7 +12,7 @@ import {
 } from '../hooks/useVerificationStatus';
 import { useRotationGuard } from '../hooks/useRotationGuard';
 import { useTierGuard } from '../hooks/useTierGuard';
-import type { TierSnapshot } from '../security/tierSession';
+import { clearTierSnapshot, type TierSnapshot } from '../security/tierSession';
 import type { AppProps } from './types';
 import { useLatestRef, useShellClients } from './useShellClients';
 import { useShellHandlers, type ShellHandlers } from './useShellHandlers';
@@ -41,7 +41,7 @@ export function useShellState(props: AppProps): ShellState {
   const [securityState, setSecurityState] = useState<SecurityState | null>(null);
   useRotationGuard(securityState, currentRoute, setCurrentRoute);
   const clients = useShellTransport(
-    props, setCurrentRoute, setSecurityState, tier.setTierSnapshot, setMemberDenied);
+    props, setCurrentRoute, setSecurityState, tier.setTierSnapshot, tier.beginTierRead, setMemberDenied);
   const verificationStatus = useGatedVerificationStatus(
     props, clients.apiClient, currentRoute, setCurrentRoute, securityState !== null);
   const handlers = useShellHandlers({
@@ -50,7 +50,7 @@ export function useShellState(props: AppProps): ShellState {
     onSignIn: props.onSignIn,
     apiClient: clients.apiClient,
     setSecurityState,
-    setTierSnapshot: tier.setTierSnapshot,
+    setTierSnapshot: tier.setTierSnapshot, beginTierRead: tier.beginTierRead,
     setMemberDenied,
     clearExpiry: clients.clearExpiry,
     signOut: clients.signOut,
@@ -117,6 +117,7 @@ function useShellTransport(
   setCurrentRoute: (route: string) => void,
   setSecurityState: Dispatch<SetStateAction<SecurityState | null>>,
   setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void,
+  beginTierRead: () => () => boolean,
   setMemberDenied: (denied: boolean) => void,
 ) {
   const clients = useShellClients({
@@ -133,6 +134,10 @@ function useShellTransport(
       setMemberDenied(false);
       // Same fail-closed GUEST default as a fresh mount (null is revoked).
       setTierSnapshot(undefined);
+      // Odin round 5: the persisted snapshot belongs to the account that
+      // just ended. Keeping it would make the next account's refresh compare
+      // against it - a false privilege loss, denial, and cache purge.
+      void clearTierSnapshot();
     },
   });
   useSessionHydration(
@@ -140,6 +145,7 @@ function useShellTransport(
     props.onClientReady,
     setSecurityState,
     setTierSnapshot,
+    beginTierRead,
     setCurrentRoute,
     setMemberDenied,
   );

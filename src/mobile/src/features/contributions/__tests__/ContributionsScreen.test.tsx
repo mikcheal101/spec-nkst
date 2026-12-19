@@ -160,7 +160,7 @@ describe('ContributionsScreen checkout', () => {
     });
     const post = request.mock.calls.find((call) => call[1]?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
-      categoryId: 7,
+      category_id: 7,
       amountMinor: 1250,
       currency: 'NGN',
       channel: 'PAYSTACK_CHECKOUT',

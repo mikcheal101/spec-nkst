@@ -33,10 +33,15 @@ interface ShellHandlerArgs {
   apiClient: ApiClient;
   setSecurityState: (state: SecurityState) => void;
   setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
+  /** Starts a tier read; the check turns true once a reset supersedes it. */
+  beginTierRead: () => () => boolean;
   setMemberDenied: (denied: boolean) => void;
   clearExpiry: () => void;
-  /** Clears the stored and in-memory session (also drops the sticky denial). */
-  signOut: () => Promise<void>;
+  /**
+   * Clears the stored and in-memory session (also drops the sticky denial).
+   * Resolves false when the keystore could not be cleared.
+   */
+  signOut: () => Promise<boolean>;
 }
 
 export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
@@ -48,8 +53,13 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
     handleTierDenialRetry: (): void => args.setCurrentRoute(STATUS_ROUTE),
     // H2 exit: a sticky denial is left only by dropping the session; the
     // cleared hook drops `memberDenied`, then sign-in opens for another account.
+    // Odin round 5: a failed keystore clear keeps the old session, so the
+    // switch stays on the denial screen (the button is the retry path) instead
+    // of implying a sign-out that did not happen.
     handleSwitchAccount: (): void => {
-      void args.signOut().finally(() => args.setCurrentRoute(SIGN_IN_ROUTE));
+      void args.signOut().then((cleared) => {
+        if (cleared) args.setCurrentRoute(SIGN_IN_ROUTE);
+      });
     },
     handleSignIn: (): void =>
       args.onSignIn === undefined ? args.setCurrentRoute(SIGN_IN_ROUTE) : args.onSignIn(),
@@ -117,7 +127,8 @@ function routeAfterAuth(session: AuthSession): string {
 // must render first). Fire-and-forget: the GUEST default fail-closes while
 // the read is in flight.
 function refreshTierAfterAuth(args: ShellHandlerArgs): void {
+  const isCancelled = args.beginTierRead();
   void refreshShellTier(args.apiClient, args.setTierSnapshot, () => {
     args.setCurrentRoute(TIER_DENIAL_ROUTE);
-  });
+  }, isCancelled);
 }

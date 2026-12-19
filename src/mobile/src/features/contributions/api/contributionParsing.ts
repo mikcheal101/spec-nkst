@@ -48,7 +48,9 @@ export function currencyOf(value: unknown): ContributionCurrencyCode | null {
 
 export function statusOf(value: unknown): ContributionStatus | null {
   const name = typeof value === 'string' ? value.toUpperCase() : null;
-  return name === 'PENDING' || name === 'SETTLED' || name === 'FAILED' ? name : null;
+  return name === 'PENDING' || name === 'SETTLED' || name === 'REVERSED' || name === 'FAILED'
+    ? name
+    : null;
 }
 
 export function channelOf(value: unknown): ContributionChannel | null {

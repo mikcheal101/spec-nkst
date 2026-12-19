@@ -23,9 +23,11 @@ describe('money and status display', () => {
   it('labels and tones every status', () => {
     expect(statusLabelOf('PENDING')).toBe('Pending');
     expect(statusLabelOf('SETTLED')).toBe('Settled');
+    expect(statusLabelOf('REVERSED')).toBe('Reversed');
     expect(statusLabelOf('FAILED')).toBe('Failed');
     expect(statusToneOf('PENDING')).toBe('warning');
     expect(statusToneOf('SETTLED')).toBe('success');
+    expect(statusToneOf('REVERSED')).toBe('danger');
     expect(statusToneOf('FAILED')).toBe('danger');
   });
 });

@@ -18,6 +18,8 @@ interface HydrationArgs {
   isCancelled: () => boolean;
   setSecurityState: (state: SecurityState) => void;
   setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
+  /** Starts a tier read; the check turns true once a reset supersedes it. */
+  beginTierRead: () => () => boolean;
   setCurrentRoute: (route: string) => void;
   setMemberDenied: (denied: boolean) => void;
 }
@@ -27,6 +29,7 @@ export function useSessionHydration(
   onClientReady: ((client: ApiClient) => void) | undefined,
   setSecurityState: (state: SecurityState) => void,
   setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void,
+  beginTierRead: () => () => boolean,
   setCurrentRoute: (route: string) => void,
   setMemberDenied: (denied: boolean) => void,
 ): void {
@@ -39,13 +42,14 @@ export function useSessionHydration(
       isCancelled: () => cancelled,
       setSecurityState,
       setTierSnapshot,
+      beginTierRead,
       setCurrentRoute,
       setMemberDenied,
     });
     return () => {
       cancelled = true;
     };
-  }, [apiClient, onClientReadyRef, setCurrentRoute, setSecurityState, setTierSnapshot, setMemberDenied]);
+  }, [apiClient, onClientReadyRef, setCurrentRoute, setSecurityState, setTierSnapshot, beginTierRead, setMemberDenied]);
 }
 
 async function hydrateStoredSession(args: HydrationArgs): Promise<void> {
@@ -87,7 +91,9 @@ function applyStoredSession(stored: PersistedSession, args: HydrationArgs): void
   if (stored.rotationRequired) return;
   // ASD-STE100 (020, N4): a persisted revoked session must also land on the
   // denial route. Limited sessions skip the read (rotation renders first).
+  // Odin round 5: the read is cancelled by unmount or a tier reset alike.
+  const isTierReadStale = args.beginTierRead();
   void refreshShellTier(args.apiClient, args.setTierSnapshot, () => {
     if (!args.isCancelled()) args.setCurrentRoute(TIER_DENIAL_ROUTE);
-  });
+  }, () => args.isCancelled() || isTierReadStale());
 }

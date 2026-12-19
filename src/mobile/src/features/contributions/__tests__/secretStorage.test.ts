@@ -122,8 +122,7 @@ describe('contributions device storage', () => {
       amountMinor: 1250,
       currency: 'NGN',
       channel: 'PAYSTACK_CHECKOUT',
-      idempotencyKey: 'idem-key-000000000001',
-    });
+    }, 'idem-key-000000000001');
     expect(created.kind).toBe('ok');
     await getReceipt(transport, '42');
     expect(setItemMock).not.toHaveBeenCalled();
@@ -140,8 +139,7 @@ describe('contributions API target', () => {
       amountMinor: 100,
       currency: 'USD',
       channel: 'DEDICATED_VIRTUAL_ACCOUNT',
-      idempotencyKey: 'idem-key-000000000002',
-    });
+    }, 'idem-key-000000000002');
     await getReceipt(transport, '42');
     const paths = request.mock.calls.map((call) => String(call[0]));
     expect(paths.length).toBe(2);

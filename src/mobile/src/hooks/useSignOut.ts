@@ -61,7 +61,13 @@ export interface UseSignOutOptions {
 }
 
 export interface UseSignOutResult {
-  readonly signOut: () => Promise<void>;
+  /**
+   * Clears the stored and in-memory session. Resolves true when the keystore
+   * was cleared; false when every clear attempt failed, so the caller must
+   * not navigate as if the sign-out happened (the old session still owns
+   * the device).
+   */
+  readonly signOut: () => Promise<boolean>;
   /**
    * M2: `sentAccessToken` is the access token that sent the request whose
    * 401 requested expiry (passed by `ApiClient`). A callback carrying an
@@ -207,10 +213,11 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
   // its session is gone and must not clear the newer one.
   const authEpochRef = useRef(0);
 
-  const signOut = useCallback(async (): Promise<void> => {
+  const signOut = useCallback(async (): Promise<boolean> => {
     authEpochRef.current += 1;
-    await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
+    const cleared = await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
     setSessionExpired(false);
+    return cleared;
   }, [authBaseUrl]);
 
   const handleSessionExpiry = useCallback(async (sentAccessToken?: string | null): Promise<void> => {

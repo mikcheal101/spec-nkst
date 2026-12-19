@@ -15,7 +15,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 
 import type { ApiFetcher, ApiFetcherResponse } from '../../api/client';
 import type { AuthSession } from '../../api/types';
-import { readSession } from '../../security/CredentialStore';
+import { clearSession, readSession } from '../../security/CredentialStore';
 import { TIER_STATUS_PATH } from '../../security/tierSession';
 import type { TierSnapshot } from '../../security/tierSession';
 import { VERIFICATION_STATUS_PATH } from '../useMemberVerificationStatus';
@@ -127,6 +127,24 @@ describe('useShellState rotation gate reset (Odin round 4)', () => {
 
     act(() => result.current.handleAuthSuccess(memberSession()));
     expect(result.current.currentRoute).toBe(STATUS_ROUTE);
+  });
+});
+
+describe('useShellState sign-out failure (Odin round 5)', () => {
+  it('does not open sign-in when the keystore clear keeps failing', async () => {
+    const clearSessionMock = clearSession as unknown as jest.Mock;
+    clearSessionMock.mockClear();
+    clearSessionMock.mockRejectedValueOnce(new Error('keystore locked'));
+    clearSessionMock.mockRejectedValueOnce(new Error('keystore locked'));
+    const fetcher: ApiFetcher = jest.fn(async () => ({ status: 200, body: {} }));
+    const { result } = renderHook(() => useShellState({ fetcher }));
+
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+
+    await waitFor(() => expect(clearSessionMock).toHaveBeenCalledTimes(2));
+    expect(result.current.currentRoute).not.toBe(SIGN_IN_ROUTE);
   });
 });
 

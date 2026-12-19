@@ -27,10 +27,11 @@ import type {
   ApiOutcome,
   Contribution,
   ContributionCategory,
+  ContributionDraftInput,
+  CreateContributionRequest,
   HistoryPage,
   HistoryQuery,
   Receipt,
-  SubmitContributionInput,
   VirtualAccount,
 } from './contributionTypes';
 
@@ -107,22 +108,20 @@ function idPayload(id: string): number | string {
 /** Starts one contribution; the same key from the same member replays it. */
 export function createContribution(
   transport: ContributionTransport,
-  input: SubmitContributionInput,
+  input: ContributionDraftInput,
+  idempotencyKey: string,
 ): Promise<ApiOutcome<Contribution>> {
-  const body = JSON.stringify({
-    categoryId: idPayload(input.categoryId),
-    // The E2E contributions service reads the snake_case slot as well.
+  const payload: CreateContributionRequest = {
     category_id: idPayload(input.categoryId),
     amountMinor: input.amountMinor,
     currency: input.currency,
-    idempotencyKey: input.idempotencyKey,
     channel: input.channel,
-  });
+  };
   return call(transport, CONTRIBUTIONS_PATH, {
     method: 'POST',
-    // The service requires the key as a header; the contract keeps it in the body.
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': input.idempotencyKey },
-    body,
+    // The key is a header credential, never a body field (OpenAPI).
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(payload),
   }, contributionOf);
 }
 

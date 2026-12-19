@@ -91,10 +91,12 @@ describe('useSignOut (FR-010/FR-011, US1)', () => {
     expect(keys.length).toBeGreaterThan(0);
 
     const { result } = renderHook(() => useSignOut());
+    let cleared = false;
     await act(async () => {
-      await result.current.signOut();
+      cleared = await result.current.signOut();
     });
 
+    expect(cleared).toBe(true);
     const deleted = deletedKeys();
     for (const key of keys) {
       expect(deleted).toContain(key);
@@ -190,6 +192,26 @@ describe('useSignOut: keystore clear failures', () => {
     });
     expect(onCleared).not.toHaveBeenCalled();
     expect(result.current.sessionExpired).toBe(false);
+    expect((await readSession())?.accessToken).toBe(ACCESS_TOKEN);
+  });
+});
+
+describe('useSignOut: signOut clear failures', () => {
+  beforeEach(resetKeystore);
+
+  it('resolves false from signOut when every clear attempt fails', async () => {
+    await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
+    const onCleared = jest.fn();
+    const { result } = renderHook(() => useSignOut({ onCleared }));
+    deleteItemMock.mockRejectedValue(new Error('keystore locked'));
+
+    let cleared = true;
+    await act(async () => {
+      cleared = await result.current.signOut();
+    });
+
+    expect(cleared).toBe(false);
+    expect(onCleared).not.toHaveBeenCalled();
     expect((await readSession())?.accessToken).toBe(ACCESS_TOKEN);
   });
 

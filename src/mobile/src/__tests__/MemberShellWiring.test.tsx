@@ -34,6 +34,7 @@ function baseHandlers(): Pick<
   ShellState,
   | 'setCurrentRoute'
   | 'setTierSnapshot'
+  | 'beginTierRead'
   | 'handleNavPress'
   | 'handleTierDenialRetry'
   | 'handleSwitchAccount'
@@ -45,6 +46,7 @@ function baseHandlers(): Pick<
   return {
     setCurrentRoute: jest.fn(),
     setTierSnapshot: jest.fn(),
+    beginTierRead: jest.fn(() => () => false),
     handleNavPress: jest.fn(),
     handleTierDenialRetry: jest.fn(),
     handleSwitchAccount: jest.fn(),

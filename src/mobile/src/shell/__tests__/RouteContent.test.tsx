@@ -29,6 +29,7 @@ function shell(overrides: Partial<ShellState> = {}): ShellState {
     memberDenied: false,
     tierSnapshot: undefined,
     setTierSnapshot: jest.fn(),
+    beginTierRead: jest.fn(() => () => false),
     resolvedTierPrincipal: { tier: 'GUEST', churchId: null },
     visibleTier: 'GUEST',
     canSeeContributionsTab: false,

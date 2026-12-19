@@ -55,8 +55,9 @@ const SUBMIT = {
   amountMinor: 1250,
   currency: 'NGN',
   channel: 'PAYSTACK_CHECKOUT',
-  idempotencyKey: 'idem-key-000000000001',
 } as const;
+
+const IDEMPOTENCY_KEY = 'idem-key-000000000001';
 
 describe('listCategories', () => {
   it('parses a bare array and an envelope, dropping malformed rows', async () => {
@@ -106,34 +107,32 @@ describe('gated denial mapping', () => {
 describe('createContribution', () => {
   it('posts the contract body and parses the intent', async () => {
     const request = jest.fn(async (_path: string, _options?: RequestOptions) => contributionBody());
-    const outcome = await createContribution(transportWith(request), SUBMIT);
+    const outcome = await createContribution(transportWith(request), SUBMIT, IDEMPOTENCY_KEY);
     expect(outcome.kind).toBe('ok');
     const [path, options] = request.mock.calls[0] as [string, RequestOptions];
     expect(path).toBe('/api/v1/contributions');
     expect(options.method).toBe('POST');
     expect(options.headers).toEqual({
       'Content-Type': 'application/json',
-      'Idempotency-Key': SUBMIT.idempotencyKey,
+      'Idempotency-Key': IDEMPOTENCY_KEY,
     });
     expect(JSON.parse(options.body ?? '')).toEqual({
-      categoryId: 7,
       category_id: 7,
       amountMinor: 1250,
       currency: 'NGN',
-      idempotencyKey: SUBMIT.idempotencyKey,
       channel: 'PAYSTACK_CHECKOUT',
     });
   });
 
   it('keeps a non-numeric category id as a string', async () => {
     const request = jest.fn(async (_path: string, _options?: RequestOptions) => contributionBody());
-    await createContribution(transportWith(request), { ...SUBMIT, categoryId: 'tithe-7' });
-    expect(JSON.parse(request.mock.calls[0][1]?.body ?? '').categoryId).toBe('tithe-7');
+    await createContribution(transportWith(request), { ...SUBMIT, categoryId: 'tithe-7' }, IDEMPOTENCY_KEY);
+    expect(JSON.parse(request.mock.calls[0][1]?.body ?? '').category_id).toBe('tithe-7');
   });
 
   it('denies a malformed intent body', async () => {
     const transport = transportWith(jest.fn(async () => ({ id: 42 })));
-    expect((await createContribution(transport, SUBMIT)).kind).toBe('denied');
+    expect((await createContribution(transport, SUBMIT, IDEMPOTENCY_KEY)).kind).toBe('denied');
   });
 });
 

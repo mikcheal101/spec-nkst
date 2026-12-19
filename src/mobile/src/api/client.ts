@@ -271,7 +271,12 @@ export class ApiClient {
   /** Fires the gate callbacks for an authoritative denial, then throws it. */
   private throwForDenial(body: unknown, sentAccessToken: string | null): void {
     if (isRotationRequiredError(body)) {
-      this.onRotationRequired(ROTATION_ROUTE);
+      // Odin round 5: only the session that sent the request may be bounced
+      // to rotation. A late 403 from a replaced or cleared session is silent
+      // (the same correlation the 401 path below applies).
+      if ((this.session?.accessToken ?? null) === sentAccessToken) {
+        this.onRotationRequired(ROTATION_ROUTE);
+      }
       throw body;
     }
     if (isSessionExpiredError(body)) {

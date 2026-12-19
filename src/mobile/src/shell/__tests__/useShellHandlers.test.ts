@@ -63,9 +63,10 @@ function setup(overrides: Partial<HandlerArgs> = {}): {
     apiClient: client(),
     setSecurityState: jest.fn(),
     setTierSnapshot: jest.fn(),
+    beginTierRead: jest.fn(() => () => false),
     setMemberDenied: jest.fn(),
     clearExpiry: jest.fn(),
-    signOut: jest.fn(async () => undefined),
+    signOut: jest.fn(async () => true),
     ...overrides,
   };
   const { result } = renderHook(() => useShellHandlers(args));
@@ -113,11 +114,21 @@ describe('useShellHandlers navigation', () => {
 
 describe('useShellHandlers switch account', () => {
   it('signs out before routing to the sign-in screen', async () => {
-    const signOut = jest.fn(async () => undefined);
+    const signOut = jest.fn(async () => true);
     const { args, result } = setup({ signOut });
     act(() => result.current.handleSwitchAccount());
     await waitFor(() => expect(args.setCurrentRoute).toHaveBeenCalledWith(SIGN_IN_ROUTE));
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays put when the keystore clear fails so the switch is not implied', async () => {
+    const signOut = jest.fn(async () => false);
+    const { args, result } = setup({ signOut });
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(args.setCurrentRoute).not.toHaveBeenCalled();
   });
 });
 

@@ -41,9 +41,9 @@ function transportWith(request: jest.Mock): ContributionTransport {
   return { request } as unknown as ContributionTransport;
 }
 
+/** The idempotency key travels in the header, never the body. */
 function sentKey(request: jest.Mock, call: number): unknown {
-  const body = JSON.parse(String(request.mock.calls[call][1]?.body));
-  return body.idempotencyKey;
+  return request.mock.calls[call][1]?.headers?.['Idempotency-Key'];
 }
 
 function deferred(): { promise: Promise<unknown>; resolve: (value: unknown) => void } {

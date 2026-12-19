@@ -78,7 +78,7 @@ async function runSubmit(
   const { client, createKey, keyRef, mounted, publish } = context;
   const key = attemptKeyOf(input, createKey, keyRef);
   publish({ phase: 'submitting', error: null, contribution: null });
-  const outcome = await createContribution(client, { ...input, idempotencyKey: key });
+  const outcome = await createContribution(client, input, key);
   if (!mounted.current) return null;
   if (outcome.kind !== 'ok') {
     publish({ phase: 'error', error: outcomeMessageOf(outcome), contribution: null });

@@ -65,7 +65,7 @@ class AnnouncementRepositoryTierTest {
 
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getContent().get(0).getAudience()).isEqualTo(Audience.ALL);
-        assertThat(page.getTotalElements()).isEqualTo(1);
+        assertThat(page.hasNext()).isFalse();
     }
 
     @Test
@@ -74,7 +74,7 @@ class AnnouncementRepositoryTierTest {
 
         assertThat(page.getContent()).hasSize(2);
         assertThat(page.getContent()).allMatch(a -> a.getChurchId() == 1L);
-        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.hasNext()).isFalse();
     }
 
     @Test
@@ -82,7 +82,7 @@ class AnnouncementRepositoryTierTest {
         var page = repository.findVisible(List.of(1L), true, true, PageRequest.of(0, 10));
 
         assertThat(page.getContent()).hasSize(3);
-        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.hasNext()).isFalse();
     }
 
     @Test
@@ -91,10 +91,12 @@ class AnnouncementRepositoryTierTest {
         repository.save(row("all-1-c", 1L, Audience.ALL, false));
 
         var first = repository.findVisible(List.of(1L), false, false, PageRequest.of(0, 2));
+        var second = repository.findVisible(List.of(1L), false, false, PageRequest.of(1, 2));
 
         assertThat(first.getContent()).hasSize(2);
-        assertThat(first.getTotalElements()).isEqualTo(3);
-        assertThat(first.getTotalPages()).isEqualTo(2);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.getContent()).hasSize(1);
+        assertThat(second.hasNext()).isFalse();
     }
 
     @Test
@@ -128,7 +130,8 @@ class AnnouncementRepositoryTierTest {
 
         assertThat(first.getContent()).hasSize(20);
         assertThat(second.getContent()).hasSize(5);
-        assertThat(first.getTotalElements()).isEqualTo(25);
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.hasNext()).isFalse();
         assertThat(first.getContent().get(0).getTitle()).isEqualTo("ordered-24");
         assertThat(second.getContent().get(4).getTitle()).isEqualTo("ordered-0");
         assertThat(first.getContent()).extracting(Announcement::getId)
@@ -157,6 +160,6 @@ class AnnouncementRepositoryTierTest {
 
         assertThat(all.getContent()).extracting(Announcement::getTitle)
                 .containsExactly("communicant-1", "targeted-eligible-1", "all-1");
-        assertThat(all.getTotalElements()).isEqualTo(3);
+        assertThat(all.hasNext()).isFalse();
     }
 }

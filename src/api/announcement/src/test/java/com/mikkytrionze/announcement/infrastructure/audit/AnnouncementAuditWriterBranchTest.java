@@ -1,8 +1,10 @@
 package com.mikkytrionze.announcement.infrastructure.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.announcement.infrastructure.audit.AnnouncementAuditWriter.AuditCommand;
@@ -61,12 +63,38 @@ class AnnouncementAuditWriterBranchTest {
     }
 
     @Test
+    void persistedRecordCarriesTheExactAuditContract() {
+        AuditRecord defaulted = write(Outcome.CREATED, " actor ", null, null);
+
+        verify(entities).persist(defaulted);
+        verify(entities).flush();
+        assertThat(defaulted.getAction()).isEqualTo("ANNOUNCEMENT_CREATE");
+        assertThat(defaulted.getActorId()).isEqualTo("actor");
+        assertThat(defaulted.getActorRoles()).isEqualTo("[]");
+        assertThat(defaulted.getChurchId()).isEqualTo(2L);
+        assertThat(defaulted.getAnnouncementId()).isEqualTo(1L);
+        assertThat(defaulted.getCorrelationId()).isEqualTo("corr");
+        assertThat(defaulted.getReasonCode()).isEqualTo("ANNOUNCEMENT_CREATED");
+        assertThat(defaulted.getOutcome()).isEqualTo(Outcome.CREATED);
+        assertThat(defaulted.getOccurredAt()).isNotNull();
+
+        AuditRecord provided = write(Outcome.DUPLICATE, "actor-1", "operator supplied",
+                List.of("ADMIN", "MEMBER"));
+
+        verify(entities).persist(provided);
+        assertThat(provided.getReasonCode()).isEqualTo("operator supplied");
+        assertThat(provided.getActorRoles()).isEqualTo("[\"ADMIN\",\"MEMBER\"]");
+    }
+
+    @Test
     void noActiveTransactionSkipsDelivery() {
-        when(forwarders.getIfAvailable()).thenReturn(mock(LedgerForwarder.class));
+        LedgerForwarder forwarder = mock(LedgerForwarder.class);
+        when(forwarders.getIfAvailable()).thenReturn(forwarder);
 
         AuditRecord record = write(Outcome.CREATED, "actor", null, null);
 
         assertThat(record.getOutcome()).isEqualTo(Outcome.CREATED);
+        verifyNoInteractions(forwarder);
     }
 
     @Test
@@ -88,8 +116,10 @@ class AnnouncementAuditWriterBranchTest {
         TransactionSynchronizationManager.initSynchronization();
 
         write(Outcome.CREATED, "actor", null, null);
-        TransactionSynchronizationManager.getSynchronizations()
-                .forEach(TransactionSynchronization::afterCommit);
+
+        assertThatCode(() -> TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit)).doesNotThrowAnyException();
+        verify(forwarders).getIfAvailable();
     }
 
     @Test

@@ -57,6 +57,15 @@ class TierAudienceFilterRoleBranchTest {
     }
 
     @Test
+    void memberShapedSuperAdminDoesNotBypassRoleTargeting() {
+        Announcement adminOnly = item(List.of("ADMIN"));
+
+        assertThat(filter.hasRoleAccess(adminOnly, auth("ROLE_SUPER_ADMIN"))).isTrue();
+        assertThat(filter.hasRoleAccess(adminOnly,
+                auth("ROLE_SUPER_ADMIN", "ROLE_MEMBER"))).isFalse();
+    }
+
+    @Test
     void canonicalHandlesNullAndNonPrefixedValues() {
         assertThat(TierAudienceFilter.canonical(null)).isEmpty();
         assertThat(TierAudienceFilter.canonical(" role_admin ")).isEqualTo("ADMIN");
@@ -65,9 +74,11 @@ class TierAudienceFilterRoleBranchTest {
 
     @Test
     void filterByRoleHandlesNullAndFiltersRestrictedRows() {
+        Announcement open = item(null);
+        Announcement restricted = item(List.of("DEACON"));
+
         assertThat(filter.filterByRole(null, auth("MEMBER"))).isEmpty();
-        assertThat(filter.filterByRole(List.of(item(null), item(List.of("DEACON"))),
-                auth("MEMBER")))
-                .hasSize(1);
+        assertThat(filter.filterByRole(List.of(open, restricted), auth("MEMBER")))
+                .containsExactly(open);
     }
 }

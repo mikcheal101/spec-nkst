@@ -43,12 +43,19 @@ class AnnouncementExpiryNormalizerBranchTest {
     void offsetValueKeepsItsInstant() {
         assertThat(AnnouncementExpiryNormalizer.normalize("2026-12-23T01:31:00+01:00"))
                 .isEqualTo(LocalDateTime.of(2026, 12, 23, 1, 31));
+        // A zone that differs from the input offset proves the instant is converted.
+        assertThat(AnnouncementExpiryNormalizer.normalize("2026-12-23T01:31:00+05:00", ZoneId.of("UTC")))
+                .isEqualTo(LocalDateTime.of(2026, 12, 22, 20, 31));
     }
 
     @Test
     void zonedValueIsConvertedToTheChurchZone() {
         assertThat(AnnouncementExpiryNormalizer.normalize("2026-12-23T01:31:00+01:00[Europe/Paris]"))
                 .isEqualTo(LocalDateTime.of(2026, 12, 23, 1, 31));
+        // Paris is +02:00 in July, so the UTC wall time moves back two hours.
+        assertThat(AnnouncementExpiryNormalizer.normalize(
+                "2026-07-01T12:00:00+02:00[Europe/Paris]", ZoneId.of("UTC")))
+                .isEqualTo(LocalDateTime.of(2026, 7, 1, 10, 0));
     }
 
     @Test

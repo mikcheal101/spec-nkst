@@ -27,6 +27,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -98,7 +99,10 @@ class AnnouncementTierContractTest {
 
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getId()).isEqualTo(1L);
-        verify(repository).findVisible(eq(List.of(1L)), eq(false), eq(false), any(Pageable.class));
+        ArgumentCaptor<Pageable> scan = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findVisible(eq(List.of(1L)), eq(false), eq(false), scan.capture());
+        assertThat(scan.getValue().getPageNumber()).isZero();
+        assertThat(scan.getValue().getPageSize()).isEqualTo(50);
     }
 
     @Test

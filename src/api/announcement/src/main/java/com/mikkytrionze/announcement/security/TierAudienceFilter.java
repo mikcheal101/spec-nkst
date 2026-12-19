@@ -3,9 +3,7 @@ package com.mikkytrionze.announcement.security;
 import com.mikkytrionze.announcement.domain.model.Announcement;
 import com.mikkytrionze.announcement.domain.model.Audience;
 import java.util.Collection;
-import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
@@ -58,23 +56,17 @@ public class TierAudienceFilter {
         if (auth == null) {
             return false;
         }
-        Set<String> caller = auth.getAuthorities().stream()
-                .map(a -> canonical(a.getAuthority()))
-                .collect(Collectors.toSet());
-        if (caller.contains("SUPER_ADMIN")) {
+        Set<String> caller = PrincipalAuthorities.canonicalAuthorities(auth);
+        if (PrincipalAuthorities.isSuperAdmin(caller)) {
             return true;
         }
         return item.getRolesAllowed().stream()
-                .map(TierAudienceFilter::canonical)
+                .map(PrincipalAuthorities::canonical)
                 .anyMatch(caller::contains);
     }
 
     static String canonical(String role) {
-        if (role == null) {
-            return "";
-        }
-        String upper = role.trim().toUpperCase(Locale.ROOT);
-        return upper.startsWith("ROLE_") ? upper.substring(5) : upper;
+        return PrincipalAuthorities.canonical(role);
     }
 
     public boolean isVisible(Announcement item, TierContext context, Authentication auth) {

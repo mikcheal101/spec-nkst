@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.Valid;
+import org.springframework.data.web.PageableDefault;
+import com.mikkytrionze.announcement.shared.Constants;
 
 @RestController
 @RequestMapping("/api/v1/announcements")
@@ -35,8 +37,8 @@ public class AnnouncementController {
     @GetMapping
     @PreAuthorize("@perm.has(authentication, 'ANNOUNCEMENTS', 'VIEW') or @perm.isMember(authentication)")
     public ResponseEntity<Page<AnnouncementResponse>> announcements(
-            @org.springframework.data.web.PageableDefault(size = 20,
-                    sort = {"createdAt", "id"},
+            @PageableDefault(size = 20,
+                    sort = {Constants.CREATED_AT, Constants.ID},
                     direction = org.springframework.data.domain.Sort.Direction.DESC) Pageable pageable,
             Authentication authentication) {
         var response = announcementService.fetchAnnouncements(pageable, authentication);

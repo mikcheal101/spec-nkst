@@ -29,22 +29,9 @@ public class ScopeService {
         if (auth == null) {
             return false;
         }
-        Set<String> authorities = new java.util.HashSet<>();
-        auth.getAuthorities().forEach(a -> authorities.add(canonical(a.getAuthority())));
         // One predicate across the module: a member-shaped principal is never a
         // platform super admin, even when it also carries the super-admin grant.
-        boolean memberShaped = authorities.contains("MEMBER")
-                || authorities.contains("MEMBER_BAPTISED")
-                || authorities.contains("MEMBER_UNBAPTISED");
-        return authorities.contains("SUPER_ADMIN") && !memberShaped;
-    }
-
-    private static String canonical(String authority) {
-        if (authority == null) {
-            return "";
-        }
-        String upper = authority.trim().toUpperCase(java.util.Locale.ROOT);
-        return upper.startsWith("ROLE_") ? upper.substring(5) : upper;
+        return PrincipalAuthorities.isSuperAdmin(PrincipalAuthorities.canonicalAuthorities(auth));
     }
 
     /**

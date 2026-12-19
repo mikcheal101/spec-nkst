@@ -30,8 +30,9 @@ class LenientLocalDateTimeTest {
                 .isEqualTo(LocalDateTime.of(2026, 12, 23, 1, 31));
         assertThat(read.apply("\"2026-12-23 01:31:00\""))
                 .isEqualTo(LocalDateTime.of(2026, 12, 23, 1, 31));
-        assertThat(read.apply("\"1766453460\"")).isNotNull();
-        assertThat(read.apply("\"1766453460000\"")).isNotNull();
+        assertThat(read.apply("\"1766453460\"")).isEqualTo(LocalDateTime.of(2025, 12, 23, 1, 31));
+        assertThat(read.apply("\"1766453460000\"")).isEqualTo(LocalDateTime.of(2025, 12, 23, 1, 31));
+        assertThat(read.apply("null")).isNull();
         assertThat(read.apply("\"\"")).isNull();
         assertThat(read.apply("\"   \"")).isNull();
         assertThat(read.apply("\"nope\"")).isNull();

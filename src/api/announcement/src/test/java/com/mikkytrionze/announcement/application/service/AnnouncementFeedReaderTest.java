@@ -86,6 +86,9 @@ class AnnouncementFeedReaderTest {
         // 120 rows scanned in pages of 50: three database reads, three clears.
         assertThat(cleared).hasSize(3);
         assertThat(page.getContent()).hasSize(20);
+        assertThat(page.getContent()).extracting(Announcement::getId)
+                .containsExactlyElementsOf(java.util.stream.LongStream
+                        .iterate(120L, id -> id - 1).limit(20).boxed().toList());
         assertThat(page.getTotalElements()).isEqualTo(120);
     }
 

@@ -117,4 +117,20 @@ class GlobalExceptionHandlerCauseChainTest {
         }
         assertThat(fieldOf("opaque", chain)).isEqualTo("body");
     }
+
+    /**
+     * A cyclic cause chain would spin forever without the depth bound, so the
+     * timeout turns a removed bound into a failure instead of a hung suite.
+     */
+    @Test
+    @org.junit.jupiter.api.Timeout(value = 5,
+            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    void cyclicCauseChainStillReturnsTheOpaqueBody() {
+        Throwable first = new IllegalStateException("first");
+        Throwable second = new IllegalStateException("second");
+        first.initCause(second);
+        second.initCause(first);
+
+        assertThat(fieldOf("opaque", first)).isEqualTo("body");
+    }
 }

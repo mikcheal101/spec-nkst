@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.security.core.Authentication;
 
 /**
@@ -49,16 +50,16 @@ final class AnnouncementFeedReader {
         List<Announcement> window = new ArrayList<>();
         long kept = 0;
         for (int index = 0; ; index++) {
-            Page<Announcement> page = repository.findVisible(churchIds, includeTargeted,
+            Slice<Announcement> slice = repository.findVisible(churchIds, includeTargeted,
                     includeCommunicant, PageRequest.of(index, scanSize));
-            for (Announcement item : filter.filterByRole(page.getContent(), authentication)) {
+            for (Announcement item : filter.filterByRole(slice.getContent(), authentication)) {
                 if (kept >= offset && window.size() < limit) {
                     window.add(item);
                 }
                 kept++;
             }
             clearContext.run();
-            if (!page.hasNext()) {
+            if (!slice.hasNext()) {
                 break;
             }
         }

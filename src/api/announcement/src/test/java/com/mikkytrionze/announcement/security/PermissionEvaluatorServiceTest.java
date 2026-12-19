@@ -42,6 +42,8 @@ class PermissionEvaluatorServiceTest {
         assertThat(perm.has(auth("ROLE_ADMIN", "ANNOUNCEMENTS:VIEW"), null, "VIEW")).isFalse();
         assertThat(perm.has(auth("ROLE_ADMIN", "ANNOUNCEMENTS:VIEW"), "ANNOUNCEMENTS", null))
                 .isFalse();
+        assertThat(perm.has(auth("ROLE_SUPER_ADMIN"), null, "VIEW")).isFalse();
+        assertThat(perm.has(auth("SUPER_ADMIN"), "ANNOUNCEMENTS", null)).isFalse();
     }
 
     @Test

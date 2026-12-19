@@ -2,7 +2,10 @@ package com.mikkytrionze.announcement.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.announcement.api.response.AnnouncementResponse;
@@ -61,6 +64,7 @@ class AnnouncementIdempotencyGuardTest {
         AnnouncementResponse fresh = guard.create("k", () -> created(5L));
 
         assertThat(fresh.getId()).isEqualTo(5L);
+        verify(repository, never()).existsById(any());
     }
 
     @Test

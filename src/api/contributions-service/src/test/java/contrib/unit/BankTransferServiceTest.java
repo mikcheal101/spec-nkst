@@ -166,13 +166,14 @@ class BankTransferServiceTest {
     when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.of(original));
     when(idempotency.replayOrThrow(eq(7L), eq("key-001"), any(), eq("corr-1")))
         .thenReturn(Optional.of(original));
-    when(accounts.issue(anyLong(), anyLong(), anyLong(), anyString(), anyString()))
+    when(accounts.replay(any(), any(), anyLong(), anyString(), anyString()))
         .thenReturn(account());
 
     BankTransferResult result = service.submitBankTransfer(command("member-1"));
 
     assertTrue(result.replayed());
     assertSame(original, result.contribution());
+    assertEquals(account(), result.account());
     verify(contributions, never()).save(any());
     verify(outbox, never()).publishAfterCommit(any(), any(), any(), any());
   }
@@ -194,7 +195,7 @@ class BankTransferServiceTest {
     assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
     assertEquals("CONTRIBUTION_FINAL", ex.getReason());
     verify(accounts).release("ref-001");
-    verify(accounts, never()).issue(anyLong(), anyLong(), anyLong(), anyString(), anyString());
+    verify(accounts, never()).replay(anyLong(), anyLong(), anyLong(), anyString(), anyString());
   }
 
   @Test

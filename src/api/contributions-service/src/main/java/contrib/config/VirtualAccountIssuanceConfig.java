@@ -1,5 +1,6 @@
 package contrib.config;
 
+import contrib.service.InMemoryIssuanceStore;
 import contrib.service.VirtualAccountService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,6 @@ public class VirtualAccountIssuanceConfig {
   @Bean
   @ConditionalOnMissingBean(VirtualAccountService.IssuanceStore.class)
   public VirtualAccountService.IssuanceStore issuanceStore() {
-    return new VirtualAccountService.InMemoryIssuanceStore();
+    return new InMemoryIssuanceStore();
   }
 }

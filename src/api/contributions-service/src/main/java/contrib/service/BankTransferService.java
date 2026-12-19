@@ -97,7 +97,9 @@ public class BankTransferService {
       accounts.release(original.getGatewayReference());
       throw new ResponseStatusException(HttpStatus.CONFLICT, "CONTRIBUTION_FINAL");
     }
-    return new BankTransferResult(original, issueAccount(original), true);
+    return new BankTransferResult(original, accounts.replay(original.getChurchId(),
+        original.getId(), original.getAmountMinor(), original.getCurrency().name(),
+        original.getGatewayReference()), true);
   }
 
   private IdempotencyService.Attempt attempt(BankTransferCommand cmd, Contribution.Currency currency, String reference) {

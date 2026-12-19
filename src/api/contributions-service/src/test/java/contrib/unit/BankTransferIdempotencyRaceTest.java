@@ -54,9 +54,6 @@ class BankTransferIdempotencyRaceTest {
             ContributionCategory.CategoryType.TITHE, ContributionCategory.Currency.NGN,
             true, null, null)));
     when(idempotency.findExisting(7L, 9L, "key-001")).thenReturn(Optional.empty());
-    when(accounts.issue(any(), any(), anyLong(), anyString(), anyString()))
-        .thenReturn(new VirtualAccountService.VirtualAccount("0123456789", "Example Bank",
-            5000L, "NGN", "ref-001", 11L));
   }
 
   private static BankTransferCommand command() {
@@ -71,13 +68,16 @@ class BankTransferIdempotencyRaceTest {
         .thenThrow(new DataIntegrityViolationException("uk_contrib_church_key"));
     when(idempotency.replayOrThrow(eq(7L), eq("key-001"), any(), eq("corr-1")))
         .thenReturn(Optional.of(winner));
+    when(accounts.replay(any(), any(), anyLong(), anyString(), anyString()))
+        .thenReturn(new VirtualAccountService.VirtualAccount("0123456789", "Example Bank",
+            5000L, "NGN", "ref-001", 11L));
 
     BankTransferService.BankTransferResult result = service.submitBankTransfer(command());
 
     assertTrue(result.replayed());
     assertSame(winner, result.contribution());
     verify(contributions, times(1)).save(any(Contribution.class));
-    verify(accounts, times(1)).issue(any(), any(), anyLong(), anyString(), anyString());
+    verify(accounts, times(1)).replay(any(), any(), anyLong(), anyString(), anyString());
     verify(outbox, never()).publishAfterCommit(any(), any(), any(), any());
   }
 
@@ -91,6 +91,6 @@ class BankTransferIdempotencyRaceTest {
     assertThrows(ErrorHandler.ReferenceConflictException.class,
         () -> service.submitBankTransfer(command()));
     verify(contributions, times(1)).save(any(Contribution.class));
-    verify(accounts, never()).issue(anyLong(), anyLong(), anyLong(), anyString(), anyString());
+    verify(accounts, never()).replay(anyLong(), anyLong(), anyLong(), anyString(), anyString());
   }
 }

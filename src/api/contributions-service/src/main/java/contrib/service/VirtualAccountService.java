@@ -1,13 +1,13 @@
 package contrib.service;
 
+import contrib.config.VirtualAccountUnavailableException;
+import contrib.domain.CurrencyCodes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,26 +81,6 @@ public class VirtualAccountService {
     void remove(String reference);
   }
 
-  /** In-memory store: one process, atomic claim-or-existing per reference. */
-  public static final class InMemoryIssuanceStore implements IssuanceStore {
-    private final ConcurrentMap<String, Issuance> issuances = new ConcurrentHashMap<>();
-
-    @Override
-    public Optional<Issuance> find(String reference) {
-      return Optional.ofNullable(issuances.get(reference));
-    }
-
-    @Override
-    public Issuance claim(String reference, Supplier<Issuance> issued) {
-      return issuances.computeIfAbsent(reference, key -> Objects.requireNonNull(issued.get()));
-    }
-
-    @Override
-    public void remove(String reference) {
-      issuances.remove(reference);
-    }
-  }
-
   private final Gateway gateway;
   private final IssuanceStore store;
   private final Counter deactivateFailures;
@@ -143,6 +123,26 @@ public class VirtualAccountService {
         Objects.requireNonNull(
             gateway.request(churchId, contributionId, amountMinor, code, reference)),
         Instant.now().plus(ACCOUNT_TTL))).account();
+  }
+
+  /**
+   * Replays a recorded issuance; only a genuine store miss for a currency this
+   * rail can still carry re-issues. The new-submission currency policy never
+   * applies to a stored intent, so a legacy non-NGN row reports the lost
+   * issuance instead of becoming a currency rejection.
+   */
+  public VirtualAccount replay(Long churchId, Long contributionId, long amountMinor,
+      String currency, String reference) {
+    Objects.requireNonNull(currency, "currency");
+    Optional<Issuance> prior = store.find(Objects.requireNonNull(reference, "reference"));
+    if (prior.isPresent()) {
+      return prior.get().account();
+    }
+    String code = CurrencyCodes.normalize(currency);
+    if (code == null || !CurrencyCodes.isAccepted(code) || !gateway.supports(code)) {
+      throw new VirtualAccountUnavailableException();
+    }
+    return issue(churchId, contributionId, amountMinor, currency, reference);
   }
 
   /** Rejects a currency the deployment rail cannot carry before any row is written. */

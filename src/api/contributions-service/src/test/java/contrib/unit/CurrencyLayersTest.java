@@ -15,6 +15,7 @@ import contrib.domain.ContributionValidator.SubmitRequest;
 import contrib.domain.ContributionValidator.Violation;
 import contrib.domain.CurrencyCodes;
 import contrib.gateway.PaystackVirtualAccountAdapter;
+import contrib.service.InMemoryIssuanceStore;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
@@ -120,8 +121,7 @@ class CurrencyLayersTest {
 
   @Test
   void virtualAccountReplayOfStoredNonNgnReturnsRecordedAccount() {
-    VirtualAccountService.InMemoryIssuanceStore store =
-        new VirtualAccountService.InMemoryIssuanceStore();
+    InMemoryIssuanceStore store = new InMemoryIssuanceStore();
     VirtualAccountService.VirtualAccount stored = new VirtualAccountService.VirtualAccount(
         "0123456789", "Example Bank", 5_000L, "USD", "ref-usd", 11L);
     store.claim("ref-usd", () -> new VirtualAccountService.Issuance(

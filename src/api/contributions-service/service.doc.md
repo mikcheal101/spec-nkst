@@ -112,7 +112,7 @@ sequenceDiagram
   - `POST {base}/transaction/initialize`, `GET {base}/transaction/verify/{reference}`, `POST {base}/dedicated_account/assign`.
   - Auth: `Authorization: Bearer <paystack.secret-key>`.
   - Base URL allowlist enforced by `PaystackHostAllowlist` (`paystack.base-url`/`paystack.allowed-stub-hosts`).
-- Error contract (`ErrorHandler.ErrorResponse`): `code`, `message`, `correlationId`. Codes include `VALIDATION_FAILED`, `NO_IDENTITY`, `FORBIDDEN`, `SCOPE_DENIED`, `KEY_CONFLICT`, `REFERENCE_CONFLICT`, `RATE_EXCEEDED`, `RETRYABLE_FAULT`, `INTERNAL_FAULT`, and framework status-name fallback.
+- Error contract (`ErrorHandler.ErrorResponse`): `code`, `message`, `correlationId`. Codes include `VALIDATION_FAILED`, `NO_IDENTITY`, `FORBIDDEN`, `SCOPE_DENIED`, `KEY_CONFLICT`, `REFERENCE_CONFLICT`, `RATE_EXCEEDED`, `RETRYABLE_FAULT`, `VIRTUAL_ACCOUNT_UNAVAILABLE`, `INTERNAL_FAULT`, and framework status-name fallback.
 
 # Configuration, Secrets, and Feature Flags
 
@@ -146,12 +146,13 @@ sequenceDiagram
   - Webhook dedupe unique per `(church_id, gateway_event_id, gateway_reference)` in `002`.
   - Foreign keys use `RESTRICT` (`contribution.category_id -> contribution_category.id`, `payment_reconciliation.contribution_id -> contribution.id`).
 - In-memory state:
-  - `VirtualAccountService.InMemoryIssuanceStore` stores issuance/expiry by reference in-process (`ConcurrentHashMap`). Default bean unless overridden.
+  - `InMemoryIssuanceStore` stores issuance/expiry by reference in-process (`ConcurrentHashMap`). Default bean unless overridden.
   - `ContributionWebhookConsumer` uses in-process `ExecutorService` (4 daemon threads) for async settlement.
 
 # Bells, Whistles, and Hidden Behaviors
 
 - Idempotency: `IdempotencyService` replays same payload for same church/member/key; different payload throws `REFERENCE_CONFLICT`. Gateway reference is excluded from payload comparison because it is server-generated.
+- Virtual-account replay: a stored intent replays before the NGN-only new-submission policy. A recorded issuance returns as-is; a lost issuance (restart, scale-out) re-issues only when the rail can still carry the currency, otherwise the pending intent is kept and the caller gets 409 `VIRTUAL_ACCOUNT_UNAVAILABLE` - never a currency 422.
 - Optimistic locking: `Contribution` and `PaymentReconciliation` have `@Version`; services map `ObjectOptimisticLockingFailureException` to `RETRYABLE_FAULT`.
 - Webhook security: `PaystackWebhookController`/`ContributionWebhookConsumer.verifySignature` require non-blank secret and `X-Paystack-Signature`; verifies raw-body HMAC SHA-512 with constant-time compare before parsing/settling.
 - Webhook behavior: valid request is acked `200` immediately; settlement is async. Duplicate gateway event per church is skipped (`isDuplicate` + reconciliation unique key). Amount/currency mismatch records `MISMATCHED` and keeps contribution pending.

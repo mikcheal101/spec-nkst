@@ -13,10 +13,13 @@ import java.security.Principal;
 /**
  * Auth-local audit trail read endpoint.
  *
- * <p>{@code AUDIT:READ} is a global-governance authority: this endpoint has no church
- * predicate, so holding it exposes the whole installation's audit trail. Grant it only to
- * installation-wide governance principals; church-scoped audit reads belong to the audit
- * ledger service, which resolves church scope from the caller.
+ * <p>Accepts exactly the {@code AUDIT:READ} permission; its legacy aliases
+ * {@code CAN_READ_AUDIT} and {@code can_read_audit} are accepted for pre-canonical rows.
+ * No other authority opens this endpoint: it has no church predicate, so any holder sees
+ * the whole installation's audit trail (actors, IP addresses, user agents, before/after
+ * JSON). {@code AUDIT:READ} is the dedicated portal read permission (FR-043a) and no
+ * default role holds it; church-scoped audit reads belong to the audit ledger service,
+ * which resolves church scope from the caller.
  */
 @RestController
 @RequestMapping("/api/v1/audit-logs")
@@ -26,9 +29,8 @@ public class AuditLogController {
     private final com.mikkytrionze.auth.common.application.service.RateLimitService rateLimitService;
 
     @GetMapping
-    @PreAuthorize("hasAuthority('AUDIT:READ') or hasAuthority('SETTINGS:READ') "
-            + "or hasAuthority('can_read_settings') or hasAuthority('ROLES:READ') "
-            + "or hasAuthority('can_read_roles')")
+    @PreAuthorize("hasAuthority('AUDIT:READ') or hasAuthority('CAN_READ_AUDIT') "
+            + "or hasAuthority('can_read_audit')")
     public Page<AuditLog> list(@RequestParam(required = false) String action,
                                @RequestParam(required = false) String actor,
                                @RequestParam(required = false) Long actorUserId,

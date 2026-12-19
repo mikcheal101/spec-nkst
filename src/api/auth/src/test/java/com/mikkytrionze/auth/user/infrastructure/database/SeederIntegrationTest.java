@@ -167,7 +167,7 @@ class SeederIntegrationTest {
                         new CanonicalBaseline.UserSeed(1L, "super-admin", null, "ACTIVE", true, 0),
                         new CanonicalBaseline.UserSeed(2L, "staff-user", "existing-hash", "ACTIVE", false, 0)),
                 loaded.roles(), loaded.permissions(), loaded.rolePermissions(),
-                loaded.userRoles(), loaded.metadata());
+                loaded.userRoles(), loaded.metadata(), loaded.unmanagedPermissions());
         CanonicalBaselineLoader staffLoader = mock(CanonicalBaselineLoader.class);
         when(staffLoader.load()).thenReturn(withStaff);
 
@@ -245,7 +245,7 @@ class SeederIntegrationTest {
                 .toList();
         CanonicalBaseline pruned = new CanonicalBaseline(baseline.version(), baseline.capturedAt(),
                 baseline.source(), baseline.users(), baseline.roles(), baseline.permissions(),
-                prunedGrants, baseline.userRoles(), baseline.metadata());
+                prunedGrants, baseline.userRoles(), baseline.metadata(), baseline.unmanagedPermissions());
         CanonicalBaselineLoader prunedLoader = mock(CanonicalBaselineLoader.class);
         when(prunedLoader.load()).thenReturn(pruned);
         newSeeder(prunedLoader).seedDatabase().run();
@@ -258,8 +258,39 @@ class SeederIntegrationTest {
                 "a baseline-managed grant removed from the baseline must be revoked");
         assertTrue(pastor.getPermissions().stream().anyMatch(p -> "CHURCH:VIEW".equals(p.getKey())),
                 "the baseline still manages CHURCH:VIEW for other roles");
-        assertTrue(java.nio.file.Files.readString(lastReportPath).contains("CHURCH:VIEW"),
-                "a deliberate revocation must be reported");
+        assertTrue(reportWarnings().stream()
+                        .anyMatch(w -> w.contains("revoked baseline permission CHURCH:VIEW")),
+                "a deliberate revocation must be reported in the warnings array");
+    }
+
+    @Test
+    void seeder_revokesEveryGrantWhenTheBaselineRemovesTheLastGrantOfAPermission() throws Exception {
+        CanonicalBaselineLoader loader = new CanonicalBaselineLoader(new ObjectMapper());
+        Seeder seeder = newSeeder(loader);
+        seeder.seedDatabase().run();
+
+        CanonicalBaseline baseline = loader.load();
+        long churchViewId = baseline.permissions().stream()
+                .filter(p -> "CHURCH:VIEW".equals(p.key())).findFirst().orElseThrow().id();
+        List<CanonicalBaseline.RolePermissionSeed> withoutAnyChurchView = baseline.rolePermissions().stream()
+                .filter(rp -> !rp.permissionId().equals(churchViewId))
+                .toList();
+        assertTrue(withoutAnyChurchView.size() < baseline.rolePermissions().size(),
+                "precondition: the baseline must grant CHURCH:VIEW to at least one role");
+        CanonicalBaseline pruned = new CanonicalBaseline(baseline.version(), baseline.capturedAt(),
+                baseline.source(), baseline.users(), baseline.roles(), baseline.permissions(),
+                withoutAnyChurchView, baseline.userRoles(), baseline.metadata(),
+                baseline.unmanagedPermissions());
+        CanonicalBaselineLoader prunedLoader = mock(CanonicalBaselineLoader.class);
+        when(prunedLoader.load()).thenReturn(pruned);
+        newSeeder(prunedLoader).seedDatabase().run();
+
+        assertTrue(roleStore.values().stream().noneMatch(r -> r.getPermissions().stream()
+                        .anyMatch(p -> "CHURCH:VIEW".equals(p.getKey()))),
+                "removing every baseline grant of a still-catalogued permission must revoke it everywhere");
+        assertTrue(reportWarnings().stream()
+                        .anyMatch(w -> w.contains("revoked baseline permission CHURCH:VIEW")),
+                "the last-grant revocation must be reported");
     }
 
     @Test
@@ -279,6 +310,15 @@ class SeederIntegrationTest {
                         .noneMatch(r -> r.getPermissions().stream()
                                 .anyMatch(p -> Objects.equals(p.getId(), auditRead.getId()))),
                 "the baseline must grant AUDIT:READ to no role");
+    }
+
+    private List<String> reportWarnings() throws Exception {
+        List<String> warnings = new ArrayList<>();
+        for (tools.jackson.databind.JsonNode warning : new ObjectMapper()
+                .readTree(java.nio.file.Files.readString(lastReportPath)).path("warnings")) {
+            warnings.add(warning.asText());
+        }
+        return warnings;
     }
 
     private Snapshot snapshot() {

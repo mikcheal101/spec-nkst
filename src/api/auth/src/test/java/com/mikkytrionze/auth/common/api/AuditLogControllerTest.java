@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -230,6 +231,30 @@ class AuditLogControllerTest {
 
         mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(reportsReader)))
                 .andExpect(status().isForbidden());
+    }
+
+    /**
+     * The installation-wide audit trail is gated by AUDIT:READ only. SETTINGS:READ and
+     * ROLES:READ used to open it; they must not any more, even though the same principal
+     * carries every alias of those permissions as authorities.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"SETTINGS:READ", "ROLES:READ"})
+    void endpointRejectsNonAuditGovernanceAuthorities(String key) throws Exception {
+        String[] parts = key.split(":");
+        User nonAuditReader = userWithPermission(key, "legacy_" + parts[0].toLowerCase(),
+                parts[0], parts[1]);
+
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(nonAuditReader)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void endpointAcceptsTheAuditReadPermissionOnly() throws Exception {
+        User auditReader = auditReader();
+
+        mockMvc.perform(get("/api/v1/audit-logs").header("Authorization", bearer(auditReader)))
+                .andExpect(status().isOk());
     }
 
     @Test

@@ -36,6 +36,17 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Reconciles the persisted permission/role/user graph against the canonical baseline.
+ *
+ * <p>Seed ownership is explicit, never inferred from the current grant graph: the
+ * baseline owns every grant of a permission it catalogues unless that permission is
+ * listed in {@code unmanagedPermissions} (AUDIT:READ). Consequently a grant of a managed
+ * permission to a baseline role that the baseline does not declare is revoked at startup
+ * even when an administrator made it deliberately; the revocation is written to the
+ * reconciliation report as a warning. Grants of unmanaged permissions are
+ * administrator-owned and survive reconciliation.</p>
+ */
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
@@ -157,16 +168,14 @@ public class Seeder {
                 .map(CanonicalBaseline.PermissionSeed::key)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        // Grants the baseline actually manages: a permission handed to at least one baseline
-        // role. Permissions that are catalogued but granted to nobody (AUDIT:READ) are
-        // deliberately unmanaged, so an administrator's grant survives a restart.
-        Set<String> baselineManagedGrantKeys = rolePermIds.values().stream()
-                .flatMap(Set::stream)
-                .map(permissionsById::get)
-                .filter(Objects::nonNull)
-                .map(Permission::getKey)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        // Ownership is declared by the baseline, never inferred from the grant graph: a
+        // permission the baseline stops granting everywhere must stay managed, otherwise
+        // its last grants would silently survive. Only administrator-owned permissions
+        // (AUDIT:READ) are exempt.
+        Set<String> unmanagedPermissionKeys = baseline.unmanagedPermissions() == null ? Set.of()
+                : baseline.unmanagedPermissions().stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
         Map<Long, Role> byBaselineId = new HashMap<>();
         for (CanonicalBaseline.RoleSeed seed : baseline.roles()) {
             ERole erole = ERole.valueOf(seed.name());
@@ -177,7 +186,7 @@ public class Seeder {
                     .map(permissionsById::get).filter(Objects::nonNull).collect(Collectors.toSet());
             Set<Permission> current = role.getPermissions() == null ? Set.of() : new HashSet<>(role.getPermissions());
             Set<Permission> reconciled = reconcileRolePermissions(
-                    seed, current, desired, baselinePermissionKeys, baselineManagedGrantKeys, report);
+                    seed, current, desired, baselinePermissionKeys, unmanagedPermissionKeys, report);
             boolean changed = isNew
                     || !Objects.equals(role.getDisplayName(), seed.displayName())
                     || role.isSystem() != Boolean.TRUE.equals(seed.isSystem())
@@ -200,18 +209,18 @@ public class Seeder {
     }
 
     /**
-     * Keeps grants the baseline does not manage, keeps still-desired baseline grants, adds
-     * desired baseline grants, and drops baseline-managed grants the baseline removed.
-     * Dropped grants are reported so a deliberate revocation is never silent.
+     * Keeps administrator-owned grants, keeps still-desired baseline grants, adds desired
+     * baseline grants, and drops managed grants the baseline removed. Dropped grants are
+     * reported so a deliberate revocation is never silent.
      */
     private Set<Permission> reconcileRolePermissions(CanonicalBaseline.RoleSeed seed, Set<Permission> current,
             Set<Permission> desired, Set<String> baselinePermissionKeys,
-            Set<String> baselineManagedGrantKeys, SeedReconciliationReport report) {
+            Set<String> unmanagedPermissionKeys, SeedReconciliationReport report) {
         Set<Long> desiredIds = desired.stream()
                 .map(Permission::getId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Permission> reconciled = new HashSet<>(desired);
         for (Permission existing : current) {
-            if (!isBaselineManagedGrant(existing, baselinePermissionKeys, baselineManagedGrantKeys)) {
+            if (!isBaselineManagedGrant(existing, baselinePermissionKeys, unmanagedPermissionKeys)) {
                 reconciled.add(existing);
             } else if (existing.getId() != null && !desiredIds.contains(existing.getId())) {
                 report.addWarning("role:" + seed.name() + ": revoked baseline permission "
@@ -222,13 +231,13 @@ public class Seeder {
     }
 
     private boolean isBaselineManagedGrant(Permission permission, Set<String> baselinePermissionKeys,
-            Set<String> baselineManagedGrantKeys) {
+            Set<String> unmanagedPermissionKeys) {
         String key = permission.getKey();
         if (key == null) return false;
-        if (baselineManagedGrantKeys.contains(key)) return true;
+        if (baselinePermissionKeys.contains(key)) return !unmanagedPermissionKeys.contains(key);
         // A permission the baseline used to catalogue but no longer lists was intentionally
         // removed; its seed-created grants must not survive as if an administrator made them.
-        return !baselinePermissionKeys.contains(key) && "seed-baseline".equals(permission.getCreatedBy());
+        return "seed-baseline".equals(permission.getCreatedBy());
     }
 
     private String permissionLabel(Permission permission) {

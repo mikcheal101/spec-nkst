@@ -909,5 +909,8 @@
       "username": "super-admin"
     }
   ],
+  "unmanagedPermissions": [
+    "AUDIT:READ"
+  ],
   "version": "1.0.0"
 }

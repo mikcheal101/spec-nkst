@@ -125,8 +125,8 @@ data:
   MANAGEMENT_METRICS_TAGS_APPLICATION: "church-platform"
   MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
   # The audit database is a separate MySQL instance. The ledger runtime user is
-  # read/append only; DDL belongs to the migration identity. The password is
-  # never rendered here: it comes from the ExternalSecret.
+  # read/append only; DDL belongs to the migration identity, which is used only
+  # by the pre-deploy migration Job. Liquibase is disabled on the runtime
+  # Deployment (set there), so this ConfigMap carries no Liquibase identity.
   SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" $auditDbHost .Values.auditDb.port .Values.auditDb.database $sslParams | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.auditDb.username | quote }}
-  SPRING_LIQUIBASE_ENABLED: "true"

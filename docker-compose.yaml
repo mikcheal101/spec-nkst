@@ -368,8 +368,6 @@ services:
         condition: service_healthy
       announcement:
         condition: service_healthy
-      audit-ledger-service:
-        condition: service_healthy
     restart: unless-stopped
 
   # ──────────────────────────────────────────────

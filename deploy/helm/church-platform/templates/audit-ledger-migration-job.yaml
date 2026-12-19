@@ -1,0 +1,90 @@
+{{- if .Values.auditDb.migration.enabled }}
+{{- $secretName := printf "%s-audit-db" (include "church-platform.fullname" .) -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger-migration
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger-migration
+  annotations:
+    # Pre-deploy schema migration (owner decision M2, option a): Helm waits for
+    # this Job before installing or upgrading the release, so a failed migration
+    # aborts the rollout and the previous version keeps serving. The runtime
+    # Deployment has Liquibase disabled and never receives the migrator identity.
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-10"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.auditDb.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.auditDb.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        # Distinct from the runtime ledger component: the Service selector and
+        # the ledger NetworkPolicy must not treat this pod as a serving replica,
+        # so it gets its own egress policy (networkpolicy-audit-ledger-migration).
+        app.kubernetes.io/component: audit-ledger-migration
+      {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
+      annotations:
+        sidecar.istio.io/inject: "true"
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      # The default service account is used deliberately: pre-install hooks run
+      # before release-scoped service accounts exist, and this pod needs no API
+      # access.
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # Migration-only mode: no web server, Liquibase applies the schema,
+          # then the process exits 0.
+          args:
+            - --migration.only=true
+          envFrom:
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-config
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-audit-ledger-config
+          env:
+            - name: SPRING_LIQUIBASE_ENABLED
+              value: "true"
+            # Datasource credential so the context can build its DataSource;
+            # Liquibase itself connects with the migration identity below.
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_PASSWORD
+            # Migration identity: present on this Job only, never on the
+            # runtime Deployment.
+            - name: SPRING_LIQUIBASE_USER
+              value: {{ .Values.auditDb.migratorUsername | quote }}
+            - name: SPRING_LIQUIBASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_MIGRATOR_PASSWORD
+          resources:
+            {{- toYaml .Values.workloads.auditLedger.resources | nindent 12 }}
+          securityContext:
+            {{- $containerSecurityContext := mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "readOnlyRootFilesystem" true) }}
+            {{- toYaml $containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

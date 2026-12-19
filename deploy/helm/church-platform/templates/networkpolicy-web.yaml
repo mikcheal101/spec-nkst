@@ -81,13 +81,4 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.workloads.apiService.port }}
-    # The web tier proxies the portal audit read to the ledger.
-    - to:
-        - podSelector:
-            matchLabels:
-              {{- include "church-platform.selectorLabels" . | nindent 14 }}
-              app.kubernetes.io/component: audit-ledger
-      ports:
-        - protocol: TCP
-          port: {{ .Values.workloads.auditLedger.port }}
 {{- end }}

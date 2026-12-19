@@ -315,12 +315,20 @@ auditDb:
   port: 3311
   database: church_audit_ledger_db
   username: audit_app
-  # Migration identity used only by Liquibase at startup; it owns DDL, the
-  # runtime user does not.
+  # Migration identity used only by the pre-deploy migration Job; it owns DDL,
+  # the runtime user does not.
   migratorUsername: audit_migrator
   # External secret-manager paths. Never secret values.
   passwordRef: church/audit/db/password
   migratorPasswordRef: church/audit/db/migrator-password
+  # Pre-deploy schema migration (Helm pre-install/pre-upgrade hook). The runtime
+  # Deployment runs with Liquibase disabled and never receives the migrator
+  # identity; a failed migration aborts the release and the previous version
+  # keeps serving.
+  migration:
+    enabled: true
+    backoffLimit: 1
+    activeDeadlineSeconds: 600
 
 mysql:
   enabled: true

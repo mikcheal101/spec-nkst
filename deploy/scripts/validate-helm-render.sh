@@ -35,6 +35,28 @@ EXPECTED_CHECKS=(
 log()  { printf '[validate-helm] %s\n' "$*"; }
 fail() { printf '[validate-helm] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Extract one rendered document (matched by kind and metadata name regex) into
+# a file. Returns non-zero when the document is absent.
+extract_doc() {
+  local rendered="$1" kind="$2" name_re="$3" out="$4"
+  awk -v kind="${kind}" -v name_re="${name_re}" -v out="${out}" '
+    function flush() {
+      if (cur_kind == kind && cur_name ~ name_re) {
+        printf "%s", buf > out
+        found = 1
+      }
+      buf = ""; cur_kind = ""; cur_name = ""
+    }
+    /^---[[:space:]]*$/ { flush(); next }
+    {
+      buf = buf $0 "\n"
+      if (cur_kind == "" && $0 ~ /^kind: /) cur_kind = substr($0, 7)
+      if (cur_name == "" && $0 ~ /^  name: /) cur_name = substr($0, 9)
+    }
+    END { flush(); exit(found ? 0 : 1) }
+  ' "${rendered}"
+}
+
 command -v helm >/dev/null 2>&1 || fail "helm is required"
 
 [[ -d "${CHART_DIR}" ]] || fail "chart not found at ${CHART_DIR}"
@@ -122,6 +144,46 @@ for env_name in ${ENVIRONMENTS}; do
   if grep -Eiq '^[[:space:]]*(password|secret|token|jwtSecret|internalAuthToken)[[:space:]]*:[[:space:]]*[^[:space:]]' "${rendered}"; then
     fail "${env_name} render contains a secret-shaped literal key"
   fi
+
+  # The web gateway must not forward client-supplied identity headers from a
+  # proxying location: nginx drops server-level proxy_set_header clears as soon
+  # as a location declares its own.
+  log "web nginx trust boundary (${env_name})"
+  "${SCRIPT_DIR}/check-web-nginx-trust-boundary.sh" "${rendered}"
+
+  # The web gateway no longer routes to the audit ledger; a stale upstream name
+  # would make nginx fail to resolve it at startup.
+  if grep -q "audit_ledger_service" "${rendered}"; then
+    fail "${env_name} render still references the removed audit_ledger_service upstream"
+  fi
+
+  # Audit-ledger migration boundary (owner decision M2, option a): schema
+  # migration runs in the pre-deploy hook Job with the migration identity; the
+  # runtime Deployment must neither receive that identity nor run Liquibase.
+  log "audit-ledger migration boundary (${env_name})"
+  ledger_deployment="${WORK_DIR}/${env_name}-audit-ledger-deployment.yaml"
+  ledger_migration="${WORK_DIR}/${env_name}-audit-ledger-migration.yaml"
+  extract_doc "${rendered}" "Deployment" "-audit-ledger$" "${ledger_deployment}" \
+    || fail "${env_name} render is missing the audit-ledger Deployment"
+  extract_doc "${rendered}" "Job" "-audit-ledger-migration$" "${ledger_migration}" \
+    || fail "${env_name} render is missing the audit-ledger migration Job"
+
+  for key in SPRING_LIQUIBASE_USER SPRING_LIQUIBASE_PASSWORD AUDIT_DB_MIGRATOR_PASSWORD; do
+    if grep -q -- "${key}" "${ledger_deployment}"; then
+      fail "${env_name} audit-ledger Deployment still carries ${key}"
+    fi
+  done
+  if ! grep -A1 -- '- name: SPRING_LIQUIBASE_ENABLED' "${ledger_deployment}" | grep -q 'value: "false"'; then
+    fail "${env_name} audit-ledger Deployment must set SPRING_LIQUIBASE_ENABLED to \"false\""
+  fi
+  grep -q 'helm.sh/hook": pre-install,pre-upgrade' "${ledger_migration}" \
+    || fail "${env_name} audit-ledger migration Job must be a pre-install/pre-upgrade hook"
+  grep -q 'helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded' "${ledger_migration}" \
+    || fail "${env_name} audit-ledger migration Job must delete before hook creation and after success"
+  for needle in 'name: SPRING_LIQUIBASE_USER' 'key: AUDIT_DB_MIGRATOR_PASSWORD' '--migration.only=true'; do
+    grep -q -- "${needle}" "${ledger_migration}" \
+      || fail "${env_name} audit-ledger migration Job is missing ${needle}"
+  done
 
   # 3. Production-specific hardening.
   if [[ "${env_name}" == "production" ]]; then

@@ -639,6 +639,12 @@ jobs:
         run: node scripts/check-compose-rate-limits.mjs
       - name: Render every environment
         run: deploy/scripts/validate-helm-render.sh
+      # Constitution IV: every guard must run inside the exact command CI
+      # executes. The validator's audit-ledger assertions (rollout gate, RBAC,
+      # identity preconditions) are only meaningful when their negative proofs
+      # run too, so the harness is part of this gate, not a local-only script.
+      - name: Helm render negative proofs
+        run: deploy/scripts/tests/test-helm-render-negative.sh
       - name: Promotion evidence gate self-test
         run: deploy/scripts/tests/test-promotion-gate.sh
 

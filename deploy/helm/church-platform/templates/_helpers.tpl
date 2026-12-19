@@ -141,6 +141,26 @@ migration Job: endpoint, port, database, and TLS parameters cannot drift.
 {{- end }}
 
 {{/*
+Revision-scoped audit-ledger migration Job name. The ledger rollout gate
+reads this exact Job's status through the Kubernetes API, and the Role that
+authorizes the read is scoped to the same name, so the three references are
+rendered from this one helper and can never drift.
+*/}}
+{{- define "church-platform.auditMigrationJobName" -}}
+{{- $base := include "church-platform.fullname" . | trunc 34 | trimSuffix "-" -}}
+{{- printf "%s-audit-ledger-migration-%d" $base (int .Release.Revision) -}}
+{{- end }}
+
+{{/*
+Identity of the audit-ledger gate in the external audit database. The run
+record is keyed by this value, so two releases sharing one database can never
+satisfy each other's rollout gate.
+*/}}
+{{- define "church-platform.auditGateReleaseKey" -}}
+{{- printf "%s/%s" (include "church-platform.namespace" .) .Release.Name -}}
+{{- end }}
+
+{{/*
 Secret name helpers.
 */}}
 {{- define "church-platform.dbSecretName" -}}

@@ -102,4 +102,16 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicy.kafkaPort }}
+{{- if .Values.auditDb.migration.enabled }}
+    # Kubernetes API: the wait-for-migration init container reads this
+    # release's migration Job status. The API server is not a pod, so it can
+    # only be scoped by CIDR; narrow networkPolicy.apiServer.cidr to the
+    # cluster's API server range whenever it is known.
+    - to:
+        - ipBlock:
+            cidr: {{ required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServer.port }}
+{{- end }}
 {{- end }}

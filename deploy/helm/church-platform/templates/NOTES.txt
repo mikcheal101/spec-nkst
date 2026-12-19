@@ -7,7 +7,8 @@ Public API host: {{ .Values.ingress.apiHost }}
 
 Audit-ledger schema migration:
 {{- if .Values.auditDb.migration.enabled }}
-  Runs in the revision-scoped Job {{ include "church-platform.fullname" . }}-audit-ledger-migration-{{ .Release.Revision }}.
+  Runs in the revision-scoped Job {{ include "church-platform.auditMigrationJobName" . }}; the ledger pods
+  start only after that Job reports Complete=True.
   Before rotating audit DB credentials, update the external secret store and wait for External Secrets
   to sync Secret {{ include "church-platform.fullname" . }}-audit-db, then run helm upgrade.
   The changelog may drop/recreate triggers and rename columns: run ledger upgrades in a maintenance

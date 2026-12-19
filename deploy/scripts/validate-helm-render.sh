@@ -185,6 +185,9 @@ for env_name in ${ENVIRONMENTS}; do
   ledger_config="${WORK_DIR}/${env_name}-audit-ledger-config.yaml"
   ledger_migration="${WORK_DIR}/${env_name}-audit-ledger-migration.yaml"
   ledger_migration_policy="${WORK_DIR}/${env_name}-audit-ledger-migration-policy.yaml"
+  ledger_policy="${WORK_DIR}/${env_name}-audit-ledger-policy.yaml"
+  ledger_role="${WORK_DIR}/${env_name}-audit-ledger-gate-role.yaml"
+  ledger_role_binding="${WORK_DIR}/${env_name}-audit-ledger-gate-rolebinding.yaml"
   extract_doc "${rendered}" "Deployment" "-audit-ledger$" "${ledger_deployment}" \
     || fail "${env_name} render is missing the audit-ledger Deployment"
   extract_doc "${rendered}" "ConfigMap" "-audit-ledger-config$" "${ledger_config}" \
@@ -193,6 +196,12 @@ for env_name in ${ENVIRONMENTS}; do
     || fail "${env_name} render is missing the audit-ledger migration Job"
   extract_doc "${rendered}" "NetworkPolicy" "-audit-ledger-migration$" "${ledger_migration_policy}" \
     || fail "${env_name} render is missing the audit-ledger migration NetworkPolicy"
+  extract_doc "${rendered}" "NetworkPolicy" "-audit-ledger$" "${ledger_policy}" \
+    || fail "${env_name} render is missing the audit-ledger NetworkPolicy"
+  extract_doc "${rendered}" "Role" "-audit-ledger-gate$" "${ledger_role}" \
+    || fail "${env_name} render is missing the audit-ledger gate Role"
+  extract_doc "${rendered}" "RoleBinding" "-audit-ledger-gate$" "${ledger_role_binding}" \
+    || fail "${env_name} render is missing the audit-ledger gate RoleBinding"
 
   for key in SPRING_LIQUIBASE_USER SPRING_LIQUIBASE_PASSWORD AUDIT_DB_MIGRATOR_PASSWORD; do
     if grep -q -- "${key}" "${ledger_deployment}"; then
@@ -209,8 +218,11 @@ for env_name in ${ENVIRONMENTS}; do
   if grep -q 'helm.sh/hook' "${ledger_migration}"; then
     fail "${env_name} audit-ledger migration Job must not be a Helm hook"
   fi
-  grep -q 'ttlSecondsAfterFinished:' "${ledger_migration}" \
-    || fail "${env_name} audit-ledger migration Job must set ttlSecondsAfterFinished"
+  # The completed Job object is the rollout gate record: a TTL would delete it
+  # and leave every later ledger pod restart unable to prove this revision ran.
+  if grep -q 'ttlSecondsAfterFinished:' "${ledger_migration}"; then
+    fail "${env_name} audit-ledger migration Job must not set ttlSecondsAfterFinished (the completed Job is the gate record)"
+  fi
   grep -q 'name: wait-for-migration-dependencies' "${ledger_migration}" \
     || fail "${env_name} audit-ledger migration Job must wait for the audit DB and Secret"
   grep -A3 -- '- name: audit-db-credentials' "${ledger_migration}" | grep -q 'optional: true' \
@@ -233,9 +245,11 @@ for env_name in ${ENVIRONMENTS}; do
   audit_port="$(printf '%s\n' "${config_url}" | sed -E 's#^jdbc:mysql://[^/:]+:([0-9]+)/.*#\1#')"
   [[ "${audit_port}" =~ ^[0-9]+$ ]] || fail "${env_name} cannot derive the audit DB port from ${config_url}"
 
-  # The ledger rollout must be gated on the revision marker the Job publishes
-  # only after Liquibase succeeds. A regular Job alone gates nothing, and
-  # runAlways security-state changesets are invisible to ddl-auto=validate.
+  # The ledger rollout gate is THIS release's migration Job status, read from
+  # the Kubernetes API. A marker row in the external audit database is
+  # rejected by design: a bare revision key can be inherited from a previous
+  # lifecycle, another release sharing the database, or a backup restore, and
+  # a retried pod could re-run Liquibase while a durable marker admits pods.
   log "audit-ledger rollout gate (${env_name})"
   migration_init="$(awk '
     /^      initContainers:$/ { in_init = 1; next }
@@ -243,29 +257,133 @@ for env_name in ${ENVIRONMENTS}; do
     in_init { print }
   ' "${ledger_deployment}")"
   grep -q -- '- name: wait-for-migration$' <<<"${migration_init}" \
-    || fail "${env_name} audit-ledger Deployment must gate on the migration marker (wait-for-migration init container)"
-  grep -q 'schema_migration_gate' <<<"${migration_init}" \
-    || fail "${env_name} audit-ledger rollout gate must read schema_migration_gate"
-  grep -q 'key: AUDIT_DB_PASSWORD' <<<"${migration_init}" \
-    || fail "${env_name} audit-ledger rollout gate must read the marker with the runtime credential"
+    || fail "${env_name} audit-ledger Deployment must gate the rollout (wait-for-migration init container)"
+  if grep -q 'schema_migration_gate' <<<"${migration_init}"; then
+    fail "${env_name} audit-ledger rollout gate must not accept a database marker (stale rows survive reinstalls and restores)"
+  fi
+  grep -q 'apis/batch/v1/namespaces/.*/jobs/' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must read the migration Job from the Kubernetes API"
+  grep -q '"type":"Complete"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must require the Job's Complete condition"
+  grep -q '"status":"True"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must require Complete=True"
+  grep -q '"type":"Failed"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must fail fast on a Failed Job"
+  grep -q 'while :; do' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must poll until the Job completes"
+  if grep -q 'break' <<<"${migration_init}"; then
+    fail "${env_name} audit-ledger rollout gate must not break out of the poll loop"
+  fi
+  grep -q 'sleep "${POLL_SECONDS}"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must poll with a bounded interval"
+  grep -q 'deadline=$(( SECONDS + WAIT_TIMEOUT_SECONDS ))' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must bound the wait"
+  grep -q 'SECONDS >= deadline' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must enforce the deadline"
+  grep -q 'timed out after' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must fail with a diagnostic instead of waiting silently"
+  grep -q 'schema_migration_run' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must verify the migration run record (a restored database must not admit pods)"
+  grep -q 'recorded_at >=' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must require a run record newer than the Job start"
+  grep -qF 's/.*"startTime":"\([^"]*\)".*/\1/p' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must compare the run record with the Job startTime"
 
-  # The marker is published from a regular container, which starts only after
-  # the migrate init container exits 0, and both sides use the release revision.
+  # The API token is projected into the gate init container only: the pod must
+  # not automount one and the runtime container must not see it.
+  grep -q 'automountServiceAccountToken: false' "${ledger_deployment}" \
+    || fail "${env_name} audit-ledger Deployment must not automount the API token"
+  ledger_volumes="$(awk '/^      volumes:$/{f=1} f' "${ledger_deployment}")"
+  grep -q -- '- name: kube-api-access' <<<"${ledger_volumes}" \
+    || fail "${env_name} audit-ledger Deployment must project an API token for the gate"
+  grep -q 'serviceAccountToken:' <<<"${ledger_volumes}" \
+    || fail "${env_name} audit-ledger Deployment must project a short-lived serviceAccountToken"
+  ledger_main="$(awk '/^      containers:$/{f=1;next} /^      volumes:$/{f=0} f' "${ledger_deployment}")"
+  if grep -q 'kube-api-access' <<<"${ledger_main}"; then
+    fail "${env_name} audit-ledger runtime container must not mount the API token"
+  fi
+  # istio-init redirects init-container egress to a proxy that is not running
+  # yet; the API port must be excluded when a sidecar is injected.
+  if grep -q 'sidecar.istio.io/inject: "true"' "${ledger_deployment}"; then
+    grep -q 'traffic.sidecar.istio.io/excludeOutboundPorts: "443"' "${ledger_deployment}" \
+      || fail "${env_name} audit-ledger gate needs the API port excluded from Istio redirection"
+  fi
+
+  # Sequencing: Liquibase is an init container and the run recorder is the main
+  # container, so the recorder (and therefore Job Complete) can only happen
+  # after Liquibase succeeded. The wait requires both Complete and the run
+  # fingerprint, so a durable record alone never admits pods.
   gate_init="$(awk '/^      initContainers:$/{f=1;next} /^      containers:$/{f=0} f' "${ledger_migration}")"
   gate_main="$(awk '/^      containers:$/{f=1;next} /^      volumes:$/{f=0} f' "${ledger_migration}")"
   grep -q -- '- name: migrate$' <<<"${gate_init}" \
-    || fail "${env_name} audit-ledger migration must run Liquibase as an init container"
-  grep -q -- '- name: publish-migration-gate$' <<<"${gate_main}" \
-    || fail "${env_name} audit-ledger migration must publish the gate from a post-migration container"
-  grep -q 'INSERT INTO .*schema_migration_gate' <<<"${gate_main}" \
-    || fail "${env_name} audit-ledger migration must insert the gate revision marker"
-  grep -q 'GRANT SELECT ON .*schema_migration_gate' <<<"${gate_main}" \
-    || fail "${env_name} audit-ledger migration must grant the runtime identity read access to the gate"
+    || fail "${env_name} audit-ledger migration must run Liquibase in an init container before the run recorder"
+  if grep -q -- '- name: migrate$' <<<"${gate_main}"; then
+    fail "${env_name} audit-ledger migration must not run Liquibase as the main container (the run recorder must start after it)"
+  fi
+  grep -q -- '- name: record-migration-run$' <<<"${gate_main}" \
+    || fail "${env_name} audit-ledger migration must record the migration run after Liquibase"
+  grep -q 'schema_migration_run' <<<"${gate_main}" \
+    || fail "${env_name} audit-ledger migration must record the migration run fingerprint"
+  if grep -q 'schema_migration_gate\|publish-migration-gate' "${ledger_migration}"; then
+    fail "${env_name} audit-ledger migration must not publish a database marker"
+  fi
+  grep -q -- '- name: verify-migration-identity' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must verify the migration identity before Liquibase"
+  grep -q 'SHOW GRANTS' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must check the migrator's grants"
+  grep -q 'WITH GRANT OPTION' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must require GRANT OPTION on the migration identity"
+  grep -q 'CREATE ROLE' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must require CREATE ROLE on the migration identity"
 
-  deployment_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_deployment}")"
-  job_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_migration}")"
+  # The wait, the Job, and the Role must name the same Job object.
+  job_name="$(awk '/^  name: /{print $2; exit}' "${ledger_migration}")"
+  wait_job="$(awk '/- name: MIGRATION_JOB_NAME$/{f=1;next} f && /^[[:space:]]+value:/{gsub(/"/,"",$2); print $2; exit}' "${ledger_deployment}")"
+  role_job="$(awk '/^    resourceNames:/{f=1;next} f && /^      - /{gsub(/"/,"",$2); print $2; exit}' "${ledger_role}")"
+  [[ -n "${job_name}" && "${job_name}" == "${wait_job}" && "${wait_job}" == "${role_job}" ]] \
+    || fail "${env_name} audit-ledger gate targets a different Job (Job ${job_name:-none}, wait ${wait_job:-none}, Role ${role_job:-none})"
+
+  # Release identity and revision must agree on both sides: one external
+  # database can serve several releases, and a wait that queried another
+  # release or revision would accept its run record.
+  release_key_deployment="$(awk '/- name: AUDIT_DB_RELEASE_KEY$/{f=1;next} f && /^[[:space:]]+value:/{gsub(/"/,"",$2); print $2; exit}' "${ledger_deployment}")"
+  release_key_job="$(awk '/- name: AUDIT_DB_RELEASE_KEY$/{f=1;next} f && /^[[:space:]]+value:/{gsub(/"/,"",$2); print $2; exit}' "${ledger_migration}")"
+  [[ -n "${release_key_deployment}" && "${release_key_deployment}" == "${release_key_job}" ]] \
+    || fail "${env_name} audit-ledger gate release key drifts (Deployment ${release_key_deployment:-none} != Job ${release_key_job:-none})"
+
+  deployment_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /^[[:space:]]+value:/{gsub(/[^0-9]/,"",$2); print $2; exit}' "${ledger_deployment}")"
+  job_revision="$(awk '/- name: MIGRATION_REVISION$/{f=1;next} f && /^[[:space:]]+value:/{gsub(/[^0-9]/,"",$2); print $2; exit}' "${ledger_migration}")"
   [[ -n "${deployment_revision}" && "${deployment_revision}" == "${job_revision}" ]] \
     || fail "${env_name} audit-ledger gate revision drifts (Deployment ${deployment_revision:-none} != Job ${job_revision:-none})"
+
+  # The gate must outlive the Job's own deadline, otherwise the Job is killed
+  # and the wait is still running with no explanation.
+  wait_timeout="$(awk '/- name: WAIT_TIMEOUT_SECONDS$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_deployment}")"
+  job_deadline="$(awk '/^  activeDeadlineSeconds:/{print $2; exit}' "${ledger_migration}")"
+  [[ -n "${wait_timeout}" && -n "${job_deadline}" && "${wait_timeout}" -gt "${job_deadline}" ]] \
+    || fail "${env_name} audit-ledger gate waitTimeoutSeconds (${wait_timeout:-none}) must exceed the migration Job activeDeadlineSeconds (${job_deadline:-none})"
+
+  # Least privilege: get exactly this release's migration Job.
+  grep -q 'apiGroups: \["batch"\]' "${ledger_role}" \
+    || fail "${env_name} audit-ledger gate Role must target the batch API group"
+  grep -q 'resources: \["jobs"\]' "${ledger_role}" \
+    || fail "${env_name} audit-ledger gate Role must target jobs"
+  grep -q 'verbs: \["get"\]' "${ledger_role}" \
+    || fail "${env_name} audit-ledger gate Role must grant only get"
+  if sed -n '/^rules:/,$p' "${ledger_role}" | grep -qE '(apiGroups|resources|verbs):.*\*'; then
+    fail "${env_name} audit-ledger gate Role must not use wildcards"
+  fi
+  ledger_sa="$(awk '/^      serviceAccountName:/{print $2; exit}' "${ledger_deployment}")"
+  binding_sa="$(awk '/^  - kind: ServiceAccount/{f=1;next} f && /^    name:/{print $2; exit}' "${ledger_role_binding}")"
+  [[ -n "${ledger_sa}" && "${ledger_sa}" == "${binding_sa}" ]] \
+    || fail "${env_name} audit-ledger gate RoleBinding must bind the ledger ServiceAccount (${binding_sa:-none} != ${ledger_sa:-none})"
+
+  # The API token reaches the pod only through the projected volume, so the
+  # runtime NetworkPolicy must allow the API server egress the gate needs.
+  grep -q 'ipBlock:' "${ledger_policy}" \
+    || fail "${env_name} audit-ledger NetworkPolicy must allow the API server egress the gate needs"
+  grep -q 'port: 443' "${ledger_policy}" \
+    || fail "${env_name} audit-ledger NetworkPolicy must allow the API server port"
 
   # The migration NetworkPolicy must select exactly the Job's pods (a selector
   # drift silently leaves the migration under default-deny) and allow only

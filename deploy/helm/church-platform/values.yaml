@@ -315,8 +315,15 @@ auditDb:
   port: 3311
   database: church_audit_ledger_db
   username: audit_app
+  # Host part of the runtime account. The ledger changelog (V2/V5/V7) names
+  # audit_app@'%' literally, so the chart refuses any other user/host: a
+  # different identity would silently skip those guards.
+  userHost: "%"
   # Migration identity used only by the revision-scoped migration Job; it owns
-  # DDL, the runtime user does not.
+  # DDL, the runtime user does not. Required grants (verified by the Job before
+  # Liquibase runs): ALL on the ledger schema WITH GRANT OPTION, plus
+  # CREATE ROLE ON *.* (the changelog creates the audit_app/audit_reader/
+  # audit_writer roles). The runtime account must already exist.
   migratorUsername: audit_migrator
   # External secret-manager paths. Never secret values.
   passwordRef: church/audit/db/password
@@ -329,12 +336,16 @@ auditDb:
   # ConfigMaps/Secrets (External Secrets syncs the audit Secret after install) or
   # wait for an externally provisioned audit database, so fresh installs used to
   # deadlock in CreateContainerConfigError. The Job waits dependencyWaitSeconds
-  # for the audit DB port and for the audit Secret, reads its JDBC URL from the
-  # same helper as the runtime ConfigMap, and publishes a revision marker only
-  # after Liquibase succeeds. The ledger Deployment waits for that marker before
-  # starting, so a failed migration (including runAlways security-state
-  # changesets that ddl-auto=validate cannot see) leaves the previous version
-  # serving.
+  # for the audit DB port and for the audit Secret, then runs Liquibase.
+  #
+  # Rollout gate: the ledger Deployment waits (bounded by waitTimeoutSeconds)
+  # for THIS release's migration Job to report condition Complete=True through
+  # the Kubernetes API. The Job object is release-owned and revision-scoped, so
+  # it cannot be inherited from a previous lifecycle, another release sharing
+  # the audit database, or a database restore, and a Job that fails (including
+  # a retried pod) never satisfies it. No schema_migration_gate row is used for
+  # the ledger: a bare revision key in a persistent external database could be
+  # satisfied by a stale marker before the migration ran.
   #
   # Credential rotation is two-phase: rotate the password in the external secret
   # store and wait for External Secrets to refresh the audit Secret
@@ -350,11 +361,19 @@ auditDb:
     enabled: true
     backoffLimit: 1
     activeDeadlineSeconds: 600
-    # Keep completed/failed Job objects (and their logs) for a day, then GC.
-    ttlSecondsAfterFinished: 86400
+    # No ttlSecondsAfterFinished: the completed Job object IS the rollout gate
+    # record. Deleting it after a day would leave every later ledger pod
+    # restart (eviction, drain, scale-up) unable to prove that this revision
+    # migrated. Helm removes the previous revision's Job on the next upgrade,
+    # and uninstall removes the release's Job with everything else.
     # Bound on waiting for the audit DB port and the External-Secrets-synced
     # audit Secret before failing with an explicit message.
     dependencyWaitSeconds: 300
+    # Bound on the ledger rollout gate. Must stay above activeDeadlineSeconds
+    # (plus scheduling margin): the wait may start before the Job pod is
+    # scheduled, and the Job itself is killed at activeDeadlineSeconds. The
+    # render validator enforces waitTimeoutSeconds > activeDeadlineSeconds.
+    waitTimeoutSeconds: 900
 
 mysql:
   enabled: true
@@ -599,6 +618,16 @@ networkPolicy:
   kafkaPodLabels:
     app.kubernetes.io/name: kafka
   kafkaPort: 9092
+  # Kubernetes API endpoint, needed only by the ledger rollout gate (the
+  # wait-for-migration init container reads this release's migration Job
+  # status). The API server runs outside the pod network, so it cannot be
+  # selected by namespace/pod labels: scope this to the cluster's API server
+  # CIDR whenever it is known (0.0.0.0/0 keeps every cluster working but is
+  # wider than necessary). The port is the `kubernetes` Service port seen by
+  # the pod before DNAT (443 on virtually every distribution).
+  apiServer:
+    cidr: 0.0.0.0/0
+    port: 443
 
 observability:
   metrics:

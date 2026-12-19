@@ -1,4 +1,12 @@
 {{- if .Values.auditDb.migration.enabled }}
+{{- /* The ledger changelog names the runtime account literally (V2/V5/V7):
+       a different identity would silently skip its privilege guards. */ -}}
+{{- if ne .Values.auditDb.username "audit_app" }}
+{{- fail "auditDb.username must be audit_app: the ledger changelog asserts audit_app@'%' in its V2/V5/V7 guards" }}
+{{- end }}
+{{- if ne (toString .Values.auditDb.userHost) "%" }}
+{{- fail "auditDb.userHost must be '%': the ledger changelog asserts audit_app@'%' in its V2/V5/V7 guards" }}
+{{- end }}
 {{- $secretName := printf "%s-audit-db" (include "church-platform.fullname" .) -}}
 {{- $auditDbHost := include "church-platform.auditDbHost" . -}}
 apiVersion: batch/v1
@@ -9,14 +17,18 @@ metadata:
   # cannot see release-scoped ConfigMaps/Secrets (External Secrets syncs the
   # audit Secret after install) and cannot wait for an externally provisioned
   # audit database, so a fresh install used to deadlock in
-  # CreateContainerConfigError until Helm timed out. As a release resource the
-  # Job starts with the release, waits for its dependencies, and publishes a
-  # revision marker only after Liquibase succeeds. The ledger Deployment waits
-  # for that marker, so a failed migration keeps the previous version serving
-  # instead of rolling out pods that cannot detect runAlways security-state
-  # changes. The runtime Deployment has Liquibase disabled and never receives
-  # the migrator identity.
-  name: {{ include "church-platform.fullname" . }}-audit-ledger-migration-{{ .Release.Revision }}
+  # CreateContainerConfigError. As a release resource the Job starts with the
+  # release, waits for its dependencies, and succeeds only when Liquibase and
+  # the run recorder both exit 0. The ledger Deployment reads THIS Job's
+  # Complete condition through the Kubernetes API
+  # (see audit-ledger-deployment.yaml), so no marker row in the external audit
+  # database is trusted as the gate: a bare revision key could be inherited
+  # from a previous lifecycle, another release sharing the database, or a
+  # backup restore, and a retried pod could re-run Liquibase while a durable
+  # marker already admitted pods. The Job object is release-owned and
+  # revision-scoped, so none of those can satisfy the wait. The runtime
+  # Deployment has Liquibase disabled and never receives the migrator identity.
+  name: {{ include "church-platform.auditMigrationJobName" . }}
   namespace: {{ include "church-platform.namespace" . }}
   labels:
     {{- include "church-platform.labels" . | nindent 4 }}
@@ -24,7 +36,6 @@ metadata:
 spec:
   backoffLimit: {{ .Values.auditDb.migration.backoffLimit }}
   activeDeadlineSeconds: {{ .Values.auditDb.migration.activeDeadlineSeconds }}
-  ttlSecondsAfterFinished: {{ .Values.auditDb.migration.ttlSecondsAfterFinished }}
   template:
     metadata:
       labels:
@@ -91,8 +102,91 @@ spec:
             - name: audit-db-credentials
               mountPath: /var/run/secrets/audit-db
               readOnly: true
-        # Liquibase runs as an init container so the gate publisher below
-        # starts only after it exits 0.
+        # Privilege precondition: the ledger changelog delegates privileges to
+        # audit_app@'%' and revokes DDL from the application roles, which needs
+        # the delegation right, and it creates its application roles, which
+        # needs the global role-creation privilege. Fail here with the exact
+        # missing grant instead of failing halfway through a changelog.
+        - name: verify-migration-identity
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              set -eu
+              : "${AUDIT_DB_HOST:?}" "${AUDIT_DB_PORT:?}" "${AUDIT_DB_DATABASE:?}"
+              : "${AUDIT_DB_MIGRATOR_USER:?}" "${AUDIT_DB_USER:?}" "${AUDIT_DB_USER_HOST:?}"
+              mysql_migrator() {
+                mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" -N "$@"
+              }
+              grants="$(mysql_migrator -e 'SHOW GRANTS')" || {
+                echo "cannot read the migration identity's grants from ${AUDIT_DB_HOST}:${AUDIT_DB_PORT}" >&2
+                exit 1
+              }
+              if ! printf '%s\n' "$grants" | grep -q 'WITH GRANT OPTION'; then
+                echo "migration identity ${AUDIT_DB_MIGRATOR_USER} lacks the privilege-delegation right (GRANT OPTION) on ${AUDIT_DB_DATABASE}." >&2
+                echo "The ledger changelog grants privileges to ${AUDIT_DB_USER}@'${AUDIT_DB_USER_HOST}' and revokes DDL from the application roles." >&2
+                echo "Grant the migrator ALL on the ledger schema with the delegation right. Current grants:" >&2
+                printf '%s\n' "$grants" >&2
+                exit 1
+              fi
+              if ! printf '%s\n' "$grants" | grep -qE 'CREATE ROLE ON \*\.\*|ALL PRIVILEGES ON \*\.\*'; then
+                echo "migration identity ${AUDIT_DB_MIGRATOR_USER} lacks the global role-creation privilege." >&2
+                echo "The ledger changelog creates its application roles. Current grants:" >&2
+                printf '%s\n' "$grants" >&2
+                exit 1
+              fi
+              # The runtime credential must authenticate from this pod. A shadow
+              # account with a more specific host would still satisfy this, so the
+              # chart also pins auditDb.username/userHost to the account the
+              # changelog names (render-time guard) and documents the rule.
+              if ! MYSQL_PWD="$AUDIT_DB_PASSWORD" mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_USER" -N -e 'SELECT 1' >/dev/null; then
+                echo "runtime identity ${AUDIT_DB_USER} cannot authenticate to ${AUDIT_DB_HOST}:${AUDIT_DB_PORT}." >&2
+                echo "Check auditDb.username/userHost and the password synced from auditDb.passwordRef." >&2
+                exit 1
+              fi
+              echo "migration identity verified for ${AUDIT_DB_MIGRATOR_USER} -> ${AUDIT_DB_USER}@'${AUDIT_DB_USER_HOST}'"
+          env:
+            - name: AUDIT_DB_HOST
+              value: {{ $auditDbHost | quote }}
+            - name: AUDIT_DB_PORT
+              value: {{ .Values.auditDb.port | quote }}
+            - name: AUDIT_DB_DATABASE
+              value: {{ .Values.auditDb.database | quote }}
+            - name: AUDIT_DB_USER
+              value: {{ .Values.auditDb.username | quote }}
+            - name: AUDIT_DB_USER_HOST
+              value: {{ .Values.auditDb.userHost | quote }}
+            - name: AUDIT_DB_MIGRATOR_USER
+              value: {{ .Values.auditDb.migratorUsername | quote }}
+            - name: AUDIT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_PASSWORD
+            # Credentials travel in the environment, never in process arguments.
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_MIGRATOR_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+        # Liquibase runs as an init container so the recorder below starts only
+        # after it exits 0.
         - name: migrate
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
@@ -144,27 +238,51 @@ spec:
             - name: tmp
               mountPath: /tmp
       containers:
-        # Publishes the revision marker the ledger Deployment waits for. It is
-        # a regular container, so it starts only after the Liquibase init
-        # container exits 0: a failed migration (including the runAlways
-        # security-state changesets that ddl-auto=validate cannot detect)
-        # never publishes the gate. The migrator identity is used here only to
-        # create the gate table and grant the runtime identity read access; it
-        # remains confined to this Job.
-        - name: publish-migration-gate
+        # Records that this Job actually ran the migration against this
+        # database, after Liquibase exited 0. The ledger wait requires this
+        # record to be at least as new as the Job's start time, so restoring an
+        # older audit-database backup (or a marker inherited from a previous
+        # lifecycle) cannot admit pods even if the Job object says Complete.
+        # The Job's Complete condition still requires this container to
+        # succeed, so a durable record alone never admits anything.
+        - name: record-migration-run
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
           command:
             - sh
             - -ec
             - |
-              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
-                -e "CREATE TABLE IF NOT EXISTS \`$AUDIT_DB_DATABASE\`.schema_migration_gate (revision BIGINT NOT NULL PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);"
-              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
-                -e "GRANT SELECT ON \`$AUDIT_DB_DATABASE\`.schema_migration_gate TO '$AUDIT_DB_USER'@'%';"
-              mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" \
-                -e "INSERT INTO \`$AUDIT_DB_DATABASE\`.schema_migration_gate (revision) VALUES ($MIGRATION_REVISION) ON DUPLICATE KEY UPDATE applied_at=CURRENT_TIMESTAMP;"
-              echo "migration gate published for revision ${MIGRATION_REVISION}"
+              set -eu
+              : "${AUDIT_DB_HOST:?}" "${AUDIT_DB_PORT:?}" "${AUDIT_DB_DATABASE:?}"
+              : "${AUDIT_DB_MIGRATOR_USER:?}" "${AUDIT_DB_USER:?}" "${AUDIT_DB_USER_HOST:?}"
+              : "${AUDIT_DB_RELEASE_KEY:?}" "${MIGRATION_REVISION:?}" "${MIGRATION_JOB_NAME:?}"
+              mysql_migrator() {
+                mysql -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_MIGRATOR_USER" "$@"
+              }
+              mysql_migrator -e "CREATE TABLE IF NOT EXISTS \`$AUDIT_DB_DATABASE\`.schema_migration_run (
+                release_key VARCHAR(191) NOT NULL,
+                revision BIGINT NOT NULL,
+                job_name VARCHAR(191) NOT NULL,
+                recorded_at DATETIME(6) NOT NULL,
+                PRIMARY KEY (release_key, revision)
+              );"
+              mysql_migrator -e "GRANT SELECT ON \`$AUDIT_DB_DATABASE\`.schema_migration_run TO '$AUDIT_DB_USER'@'$AUDIT_DB_USER_HOST';"
+              mysql_migrator -e "INSERT INTO \`$AUDIT_DB_DATABASE\`.schema_migration_run (release_key, revision, job_name, recorded_at)
+                VALUES ('$AUDIT_DB_RELEASE_KEY', $MIGRATION_REVISION, '$MIGRATION_JOB_NAME', UTC_TIMESTAMP(6))
+                ON DUPLICATE KEY UPDATE job_name=VALUES(job_name), recorded_at=VALUES(recorded_at);"
+              # Prove the runtime identity can read the record back: a grant to
+              # a host that the runtime never matches would otherwise fail much
+              # later, inside the ledger rollout gate.
+              read_back="$(MYSQL_PWD="$AUDIT_DB_PASSWORD" mysql --connect-timeout=10 -h "$AUDIT_DB_HOST" -P "$AUDIT_DB_PORT" -u "$AUDIT_DB_USER" -N \
+                -e "SELECT COUNT(*) FROM \`$AUDIT_DB_DATABASE\`.schema_migration_run WHERE release_key='$AUDIT_DB_RELEASE_KEY' AND revision=$MIGRATION_REVISION")" || {
+                echo "runtime identity cannot read schema_migration_run; check its host and the SELECT grant" >&2
+                exit 1
+              }
+              if [ "$read_back" != "1" ]; then
+                echo "runtime identity read $read_back run rows, expected exactly 1" >&2
+                exit 1
+              fi
+              echo "migration run recorded for ${AUDIT_DB_RELEASE_KEY} revision ${MIGRATION_REVISION}"
           env:
             - name: AUDIT_DB_HOST
               value: {{ $auditDbHost | quote }}
@@ -172,15 +290,23 @@ spec:
               value: {{ .Values.auditDb.port | quote }}
             - name: AUDIT_DB_DATABASE
               value: {{ .Values.auditDb.database | quote }}
-            # Runtime identity: the migrator owns the gate table, the ledger
-            # identity only reads it.
             - name: AUDIT_DB_USER
               value: {{ .Values.auditDb.username | quote }}
+            - name: AUDIT_DB_USER_HOST
+              value: {{ .Values.auditDb.userHost | quote }}
             - name: AUDIT_DB_MIGRATOR_USER
               value: {{ .Values.auditDb.migratorUsername | quote }}
+            - name: AUDIT_DB_RELEASE_KEY
+              value: {{ include "church-platform.auditGateReleaseKey" . | quote }}
             - name: MIGRATION_REVISION
               value: {{ .Release.Revision | quote }}
-            # Credentials travel in the environment, never in process arguments.
+            - name: MIGRATION_JOB_NAME
+              value: {{ include "church-platform.auditMigrationJobName" . | quote }}
+            - name: AUDIT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: AUDIT_DB_PASSWORD
             - name: MYSQL_PWD
               valueFrom:
                 secretKeyRef:
@@ -194,7 +320,6 @@ spec:
               cpu: 100m
               memory: 128Mi
           securityContext:
-            # mysql:8.0 defaults to uid 0; the pod requires non-root.
             runAsUser: 999
             runAsGroup: 999
             allowPrivilegeEscalation: false

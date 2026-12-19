@@ -44,6 +44,9 @@ class V7EffectivePrivilegeTest {
       stmt.execute("GRANT ALTER ON `" + DATABASE + "`.* TO 'v7_privileged_role'");
       stmt.execute("GRANT 'v7_privileged_role' TO 'audit_app'@'%'");
       stmt.execute("GRANT UPDATE ON *.* TO 'audit_app'@'%'");
+      // A legacy GRANT ALL ON *.* shape: global SELECT/INSERT are extra
+      // read/write on every schema (including mysql.*), never required.
+      stmt.execute("GRANT SELECT, INSERT ON *.* TO 'audit_app'@'%'");
       stmt.execute("GRANT CREATE ROUTINE, EVENT, EXECUTE, LOCK TABLES ON `" + DATABASE + "`.* TO 'audit_app'@'%'");
       stmt.execute("GRANT UPDATE ON audit_event TO 'audit_app'@'%'");
     }
@@ -51,18 +54,20 @@ class V7EffectivePrivilegeTest {
   }
 
   @Test
-  void noDeniedSchemaPrivilegeRemainsForRuntimeOrRole() throws Exception {
+  void noSchemaPrivilegeRemainsForRuntimeOrRole() throws Exception {
     assertEquals(0, count("SELECT COUNT(*) FROM information_schema.SCHEMA_PRIVILEGES"
         + " WHERE TABLE_SCHEMA = DATABASE()"
         + " AND GRANTEE IN (" + RUNTIME + ", " + ROLE + ")"
-        + " AND PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT')"));
+        + " AND PRIVILEGE_TYPE <> 'USAGE'"),
+        "schema-wide SELECT/INSERT are as unnecessary as schema DDL");
   }
 
   @Test
   void noGlobalPrivilegeRemainsForRuntime() throws Exception {
     assertEquals(0, count("SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES"
         + " WHERE GRANTEE = " + RUNTIME
-        + " AND PRIVILEGE_TYPE NOT IN ('USAGE', 'SELECT', 'INSERT')"));
+        + " AND PRIVILEGE_TYPE <> 'USAGE'"),
+        "every global privilege, including SELECT/INSERT and dynamic ones, is removed");
   }
 
   @Test

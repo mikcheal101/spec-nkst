@@ -16,9 +16,11 @@
 #    schema shape: the DDL revokes, the canonical denial triggers, and the
 #    least-privilege revokes must apply to every database on every migration,
 #    however far the legacy migrator got and whatever was re-granted since.
-#    Re-running them is safe: 005 uses REVOKE IF EXISTS (MySQL 8.0.30+), 006
-#    recreates a trigger only when it is missing or differs, and 007 removes
-#    grants through blind grant-then-revoke pairs. MySQL has no
+#    Re-running them is safe: 005 and 007 use REVOKE IF EXISTS with IGNORE
+#    UNKNOWN USER (MySQL 8.0.30+, enforced by a dbms precondition on both
+#    changesets), 006 recreates a trigger only when it is missing or its
+#    stored body differs from the canonical one, and 007 removes grants
+#    through blind grant-then-revoke pairs. MySQL has no
 #    CREATE OR REPLACE TRIGGER, so a genuine recreation still opens a short
 #    DROP/CREATE window inside one changeset: run migrations in a maintenance
 #    window when trigger drift is possible. A canonical trigger is untouched.
@@ -136,6 +138,7 @@ databaseChangeLog:
       id: 004a-prior-hash-unique-drop-wrong-shape
       author: audit-ledger
       context: v4
+      runAlways: true
       preConditions:
         - onFail: MARK_RAN
         - sqlCheck:
@@ -183,6 +186,12 @@ databaseChangeLog:
       author: audit-ledger
       context: v5
       runAlways: true
+      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+.
+      preConditions:
+        - onFail: HALT
+        - dbms:
+            type: mysql
+            version: 8.0.30+
       changes:
         - sqlFile:
             path: sql/v5-revoke-ddl-if-exists.sql
@@ -201,6 +210,9 @@ databaseChangeLog:
         - onFail: MARK_RAN
         - sqlCheck:
             expectedResult: 1
+            # Canonical means the exact stored body (whitespace-normalized),
+            # not marker substrings: a drifted trigger with the markers in a
+            # comment or branch must still be recreated.
             sql: >-
               SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END
               FROM information_schema.TRIGGERS
@@ -209,8 +221,8 @@ databaseChangeLog:
                 AND EVENT_MANIPULATION = 'UPDATE'
                 AND EVENT_OBJECT_TABLE = 'audit_event'
                 AND ACTION_TIMING = 'BEFORE'
-                AND ACTION_STATEMENT LIKE '%AUDIT_LEDGER_DENY_UPDATE%'
-                AND ACTION_STATEMENT LIKE '%MYSQL_ERRNO = 1644%'
+                AND TRIM(REGEXP_REPLACE(ACTION_STATEMENT, '[[:space:]]+', ' ')) =
+                  'BEGIN SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ''AUDIT_LEDGER_DENY_UPDATE: Audit Event is immutable; update rejected'', MYSQL_ERRNO = 1644; END'
       changes:
         - sqlFile:
             path: sql/v6-trigger-no-update-drop.sql
@@ -229,6 +241,7 @@ databaseChangeLog:
         - onFail: MARK_RAN
         - sqlCheck:
             expectedResult: 1
+            # Exact stored body, same rule as the no-update trigger.
             sql: >-
               SELECT CASE WHEN COUNT(*) = 1 THEN 0 ELSE 1 END
               FROM information_schema.TRIGGERS
@@ -237,8 +250,8 @@ databaseChangeLog:
                 AND EVENT_MANIPULATION = 'DELETE'
                 AND EVENT_OBJECT_TABLE = 'audit_event'
                 AND ACTION_TIMING = 'BEFORE'
-                AND ACTION_STATEMENT LIKE '%AUDIT_LEDGER_DENY_DELETE%'
-                AND ACTION_STATEMENT LIKE '%MYSQL_ERRNO = 1645%'
+                AND TRIM(REGEXP_REPLACE(ACTION_STATEMENT, '[[:space:]]+', ' ')) =
+                  'BEGIN SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ''AUDIT_LEDGER_DENY_DELETE: Audit Event is immutable; delete rejected'', MYSQL_ERRNO = 1645; END'
       changes:
         - sqlFile:
             path: sql/v6-trigger-no-delete-drop.sql
@@ -253,6 +266,12 @@ databaseChangeLog:
       author: audit-ledger
       context: v7
       runAlways: true
+      # REVOKE IF EXISTS and IGNORE UNKNOWN USER need MySQL 8.0.30+.
+      preConditions:
+        - onFail: HALT
+        - dbms:
+            type: mysql
+            version: 8.0.30+
       changes:
         - sqlFile:
             path: sql/v7-runtime-table-revokes.sql

@@ -8,11 +8,27 @@
 -- a schema-level REVOKE by the grant option holder removes the privilege even
 -- when another account (for example root) originally granted it.
 --
--- Levels covered: schema, each ledger table, each column, and global/role
--- grants when that metadata is readable by the current identity. A revoke
--- that does not settle stops the migration with SQLSTATE 45000 instead of
--- passing silently. Fixed grantees: USER 'audit_app'@'%' and the pure roles
--- 'audit_writer'@'%' / 'audit_reader'@'%' (V2 rule).
+-- Levels covered: schema, each ledger table, each column, and global grants
+-- when that metadata is readable by the current identity. Schema scope is
+-- denied every privilege, including SELECT and INSERT: those belong to the
+-- audit tables only, never to the whole schema. The global pass revokes every
+-- visible global privilege by name (static and dynamic, SELECT/INSERT
+-- included) plus the global GRANT OPTION, because the runtime needs nothing
+-- global; nothing is re-granted globally. It never uses REVOKE ALL ON *.*,
+-- which also drops the table-level grants the runtime must keep.
+-- A revoke that does not settle stops the migration with SQLSTATE 45000
+-- instead of passing silently. Fixed grantees: USER 'audit_app'@'%' and the
+-- pure roles 'audit_writer'@'%' / 'audit_reader'@'%' (V2 rule).
+--
+-- Interruption window: the blind pair is grant-then-revoke, so a crash
+-- between the two statements can leave the granted privilege in place until
+-- the next V7 run (007 is runAlways). The settle check detects that state on
+-- the next run; the pair itself cannot be made atomic.
+--
+-- If the global post-check still reports a privilege, remove it manually
+-- (SHOW GRANTS FOR the grantee) and rerun the migration. Dynamic privileges
+-- such as SYSTEM_USER are enumerated from USER_PRIVILEGES and revoked by
+-- name when the migration identity is allowed to revoke them.
 --
 -- SQL SECURITY INVOKER keeps the procedure at the caller's privilege, so it
 -- can never be used as a definer-privilege gadget.
@@ -39,6 +55,7 @@ main: BEGIN
     DECLARE v_cdone INT DEFAULT 0;
     DECLARE v_added INT DEFAULT 0;
     DECLARE v_remaining INT DEFAULT 0;
+    DECLARE v_priv_count INT DEFAULT 0;
     DECLARE cur_grantees CURSOR FOR
         SELECT grantee FROM v7_reachable ORDER BY grantee;
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_gdone = 1;
@@ -103,7 +120,7 @@ main: BEGIN
         WHILE v_li < 4 DO
             IF v_li = 0 THEN
                 SET v_object = CONCAT('`', v_esc, '`.*');
-                SET v_max = 16;
+                SET v_max = 18;
             ELSEIF v_li = 1 THEN
                 SET v_object = CONCAT('`', v_esc, '`.`audit_event`');
                 SET v_max = 10;
@@ -112,7 +129,7 @@ main: BEGIN
                 SET v_max = 10;
             ELSE
                 SET v_object = CONCAT('`', v_esc_like, '`.*');
-                SET v_max = 16;
+                SET v_max = 18;
                 IF v_esc_like = v_esc THEN
                     SET v_max = 0;
                 END IF;
@@ -120,17 +137,19 @@ main: BEGIN
             SET v_pi = 0;
             WHILE v_pi < v_max DO
                 IF v_li IN (0, 3) THEN
-                    -- Complete deny list: every schema privilege except
-                    -- SELECT and INSERT (the append-and-read ledger set).
+                    -- Complete deny list at schema scope: every privilege,
+                    -- including SELECT and INSERT (the audit tables keep
+                    -- their own table-level read/append grants).
                     SET v_priv = CASE v_pi
                         WHEN 0 THEN 'ALTER' WHEN 1 THEN 'ALTER ROUTINE'
                         WHEN 2 THEN 'CREATE' WHEN 3 THEN 'CREATE ROUTINE'
                         WHEN 4 THEN 'CREATE TEMPORARY TABLES' WHEN 5 THEN 'CREATE VIEW'
                         WHEN 6 THEN 'DELETE' WHEN 7 THEN 'DROP'
                         WHEN 8 THEN 'EVENT' WHEN 9 THEN 'EXECUTE'
-                        WHEN 10 THEN 'INDEX' WHEN 11 THEN 'LOCK TABLES'
-                        WHEN 12 THEN 'REFERENCES' WHEN 13 THEN 'SHOW VIEW'
-                        WHEN 14 THEN 'TRIGGER' ELSE 'UPDATE' END;
+                        WHEN 10 THEN 'INDEX' WHEN 11 THEN 'INSERT'
+                        WHEN 12 THEN 'LOCK TABLES' WHEN 13 THEN 'REFERENCES'
+                        WHEN 14 THEN 'SELECT' WHEN 15 THEN 'SHOW VIEW'
+                        WHEN 16 THEN 'TRIGGER' ELSE 'UPDATE' END;
                 ELSE
                     SET v_priv = CASE v_pi
                         WHEN 0 THEN 'ALTER' WHEN 1 THEN 'CREATE'
@@ -264,13 +283,31 @@ main: BEGIN
 
     -- Global scope. USER_PRIVILEGES hides other accounts from a
     -- schema-scoped migrator, so this block only acts on what is visible:
-    -- when a denied global privilege is visible it is revoked, and a revoke
-    -- that fails stops the migration instead of leaving the grant in place.
+    -- every visible global privilege is revoked by name, plus the global
+    -- GRANT OPTION. The name list comes from USER_PRIVILEGES itself, so
+    -- dynamic privileges (for example SYSTEM_USER) are covered. A named
+    -- REVOKE keeps the table-level SELECT/INSERT grants; REVOKE ALL ON *.*
+    -- would drop them too. A revoke that fails stops the migration instead
+    -- of leaving the grant in place.
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.USER_PRIVILEGES u
-    WHERE u.GRANTEE IN (SELECT grantee FROM v7_reachable)
-      AND u.PRIVILEGE_TYPE NOT IN ('USAGE', 'SELECT', 'INSERT');
+    WHERE (u.GRANTEE IN (SELECT grantee FROM v7_reachable)
+           OR SUBSTRING_INDEX(u.GRANTEE, '@', 1) IN
+              ('''audit_app''', '''audit_writer''', '''audit_reader'''))
+      AND u.PRIVILEGE_TYPE <> 'USAGE';
     IF v_remaining > 0 THEN
+        DROP TEMPORARY TABLE IF EXISTS v7_global_privs;
+        CREATE TEMPORARY TABLE v7_global_privs (
+            privilege_type VARCHAR(64) NOT NULL PRIMARY KEY
+        );
+        INSERT INTO v7_global_privs (privilege_type)
+            SELECT DISTINCT u.PRIVILEGE_TYPE
+            FROM information_schema.USER_PRIVILEGES u
+            WHERE (u.GRANTEE IN (SELECT grantee FROM v7_reachable)
+                   OR SUBSTRING_INDEX(u.GRANTEE, '@', 1) IN
+                      ('''audit_app''', '''audit_writer''', '''audit_reader'''))
+              AND u.PRIVILEGE_TYPE <> 'USAGE';
+        SELECT COUNT(*) INTO v_priv_count FROM v7_global_privs;
         SET v_gdone = 0;
         OPEN cur_grantees;
         global_loop: LOOP
@@ -279,22 +316,9 @@ main: BEGIN
                 LEAVE global_loop;
             END IF;
             SET v_pi = 0;
-            WHILE v_pi < 27 DO
-                SET v_priv = CASE v_pi
-                    WHEN 0 THEN 'ALTER' WHEN 1 THEN 'ALTER ROUTINE'
-                    WHEN 2 THEN 'CREATE' WHEN 3 THEN 'CREATE ROUTINE'
-                    WHEN 4 THEN 'CREATE TABLESPACE' WHEN 5 THEN 'CREATE TEMPORARY TABLES'
-                    WHEN 6 THEN 'CREATE USER' WHEN 7 THEN 'CREATE VIEW'
-                    WHEN 8 THEN 'DELETE' WHEN 9 THEN 'DROP'
-                    WHEN 10 THEN 'EVENT' WHEN 11 THEN 'EXECUTE'
-                    WHEN 12 THEN 'FILE' WHEN 13 THEN 'INDEX'
-                    WHEN 14 THEN 'LOCK TABLES' WHEN 15 THEN 'PROCESS'
-                    WHEN 16 THEN 'REFERENCES' WHEN 17 THEN 'RELOAD'
-                    WHEN 18 THEN 'REPLICATION CLIENT' WHEN 19 THEN 'REPLICATION SLAVE'
-                    WHEN 20 THEN 'SHOW DATABASES' WHEN 21 THEN 'SHOW VIEW'
-                    WHEN 22 THEN 'SHUTDOWN' WHEN 23 THEN 'SUPER'
-                    WHEN 24 THEN 'TRIGGER' WHEN 25 THEN 'UPDATE'
-                    ELSE 'CREATE ROLE' END;
+            WHILE v_pi < v_priv_count DO
+                SELECT privilege_type INTO v_priv
+                FROM v7_global_privs ORDER BY privilege_type LIMIT v_pi, 1;
                 BEGIN
                     DECLARE EXIT HANDLER FOR SQLEXCEPTION
                     BEGIN
@@ -305,7 +329,13 @@ main: BEGIN
                                     MYSQL_ERRNO = 1644;
                         END IF;
                     END;
-                    SET @v7_sql = CONCAT('REVOKE ', v_priv, ' ON *.* FROM ', v_grantee);
+                    SET @v7_sql = CONCAT('REVOKE ', v_priv, ' ON *.* FROM ',
+                        v_grantee, ' IGNORE UNKNOWN USER');
+                    PREPARE v7_stmt FROM @v7_sql;
+                    EXECUTE v7_stmt;
+                    DEALLOCATE PREPARE v7_stmt;
+                    SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON *.* FROM ',
+                        v_grantee, ' IGNORE UNKNOWN USER');
                     PREPARE v7_stmt FROM @v7_sql;
                     EXECUTE v7_stmt;
                     DEALLOCATE PREPARE v7_stmt;
@@ -315,10 +345,13 @@ main: BEGIN
         END LOOP;
         CLOSE cur_grantees;
         SET v_gdone = 0;
+        DROP TEMPORARY TABLE IF EXISTS v7_global_privs;
         SELECT COUNT(*) INTO v_remaining
         FROM information_schema.USER_PRIVILEGES u
-        WHERE u.GRANTEE IN (SELECT grantee FROM v7_reachable)
-          AND u.PRIVILEGE_TYPE NOT IN ('USAGE', 'SELECT', 'INSERT');
+        WHERE (u.GRANTEE IN (SELECT grantee FROM v7_reachable)
+               OR SUBSTRING_INDEX(u.GRANTEE, '@', 1) IN
+                  ('''audit_app''', '''audit_writer''', '''audit_reader'''))
+          AND u.PRIVILEGE_TYPE <> 'USAGE';
         IF v_remaining > 0 THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: global privilege remains',
@@ -332,7 +365,7 @@ main: BEGIN
     SELECT COUNT(*) INTO v_remaining
     FROM information_schema.SCHEMA_PRIVILEGES
     WHERE TABLE_SCHEMA = v_db
-      AND PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT')
+      AND PRIVILEGE_TYPE <> 'USAGE'
       AND (GRANTEE IN (SELECT grantee FROM v7_reachable)
            OR SUBSTRING_INDEX(GRANTEE, '@', 1) IN
               ('''audit_app''', '''audit_writer''', '''audit_reader'''));

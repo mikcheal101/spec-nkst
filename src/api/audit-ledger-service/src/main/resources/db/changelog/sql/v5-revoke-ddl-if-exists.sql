@@ -1,7 +1,8 @@
 -- V5 (re-runnable form): Revoke DDL on the ledger tables from application roles (H7).
--- MySQL 8.0.30+ supports REVOKE IF EXISTS, so no temporary GRANT is needed:
--- a missing grant raises a warning, never an error, and the roles never hold
--- DDL even for the duration of one statement.
+-- MySQL 8.0.30+ supports REVOKE IF EXISTS and IGNORE UNKNOWN USER, so no
+-- temporary GRANT is needed: a missing grant or a dropped role raises a
+-- warning, never an error, and the roles never hold DDL even for the duration
+-- of one statement.
 -- Migration-user privilege note: the migration role must hold CREATE ROLE
 -- and GRANT OPTION (WITH GRANT OPTION on the ledger schema) to create the
 -- V2 application roles and to manage grants, triggers, and constraints.
@@ -15,10 +16,10 @@
 -- bare, because roles cannot carry a host part and the migration identity
 -- cannot create login users.
 
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_app'@'%';
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_writer';
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_reader';
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_app'@'%' IGNORE UNKNOWN USER;
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_writer' IGNORE UNKNOWN USER;
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON audit_event FROM 'audit_reader' IGNORE UNKNOWN USER;
 
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_app'@'%';
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_writer';
-REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_reader';
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_app'@'%' IGNORE UNKNOWN USER;
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_writer' IGNORE UNKNOWN USER;
+REVOKE IF EXISTS ALTER, DROP, TRIGGER ON fallback_buffer FROM 'audit_reader' IGNORE UNKNOWN USER;

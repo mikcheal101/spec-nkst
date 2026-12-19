@@ -71,6 +71,52 @@ class MigrationSqlSafetyTest {
     }
   }
 
+  @Test
+  void schemaScopeAlsoDeniesSelectAndInsert() throws Exception {
+    String sql = resource(V7_PROCEDURE);
+    // Comments may name the rejected statement; only executable SQL matters.
+    String code = sql.replaceAll("(?m)^\\s*--.*$", "");
+
+    assertTrue(code.contains("WHEN 11 THEN 'INSERT'"), "schema scope must deny INSERT");
+    assertTrue(code.contains("WHEN 14 THEN 'SELECT'"), "schema scope must deny SELECT");
+    assertTrue(code.contains("v7_global_privs"),
+        "global scope must enumerate the visible privileges by name");
+    assertTrue(!code.contains("REVOKE ALL ON *.*"),
+        "REVOKE ALL ON *.* would also drop the table-level grants");
+    assertTrue(!code.contains("NOT IN ('USAGE', 'SELECT', 'INSERT')"),
+        "no post-check may exempt global SELECT/INSERT");
+  }
+
+  @Test
+  void revokeIfExistsChangesetsDeclareTheMysqlFloor() throws Exception {
+    String changelog = resource(CHANGELOG);
+    for (String id : List.of("005-revoke-ddl-from-app-roles",
+        "007-runtime-least-privilege")) {
+      String block = changeset(changelog, id);
+      assertTrue(block.contains("dbms:"), id + " needs a dbms precondition");
+      assertTrue(block.contains("8.0.30+"), id + " needs the MySQL 8.0.30 floor");
+    }
+  }
+
+  @Test
+  void triggerCanonicalCheckComparesTheWholeBody() throws Exception {
+    String changelog = resource(CHANGELOG);
+    for (String id : List.of("006-immutability-triggers-no-update",
+        "006-immutability-triggers-no-delete")) {
+      String block = changeset(changelog, id);
+      assertTrue(block.contains("REGEXP_REPLACE(ACTION_STATEMENT"),
+          id + " must normalize the stored body");
+      assertTrue(!block.contains("ACTION_STATEMENT LIKE"),
+          id + " must not trust marker substrings");
+    }
+  }
+
+  @Test
+  void wrongShapeIndexDropAlwaysRuns() throws Exception {
+    assertTrue(changeset(resource(CHANGELOG), "004a-prior-hash-unique-drop-wrong-shape")
+        .contains("runAlways: true"));
+  }
+
   static String changeset(String changelog, String id) {
     int start = changelog.indexOf("id: " + id);
     assertTrue(start >= 0, "missing changeset " + id);

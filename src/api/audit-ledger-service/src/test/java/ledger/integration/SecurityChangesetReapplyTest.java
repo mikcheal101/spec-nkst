@@ -54,6 +54,35 @@ class SecurityChangesetReapplyTest {
         + " AND ACTION_STATEMENT LIKE '%MYSQL_ERRNO = 1644%'"));
   }
 
+  @Test
+  void driftedTriggerThatKeepsBothMarkersIsRestoredOnNextMigration() throws Exception {
+    migrateOnce();
+    execute("DROP TRIGGER IF EXISTS trg_audit_event_no_update");
+    execute("CREATE TRIGGER trg_audit_event_no_update BEFORE UPDATE ON audit_event"
+        + " FOR EACH ROW BEGIN\n"
+        + " -- AUDIT_LEDGER_DENY_UPDATE marker in a comment, MYSQL_ERRNO = 1644\n"
+        + " SET @v7_drifted = 1;\n"
+        + " END");
+    migrateAgain();
+
+    assertEquals(1, count("SELECT COUNT(*) FROM information_schema.TRIGGERS"
+        + " WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = 'trg_audit_event_no_update'"
+        + " AND ACTION_STATEMENT LIKE '%SIGNAL SQLSTATE%'"
+        + " AND ACTION_STATEMENT LIKE '%AUDIT_LEDGER_DENY_UPDATE%'"
+        + " AND ACTION_STATEMENT NOT LIKE '%v7_drifted%'"));
+  }
+
+  @Test
+  void reapplyToleratesRolesDroppedAfterTheFirstMigration() throws Exception {
+    migrateOnce();
+    execute("DROP ROLE IF EXISTS 'audit_writer', 'audit_reader'");
+    try {
+      migrateAgain();
+    } finally {
+      execute("CREATE ROLE IF NOT EXISTS 'audit_writer', 'audit_reader'");
+    }
+  }
+
   static void migrateOnce() {
     if (!migrated) {
       LedgerSchema.migrate(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());

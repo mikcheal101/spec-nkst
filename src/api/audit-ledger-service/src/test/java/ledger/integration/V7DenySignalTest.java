@@ -15,9 +15,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 // A level that is visible but cannot be revoked must stop the migration.
-// This migrator can read mysql.* (so the global UPDATE on audit_app is
-// visible) but holds no global GRANT OPTION, so the revoke fails and V7 must
-// SIGNAL instead of passing. This is the loud-failure branch of V7.
+// This migrator can read mysql.* (so the global SELECT/INSERT on audit_app
+// are visible) but holds no global grant option and no CREATE USER, so the
+// global revoke fails and V7 must SIGNAL instead of passing. SELECT/INSERT
+// are not exempt at global scope: they belong to the audit tables only.
+// This is the loud-failure branch of V7.
 @Testcontainers
 class V7DenySignalTest {
 
@@ -42,7 +44,9 @@ class V7DenySignalTest {
       stmt.execute("GRANT CREATE ROLE ON *.* TO '" + MIGRATOR + "'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
       // Visible metadata, no global grant option: the global revoke must fail.
       stmt.execute("GRANT SELECT ON mysql.* TO '" + MIGRATOR + "'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
-      stmt.execute("GRANT UPDATE ON *.* TO 'audit_app'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
+      // Only SELECT/INSERT: the pre-fix post-check exempted them, so this is
+      // the red proof that global read/write is no longer tolerated.
+      stmt.execute("GRANT SELECT, INSERT ON *.* TO 'audit_app'@'%'"); // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string
     }
   }
 

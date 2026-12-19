@@ -14,6 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
+    "test:nginx": "node --test scripts/nginx-identity-headers.test.mjs",
+    "test:config": "node --test scripts/nginx-identity-headers.test.mjs scripts/vite-proxy.test.mjs",
     "prepare:e2e": "node scripts/prepare-e2e-auth.mjs",
     "e2e:browsers": "node scripts/playwright-browsers.mjs ensure",
     "e2e:browsers:verify": "node scripts/playwright-browsers.mjs verify",

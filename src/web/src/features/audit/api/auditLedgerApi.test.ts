@@ -54,6 +54,26 @@ describe('toAuditRows', () => {
       outcome: 'SUCCESS',
     }])
   })
+
+  it('prefers a valid camelCase alias over a non-string snake_case one', () => {
+    expect(toAuditRows([{
+      occurred_at: 123,
+      occurredAt: '2026-01-02T03:04:05Z',
+      action: 5,
+      event_type: 'LOGIN',
+    }])).toEqual([{
+      id: 'audit-row-0',
+      occurredAt: '2026-01-02T03:04:05Z',
+      action: 'LOGIN',
+    }])
+  })
+
+  it('rejects NaN scalars and gives id-less rows unique keys', () => {
+    const rows = toAuditRows([{ actor_id: Number.NaN }, { actor_id: Number.NaN }])
+    expect(rows[0].actorUserId).toBeUndefined()
+    expect(rows[0].id).toBe('audit-row-0')
+    expect(rows[1].id).toBe('audit-row-1')
+  })
 })
 
 describe('fetchAuditEvents', () => {
@@ -68,7 +88,32 @@ describe('fetchAuditEvents', () => {
     expect(await fetchAuditEvents({ page: 2, size: 20, action: 'LOGIN', actor: 'u1' })).toEqual({
       rows: [{ id: '2' }], total: 45, page: 2, size: 20, error: null,
     })
-    expect(listEvents()).toHaveBeenCalledWith({ page: 2, size: 20, action: 'LOGIN', actor_id: 'u1' })
+    expect(listEvents()).toHaveBeenCalledWith({ page: 2, size: 20, action: 'LOGIN', actor: 'u1' })
+  })
+
+  it('maps the auth Spring page envelope to the one-based portal page', async () => {
+    listEvents().mockResolvedValue({
+      data: { content: [{ id: '1' }], totalElements: 45, totalPages: 3, number: 0, size: 20 },
+    })
+    expect(await fetchAuditEvents()).toEqual({
+      rows: [{ id: '1' }], total: 45, page: 1, size: 20, error: null,
+    })
+  })
+
+  it('converts a zero-based Spring page number to the display page', async () => {
+    listEvents().mockResolvedValue({
+      data: { content: [{ id: '2' }], totalElements: 45, totalPages: 3, number: 1, size: 20 },
+    })
+    expect((await fetchAuditEvents({ page: 2 })).page).toBe(2)
+  })
+
+  it('ignores a non-finite total and falls through to totalElements', async () => {
+    listEvents().mockResolvedValue({
+      data: { events: [{ id: '1' }], total: Number.NaN, totalElements: 7, number: 0, size: 20 },
+    })
+    const result = await fetchAuditEvents()
+    expect(result.total).toBe(7)
+    expect(result.page).toBe(1)
   })
 
   it('keeps a 45-total envelope when one page holds few rows', async () => {

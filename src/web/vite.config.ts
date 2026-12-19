@@ -28,6 +28,41 @@ export default defineConfig({
           })
         },
       },
+      // Auth-owned portal reads. These must precede the generic '/api/' entry:
+      // Vite matches proxy keys in insertion order, and nginx routes the same
+      // paths to the auth service in production.
+      '/api/v1/audit-logs': {
+        target: 'http://localhost:81',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin')
+            proxyReq.removeHeader('referer')
+          })
+        },
+      },
+      '/api/v1/me': {
+        target: 'http://localhost:81',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin')
+            proxyReq.removeHeader('referer')
+          })
+        },
+      },
+      '/api/v1/system-configurations': {
+        target: 'http://localhost:81',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin')
+            proxyReq.removeHeader('referer')
+          })
+        },
+      },
+      // /api/v1/users is split between auth and api-service (nested
+      // church-scopes/conversations), so dev keeps it on the generic route.
       '/api/v1/announcements': {
         target: 'http://localhost:83',
         changeOrigin: true,

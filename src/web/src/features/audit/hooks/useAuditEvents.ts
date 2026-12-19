@@ -26,7 +26,8 @@ export interface AuditEventFilter {
 export function useAuditEvents(enabled: boolean, filter: AuditEventFilter): AuditEventsState {
   const [events, setEvents] = useState<AuditEventRow[]>([])
   const [total, setTotal] = useState(0)
-  // The ledger's pages are one-based (page 0 is rejected with a 400).
+  // The hook exposes one-based display pages; the server's Spring page is
+  // zero-based and listEvents converts between them.
   const [page, setPage] = useState(1)
   const size = 20
   const [loading, setLoading] = useState(true)

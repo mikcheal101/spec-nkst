@@ -29,7 +29,7 @@ function useTrailData(): TrailData {
     setError(null)
     setDenied(false)
     setDateError(null)
-    const res = await requestTrailPage(fv, p, t('common.error'))
+    const res = await requestTrailPage(fv, t('common.error'))
     if (res.dateError) setDateError(res.dateError)
     else if (res.denied) setDenied(true)
     else if (res.error) {

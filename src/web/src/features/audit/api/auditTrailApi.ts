@@ -9,12 +9,6 @@ const BASE = import.meta.env.VITE_CONTRIBUTION_API_URL || ''
 /** Default page size for admin list calls; DataTables never get unbounded arrays. */
 export const ADMIN_PAGE_SIZE = 20
 
-/** Append page/size query support to an admin list query. */
-function withPaging(q: URLSearchParams, page: number, size: number = ADMIN_PAGE_SIZE): void {
-  q.set('page', String(Math.max(0, page)))
-  q.set('size', String(Math.max(1, size)))
-}
-
 interface DayBound {
   iso: string | null
   error: string | null
@@ -76,10 +70,13 @@ async function sectionFetch(path: string, init?: RequestInit): Promise<SectionRe
   return sectionOutcome(res, await readSectionBody(res))
 }
 
-/** Build the audit-events query for one filter set and page. */
+/**
+ * Build the audit-events query for one filter set. The contributions endpoint
+ * returns the whole church trail, so paging stays client-side (`paginate`);
+ * sending page/size here would paginate twice once the server starts paging.
+ */
 function auditTrailQuery(
   f: { entityType: string; action: string; from: string; to: string },
-  page: number,
 ): { search: string; dateError: string | null } {
   const from = dayBoundISO(f.from, false)
   const to = dayBoundISO(f.to, true)
@@ -90,7 +87,6 @@ function auditTrailQuery(
   if (f.action.trim()) q.set('action', f.action.trim())
   if (from.iso) q.set('from', from.iso)
   if (to.iso) q.set('to', to.iso)
-  withPaging(q, page)
   const qs = q.toString() ? `?${q}` : ''
   return { search: qs, dateError: null }
 }
@@ -115,10 +111,9 @@ export interface TrailPageResult {
 /** One filtered audit-events page: query build, fetch, and normalization. */
 export async function requestTrailPage(
   filters: { entityType: string; action: string; from: string; to: string },
-  page: number,
   fallbackError: string,
 ): Promise<TrailPageResult> {
-  const built = auditTrailQuery(filters, page)
+  const built = auditTrailQuery(filters)
   if (built.dateError) return { rows: [], error: null, denied: false, dateError: built.dateError }
   try {
     const res = await sectionFetch(`/admin/audit-events${built.search}`)

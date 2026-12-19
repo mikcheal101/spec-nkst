@@ -118,10 +118,12 @@ function AuditPager({ page, size, total, loading, onPage }: {
 }
 
 /**
- * Settings audit tab. Reads the canonical ledger endpoint (`GET /api/v1/audit`)
- * through the gateway; never the auth-local alias. Paging and action/actor
- * filtering are server-side so older events stay reachable. Only scalar
- * display fields render — no raw payloads, secrets, or correlation ids.
+ * Settings audit tab. Reads the auth-owned audit endpoint
+ * (`GET /api/v1/audit-logs`) through the gateway. The server pages are
+ * zero-based and the hook exposes one-based display pages. Paging and
+ * action/actor filtering are server-side so older events stay reachable.
+ * Only scalar display fields render — no raw payloads, secrets, or
+ * correlation ids.
  */
 export function AuditLogPanel() {
   const { hasPermission } = useAuth()
@@ -134,7 +136,7 @@ export function AuditLogPanel() {
   }
   function applyFilters() {
     setApplied(draft)
-    // The ledger pages are one-based; the first page is 1.
+    // The display page is one-based; the hook converts it to the server page.
     goPage(1)
   }
   return (

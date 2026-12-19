@@ -16,49 +16,69 @@ export interface AuditEventsPage {
   error: string | null
 }
 
-// The ledger's pages are one-based: page 0 is a validation error.
+// The hook's display page is one-based; listEvents converts it to the server's
+// zero-based Spring page.
 const DEFAULT_PAGE = 1
 const DEFAULT_SIZE = 20
 
-/** One scalar ledger event, whatever the transport called it. */
-function scalar(value: unknown): string | number | null {
-  return typeof value === 'string' || typeof value === 'number' ? value : null
+/** First finite number alias; NaN/Infinity never win over a later valid value. */
+function firstFinite(...values: unknown[]): number | null {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+  }
+  return null
+}
+
+/** First non-blank string alias; a numeric/Date alias never shadows a later string. */
+function firstString(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim() !== '') return value
+  }
+  return null
+}
+
+/** First usable id-like value: a non-blank string or a finite number. */
+function firstScalar(...values: unknown[]): string | number | null {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim() !== '') return value
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+  }
+  return null
 }
 
 /**
- * The ledger serves snake_case (`event_id`, `occurred_at`, `actor_id`, ...);
+ * The auth service serves snake_case (`event_id`, `occurred_at`, `actor_id`, ...);
  * the table renders camelCase. Accept both so the real payload is never
- * silently blank, and keep unknown fields out of the row.
+ * silently blank, and keep unknown fields out of the row. An alias that holds a
+ * non-string (a number, a Date) is skipped instead of shadowing a later valid one.
  */
-function toAuditRow(raw: unknown): AuditEventRow {
+function toAuditRow(raw: unknown, index: number): AuditEventRow {
   const r = (raw ?? {}) as Record<string, unknown>
   const row: AuditEventRow = {}
-  const id = scalar(r.event_id ?? r.id)
-  if (id !== null) row.id = id
-  if (typeof (r.occurred_at ?? r.occurredAt) === 'string') {
-    row.occurredAt = (r.occurred_at ?? r.occurredAt) as string
-  }
-  const actor = scalar(r.actor_id ?? r.actorUserId)
-  if (actor !== null) row.actorUserId = actor
-  if (typeof (r.actor_username ?? r.actorUsername) === 'string') {
-    row.actorUsername = (r.actor_username ?? r.actorUsername) as string
-  }
-  if (typeof (r.action ?? r.event_type) === 'string') {
-    row.action = (r.action ?? r.event_type) as string
-  }
-  if (typeof (r.target_type ?? r.resource_type ?? r.resourceType) === 'string') {
-    row.resourceType = (r.target_type ?? r.resource_type ?? r.resourceType) as string
-  }
-  const resourceId = scalar(r.target_id ?? r.resource_id ?? r.resourceId)
+  // Rows without a server id still need a unique React key.
+  row.id = firstScalar(r.event_id, r.id) ?? `audit-row-${index}`
+  const occurredAt = firstString(r.occurred_at, r.occurredAt)
+  if (occurredAt !== null) row.occurredAt = occurredAt
+  const actorId = firstScalar(r.actor_id, r.actorUserId)
+  if (actorId !== null) row.actorUserId = actorId
+  const actorUsername = firstString(r.actor_username, r.actorUsername)
+  if (actorUsername !== null) row.actorUsername = actorUsername
+  const action = firstString(r.action, r.event_type)
+  if (action !== null) row.action = action
+  const resourceType = firstString(r.target_type, r.resource_type, r.resourceType)
+  if (resourceType !== null) row.resourceType = resourceType
+  const resourceId = firstScalar(r.target_id, r.resource_id, r.resourceId)
   if (resourceId !== null) row.resourceId = String(resourceId)
-  if (typeof r.outcome === 'string') row.outcome = r.outcome
+  const outcome = firstString(r.outcome)
+  if (outcome !== null) row.outcome = outcome
   return row
 }
 
 /**
- * Normalizes every ledger envelope into rows. The canonical read returns
- * `{ events, total, page, size }`; the legacy alias returns a Spring page or
- * a bare array. Unknown shapes yield zero rows instead of throwing.
+ * Normalizes every audit envelope into rows. The auth read returns a Spring
+ * page (`{ content, totalElements, totalPages, number, size }`); the legacy
+ * ledger alias returned `{ events, total, page, size }` or a bare array.
+ * Unknown shapes yield zero rows instead of throwing.
  */
 export function toAuditRows(payload: unknown): AuditEventRow[] {
   const record = (payload && typeof payload === 'object' && !Array.isArray(payload))
@@ -71,28 +91,25 @@ export function toAuditRows(payload: unknown): AuditEventRow[] {
 function envelopeNumber(payload: unknown, keys: readonly string[], fallback: number): number {
   if (!payload || typeof payload !== 'object') return fallback
   const record = payload as Record<string, unknown>
-  for (const key of keys) {
-    const value = record[key]
-    if (typeof value === 'number' && Number.isFinite(value)) return value
-  }
-  return fallback
+  return firstFinite(...keys.map((key) => record[key])) ?? fallback
 }
 
 /**
- * Canonical portal audit read through the gateway (`GET /api/v1/audit`).
- * Paging and action/actor filters are server-side request params; the
- * `{ events, total, page, size }` envelope is preserved for the pager.
+ * Portal audit read through the gateway (`GET /api/v1/audit-logs`, auth-owned).
+ * Paging and action/actor filters are server-side request params. The hook's
+ * page is one-based; the Spring envelope's `number` is zero-based and is
+ * converted back to the display page here.
  */
 export async function fetchAuditEvents(query: AuditEventsQuery = {}): Promise<AuditEventsPage> {
   const page = query.page ?? DEFAULT_PAGE
   const size = query.size ?? DEFAULT_SIZE
-  const params: { page: number; size: number; action?: string; actor_id?: string } = { page, size }
+  const params: { page: number; size: number; action?: string; actor?: string } = { page, size }
   if (query.action) params.action = query.action
-  if (query.actor) params.actor_id = query.actor
+  if (query.actor) params.actor = query.actor
   const res = await auditApi.listEvents(params)
   if (res.error) return { rows: [], total: 0, page, size, error: res.error }
   const rows = toAuditRows(res.data)
-  // The ledger envelope is `{ total, page }`; the auth Spring page is
+  // The ledger envelope was `{ total, page }`; the auth Spring page is
   // `{ totalElements, number }` with a zero-based number.
   return {
     rows,

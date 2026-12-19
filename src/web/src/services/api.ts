@@ -1358,7 +1358,7 @@ export const notificationApi = {
   },
 }
 
-// ─── Audit (audit-service) ───
+// ─── Audit (auth) ───
 
 export interface AuditLogEntry {
   id: string
@@ -1385,32 +1385,68 @@ export interface AuditLogPage {
   size?: number
 }
 
+export interface AuditLogQuery {
+  /** Zero-based Spring page number (server convention). */
+  page?: number
+  size?: number
+  action?: string
+  /** Actor username. */
+  actor?: string
+  /** Numeric actor id; the auth service filters these separately from the username. */
+  actorUserId?: number
+  targetUserId?: number
+  correlationId?: string
+}
+
+/**
+ * One auth audit read. `page` is the server's zero-based Spring page; use
+ * `auditApi.listEvents` for the portal's one-based display page.
+ */
+function listAuditLogs(params?: AuditLogQuery) {
+  const qs = new URLSearchParams()
+  if (params?.page !== undefined) qs.set('page', String(Math.max(0, params.page)))
+  if (params?.size !== undefined) qs.set('size', String(Math.max(1, params.size)))
+  if (params?.action) qs.set('action', params.action)
+  if (params?.actor) qs.set('actor', params.actor)
+  if (params?.actorUserId !== undefined && Number.isFinite(params.actorUserId)) {
+    qs.set('actorUserId', String(params.actorUserId))
+  }
+  if (params?.targetUserId !== undefined) qs.set('targetUserId', String(params.targetUserId))
+  if (params?.correlationId) qs.set('correlationId', params.correlationId)
+  const q = qs.toString() ? `?${qs}` : ''
+  return request<AuditLogPage | AuditLogEntry[]>(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
+}
+
+export interface AuditEventsRequest {
+  /** One-based display page. */
+  page?: number
+  size?: number
+  action?: string
+  /** Username, or a numeric actor id (sent as `actorUserId`). */
+  actor?: string
+}
+
 export const auditApi = {
-  /** Auth-local audit log read. Auth owns this endpoint for its own operations. */
-  list(params?: { page?: number; size?: number; action?: string; actor?: string; correlationId?: string }) {
-    const qs = new URLSearchParams()
-    if (params?.page !== undefined) qs.set('page', String(params.page))
-    if (params?.size !== undefined) qs.set('size', String(params.size))
-    if (params?.action) qs.set('action', params.action)
-    if (params?.actor) qs.set('actor', params.actor)
-    if (params?.correlationId) qs.set('correlationId', params.correlationId)
-    const q = qs.toString() ? `?${qs}` : ''
-    return request<AuditLogPage | AuditLogEntry[]>(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
-  },
   /**
-   * Portal audit read. The auth service owns this endpoint for the portal and
-   * authenticates the signed-in member; the ledger read API stays service-only
-   * until it can translate a verified member session into AUDIT:READ plus
-   * church authorities. The hook's page is one-based, the server's is zero.
+   * Auth audit read on the server's zero-based page. The name carries the
+   * convention so it is not mixed up with the one-based `listEvents`.
    */
-  listEvents(params?: { page?: number; size?: number; action?: string; actor_id?: string }) {
-    const qs = new URLSearchParams()
-    if (params?.page !== undefined) qs.set('page', String(Math.max(params.page - 1, 0)))
-    if (params?.size !== undefined) qs.set('size', String(params.size))
-    if (params?.action) qs.set('action', params.action)
-    if (params?.actor_id) qs.set('actor', params.actor_id)
-    const q = qs.toString() ? `?${qs}` : ''
-    return request(`/api/v1/audit-logs${q}`, {}, AUTH_API_BASE)
+  listServerPage: listAuditLogs,
+  /**
+   * Portal audit read with a one-based display page, converted to the server's
+   * zero-based page. The auth service owns /api/v1/audit-logs for the portal;
+   * the ledger read API stays service-only until it can translate a verified
+   * member session into AUDIT:READ plus church authorities. A numeric actor
+   * filter is sent as `actorUserId`, anything else as the `actor` username.
+   */
+  listEvents(params?: AuditEventsRequest) {
+    const actor = params?.actor?.trim()
+    return listAuditLogs({
+      page: params?.page === undefined ? undefined : Math.max(params.page - 1, 0),
+      size: params?.size,
+      action: params?.action,
+      ...(actor ? (/^\d+$/.test(actor) ? { actorUserId: Number(actor) } : { actor }) : {}),
+    })
   },
 }
 

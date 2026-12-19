@@ -15,7 +15,7 @@ vi.mock('../../../context/AuthContext', () => ({
 
 vi.mock('../../../services/api', async () => {
   const actual = await vi.importActual<typeof import('../../../services/api')>('../../../services/api')
-  return { ...actual, auditApi: { ...actual.auditApi, list: vi.fn(), listEvents: vi.fn() } }
+  return { ...actual, auditApi: { ...actual.auditApi, listServerPage: vi.fn(), listEvents: vi.fn() } }
 })
 
 const listEvents = () => vi.mocked(auditApi.listEvents)
@@ -38,12 +38,22 @@ beforeEach(() => {
 })
 
 describe('AuditLogPanel ledger read', () => {
-  it('reads the canonical ledger endpoint, never the auth-local alias', async () => {
+  it('reads the auth-owned audit endpoint, never the raw server-page API', async () => {
     render(<AuditLogPanel />)
     await waitFor(() => expect(listEvents()).toHaveBeenCalledTimes(1))
     expect(listEvents()).toHaveBeenCalledWith({ page: 1, size: 20 })
-    expect(auditApi.list).not.toHaveBeenCalled()
+    expect(auditApi.listServerPage).not.toHaveBeenCalled()
     expect(await screen.findByText('MEMBER_TIER_UPGRADED')).toBeInTheDocument()
+  })
+
+  it('renders the auth Spring page envelope as the one-based display page', async () => {
+    listEvents().mockResolvedValue({
+      data: { content: [ROW], totalElements: 45, totalPages: 3, number: 0, size: 20 },
+    })
+    render(<AuditLogPanel />)
+    expect(await screen.findByText(/Page 1 of 3/)).toBeInTheDocument()
+    expect(screen.getByText(/45 events/)).toBeInTheDocument()
+    expect(screen.getByText('MEMBER_TIER_UPGRADED')).toBeInTheDocument()
   })
 
   it('renders ledger rows with actor and outcome', async () => {
@@ -98,7 +108,7 @@ describe('AuditLogPanel access and filter', () => {
     await user.click(screen.getByText('Apply Filters'))
 
     await waitFor(() => expect(listEvents()).toHaveBeenLastCalledWith({
-      page: 1, size: 20, action: 'denied', actor_id: 'admin',
+      page: 1, size: 20, action: 'denied', actor: 'admin',
     }))
   })
 })

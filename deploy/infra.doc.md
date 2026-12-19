@@ -85,7 +85,7 @@ flowchart LR
   Web -->|/api/v1/auth,roles,users,me,audit-logs,system-configurations| Auth
   Web -->|/api/ + nested user resources| Api
   Web -->|/api/v1/announcements| Ann
-  Web -.->|audit ledger upstream defined but not routed [DRIFT/UNUSED]| Ledger
+  Web -.->|no portal route: audit read is auth-owned [BY DESIGN]| Ledger
 
   E2E[docker-compose.e2e.yaml overlay] -.->|raises rate limits| Auth
   E2E -.->|raises rate limits| Api
@@ -95,7 +95,7 @@ flowchart LR
 ```
 
 Notes:
-- Web nginx (`src/web/nginx.conf`) proxies auth/api/announcement; it defines `audit_ledger_service` upstream but has no active ledger route (comment: "service-to-service only"). `[DRIFT]` compose web depends on `audit-ledger-service` healthy, but web nginx does not route to it.
+- Web nginx (`src/web/nginx.conf`) proxies auth/api/announcement only; the audit-ledger upstream was removed and the portal audit read goes to auth (`/api/v1/audit-logs`). Compose web depends on auth/api-service/announcement health only - not on the ledger.
 - Contributions-service is not routed by web nginx and is bound to loopback `127.0.0.1:85:85` in base compose. `[UNVERIFIED]` production/public ingress path for contributions outside E2E bridge.
 - Announcement is present in compose/nginx but absent from Helm chart templates/values. `[DRIFT]`.
 
@@ -217,7 +217,7 @@ sequenceDiagram
 | Announcement service | build `src/api/announcement/Dockerfile`, port `83:83`, depends on announcement-db/api-service healthy | `docker-compose.yaml:247-279` |
 | Contributions service | build `src/api/contributions-service/Dockerfile`, `127.0.0.1:85:85`, depends on contributions-db/kafka | `docker-compose.yaml:281-327` |
 | Audit ledger service | build `src/api/audit-ledger-service/Dockerfile`, `127.0.0.1:8086:86`, depends on audit-db/kafka | `docker-compose.yaml:329-366` |
-| Web | build `src/web/Dockerfile`, `3000:8080`, depends on auth/api-service/announcement/audit-ledger-service healthy | `docker-compose.yaml:368-387` |
+| Web | build `src/web/Dockerfile`, `3000:8080`, depends on auth/api-service/announcement healthy | `docker-compose.yaml:354-371` |
 | DBs | MySQL 8.0 (`auth-db:3307`, `api-db:3308`, `announcement-db:3309`, `contributions-db:3310`, `audit-db:3311`) all loopback host bindings | `docker-compose.yaml:392-520` |
 | E2E override | `docker-compose.e2e.yaml` adds `paystack-stub` (wiremock:3.13.1, `127.0.0.1:8085:8080`) and `mobile-api-bridge` (node:26.14.0-alpine, `127.0.0.1:8088:8080`) | `docker-compose.e2e.yaml:74-133` |
 
@@ -328,7 +328,7 @@ Evidence: `values.yaml:220-246`, `templates/externalsecret-*.yaml`, `templates/*
 - MySQL backup/restore scripts use `set -euo pipefail`, checksum/`gzip -t`, and restore refuses non-empty target / strips `DEFINER`. `templates/mysql-backup-cronjob.yaml`, `templates/mysql-restore-job.yaml`.
 - Audit ledger Docker image has in-container HEALTHCHECK (`/dev/tcp` to `/actuator/health` expects 200) and JVM container sizing env (`JAVA_TOOL_OPTIONS`). Other service Dockerfiles do not define HEALTHCHECK. `[DRIFT]`.
 - Compose base stack includes `announcement` and `contributions-service`; Helm values/templates do not. `[DRIFT]`.
-- Compose web depends on `audit-ledger-service` health, but web nginx does not route audit ledger read API (explicit comment says service-to-service only). `[DRIFT]`.
+- Compose web depends on auth/api-service/announcement health only; the audit-ledger dependency was removed together with the portal ledger route (audit read is auth-owned).
 - `docker-compose.e2e.yaml` contains E2E-only security relaxations/bypasses: very high rate limits, `CONTRIB_AUTH_TEST_TOKENS_ENABLED=true`, `CONTRIB_MTLS_TRUST_HEADERS=true`, disabled web security autoconfig for contributions-service, stubbed Paystack over HTTP. Marked test-only in file header.
 - `values-production.yaml` sets placeholder digests (`sha256:000...0`) and comments “Replace at release time”. `[TODO/GAP]` not deploy-safe without replacement.
 - `values-local.yaml` disables external secrets/cert-manager/mesh/network policy/backup/monitoring alerts for laptop use. `[TODO/GAP]` unsafe outside local.
@@ -432,7 +432,7 @@ Evidence: `values.yaml`, `templates/*deployment*.yaml`, `templates/mysql-statefu
 |---|---|---|---|---|
 | High | Image provenance | Production values contain placeholder digests (`sha256:000...000`); real digests must be injected. Mutable tags (`latest`, `1.0.0`, `mysql:8.0`, `redis:7-alpine`) exist in defaults/compose. | `values-production.yaml:19-36`, `docker-compose.yaml:60,96,398,425,454,481,506`, `values.yaml` | `[TODO/GAP]` |
 | High | Compose/Helm drift | Announcement and contributions-service exist in compose but have no Helm chart templates/values bindings. Web routes announcement in compose/nginx but chart nginx returns 503 for `/api/v1/announcements`. | `docker-compose.yaml:247-327`, `templates/` (no announcement/contributions), `templates/configmap-web-nginx.yaml:150-156` | `[DRIFT]` |
-| High | Audit-ledger port/route drift | Compose maps audit-ledger `127.0.0.1:8086:86` and container listens 86; Helm config sets `SERVER_PORT=8086` and service/container port 8086. Web compose depends on audit-ledger but no route is exposed. | `docker-compose.yaml:338-366`, `values.yaml:374-377`, `configmap-app.yaml:157-168`, `src/api/audit-ledger-service/Dockerfile:35-39` | `[DRIFT]` |
+| High | Audit-ledger port/route drift | Compose maps audit-ledger `127.0.0.1:8086:86` and container listens 86; Helm config sets `SERVER_PORT=8086` and service/container port 8086. The portal has no ledger route (audit read is auth-owned); this is by design, not a wiring gap. | `docker-compose.yaml:329-366`, `values.yaml:374-377`, `configmap-app.yaml:157-168`, `src/api/audit-ledger-service/Dockerfile:35-39` | `[DRIFT]` |
 | High | E2E security overrides | E2E override enables test bearer tokens and trusted mTLS headers, disables servlet security auto-config for contributions, and uses HTTP stub credentials/hosts. | `docker-compose.e2e.yaml:57-72` | `[TODO/GAP]` (must remain E2E-only) |
 | Medium | Runtime identity drift | `announcement` Dockerfile uses named user `app`; other service Dockerfiles use numeric UID/GID 10001 with explicit non-root rationale. Chart enforces non-root. | `src/api/announcement/Dockerfile:27-33` vs other Dockerfiles | `[DRIFT]` |
 | Medium | Nginx config drift | Web image bakes `src/web/nginx.conf` (compose service names) while Helm mounts generated ConfigMap nginx config (cluster DNS names, structured logs, correlation header). | `src/web/Dockerfile:20-23`, `src/web/nginx.conf`, `templates/configmap-web-nginx.yaml` | `[DRIFT]` |
@@ -512,7 +512,7 @@ flowchart TB
 | Contributions exists in compose/E2E but not in Helm chart. | `docker-compose.yaml` contributions-service; no chart template/value workload | `[DRIFT]` |
 | Web nginx config duplicated/divergent (image-baked compose names vs Helm ConfigMap cluster DNS). | `src/web/nginx.conf`, `templates/configmap-web-nginx.yaml`, `src/web/Dockerfile` copies nginx.conf | `[DRIFT]` |
 | Announcement Dockerfile runs as named `app` user, not numeric UID/GID like other services. | `src/api/announcement/Dockerfile:27-33` | `[DRIFT]` |
-| Audit-ledger routed as dependency in compose web, but not exposed/routed by web nginx. | `docker-compose.yaml` web depends_on audit-ledger-service; `src/web/nginx.conf` comment/no route | `[DRIFT]` |
+| Audit-ledger previously pulled into compose web dependency, no portal route. | Resolved: the web `depends_on` entry and the ledger upstream were removed; audit read is auth-owned. | None remaining |
 | Production digests are placeholders. | `values-production.yaml:19-36` | `[TODO/GAP]` |
 | Mutable image tags in compose/default values (`latest`, `8.0`, `7-alpine`, `2`). | `docker-compose.yaml`, `values.yaml` | `[TODO/GAP]` |
 

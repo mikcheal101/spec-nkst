@@ -3,17 +3,12 @@
 {{- $root := . -}}
 {{- $ns := include "church-platform.namespace" . -}}
 {{- $mysqlHost := printf "%s.%s.svc.cluster.local" (include "church-platform.mysqlServiceName" .) $ns -}}
-{{- $auditDbHost := default (printf "audit-db.%s.svc.cluster.local" $ns) .Values.auditDb.host -}}
 {{- $redisHost := printf "%s.%s.svc.cluster.local" (include "church-platform.redisServiceName" .) $ns -}}
 {{- $apiHost := printf "http://%s.%s.svc.cluster.local:%v" (include "church-platform.apiServiceName" .) $ns .Values.workloads.apiService.port -}}
 {{- $authHost := printf "http://%s.%s.svc.cluster.local:%v" (include "church-platform.authServiceName" .) $ns .Values.workloads.auth.port -}}
 {{- $apiServiceUrl := default $apiHost .Values.config.apiServiceUrl -}}
 {{- $authServiceUrl := default $authHost .Values.config.authServiceUrl -}}
-{{- $sslMode := .Values.mysql.tls.sslMode | default "DISABLED" -}}
-{{- /* Encrypted transport is mandatory when required: reject plaintext at the
-       connector as well as at the server. Public-key retrieval is only needed for
-       the unencrypted local path. */ -}}
-{{- $sslParams := ternary (printf "sslMode=%s&requireSSL=true&allowPublicKeyRetrieval=false&enabledTLSProtocols=TLSv1.2,TLSv1.3" $sslMode) "useSSL=false&allowPublicKeyRetrieval=true" .Values.mysql.tls.required -}}
+{{- $sslParams := include "church-platform.mysqlSslParams" . -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -126,7 +121,7 @@ data:
   MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
   # The audit database is a separate MySQL instance. The ledger runtime user is
   # read/append only; DDL belongs to the migration identity, which is used only
-  # by the pre-deploy migration Job. Liquibase is disabled on the runtime
+  # by the revision-scoped migration Job. Liquibase is disabled on the runtime
   # Deployment (set there), so this ConfigMap carries no Liquibase identity.
-  SPRING_DATASOURCE_URL: {{ printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" $auditDbHost .Values.auditDb.port .Values.auditDb.database $sslParams | quote }}
+  SPRING_DATASOURCE_URL: {{ include "church-platform.auditDbUrl" . | quote }}
   SPRING_DATASOURCE_USERNAME: {{ .Values.auditDb.username | quote }}

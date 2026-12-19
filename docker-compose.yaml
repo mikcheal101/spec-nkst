@@ -313,6 +313,35 @@ services:
       start_period: 45s
     restart: unless-stopped
 
+  # One-shot schema migration for the ledger, mirroring the Helm model: the
+  # migrator identity and Liquibase live only here, and the runtime service
+  # waits for this container to exit 0. `--migration.only=true` disables the web
+  # server and closes the context right after the changelog is applied.
+  audit-ledger-migration:
+    container_name: identity-audit-ledger-migration
+    build:
+      context: src/api
+      dockerfile: audit-ledger-service/Dockerfile
+    networks:
+      - church-network
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      # Placeholder datasource identity so the context can build its DataSource;
+      # Liquibase connects with the migration identity below.
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_ENABLED: "true"
+      SPRING_LIQUIBASE_USER: audit_migrator
+      SPRING_LIQUIBASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    command: ["--migration.only=true"]
+    restart: "no"
+
   audit-ledger-service:
     container_name: identity-audit-ledger-service
     build:
@@ -329,6 +358,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      audit-ledger-migration:
+        condition: service_completed_successfully
     environment:
       SERVER_PORT: 86
       # TLS terminates upstream in deployment. These placeholders in
@@ -336,12 +367,12 @@ services:
       SERVER_SSL_KEY_STORE_PASSWORD: ${SERVER_SSL_KEY_STORE_PASSWORD:-TEST-ONLY-changeit}
       SERVER_SSL_TRUST_STORE_PASSWORD: ${SERVER_SSL_TRUST_STORE_PASSWORD:-TEST-ONLY-changeit}
       SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
-      # Runtime identity: reads and appends only. Schema DDL runs as the
-      # migration identity, which the audit-db init provisions.
+      # Runtime identity: reads and appends only. Schema DDL ran once in
+      # audit-ledger-migration as the migration identity, so this container
+      # never receives that identity and never runs Liquibase.
       SPRING_DATASOURCE_USERNAME: audit_app
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
-      SPRING_LIQUIBASE_USER: audit_migrator
-      SPRING_LIQUIBASE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_ENABLED: "false"
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/86' || exit 1"]

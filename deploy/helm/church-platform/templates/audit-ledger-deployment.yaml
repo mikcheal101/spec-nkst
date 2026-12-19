@@ -92,7 +92,7 @@ spec:
                 secretKeyRef:
                   name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
                   key: AUDIT_DB_PASSWORD
-            # Schema migrations run in the pre-deploy hook Job
+            # Schema migrations run in the revision-scoped Job
             # (audit-ledger-migration-job.yaml) with the migration identity.
             # This pod never runs Liquibase and never receives that credential.
             - name: SPRING_LIQUIBASE_ENABLED

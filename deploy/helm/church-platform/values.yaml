@@ -321,14 +321,37 @@ auditDb:
   # External secret-manager paths. Never secret values.
   passwordRef: church/audit/db/password
   migratorPasswordRef: church/audit/db/migrator-password
-  # Pre-deploy schema migration (Helm pre-install/pre-upgrade hook). The runtime
-  # Deployment runs with Liquibase disabled and never receives the migrator
-  # identity; a failed migration aborts the release and the previous version
-  # keeps serving.
+  # Schema migration. The runtime Deployment runs with Liquibase disabled and
+  # never receives the migrator identity; a revision-scoped Job migrates with it.
+  #
+  # Delivery: a regular release resource (like the MySQL migration gate), never a
+  # pre-install hook. A pre-install hook cannot read release-scoped
+  # ConfigMaps/Secrets (External Secrets syncs the audit Secret after install) or
+  # wait for an externally provisioned audit database, so fresh installs used to
+  # deadlock in CreateContainerConfigError. The Job waits dependencyWaitSeconds
+  # for the audit DB port and for the audit Secret, reads its JDBC URL from the
+  # same helper as the runtime ConfigMap, and a failed migration leaves the new
+  # ledger pods failing `ddl-auto=validate` while the previous version serves.
+  #
+  # Credential rotation is two-phase: rotate the password in the external secret
+  # store and wait for External Secrets to refresh the audit Secret
+  # (secrets.external.refreshInterval, or force a sync) BEFORE `helm upgrade`.
+  # Otherwise the migration runs with the previous password and fails.
+  #
+  # Maintenance window: the changelog may drop/recreate denial triggers and
+  # rename columns. Old ledger pods keep serving while the migration runs and are
+  # replaced only after it completes, so run ledger upgrades in a maintenance
+  # window and roll back to an older ledger image only when its schema
+  # expectations still hold.
   migration:
     enabled: true
     backoffLimit: 1
     activeDeadlineSeconds: 600
+    # Keep completed/failed Job objects (and their logs) for a day, then GC.
+    ttlSecondsAfterFinished: 86400
+    # Bound on waiting for the audit DB port and the External-Secrets-synced
+    # audit Secret before failing with an explicit message.
+    dependencyWaitSeconds: 300
 
 mysql:
   enabled: true

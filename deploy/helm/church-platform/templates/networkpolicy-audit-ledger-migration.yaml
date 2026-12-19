@@ -7,15 +7,10 @@ metadata:
   labels:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: audit-ledger-migration
-  annotations:
-    # Must exist before the migration Job runs: the release's default-deny
-    # policy is already active during pre-upgrade hooks, so a regular-resource
-    # policy would leave the migration pod without audit DB egress on the first
-    # upgrade that introduces it.
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "-20"
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
+  # Must match the migration Job's pod labels exactly
+  # (spec.template.metadata.labels in audit-ledger-migration-job.yaml);
+  # validate-helm-render.sh asserts the two cannot drift.
   podSelector:
     matchLabels:
       {{- include "church-platform.selectorLabels" . | nindent 6 }}

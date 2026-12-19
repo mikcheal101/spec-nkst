@@ -5,6 +5,18 @@ Environment: {{ .Values.environment.name }}
 Public web host: {{ .Values.ingress.webHost }}
 Public API host: {{ .Values.ingress.apiHost }}
 
+Audit-ledger schema migration:
+{{- if .Values.auditDb.migration.enabled }}
+  Runs in the revision-scoped Job {{ include "church-platform.fullname" . }}-audit-ledger-migration-{{ .Release.Revision }}.
+  Before rotating audit DB credentials, update the external secret store and wait for External Secrets
+  to sync Secret {{ include "church-platform.fullname" . }}-audit-db, then run helm upgrade.
+  The changelog may drop/recreate triggers and rename columns: run ledger upgrades in a maintenance
+  window, and roll back to an older ledger image only if its schema expectations still hold.
+{{- else }}
+  Disabled (auditDb.migration.enabled=false): the schema is not migrated by this release and the
+  ledger will not start against a schema its entity model cannot validate.
+{{- end }}
+
 Root super-admin bootstrap:
 {{- if .Values.secrets.refs.seedInitialPassword }}
   An operator-supplied bootstrap credential is configured (AUTH_SEED_INITIAL_PASSWORD).

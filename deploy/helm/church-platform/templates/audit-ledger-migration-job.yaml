@@ -1,24 +1,28 @@
 {{- if .Values.auditDb.migration.enabled }}
 {{- $secretName := printf "%s-audit-db" (include "church-platform.fullname" .) -}}
+{{- $auditDbHost := include "church-platform.auditDbHost" . -}}
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "church-platform.fullname" . }}-audit-ledger-migration
+  # Revision-scoped, regular release resource (same model as the MySQL
+  # migration gate). It is deliberately NOT a Helm hook: a pre-install hook
+  # cannot see release-scoped ConfigMaps/Secrets (External Secrets syncs the
+  # audit Secret after install) and cannot wait for an externally provisioned
+  # audit database, so a fresh install used to deadlock in
+  # CreateContainerConfigError until Helm timed out. As a release resource the
+  # Job starts with the release, waits for its dependencies, and a failed
+  # migration leaves the new ledger pods unable to validate the schema while
+  # the previous version keeps serving. The runtime Deployment has Liquibase
+  # disabled and never receives the migrator identity.
+  name: {{ include "church-platform.fullname" . }}-audit-ledger-migration-{{ .Release.Revision }}
   namespace: {{ include "church-platform.namespace" . }}
   labels:
     {{- include "church-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: audit-ledger-migration
-  annotations:
-    # Pre-deploy schema migration (owner decision M2, option a): Helm waits for
-    # this Job before installing or upgrading the release, so a failed migration
-    # aborts the rollout and the previous version keeps serving. The runtime
-    # Deployment has Liquibase disabled and never receives the migrator identity.
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "-10"
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   backoffLimit: {{ .Values.auditDb.migration.backoffLimit }}
   activeDeadlineSeconds: {{ .Values.auditDb.migration.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.auditDb.migration.ttlSecondsAfterFinished }}
   template:
     metadata:
       labels:
@@ -33,9 +37,8 @@ spec:
       {{- end }}
     spec:
       restartPolicy: Never
-      # The default service account is used deliberately: pre-install hooks run
-      # before release-scoped service accounts exist, and this pod needs no API
-      # access.
+      # The default service account is used deliberately: this pod needs no API
+      # access, and the chart's dedicated identities are release resources.
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       {{- with .Values.imagePullSecrets }}
@@ -44,6 +47,48 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        # Dependencies of a fresh install: the audit database may be provisioned
+        # alongside the release, and External Secrets populates the audit Secret
+        # asynchronously. Waiting here (bounded by dependencyWaitSeconds) keeps
+        # the pod out of CreateContainerConfigError and turns a missing
+        # dependency into an explicit, diagnosable failure.
+        - name: wait-for-migration-dependencies
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - bash
+            - -ec
+            - |
+              audit_db_host="{{ $auditDbHost }}"
+              audit_db_port="{{ .Values.auditDb.port }}"
+              secret_dir=/var/run/secrets/audit-db
+              deadline=$(( SECONDS + {{ .Values.auditDb.migration.dependencyWaitSeconds }} ))
+              until (exec 3<>/dev/tcp/"${audit_db_host}"/"${audit_db_port}") 2>/dev/null \
+                && [[ -s "${secret_dir}/AUDIT_DB_PASSWORD" ]] \
+                && [[ -s "${secret_dir}/AUDIT_DB_MIGRATOR_PASSWORD" ]]; do
+                if (( SECONDS >= deadline )); then
+                  echo "audit DB or its credentials did not become available within {{ .Values.auditDb.migration.dependencyWaitSeconds }}s" >&2
+                  echo "  database: ${audit_db_host}:${audit_db_port}" >&2
+                  echo "  secret:   ${secret_dir} (synced from auditDb.passwordRef / auditDb.migratorPasswordRef)" >&2
+                  exit 1
+                fi
+                sleep 3
+              done
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            {{- $containerSecurityContext := mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "readOnlyRootFilesystem" true) }}
+            {{- toYaml $containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: audit-db-credentials
+              mountPath: /var/run/secrets/audit-db
+              readOnly: true
       containers:
         - name: migrate
           image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
@@ -52,14 +97,17 @@ spec:
           # then the process exits 0.
           args:
             - --migration.only=true
-          envFrom:
-            - configMapRef:
-                name: {{ include "church-platform.fullname" . }}-config
-            - configMapRef:
-                name: {{ include "church-platform.fullname" . }}-audit-ledger-config
           env:
-            - name: SPRING_LIQUIBASE_ENABLED
-              value: "true"
+            # Self-contained configuration: the Job never reads a peer
+            # ConfigMap. The URL comes from the same helper as the runtime
+            # ConfigMap, so the migration and the ledger cannot target
+            # different endpoints, and an upgrade always uses the values of
+            # the release being deployed (a hook would read the previous
+            # release's ConfigMap).
+            - name: SPRING_DATASOURCE_URL
+              value: {{ include "church-platform.auditDbUrl" . | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ .Values.auditDb.username | quote }}
             # Datasource credential so the context can build its DataSource;
             # Liquibase itself connects with the migration identity below.
             - name: SPRING_DATASOURCE_PASSWORD
@@ -67,6 +115,14 @@ spec:
                 secretKeyRef:
                   name: {{ $secretName }}
                   key: AUDIT_DB_PASSWORD
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ .Values.config.springProfiles | quote }}
+            {{- if .Values.config.kafkaBootstrapServers }}
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: {{ .Values.config.kafkaBootstrapServers | quote }}
+            {{- end }}
+            - name: SPRING_LIQUIBASE_ENABLED
+              value: "true"
             # Migration identity: present on this Job only, never on the
             # runtime Deployment.
             - name: SPRING_LIQUIBASE_USER
@@ -87,4 +143,11 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        # Optional on purpose: on a fresh install the Secret appears only after
+        # External Secrets syncs, and a required secret volume would keep the
+        # pod in CreateContainerConfigError instead of the init wait above.
+        - name: audit-db-credentials
+          secret:
+            secretName: {{ $secretName }}
+            optional: true
 {{- end }}

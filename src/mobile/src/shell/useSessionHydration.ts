@@ -17,16 +17,18 @@ interface HydrationArgs {
   onClientReady?: (client: ApiClient) => void;
   isCancelled: () => boolean;
   setSecurityState: (state: SecurityState) => void;
-  setTierSnapshot: (snapshot: TierSnapshot | null) => void;
+  setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
   setCurrentRoute: (route: string) => void;
+  setMemberDenied: (denied: boolean) => void;
 }
 
 export function useSessionHydration(
   apiClient: ApiClient,
   onClientReady: ((client: ApiClient) => void) | undefined,
   setSecurityState: (state: SecurityState) => void,
-  setTierSnapshot: (snapshot: TierSnapshot | null) => void,
+  setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void,
   setCurrentRoute: (route: string) => void,
+  setMemberDenied: (denied: boolean) => void,
 ): void {
   const onClientReadyRef = useLatestRef(onClientReady);
   useEffect(() => {
@@ -38,11 +40,12 @@ export function useSessionHydration(
       setSecurityState,
       setTierSnapshot,
       setCurrentRoute,
+      setMemberDenied,
     });
     return () => {
       cancelled = true;
     };
-  }, [apiClient, onClientReadyRef, setCurrentRoute, setSecurityState, setTierSnapshot]);
+  }, [apiClient, onClientReadyRef, setCurrentRoute, setSecurityState, setTierSnapshot, setMemberDenied]);
 }
 
 async function hydrateStoredSession(args: HydrationArgs): Promise<void> {
@@ -73,8 +76,11 @@ function applyStoredSession(stored: PersistedSession, args: HydrationArgs): void
     credentialEpoch: 0,
   });
   // FR-012: a stored leadership/admin session stays valid but never opens
-  // the member app, even before the tier read.
-  if (denialFromAccessToken(stored.accessToken) !== null) {
+  // the member app, even before the tier read. H2: the sticky flag keeps it
+  // closed against member navigation and the denial retry.
+  const denial = denialFromAccessToken(stored.accessToken);
+  args.setMemberDenied(denial !== null);
+  if (denial !== null) {
     args.setCurrentRoute(TIER_DENIAL_ROUTE);
     return;
   }

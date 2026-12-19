@@ -73,17 +73,37 @@ export async function runSubmitFlow(
   return finishPoll(poll, actions);
 }
 
-/** One guarded attempt: keeps one key until the attempt settles successfully. */
+/** One held key plus the payload it was minted for (L1). */
+export interface KeyedAttempt {
+  readonly key: string;
+  readonly fingerprint: string;
+}
+
+/** Stable identity of one draft: a changed payload must not replay the key. */
+function fingerprintOf(input: ContributionSubmitInput): string {
+  return JSON.stringify([input.categoryId, input.amountMinor, input.currency, input.channel]);
+}
+
+/**
+ * One guarded attempt: keeps one key until the attempt settles successfully,
+ * and rotates the key as soon as the draft payload changes (L1) so a denial
+ * for one draft can never be replayed for another.
+ */
 export async function runKeyedSubmitFlow(
   transport: ContributionRequest,
   input: ContributionSubmitInput,
   defaults: SubmitDefaults,
   actions: SubmitFlowActions,
-  keyRef: { current: string | null },
+  keyRef: { current: KeyedAttempt | null },
 ): Promise<ContributionReceipt | null> {
-  keyRef.current ??= input.idempotencyKey ?? newIdempotencyKey();
-  const keyed = { ...input, idempotencyKey: keyRef.current };
-  const outcome = await runSubmitFlow(transport, keyed, defaults, actions);
+  const fingerprint = fingerprintOf(input);
+  const held = keyRef.current;
+  const key =
+    held !== null && held.fingerprint === fingerprint
+      ? held.key
+      : (input.idempotencyKey ?? newIdempotencyKey());
+  keyRef.current = { key, fingerprint };
+  const outcome = await runSubmitFlow(transport, { ...input, idempotencyKey: key }, defaults, actions);
   if (outcome !== null) keyRef.current = null;
   return outcome;
 }

@@ -1,5 +1,6 @@
 /**
- * T062 Amount and currency validation for NGN, USD, and GBP.
+ * T062 Amount and currency validation. Owner decision: contributions accept
+ * NGN only (USD/GBP are legacy history values).
  *
  * Covers the currency union, the per-currency rules, minor-unit parsing,
  * amount messages, and the draft validator that gates the payment form.
@@ -17,14 +18,16 @@ import {
 } from '../validation/contributionValidation';
 
 describe('isContributionCurrency', () => {
-  it('accepts exactly NGN, USD, and GBP', () => {
-    expect(CONTRIBUTION_CURRENCIES).toEqual(['NGN', 'USD', 'GBP']);
+  it('accepts exactly NGN', () => {
+    expect(CONTRIBUTION_CURRENCIES).toEqual(['NGN']);
     for (const code of CONTRIBUTION_CURRENCIES) {
       expect(isContributionCurrency(code)).toBe(true);
     }
   });
 
-  it('rejects unknown and non-string values', () => {
+  it('rejects legacy and unknown currencies and non-string values', () => {
+    expect(isContributionCurrency('USD')).toBe(false);
+    expect(isContributionCurrency('GBP')).toBe(false);
     expect(isContributionCurrency('EUR')).toBe(false);
     expect(isContributionCurrency(null)).toBe(false);
     expect(isContributionCurrency(3)).toBe(false);
@@ -104,6 +107,21 @@ describe('validateContributionDraft', () => {
   it('requires a valid amount for the chosen currency', () => {
     expect(validateContributionDraft({ ...VALID_DRAFT, amount: '' }).amount).toBeDefined();
     expect(validateContributionDraft({ ...VALID_DRAFT, amount: '0' }).amount).toBeDefined();
+  });
+
+  it('rejects a draft whose currency contradicts the fund (CURRENCY_MISMATCH)', () => {
+    const errors = validateContributionDraft({ ...VALID_DRAFT, currency: 'USD' }, 'NGN');
+    expect(errors.currency).toContain('NGN only');
+    expect(errors.amount).toBeUndefined();
+  });
+
+  it('rejects any draft against a non-NGN legacy fund', () => {
+    expect(validateContributionDraft(VALID_DRAFT, 'USD').currency).toContain('USD only');
+  });
+
+  it('ignores an absent or blank fund currency', () => {
+    expect(validateContributionDraft(VALID_DRAFT, null)).toEqual({});
+    expect(validateContributionDraft(VALID_DRAFT, '  ')).toEqual({});
   });
 
   it('requires a payment channel', () => {

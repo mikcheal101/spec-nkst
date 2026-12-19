@@ -9,11 +9,24 @@
  * Runner: Jest plus React Native Testing Library. Strict TS: no `any`.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { VerificationStatusObject } from '../../api/types';
 import type { MemberProfile, ProfileRequest } from '../../features/profile';
+import { readSession } from '../../security/CredentialStore';
 import { MemberStatusTab } from '../MemberStatusTab';
+
+jest.mock('../../security/CredentialStore', () => ({ readSession: jest.fn() }));
+
+const readSessionMock = readSession as unknown as jest.Mock;
+
+const EXPIRED_DENIAL = {
+  status: 401,
+  error: 'Unauthorized',
+  code: 'UNAUTHENTICATED',
+  message: 'Session expired',
+  correlationId: 'corr-status-tab',
+};
 
 const STATUS: VerificationStatusObject = {
   status: 'verified',
@@ -116,5 +129,54 @@ describe('MemberStatusTab: E2E photo stub', () => {
     render(<MemberStatusTab status={STATUS} verified client={profileClient()} />);
     fireEvent.press(await screen.findByTestId('profile-photo-pick'));
     expect(await screen.findByTestId('profile-photo-preview')).toBeTruthy();
+  });
+});
+
+const originalFetch = globalThis.fetch;
+
+function installExpiredFetch(): void {
+  globalThis.fetch = jest.fn(async () => ({
+    status: 401,
+    headers: {},
+    json: async () => EXPIRED_DENIAL,
+  })) as unknown as typeof fetch;
+}
+
+describe('MemberStatusTab: stored-session expiry (L5)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    readSessionMock.mockResolvedValue({
+      accessToken: 'stored-access',
+      refreshToken: 'stored-refresh',
+      rotationRequired: false,
+      credentialState: 'ACTIVE',
+    });
+    installExpiredFetch();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('fires onSignIn once for a stored-session client', async () => {
+    const onSignIn = jest.fn();
+    render(<MemberStatusTab status={STATUS} verified onSignIn={onSignIn} />);
+    await waitFor(() => expect(onSignIn).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('profile-feedback')).toHaveTextContent(
+      /Your session expired\. Sign in again\./,
+    );
+  });
+});
+
+describe('MemberStatusTab: injected-client expiry (L5)', () => {
+  it('does not fire onSignIn for an injected client (the shell already owns the 401)', async () => {
+    const onSignIn = jest.fn();
+    const client = clientOf(() => Promise.reject(EXPIRED_DENIAL));
+    render(<MemberStatusTab status={STATUS} verified client={client} onSignIn={onSignIn} />);
+    await waitFor(() => expect(client.request).toHaveBeenCalled());
+    expect(await screen.findByTestId('profile-feedback')).toHaveTextContent(
+      /Your session expired\. Sign in again\./,
+    );
+    expect(onSignIn).not.toHaveBeenCalled();
   });
 });

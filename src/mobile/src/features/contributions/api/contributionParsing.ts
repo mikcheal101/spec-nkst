@@ -62,11 +62,13 @@ export function categoryOf(value: unknown): ContributionCategory | null {
   const id = idOf(value.id);
   const name = nonEmptyTextOf(value.name);
   if (id === null || name === null) return null;
+  const currency = currencyOf(value.currency);
   return {
     id,
     name,
     type: nonEmptyTextOf(value.type) ?? 'GENERAL',
     active: value.active !== false,
+    ...(currency === null ? {} : { currency }),
   };
 }
 

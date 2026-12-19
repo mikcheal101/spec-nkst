@@ -28,16 +28,20 @@ export interface ShellState extends ShellHandlers, ShellTier {
   apiClient: ApiClient;
   signInClient: ApiClient;
   securityState: SecurityState | null;
+  /** Sticky leadership denial: forces the denial route until the session changes. */
+  memberDenied: boolean;
 }
 
 /** Wires every shell hook in the order the guards and clients depend on. */
 export function useShellState(props: AppProps): ShellState {
   const [currentRoute, setCurrentRoute] = useState<string>(STATUS_ROUTE);
+  const [memberDenied, setMemberDenied] = useState(false);
   const tier = useShellTier(props.tierPrincipal);
   useTierGuard({ principal: tier.resolvedTierPrincipal, currentRoute, navigate: setCurrentRoute });
   const [securityState, setSecurityState] = useState<SecurityState | null>(null);
   useRotationGuard(securityState, currentRoute, setCurrentRoute);
-  const clients = useShellTransport(props, setCurrentRoute, setSecurityState, tier.setTierSnapshot);
+  const clients = useShellTransport(
+    props, setCurrentRoute, setSecurityState, tier.setTierSnapshot, setMemberDenied);
   const verificationStatus = useMemberVerificationStatusState(
     props, clients.apiClient, securityState !== null);
   useVerificationStatus(verificationStatus, currentRoute, setCurrentRoute);
@@ -48,6 +52,7 @@ export function useShellState(props: AppProps): ShellState {
     apiClient: clients.apiClient,
     setSecurityState,
     setTierSnapshot: tier.setTierSnapshot,
+    setMemberDenied,
     clearExpiry: clients.clearExpiry,
   });
   return {
@@ -58,6 +63,7 @@ export function useShellState(props: AppProps): ShellState {
     apiClient: clients.apiClient,
     signInClient: clients.signInClient,
     securityState,
+    memberDenied,
     ...tier,
     ...handlers,
   };
@@ -83,7 +89,8 @@ function useShellTransport(
   props: AppProps,
   setCurrentRoute: (route: string) => void,
   setSecurityState: Dispatch<SetStateAction<SecurityState | null>>,
-  setTierSnapshot: (snapshot: TierSnapshot | null) => void,
+  setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void,
+  setMemberDenied: (denied: boolean) => void,
 ) {
   const clients = useShellClients({
     apiBaseUrl: props.apiBaseUrl,
@@ -92,6 +99,11 @@ function useShellTransport(
     fetcher: props.fetcher,
     setCurrentRoute,
     setSecurityState,
+    onSessionCleared: () => {
+      setMemberDenied(false);
+      // Same fail-closed GUEST default as a fresh mount (null is revoked).
+      setTierSnapshot(undefined);
+    },
   });
   useSessionHydration(
     clients.apiClient,
@@ -99,6 +111,7 @@ function useShellTransport(
     setSecurityState,
     setTierSnapshot,
     setCurrentRoute,
+    setMemberDenied,
   );
   return clients;
 }

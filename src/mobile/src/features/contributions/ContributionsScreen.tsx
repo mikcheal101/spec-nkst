@@ -62,7 +62,10 @@ function tabHandler(
 function ContributionsContent({ client }: { client: ContributionTransport }) {
   const [tab, setTab] = useState<ContributionTab>('give');
   const categories = useContributionCategories(client);
-  const form = useContributionForm(client);
+  const form = useContributionForm(
+    client,
+    (categoryId) => categories.categories.find((row) => row.id === categoryId)?.currency ?? null,
+  );
   const history = useContributionHistory(client);
   const receipt = useContributionReceipt(client);
   const receiptVisible = receipt.loading || receipt.error !== null || receipt.receipt !== null;

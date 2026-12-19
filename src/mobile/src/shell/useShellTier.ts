@@ -6,7 +6,7 @@ import type { TierSnapshot } from '../security/tierSession';
 
 export interface ShellTier {
   tierSnapshot: TierSnapshot | null | undefined;
-  setTierSnapshot: (snapshot: TierSnapshot | null) => void;
+  setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
   resolvedTierPrincipal: TierPrincipal | null;
   visibleTier: ReturnType<typeof effectiveTier>;
   canSeeContributionsTab: boolean;

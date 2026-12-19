@@ -28,7 +28,14 @@ import { toStatusObject } from './sessionMappings';
 import type { ShellState } from './useShellState';
 
 /** Fail-closed render guard: a restricted route stays on status unless verified. */
-export function effectiveRouteOf(route: string, verificationStatus: VerificationGateStatus): string {
+export function effectiveRouteOf(
+  route: string,
+  verificationStatus: VerificationGateStatus,
+  memberDenied = false,
+): string {
+  // H2: a leadership denial is sticky. Member navigation and the denial retry
+  // only change the requested route; this guard keeps rendering the denial.
+  if (memberDenied) return TIER_DENIAL_ROUTE;
   if (isRestrictedRoute(route) && !canAccessRestricted(verificationStatus)) return STATUS_ROUTE;
   return route;
 }
@@ -39,7 +46,7 @@ function tabOf(route: string): MemberTab {
 }
 
 export function RouteContent({ shell }: { shell: ShellState }) {
-  const route = effectiveRouteOf(shell.currentRoute, shell.verificationStatus);
+  const route = effectiveRouteOf(shell.currentRoute, shell.verificationStatus, shell.memberDenied);
   if (route === ONBOARDING_ROUTE) return <OnboardingRoute shell={shell} />;
   if (route === ROTATION_ROUTE) {
     return <ForcedRotationScreen client={shell.apiClient} onSuccess={shell.handleAuthSuccess} />;

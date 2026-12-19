@@ -19,6 +19,8 @@ export interface ContributionCategory {
   readonly name: string;
   readonly type: string;
   readonly active: boolean;
+  /** Fund currency when the server sends one; absent means unspecified. */
+  readonly currency?: ContributionCurrencyCode;
 }
 
 /** One contribution intent, as returned by submit and history. */

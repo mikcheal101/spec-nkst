@@ -153,7 +153,7 @@ describe('ContributionsScreen checkout', () => {
     const request = renderScreen();
     fireEvent.press(await screen.findByTestId('contribution-form-categories-item-7'));
     fireEvent.changeText(screen.getByTestId('contribution-form-amount-input'), '12.50');
-    fireEvent.press(screen.getByTestId('contribution-form-currency-USD'));
+    fireEvent.press(screen.getByTestId('contribution-form-currency-NGN'));
     fireEvent.press(screen.getByTestId('contribution-form-submit'));
     await waitFor(() => {
       expect(request.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(true);
@@ -162,7 +162,7 @@ describe('ContributionsScreen checkout', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({
       categoryId: 7,
       amountMinor: 1250,
-      currency: 'USD',
+      currency: 'NGN',
       channel: 'PAYSTACK_CHECKOUT',
     });
   });

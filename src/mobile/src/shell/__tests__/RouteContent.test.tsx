@@ -26,6 +26,7 @@ function shell(overrides: Partial<ShellState> = {}): ShellState {
     apiClient: client(),
     signInClient: client(),
     securityState: null,
+    memberDenied: false,
     tierSnapshot: undefined,
     setTierSnapshot: jest.fn(),
     resolvedTierPrincipal: { tier: 'GUEST', churchId: null },

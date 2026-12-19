@@ -46,8 +46,11 @@ describe('ContributionForm inputs', () => {
   it('routes the currency and channel choices', () => {
     const form = props();
     render(<ContributionForm {...form} />);
-    fireEvent.press(screen.getByTestId('contribution-form-currency-GBP'));
-    expect(form.onCurrency).toHaveBeenCalledWith('GBP');
+    fireEvent.press(screen.getByTestId('contribution-form-currency-NGN'));
+    expect(form.onCurrency).toHaveBeenCalledWith('NGN');
+    // Owner decision: USD/GBP are never offered for a new contribution.
+    expect(screen.queryByTestId('contribution-form-currency-USD')).toBeNull();
+    expect(screen.queryByTestId('contribution-form-currency-GBP')).toBeNull();
     fireEvent.press(screen.getByTestId('contribution-form-channel-DEDICATED_VIRTUAL_ACCOUNT'));
     expect(form.onChannel).toHaveBeenCalledWith('DEDICATED_VIRTUAL_ACCOUNT');
   });
@@ -127,5 +130,40 @@ describe('ContributionForm checkout follow-up', () => {
     expect(onOpenCheckout).toHaveBeenCalledTimes(1);
     fireEvent.press(screen.getByTestId('contribution-checkout-dismiss'));
     expect(onDismissCheckout).toHaveBeenCalledTimes(1);
+  });
+
+});
+
+describe('ContributionForm checkout controls', () => {
+  it('keeps the dismiss control reachable when the contribution has no URL', () => {
+    const onDismissCheckout = jest.fn();
+    render(<ContributionForm {...props({
+      checkoutUrl: null,
+      awaitingPayment: true,
+      canSubmit: false,
+      onDismissCheckout,
+    })} />);
+
+    expect(screen.queryByTestId('contribution-checkout-open')).toBeNull();
+    fireEvent.press(screen.getByTestId('contribution-checkout-dismiss'));
+    expect(onDismissCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the dismiss control a 44x44 touch target (L6)', () => {
+    render(<ContributionForm {...props({ checkoutUrl: 'https://checkout.example/x' })} />);
+    expect(screen.getByTestId('contribution-checkout-dismiss')).toHaveStyle({
+      minHeight: 44,
+      minWidth: 44,
+    });
+  });
+
+  it('renders the checkout open error', () => {
+    render(<ContributionForm {...props({
+      checkoutUrl: 'https://checkout.example/x',
+      checkoutError: 'Could not open the checkout page. Try again.',
+    })} />);
+    expect(screen.getByTestId('contribution-form-checkout-error')).toHaveTextContent(
+      'Could not open the checkout page. Try again.',
+    );
   });
 });

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { runKeyedSubmitFlow } from './contributionSubmitFlow';
-import type { SubmitDefaults, SubmitFlowActions } from './contributionSubmitFlow';
+import type { KeyedAttempt, SubmitDefaults, SubmitFlowActions } from './contributionSubmitFlow';
 import {
   DEFAULT_MAX_POLL_ATTEMPTS,
   DEFAULT_POLL_INTERVAL_MS,
@@ -165,7 +165,7 @@ export function useContributionSubmit(options: UseContributionSubmitOptions): Us
   const maxPollAttempts = options.maxPollAttempts ?? DEFAULT_MAX_POLL_ATTEMPTS;
   const cancelledRef = useCancelledRef();
   const inFlightRef = useRef(false);
-  const attemptKeyRef = useRef<string | null>(null);
+  const attemptKeyRef = useRef<KeyedAttempt | null>(null);
   const flags = useSubmitFlags();
   const { reset, fail, beginAttempt, settle } = useSubmitActions(flags);
   const flowActions = flowActionsOf(flags, cancelledRef, { fail, beginAttempt, settle });

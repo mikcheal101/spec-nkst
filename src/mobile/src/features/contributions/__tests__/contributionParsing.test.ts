@@ -89,6 +89,11 @@ describe('categoryOf', () => {
     expect(categoryOf({ id: 7 })).toBeNull();
     expect(categoryOf(null)).toBeNull();
   });
+
+  it('keeps a valid fund currency and drops an unknown one (M6)', () => {
+    expect(categoryOf({ id: 7, name: 'Tithe', currency: 'NGN' })?.currency).toBe('NGN');
+    expect(categoryOf({ id: 7, name: 'Tithe', currency: 'EUR' })?.currency).toBeUndefined();
+  });
 });
 
 describe('contributionOf', () => {

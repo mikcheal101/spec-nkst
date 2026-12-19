@@ -31,7 +31,8 @@ interface ShellHandlerArgs {
   onSignIn?: () => void;
   apiClient: ApiClient;
   setSecurityState: (state: SecurityState) => void;
-  setTierSnapshot: (snapshot: TierSnapshot | null) => void;
+  setTierSnapshot: (snapshot: TierSnapshot | null | undefined) => void;
+  setMemberDenied: (denied: boolean) => void;
   clearExpiry: () => void;
 }
 
@@ -39,6 +40,8 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
   return {
     handleNavPress: (route: string): void =>
       args.setCurrentRoute(canAccessRestricted(args.verificationStatus) ? route : STATUS_ROUTE),
+    // Retry never clears the sticky leadership denial: only a new token check
+    // or a cleared session does (the effective route stays on denial).
     handleTierDenialRetry: (): void => args.setCurrentRoute(STATUS_ROUTE),
     handleSignIn: (): void =>
       args.onSignIn === undefined ? args.setCurrentRoute(SIGN_IN_ROUTE) : args.onSignIn(),
@@ -55,6 +58,10 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
  * T163: success clears the expired render state.
  */
 function applyAuthSession(session: AuthSession, args: ShellHandlerArgs): void {
+  // M1: a switch to another account must never inherit the previous tier
+  // snapshot. `undefined` is the shell's fail-closed GUEST default until the
+  // fresh read resolves (null means revoked and would block even rotation).
+  args.setTierSnapshot(undefined);
   args.apiClient.setSession(session);
   void persistAuthSession(session);
   args.setSecurityState(session.securityState ?? fallbackSecurityStateOf(session));
@@ -62,8 +69,11 @@ function applyAuthSession(session: AuthSession, args: ShellHandlerArgs): void {
   args.clearExpiry();
   // FR-012: leadership and admin accounts keep their session but never enter
   // the member app. The denial is read from the token claims for rendering
-  // only; the server remains the authority.
-  if (denialFromAccessToken(session.accessToken) !== null) {
+  // only; the server remains the authority. H2: the flag is sticky so member
+  // navigation and the denial retry cannot re-enter the member app.
+  const denial = denialFromAccessToken(session.accessToken);
+  args.setMemberDenied(denial !== null);
+  if (denial !== null) {
     args.setCurrentRoute(TIER_DENIAL_ROUTE);
     return;
   }

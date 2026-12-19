@@ -102,4 +102,25 @@ describe('useContributionSubmit attempt key', () => {
     expect(keys[2]).toBe(keys[0]);
     expect(keys[3]).not.toBe(keys[0]);
   });
+
+});
+
+describe('useContributionSubmit attempt key rotation', () => {
+  it('rotates the key when the draft payload changes after a denial (L1)', async () => {
+    const request = jest
+      .fn()
+      .mockRejectedValueOnce({ status: 403, code: 'AUTHZ_FORBIDDEN', message: 'Access denied' })
+      .mockResolvedValueOnce(SETTLED);
+    const { result } = renderHook(() =>
+      useContributionSubmit({ client: transportWith(request) }),
+    );
+    await act(async () => {
+      await result.current.submit(INPUT);
+    });
+    await act(async () => {
+      await result.current.submit({ ...INPUT, amountMinor: 9999 });
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(sentKey(request, 0)).not.toBe(sentKey(request, 1));
+  });
 });

@@ -13,7 +13,7 @@ import { styles } from './styles';
 import type { ShellState } from './useShellState';
 
 export function MainShell({ shell }: { shell: ShellState }) {
-  const route = effectiveRouteOf(shell.currentRoute, shell.verificationStatus);
+  const route = effectiveRouteOf(shell.currentRoute, shell.verificationStatus, shell.memberDenied);
   if (isMemberRoute(route)) return <MemberShell shell={shell} route={route} />;
   return (
     <SafeAreaView style={styles.safeArea}>

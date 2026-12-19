@@ -28,6 +28,8 @@ interface ShellConstants {
   fetcher?: ApiFetcher;
   setCurrentRoute: (route: string) => void;
   setSecurityState: Dispatch<SetStateAction<SecurityState | null>>;
+  /** Drops session-derived shell state (sticky denial, tier snapshot, auth epoch). */
+  onSessionCleared?: () => void;
 }
 
 interface ClientPairArgs extends ShellConstants {
@@ -114,6 +116,7 @@ export function useShellClients(args: ShellConstants): ShellClients {
     onCleared: () => {
       apiRef.current?.clearSession();
       signInRef.current?.clearSession();
+      args.onSessionCleared?.();
     },
   });
   const handleSessionExpiryRef = useLatestRef(signOut.handleSessionExpiry);

@@ -63,6 +63,7 @@ function setup(overrides: Partial<HandlerArgs> = {}): {
     apiClient: client(),
     setSecurityState: jest.fn(),
     setTierSnapshot: jest.fn(),
+    setMemberDenied: jest.fn(),
     clearExpiry: jest.fn(),
     ...overrides,
   };

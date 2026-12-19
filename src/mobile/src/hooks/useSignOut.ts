@@ -126,36 +126,52 @@ async function revokeServerSession(
 }
 
 /**
- * Revoke-then-clear shared by explicit sign-out and session expiry (T177:
- * always-cleanup). The keystore clear is wrapped in `try/catch` and
- * `onCleared` runs in the `finally`, so a locked/failing store can never
- * reject the callback or skip the shell hook: both callbacks resolve with
- * the local state cleared as far as the device allows. A throwing `read`
- * likewise falls through to the clear instead of rejecting for store
- * reasons (revocation itself is already best-effort and never throws).
+ * One clear attempt: optional staleness check, revoke-then-clear shared by
+ * explicit sign-out and session expiry (T177: always-cleanup). The keystore
+ * clear is wrapped in `try/catch` and `onCleared` runs afterwards, so a
+ * locked/failing store can never reject the callback or skip the shell hook:
+ * both callbacks resolve with the local state cleared as far as the device
+ * allows. A throwing `read` likewise falls through to the clear instead of
+ * rejecting for store reasons (revocation itself is already best-effort and
+ * never throws). Resolves false when the caller's staleness check says a
+ * newer session owns the store.
  */
-async function signOutAndClear(
-  resolved: { baseUrl: string; fetcher?: UseSignOutOptions['fetcher']; onCleared?: () => void },
-): Promise<void> {
+interface ClearOptions {
+  baseUrl: string;
+  fetcher?: UseSignOutOptions['fetcher'];
+  onCleared?: () => void;
+  /** Checked just before the local clear: a stale callback must not wipe a newer session. */
+  isStale?: () => Promise<boolean>;
+}
+
+/** Stored access token for the staleness check; a locked store reports null. */
+async function storedAccessToken(): Promise<string | null> {
   try {
-    let session: Awaited<ReturnType<typeof readSession>> = null;
-    try {
-      session = await readSession();
-    } catch {
-      session = null;
-    }
-    if (session !== null) {
-      await revokeServerSession(session.accessToken, session.refreshToken, resolved);
-    }
-  } finally {
-    try {
-      await clearSession();
-    } catch {
-      // Locked/failing keystore: the session is already unusable in memory
-      // and revocation was attempted; never reject for store reasons.
-    }
-    resolved.onCleared?.();
+    return (await readSession())?.accessToken ?? null;
+  } catch {
+    return null;
   }
+}
+
+async function signOutAndClear(resolved: ClearOptions): Promise<boolean> {
+  let session: Awaited<ReturnType<typeof readSession>> = null;
+  try {
+    session = await readSession();
+  } catch {
+    session = null;
+  }
+  if (session !== null) {
+    await revokeServerSession(session.accessToken, session.refreshToken, resolved);
+  }
+  if (resolved.isStale !== undefined && (await resolved.isStale())) return false;
+  try {
+    await clearSession();
+  } catch {
+    // Locked/failing keystore: the session is already unusable in memory
+    // and revocation was attempted; never reject for store reasons.
+  }
+  resolved.onCleared?.();
+  return true;
 }
 
 export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
@@ -166,18 +182,31 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
   const onClearedRef = useRef(options.onCleared);
   onClearedRef.current = options.onCleared;
   const [sessionExpired, setSessionExpired] = useState(false);
+  // M2: serializes auth transitions. Every sign-out, expiry reset, and auth
+  // success advances it, so an expiry callback that started earlier can tell
+  // its session is gone and must not clear the newer one.
+  const authEpochRef = useRef(0);
 
   const signOut = useCallback(async (): Promise<void> => {
+    authEpochRef.current += 1;
     await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
     setSessionExpired(false);
   }, [authBaseUrl]);
 
   const handleSessionExpiry = useCallback(async (): Promise<void> => {
-    await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
-    setSessionExpired(true);
+    const epoch = authEpochRef.current;
+    const token = await storedAccessToken();
+    const cleared = await signOutAndClear({
+      baseUrl: authBaseUrl,
+      fetcher: fetcherRef.current,
+      onCleared: onClearedRef.current,
+      isStale: async () => authEpochRef.current !== epoch || (await storedAccessToken()) !== token,
+    });
+    if (cleared) setSessionExpired(true);
   }, [authBaseUrl]);
 
   const clearExpiry = useCallback((): void => {
+    authEpochRef.current += 1;
     setSessionExpired(false);
   }, []);
 

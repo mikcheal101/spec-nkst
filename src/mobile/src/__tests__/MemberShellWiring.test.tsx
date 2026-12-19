@@ -59,6 +59,7 @@ function shell(overrides: Partial<ShellState> = {}): ShellState {
     currentRoute: '/announcements',
     sessionExpired: false,
     securityState: null,
+    memberDenied: false,
     tierSnapshot: undefined,
     resolvedTierPrincipal: { tier: 'GUEST', churchId: null },
     visibleTier: 'GUEST',

@@ -15,6 +15,11 @@
  * so `' role_deacon '` cannot slip through.
  *
  * One shared src/mobile/ codebase serves iOS and Android. Strict TS.
+ *
+ * Titles today: the auth service issues tokens with `authorities` only
+ * (role-only), so the title rule is forward-compatible, not live evidence.
+ * It stays because a future issuer may add `titles`, and a member carrying a
+ * leadership title must then still be blocked.
  */
 
 /** Leadership and admin roles blocked from the member app (FR-012). */
@@ -69,7 +74,10 @@ export function isLeadershipRole(role: unknown): boolean {
   });
 }
 
-/** True iff the title input carries a non-blank title or malformed entry. */
+/**
+ * True iff the title input carries a non-blank title or malformed entry.
+ * Forward-compatible: current tokens do not carry a `titles` claim.
+ */
 export function hasLeadershipTitle(titles: unknown): boolean {
   const entries =
     titles === null || titles === undefined ? [] : Array.isArray(titles) ? titles : [titles];

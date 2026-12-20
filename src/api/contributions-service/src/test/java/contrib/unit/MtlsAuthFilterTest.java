@@ -234,6 +234,8 @@ class MtlsAuthFilterTest {
 
     verifyNoInteractions(chain);
     assertDenied(response, "REVOKED_IDENTITY");
+    assertTrue(response.getContentAsString().contains(
+        "\"message\":\"Caller identity is revoked.\""), response.getContentAsString());
     assertTrue(response.getContentAsString().contains("\"correlationId\":\"corr-123\""));
   }
 

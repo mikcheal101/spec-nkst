@@ -128,6 +128,8 @@ class BankTransferIdempotencyConflictTest {
     assertEquals(409, conflict.getResponse().getStatus());
     JsonNode denial = mapper.readTree(conflict.getResponse().getContentAsString());
     assertEquals("REFERENCE_CONFLICT", denial.path("code").asText());
+    assertEquals("Idempotency key was already used with a different request payload.",
+        denial.path("message").asText());
     assertFalse(denial.path("correlationId").asText().isBlank());
 
     List<Contribution> rows = contributions.findByChurchId(CHURCH_A);

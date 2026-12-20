@@ -10,6 +10,7 @@ import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -47,6 +48,9 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
 
     private static final Pattern SERVICE_NAME = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}$");
     private static final String ROLE_SERVICE = "ROLE_SERVICE";
+    private static final Map<String, String> DENY_MESSAGES = Map.of(
+            "NO_IDENTITY", "Caller identity is missing.",
+            "REVOKED_IDENTITY", "Caller identity is revoked.");
 
     private final Set<String> allowedServices;
     private final Set<String> revokedServices;
@@ -187,6 +191,6 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.getWriter().write(MAPPER.writeValueAsString(
-                new DenyBody(code, "Caller identity is missing.", correlationId)));
+                new DenyBody(code, DENY_MESSAGES.get(code), correlationId)));
     }
 }

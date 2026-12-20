@@ -86,6 +86,15 @@ class ConflictWireBodyTest {
   }
 
   @Test
+  void conflictWithoutReasonFallsBackToStatusCode() throws Exception {
+    String body = perform("/probe/conflict-no-reason", "corr-no-reason");
+
+    assertEquals("{\"code\":\"CONFLICT\","
+        + "\"message\":\"Request conflicts with the current state; retrying unchanged will not help.\","
+        + "\"correlationId\":\"corr-no-reason\"}", body);
+  }
+
+  @Test
   void conflictReasonIsIgnoredForAnotherStatus() throws Exception {
     String body = perform("/probe/bad-request-reason", "corr-bad");
 
@@ -127,6 +136,11 @@ class ConflictWireBodyTest {
     @GetMapping("/probe/unmapped-conflict")
     void unmappedConflict() {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "SOMETHING_ELSE");
+    }
+
+    @GetMapping("/probe/conflict-no-reason")
+    void conflictNoReason() {
+      throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
 
     @GetMapping("/probe/bad-request-reason")

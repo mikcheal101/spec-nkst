@@ -144,7 +144,7 @@ class ErrorHandlerTest {
     ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleReferenceConflict(
         new ErrorHandler.ReferenceConflictException(), requestWith("c-9"));
     assertBody(res, HttpStatus.CONFLICT, "REFERENCE_CONFLICT",
-        "Webhook event already processed.", "c-9");
+        "Idempotency key was already used with a different request payload.", "c-9");
   }
 
   @Test

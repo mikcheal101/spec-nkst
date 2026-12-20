@@ -289,14 +289,19 @@ public class Seeder {
                 user.setProfileRequired(false);
             }
             AccountStatus status = seed.accountStatus() != null ? AccountStatus.valueOf(seed.accountStatus()) : AccountStatus.ACTIVE;
+            // permissionEpoch is a monotonic invalidation counter (session cutoff, token
+            // blacklist): seeding may initialise it but must never lower it, so the report
+            // counts the epoch only when it is actually applied.
+            boolean epochApplied = user.getPermissionEpoch() == 0L
+                    && seed.permissionEpoch() != null && seed.permissionEpoch() != 0L;
             boolean changed = isNew
                     || user.getAccountStatus() != status
                     || user.isRootSuperAdmin() != Boolean.TRUE.equals(seed.isRootSuperAdmin())
-                    || user.getPermissionEpoch() != (seed.permissionEpoch() == null ? 0L : seed.permissionEpoch().longValue())
+                    || epochApplied
                     || !sameRoleIds(user.getRoles(), desiredRoles);
             user.setAccountStatus(status);
             user.setRootSuperAdmin(Boolean.TRUE.equals(seed.isRootSuperAdmin()));
-            if (user.getPermissionEpoch() == 0L && seed.permissionEpoch() != null) user.setPermissionEpoch(seed.permissionEpoch());
+            if (epochApplied) user.setPermissionEpoch(seed.permissionEpoch());
             user.setRoles(desiredRoles);
             userRepository.save(user);
             if (isNew) report.addCreated("user:" + seed.username());

@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,6 +52,15 @@ class SeederRoleOwnershipCoverageTest extends SeederCoverageFixture {
         List<String> updated = report("updated");
         assertTrue(updated.containsAll(List.of(
                 "role:PASTOR", "role:ELDER", "role:DEACON", "role:TREASURER")), updated.toString());
+        Role pastor = rolesByName.get(ERole.PASTOR);
+        Role elder = rolesByName.get(ERole.ELDER);
+        Role deacon = rolesByName.get(ERole.DEACON);
+        Role treasurer = rolesByName.get(ERole.TREASURER);
+        assertAll(
+                () -> assertEquals("Pastor", pastor.getDisplayName(), "displayName drift must be applied"),
+                () -> assertTrue(elder.isSystem(), "system drift must be applied"),
+                () -> assertTrue(deacon.isProtectedRole(), "protected drift must be applied"),
+                () -> assertTrue(treasurer.isActive(), "active drift must be applied"));
     }
 
     @Test
@@ -112,6 +122,24 @@ class SeederRoleOwnershipCoverageTest extends SeederCoverageFixture {
 
         assertTrue(rolesByName.get(ERole.PASTOR).getPermissions().isEmpty());
         assertTrue(report("warnings").isEmpty());
+    }
+
+    @Test
+    void keylessSeedOwnedGrant_hasNoBaselineOwner_andSurvives() throws IOException {
+        // A grant without a key cannot be matched to the baseline catalogue. Even when the
+        // seed created it, it is administrator-owned: the key == null guard keeps it.
+        Permission keylessSeedGrant = permission(9L, null, "seed-baseline");
+        rolesByName.put(ERole.PASTOR, Role.builder().id(1L).name(ERole.PASTOR)
+                .displayName("Pastor").system(false).protectedRole(false).active(true)
+                .createdBy("seed-baseline")
+                .permissions(new HashSet<>(Set.of(keylessSeedGrant))).build());
+
+        seed(baseline(List.of(new CanonicalBaseline.RoleSeed(1L, "PASTOR", "Pastor", false, false, true)),
+                List.of()));
+
+        assertTrue(rolesByName.get(ERole.PASTOR).getPermissions().contains(keylessSeedGrant),
+                "a keyless grant must survive reconciliation");
+        assertTrue(report("warnings").isEmpty(), "a keyless grant must not be reported as revoked");
     }
 
     @Test

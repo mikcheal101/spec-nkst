@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -62,6 +63,12 @@ class SeederUserAndPermissionCoverageTest extends SeederCoverageFixture {
         List<String> updated = report("updated");
         assertTrue(updated.containsAll(List.of("permission:K:NAME", "permission:K:RES",
                 "permission:K:ACT", "permission:K:ALIAS", "permission:K:ACTIVE")), updated.toString());
+        assertAll(
+                () -> assertEquals("CAN_NAME", permissionsByKey.get("K:NAME").getName()),
+                () -> assertEquals("R", permissionsByKey.get("K:RES").getResource()),
+                () -> assertEquals("A", permissionsByKey.get("K:ACT").getAction()),
+                () -> assertEquals("CAN_ALIAS", permissionsByKey.get("K:ALIAS").getLegacyAlias()),
+                () -> assertTrue(permissionsByKey.get("K:ACTIVE").isActive()));
     }
 
     @Test
@@ -117,8 +124,6 @@ class SeederUserAndPermissionCoverageTest extends SeederCoverageFixture {
                 .password("h").accountStatus(AccountStatus.ACTIVE).build());
         usersByUsername.put("root-drift", User.builder().id(12L).username("root-drift")
                 .password("h").rootSuperAdmin(true).build());
-        usersByUsername.put("epoch-drift", User.builder().id(13L).username("epoch-drift")
-                .password("h").permissionEpoch(9L).build());
         usersByUsername.put("role-drift", User.builder().id(14L).username("role-drift")
                 .password("h").roles(new HashSet<>(Set.of(Role.builder().id(99L).name(ERole.PASTOR).build()))).build());
         usersByUsername.put("epoch-init", User.builder().id(15L).username("epoch-init").password("h").build());
@@ -126,16 +131,34 @@ class SeederUserAndPermissionCoverageTest extends SeederCoverageFixture {
         seed(baseline(List.of(), List.of(), List.of(
                 new CanonicalBaseline.UserSeed(1L, "status-drift", "h", "SUSPENDED", false, 0),
                 new CanonicalBaseline.UserSeed(2L, "root-drift", "h", "ACTIVE", false, 0),
-                new CanonicalBaseline.UserSeed(3L, "epoch-drift", "h", "ACTIVE", false, null),
                 new CanonicalBaseline.UserSeed(4L, "role-drift", "h", "ACTIVE", false, 0),
                 new CanonicalBaseline.UserSeed(5L, "epoch-init", "h", "ACTIVE", false, 7)),
                 List.of(), List.of()));
 
         List<String> updated = report("updated");
         assertTrue(updated.containsAll(List.of("user:status-drift", "user:root-drift",
-                "user:epoch-drift", "user:role-drift")), updated.toString());
+                "user:role-drift")), updated.toString());
         assertEquals(AccountStatus.SUSPENDED, usersByUsername.get("status-drift").getAccountStatus());
         assertEquals(7L, usersByUsername.get("epoch-init").getPermissionEpoch());
+    }
+
+    @Test
+    void existingUser_withNonZeroEpoch_isPreservedAndNotReportedUpdated() throws IOException {
+        usersByUsername.put("epoch-ahead", User.builder().id(31L).username("epoch-ahead")
+                .password("h").permissionEpoch(9L).build());
+        CanonicalBaseline baseline = baseline(List.of(), List.of(),
+                List.of(new CanonicalBaseline.UserSeed(1L, "epoch-ahead", "h", "ACTIVE", false, 7)),
+                List.of(), List.of());
+
+        seed(baseline);
+        assertEquals(9L, usersByUsername.get("epoch-ahead").getPermissionEpoch(),
+                "a non-zero invalidation epoch must never be lowered by seeding");
+        assertFalse(report("updated").contains("user:epoch-ahead"),
+                "an unapplied epoch mismatch must not be reported as updated");
+
+        seed(baseline);
+        assertTrue(report("unchanged").contains("user:epoch-ahead"),
+                "the second seed must report the user unchanged");
     }
 
     @Test

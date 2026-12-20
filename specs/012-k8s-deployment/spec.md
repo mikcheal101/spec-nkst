@@ -215,7 +215,7 @@ A data owner confirms that MySQL remains the authoritative system of record, tha
 |---|---|
 | SC-001, SC-002, SC-012 | `deploy/scripts/verify-network-tls.sh`; public TLS/redirect/HSTS and obsolete-protocol/cipher negatives; cert expiry ≥14 days. |
 | SC-003, SC-007 | `deploy/scripts/verify-secrets.sh`; external sync, fail-closed, rotation, scan surfaces, revoked signing key. |
-| SC-004, SC-005, SC-006 | `deploy/scripts/verify-rollout.sh`; atomic bad release, migration gate, rollback timing, 200 users/100 req/s load. |
+| SC-004, SC-005, SC-006 | `deploy/scripts/verify-rollout.sh`; bad-release rejection (release stays failed, fix forward), migration gate, 200 users/100 req/s load. Rollback timing is a documented exception: it is covered by the manual, migration-aware procedure in `quickstart.md`, not by a destructive automated drill. |
 | SC-008 | `deploy/scripts/verify-backup-restore.sh`; RPO/RTO, encryption/key management, restore access/audit, drill retention. |
 | SC-009 | `deploy/scripts/verify-redis-recovery.sh`; cache-loss recovery and authoritative-data integrity. |
 | SC-010 | `deploy/scripts/verify-availability-sli.sh`; 30-day synthetic-probe SLI and alert rule. |

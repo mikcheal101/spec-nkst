@@ -482,3 +482,26 @@ T117 size results confirmed at audit time:
 - Web `src/web/src/test/fileCeilings.test.ts`: 1 file, 8 tests passed.
 - Mobile `src/mobile/src/__tests__/importBoundaries.test.ts`: 1 suite, 6 tests passed.
 - Tightest gated files (effective/ceiling): web view `MembersPage.tsx` 171/180, web logic `usePersonDetail.ts` 183/200, web test `ContributionsGiveDialog.test.tsx` 281/300, web function `useFocusTrap` 35/35; mobile view `ProfileView.tsx` 180/180, mobile logic `contributionSubmitApi.ts` 177/200, mobile test `clientRequestBranches.test.ts` 295/300. No gated file is over its ceiling. Full tables in `us4.md`.
+
+## Deploy Advisory Cleanup and Rollback-Timing Exception (2026-12-20)
+
+Owner instruction: "fix all pending tasks lets deploy", after the round-9 deploy
+read-back. This records the pending deploy-layer findings closed before the
+Semgrep CI fix is pushed.
+
+- Semgrep CI job (run 50638478913): 2 blocking false positives on prose in
+  `src/api/api-service/service.doc.md` and `src/api/auth/service.doc.md` that
+  quoted the actuator `exposure.include` assignment. Both lines rephrased; the
+  exact CI rule set over `src/api` reports 0 findings / 0 blocking.
+- Rollback timing (SC-004): the automated `helm rollback` drill was removed
+  from `deploy/scripts/verify-rollout.sh`. The chart renders a migration Job on
+  every revision, so the drill re-ran the previous revision's Job (and then the
+  current one) against the live schema. This is a documented exception:
+  rollback timing is covered by the manual, migration-aware procedure in
+  `specs/012-k8s-deployment/quickstart.md` and
+  `docs/deployment/kubernetes-runbook.md`.
+- The CIDR guard in `templates/networkpolicy-audit-ledger.yaml` now validates
+  address syntax, single-slash shape and a numeric prefix on every render;
+  `enforceNarrow` only gates the width policy.
+- Doc corrections: unconditional rollback guidance in the quickstart, runbook
+  and README, and stale "atomic" wording in `specs/012-k8s-deployment`.

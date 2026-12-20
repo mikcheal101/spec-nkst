@@ -108,6 +108,21 @@ class V7ProxyAndRoutinePrivilegeTest {
   }
 
   @Test
+  void startupGuardRejectsGlobalGrantTheMigratorCannotCertify() throws Exception {
+    // A schema-scoped migrator sees no USER_PRIVILEGES rows for the runtime,
+    // so V7's global pass is skipped; SHOW GRANTS at startup still sees them.
+    // The global grant also lets the runtime connect, so the check is
+    // independent of the schema grants other tests' migrations leave behind.
+    execute("GRANT SELECT ON *.* TO '" + RUNTIME + "'@'%'");
+    try {
+      RuntimeGrantGuard guard = new RuntimeGrantGuard(runtimeJdbc());
+      assertThrows(IllegalStateException.class, () -> guard.afterSingletonsInstantiated());
+    } finally {
+      execute("REVOKE SELECT ON *.* FROM '" + RUNTIME + "'@'%'");
+    }
+  }
+
+  @Test
   void routineGrantIsRevokedAndTheSecondRunStaysClean() throws Exception {
     // WITH GRANT OPTION leaves a Grant-only procs_priv row behind when only
     // the named privilege is revoked, so both revokes must run.

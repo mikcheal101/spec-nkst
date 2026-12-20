@@ -166,7 +166,7 @@ class MigrationSqlSafetyTest {
     String sql = resource(V7_PROCEDURE);
     assertTrue(sql.contains("RESIDUAL"),
         "the unreadable proxy/routine stores must be recorded as a residual");
-    assertTrue(sql.contains("StartupGrantGuard"),
+    assertTrue(sql.contains("RuntimeGrantGuard"),
         "the runtime compensating control must be named");
     assertTrue(sql.contains("v_pskip = 1") && sql.contains("v_rskip = 1"),
         "the skip branches must be documented where they happen");

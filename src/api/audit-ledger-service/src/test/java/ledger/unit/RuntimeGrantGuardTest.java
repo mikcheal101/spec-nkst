@@ -68,6 +68,36 @@ class RuntimeGrantGuardTest {
   }
 
   @Test
+  void globalExecuteGrantStopsStartup() {
+    // Global EXECUTE bypasses every schema-level revoke and can call a
+    // root-DEFINER procedure.
+    runtime("audit_app@%", List.of(
+        "GRANT USAGE ON *.* TO `audit_app`@`%`",
+        "GRANT EXECUTE ON *.* TO `audit_app`@`%`"));
+
+    assertThrows(IllegalStateException.class, () -> guard().afterSingletonsInstantiated());
+  }
+
+  @Test
+  void globalSelectGrantStopsStartup() {
+    // Global SELECT reads mysql.user directly, no DEFINER routine needed.
+    runtime("audit_app@%", List.of(
+        "GRANT SELECT ON *.* TO `audit_app`@`%`"));
+
+    assertThrows(IllegalStateException.class, () -> guard().afterSingletonsInstantiated());
+  }
+
+  @Test
+  void globalUsageGrantPasses() {
+    // USAGE is the no-privilege row every account carries, including the
+    // legitimate runtime, so it must not trip the global check.
+    runtime("audit_app@%", List.of(
+        "GRANT USAGE ON *.* TO `audit_app`@`%`"));
+
+    assertDoesNotThrow(() -> guard().afterSingletonsInstantiated());
+  }
+
+  @Test
   void everyRuntimeAccountIsChecked() {
     runtime("audit_reader@%", List.of(
         "GRANT PROXY ON ``@`` TO `audit_reader`@`%`"));

@@ -48,9 +48,9 @@
 -- Under the production migration identity (schema-scoped) both blocks SKIP,
 -- exactly like role_edges: V7 does not certify these two stores there. That
 -- is a recorded RESIDUAL, not covered by a runtime-grant check inside the
--- migration. Compensating controls: StartupGrantGuard fails runtime startup
--- when the connected identity holds a PROXY or routine-level grant, and a
--- DBA with global metadata access reviews role-held grants. A globally
+-- migration. Compensating controls: RuntimeGrantGuard fails runtime startup
+-- when the connected identity holds a PROXY, routine-level or global grant,
+-- and a DBA with global metadata access reviews role-held grants. A globally
 -- privileged migration identity certifies the stores here.
 --
 -- SQL SECURITY INVOKER keeps the procedure at the caller's privilege, so it
@@ -112,7 +112,7 @@ main: BEGIN
     -- Expand roles granted to the fixed grantees. mysql.role_edges is only
     -- readable with global metadata access; a schema-scoped migration
     -- identity skips this block, so role-held grants stay outside what it can
-    -- certify. RESIDUAL: StartupGrantGuard covers the runtime's direct grants
+    -- certify. RESIDUAL: RuntimeGrantGuard covers the runtime's direct grants
     -- only; role-held grants need a DBA review with global metadata access.
     BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_added = 0;
@@ -477,7 +477,7 @@ main: BEGIN
     -- USER_PRIVILEGES never shows it. The table is only readable with global
     -- metadata access; a schema-scoped migrator gets 1142 here and skips the
     -- block (v_pskip = 1), like role_edges above. RESIDUAL: under the
-    -- production identity V7 cannot certify proxy grants; StartupGrantGuard
+    -- production identity V7 cannot certify proxy grants; RuntimeGrantGuard
     -- checks the runtime's own direct grants at startup instead.
     SET v_pskip = 0;
     BEGIN
@@ -544,7 +544,7 @@ main: BEGIN
     -- schema-level EXECUTE leaves it callable through its definer. A
     -- schema-scoped migrator gets 1142 here too and skips the block
     -- (v_rskip = 1). RESIDUAL: V7 cannot certify routine grants under the
-    -- production identity; StartupGrantGuard covers the runtime's own.
+    -- production identity; RuntimeGrantGuard covers the runtime's own.
     SET v_rskip = 0;
     BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_rskip = 1;

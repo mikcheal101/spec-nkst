@@ -233,6 +233,32 @@ describe('refreshShellTier cancellation: keystore writes', () => {
 
     expect(onRevoked).not.toHaveBeenCalled();
     expect(setSnapshot).not.toHaveBeenCalled();
+    // The save was already queued when the switch landed; teardown's delete
+    // queues after it, so this late write is self-healing. What must never
+    // happen is a save queued AFTER the clear (next test).
+    expect(JSON.parse(keystore.get(TIER_SNAPSHOT_KEY) ?? 'null')).toMatchObject({ tier: 'GUEST' });
+  });
+
+  it('does not re-persist a snapshot when cancelled during the clear', async () => {
+    keystore.set(TIER_SNAPSHOT_KEY, JSON.stringify(VERIFIED));
+    const request = jest.fn(async () => ({ tier: 'GUEST', churchId: 'church-a', version: 4 }));
+    const setSnapshot = jest.fn();
+    const onRevoked = jest.fn();
+    let cancelled = false;
+    deleteItemMock.mockImplementation(async (key: string) => {
+      keystore.delete(key);
+      cancelled = true;
+    });
+
+    await refreshShellTier(stubClient(request), setSnapshot, onRevoked, () => cancelled);
+
+    // The switch superseded the read while the clear was awaiting: saving
+    // after it would re-persist the previous account's snapshot on top of
+    // the teardown delete.
+    expect(keystore.has(TIER_SNAPSHOT_KEY)).toBe(false);
+    expect(setItemMock).not.toHaveBeenCalled();
+    expect(onRevoked).not.toHaveBeenCalled();
+    expect(setSnapshot).not.toHaveBeenCalled();
   });
 });
 

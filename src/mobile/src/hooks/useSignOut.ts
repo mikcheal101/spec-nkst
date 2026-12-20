@@ -216,7 +216,10 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
   const signOut = useCallback(async (): Promise<boolean> => {
     authEpochRef.current += 1;
     const cleared = await signOutAndClear({ baseUrl: authBaseUrl, fetcher: fetcherRef.current, onCleared: onClearedRef.current });
-    setSessionExpired(false);
+    // Odin round 6: a failed clear leaves the expired session in memory and
+    // in the keystore. Dropping the expiry state here would swap the expiry
+    // shell for the main shell, so keep it until a clear actually succeeds.
+    if (cleared) setSessionExpired(false);
     return cleared;
   }, [authBaseUrl]);
 

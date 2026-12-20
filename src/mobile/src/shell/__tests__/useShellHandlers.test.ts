@@ -129,6 +129,25 @@ describe('useShellHandlers switch account', () => {
     });
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(args.setCurrentRoute).not.toHaveBeenCalled();
+    expect(result.current.switchAccountFailed).toBe(true);
+  });
+
+  it('clears the failure feedback and navigates when the retry succeeds', async () => {
+    const signOut = jest
+      .fn<Promise<boolean>, []>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const { args, result } = setup({ signOut });
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+    expect(result.current.switchAccountFailed).toBe(true);
+
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+    expect(result.current.switchAccountFailed).toBe(false);
+    expect(args.setCurrentRoute).toHaveBeenCalledWith(SIGN_IN_ROUTE);
   });
 });
 

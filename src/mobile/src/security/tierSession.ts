@@ -199,11 +199,27 @@ export async function refreshTierSession(
   }
   const privilegeLost = hasLostPrivilege(previous, fresh);
   if (privilegeLost) {
-    await clearTierSnapshot();
-    await saveTierSnapshot(fresh);
-    onPrivilegeLost?.();
-  } else {
-    await saveTierSnapshot(fresh);
+    return persistLostPrivilege(fresh, onPrivilegeLost, isCancelled);
   }
+  await saveTierSnapshot(fresh);
   return { snapshot: fresh, privilegeLost };
+}
+
+/**
+ * Persists a privilege-loss snapshot. The clear runs first; a switch during
+ * that await supersedes the read, so the save is skipped (it would queue
+ * after the teardown delete and re-persist the previous account's snapshot).
+ * A cancellation during the save await is self-healing: teardown's delete
+ * queues after it. Resolves the cancelled shape when superseded.
+ */
+async function persistLostPrivilege(
+  fresh: TierSnapshot,
+  onPrivilegeLost: (() => void) | undefined,
+  isCancelled: () => boolean,
+): Promise<TierRefreshResult> {
+  await clearTierSnapshot();
+  if (isCancelled()) return cancelledRefresh();
+  await saveTierSnapshot(fresh);
+  onPrivilegeLost?.();
+  return { snapshot: fresh, privilegeLost: true };
 }

@@ -51,9 +51,11 @@ export const AnnouncementsLoadingView = () => (
 const DenialActions = ({
   onRetry,
   onSwitchAccount,
+  switchAccountFailed = false,
 }: {
   readonly onRetry?: () => void;
   readonly onSwitchAccount?: () => void;
+  readonly switchAccountFailed?: boolean;
 }) => (
   <>
     <Pressable
@@ -74,6 +76,11 @@ const DenialActions = ({
     >
       <Text style={styles.secondaryButtonText}>Switch account</Text>
     </Pressable>
+    {switchAccountFailed && (
+      <Text testID="denial-switch-account-error" style={styles.denialError} accessibilityRole="alert">
+        Could not sign out. Your session is still active. Try again.
+      </Text>
+    )}
   </>
 );
 
@@ -81,9 +88,11 @@ const DenialActions = ({
 export const AnnouncementsDenialView = ({
   onRetry,
   onSwitchAccount,
+  switchAccountFailed = false,
 }: {
   readonly onRetry?: () => void;
   readonly onSwitchAccount?: () => void;
+  readonly switchAccountFailed?: boolean;
 }) => (
   <ScrollView testID="announcements-scroll" contentContainerStyle={styles.scroll}>
     <View testID="announcements-denial" style={styles.content}>
@@ -94,7 +103,11 @@ export const AnnouncementsDenialView = ({
         </Text>
         <Text style={styles.body}>{DENIAL_GUIDANCE}</Text>
         <Text style={styles.body}>{UPGRADE_GUIDANCE}</Text>
-        <DenialActions onRetry={onRetry} onSwitchAccount={onSwitchAccount} />
+        <DenialActions
+          onRetry={onRetry}
+          onSwitchAccount={onSwitchAccount}
+          switchAccountFailed={switchAccountFailed}
+        />
       </View>
     </View>
   </ScrollView>
@@ -154,4 +167,5 @@ const styles = StyleSheet.create({
   primaryButtonText: { color: colors.onPrimary, fontSize: typography.body },
   secondaryButton: { alignItems: 'center', justifyContent: 'center', minHeight: MIN_TOUCH_TARGET, marginTop: spacing.group },
   secondaryButtonText: { color: colors.primary, fontSize: typography.body },
+  denialError: { color: colors.error, fontSize: typography.body, marginTop: spacing.group, textAlign: 'center' },
 });

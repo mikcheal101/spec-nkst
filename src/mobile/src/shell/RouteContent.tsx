@@ -52,16 +52,7 @@ export function RouteContent({ shell }: { shell: ShellState }) {
     return <ForcedRotationScreen client={shell.apiClient} onSuccess={shell.handleAuthSuccess} />;
   }
   if (route === SIGN_IN_ROUTE) return <SignInRoute shell={shell} />;
-  if (route === TIER_DENIAL_ROUTE) {
-    return (
-      <AnnouncementsScreen
-        announcements={[]}
-        denied
-        onRetry={shell.handleTierDenialRetry}
-        onSwitchAccount={shell.handleSwitchAccount}
-      />
-    );
-  }
+  if (route === TIER_DENIAL_ROUTE) return <TierDenialRoute shell={shell} />;
   if (isMemberRoute(route)) {
     return (
       <MemberTabContent
@@ -79,6 +70,18 @@ export function RouteContent({ shell }: { shell: ShellState }) {
     );
   }
   return <StatusRoute shell={shell} />;
+}
+
+function TierDenialRoute({ shell }: { shell: ShellState }) {
+  return (
+    <AnnouncementsScreen
+      announcements={[]}
+      denied
+      onRetry={shell.handleTierDenialRetry}
+      onSwitchAccount={shell.handleSwitchAccount}
+      switchAccountFailed={shell.switchAccountFailed}
+    />
+  );
 }
 
 function StatusRoute({ shell }: { shell: ShellState }) {

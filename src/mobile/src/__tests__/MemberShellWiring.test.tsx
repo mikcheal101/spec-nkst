@@ -38,6 +38,7 @@ function baseHandlers(): Pick<
   | 'handleNavPress'
   | 'handleTierDenialRetry'
   | 'handleSwitchAccount'
+  | 'switchAccountFailed'
   | 'handleSignIn'
   | 'handleAuthSuccess'
   | 'handleStartOnboarding'
@@ -50,6 +51,7 @@ function baseHandlers(): Pick<
     handleNavPress: jest.fn(),
     handleTierDenialRetry: jest.fn(),
     handleSwitchAccount: jest.fn(),
+    switchAccountFailed: false,
     handleSignIn: jest.fn(),
     handleAuthSuccess: jest.fn(),
     handleStartOnboarding: jest.fn(),

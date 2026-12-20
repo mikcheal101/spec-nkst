@@ -36,6 +36,7 @@ function shell(overrides: Partial<ShellState> = {}): ShellState {
     handleNavPress: jest.fn(),
     handleTierDenialRetry: jest.fn(),
     handleSwitchAccount: jest.fn(),
+    switchAccountFailed: false,
     handleSignIn: jest.fn(),
     handleAuthSuccess: jest.fn(),
     handleStartOnboarding: jest.fn(),
@@ -94,5 +95,28 @@ describe('RouteContent denial exit', () => {
     expect(screen.getByTestId('announcements-denial')).toBeTruthy();
     fireEvent.press(screen.getByTestId('denial-switch-account-button'));
     expect(handleSwitchAccount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RouteContent denial feedback', () => {
+  it('shows feedback when the switch-account clear failed', () => {
+    render(
+      <RouteContent
+        shell={shell({
+          currentRoute: TIER_DENIAL_ROUTE,
+          memberDenied: true,
+          switchAccountFailed: true,
+        })}
+      />,
+    );
+    expect(screen.getByTestId('denial-switch-account-error')).toBeTruthy();
+    expect(screen.getByText(/Could not sign out/)).toBeTruthy();
+  });
+
+  it('hides the clear-failure feedback by default', () => {
+    render(
+      <RouteContent shell={shell({ currentRoute: TIER_DENIAL_ROUTE, memberDenied: true })} />,
+    );
+    expect(screen.queryByTestId('denial-switch-account-error')).toBeNull();
   });
 });

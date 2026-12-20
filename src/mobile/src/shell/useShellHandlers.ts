@@ -1,6 +1,8 @@
 // Shell navigation handlers (028-platform-stabilization T009: extracted from
 // App.tsx).
 
+import { useState } from 'react';
+
 import { ROTATION_ROUTE, type ApiClient } from '../api/client';
 import { saveSession } from '../security/CredentialStore';
 import { denialFromAccessToken } from '../security/memberSessionGuard';
@@ -20,6 +22,8 @@ export interface ShellHandlers {
   handleNavPress: (route: string) => void;
   handleTierDenialRetry: () => void;
   handleSwitchAccount: () => void;
+  /** True when the last switch-account attempt could not clear the session. */
+  switchAccountFailed: boolean;
   handleSignIn: () => void;
   handleAuthSuccess: (session: AuthSession) => void;
   handleStartOnboarding: () => void;
@@ -45,6 +49,9 @@ interface ShellHandlerArgs {
 }
 
 export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
+  // Odin round 6: a failed clear keeps the denial screen, so the switch
+  // button must say why instead of looking inert. Reset on each retry.
+  const [switchAccountFailed, setSwitchAccountFailed] = useState(false);
   return {
     handleNavPress: (route: string): void =>
       args.setCurrentRoute(canAccessRestricted(args.verificationStatus) ? route : STATUS_ROUTE),
@@ -56,11 +63,15 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
     // Odin round 5: a failed keystore clear keeps the old session, so the
     // switch stays on the denial screen (the button is the retry path) instead
     // of implying a sign-out that did not happen.
+    // Odin round 6: that retry path now reports the failure visibly.
     handleSwitchAccount: (): void => {
+      setSwitchAccountFailed(false);
       void args.signOut().then((cleared) => {
         if (cleared) args.setCurrentRoute(SIGN_IN_ROUTE);
+        else setSwitchAccountFailed(true);
       });
     },
+    switchAccountFailed,
     handleSignIn: (): void =>
       args.onSignIn === undefined ? args.setCurrentRoute(SIGN_IN_ROUTE) : args.onSignIn(),
     handleAuthSuccess: (session: AuthSession): void => applyAuthSession(session, args),

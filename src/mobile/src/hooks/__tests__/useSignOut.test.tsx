@@ -215,6 +215,26 @@ describe('useSignOut: signOut clear failures', () => {
     expect((await readSession())?.accessToken).toBe(ACCESS_TOKEN);
   });
 
+  it('keeps the expiry shell when signOut cannot clear the session', async () => {
+    await saveSession({ accessToken: ACCESS_TOKEN, refreshToken: REFRESH_TOKEN });
+    const { result } = renderHook(() => useSignOut());
+    await act(async () => {
+      await result.current.handleSessionExpiry(ACCESS_TOKEN);
+    });
+    expect(result.current.sessionExpired).toBe(true);
+
+    deleteItemMock.mockRejectedValue(new Error('keystore locked'));
+    let cleared = true;
+    await act(async () => {
+      cleared = await result.current.signOut();
+    });
+
+    // The expired session stays in memory/keystore: dropping the expiry
+    // state would swap the expiry shell for the main shell.
+    expect(cleared).toBe(false);
+    expect(result.current.sessionExpired).toBe(true);
+  });
+
 });
 
 describe('useSignOut: session-expired no-leak proof', () => {

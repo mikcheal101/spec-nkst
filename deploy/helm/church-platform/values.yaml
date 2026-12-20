@@ -632,9 +632,12 @@ networkPolicy:
   apiServer:
     cidr: 10.96.0.1/32
     port: 443
-    # Production sets this true: the chart itself then refuses a CIDR wider
-    # than /24 (IPv4) or /64 (IPv6), so a --set override cannot widen the
-    # ledger gate's API egress. The render validator also parses the address.
+    # Production sets this true: the chart then refuses a CIDR wider than
+    # /24 (IPv4) or /64 (IPv6) and rejects malformed addresses on every
+    # render. It cannot stop an operator from overriding enforceNarrow
+    # itself with --set, which is an explicit opt-out rather than a silent
+    # widening; the production render validator also rejects a wide CIDR
+    # in values-production.yaml.
     enforceNarrow: false
 
 observability:

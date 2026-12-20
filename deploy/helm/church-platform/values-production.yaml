@@ -171,8 +171,10 @@ networkPolicy:
     # 0.0.0.0/0; the chart and the render validator reject a wide range).
     # Replace with the cluster's actual value; a wrong CIDR fails closed.
     cidr: 10.96.0.1/32
-    # Keep the chart's own width guard on so a --set cidr override cannot
-    # silently widen the API egress.
+    # Keep the chart's width guard on: while it stays true, a --set cidr
+    # override cannot widen the API egress or smuggle in a malformed
+    # address. Overriding this flag itself is an explicit opt-out, and the
+    # production render validator independently rejects a wide CIDR.
     enforceNarrow: true
 
 scheduling:

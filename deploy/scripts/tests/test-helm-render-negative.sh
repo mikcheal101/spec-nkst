@@ -340,10 +340,11 @@ run_case production-api-server-wide-open \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 0.0.0.0/0'" \
   production
 
-# enforceNarrow=false lets the render through, so this reaches the validator's
-# own Python parse (the chart guard rejects the same value first when narrow).
+# The chart validates the address syntax on every render, so an invalid
+# address is rejected even when enforceNarrow is off (the flag only gates the
+# width policy).
 run_case production-api-server-invalid-address \
-  "is not a valid IPv4/IPv6 CIDR" \
+  "is not a valid IPv4 CIDR" \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 999.999.999.999/32' && mutate values-production.yaml '    enforceNarrow: true' '    enforceNarrow: false'" \
   production
 
@@ -363,12 +364,15 @@ prod_digest_args=(
   --set "images.auditLedger.digest=sha256:$(printf 'd%.0s' {1..64})"
 )
 
-run_set_case() { # name expected_fragment set_assignment
-  local name="$1" expected="$2" assignment="$3"
+run_set_case() { # name expected_fragment set_assignment...
+  local name="$1" expected="$2"
+  shift 2
+  local assignment set_args=()
+  for assignment in "$@"; do set_args+=(--set "${assignment}"); done
   if helm template church-platform "${CHART_SRC}" --namespace church-platform \
     --values "${CHART_SRC}/values-production.yaml" \
     "${prod_digest_args[@]}" \
-    --set "${assignment}" >/dev/null 2>"${TMP}/${name}.err"; then
+    "${set_args[@]}" >/dev/null 2>"${TMP}/${name}.err"; then
     echo "NOT-REJECTED ${name}"
     failed=$((failed + 1))
   elif grep -qF -- "${expected}" "${TMP}/${name}.err"; then
@@ -411,6 +415,23 @@ run_set_case production-api-server-ipv4-prefix-above-max-set-override \
 run_set_case production-api-server-ipv6-prefix-above-max-set-override \
   "IPv6 prefix above 128" \
   "networkPolicy.apiServer.cidr=::1/129"
+
+# The prefix must be numeric and the CIDR must have exactly one slash:
+# splitting on "/" and taking first/last alone would accept these.
+run_set_case production-api-server-multi-slash-set-override \
+  "must be a CIDR" \
+  "networkPolicy.apiServer.cidr=10.0.0.1/24/32"
+
+run_set_case production-api-server-sign-prefix-set-override \
+  "non-numeric prefix" \
+  "networkPolicy.apiServer.cidr=10.0.0.1/+32"
+
+# Address syntax is validated even with enforceNarrow off: the flag only
+# relaxes the width policy, it must not admit a malformed address.
+run_set_case production-api-server-invalid-address-unenforced-set-override \
+  "is not a valid IPv4 CIDR" \
+  "networkPolicy.apiServer.enforceNarrow=false" \
+  "networkPolicy.apiServer.cidr=999.999.999.999/32"
 
 # With enforceNarrow=false the chart admits a wide range again (dev), so the
 # render validator's own wide-range branch is reached with production values.

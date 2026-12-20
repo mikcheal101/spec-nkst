@@ -21,7 +21,6 @@ PROMOTION="false"
 ALLOW_MUTATION="false"
 EVIDENCE_DIR="${EVIDENCE_DIR:-${REPO_ROOT}/specs/012-k8s-deployment/evidence}"
 ROLLOUT_BUDGET_SECONDS="${ROLLOUT_BUDGET_SECONDS:-900}"
-ROLLBACK_BUDGET_SECONDS="${ROLLBACK_BUDGET_SECONDS:-300}"
 LOAD_COMMAND="${LOAD_COMMAND:-}"
 LOAD_DURATION="${LOAD_DURATION:-2m}"
 BAD_DIGEST="${BAD_DIGEST:-sha256:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef}"
@@ -35,7 +34,7 @@ Usage: verify-rollout.sh [options]
   --release NAME            Helm release name (default: church-platform)
   --values PATH             values file (default chart values-<env>.yaml)
   --evidence-dir PATH       evidence output directory
-  --allow-cluster-mutation  run bad-release/migration/rollback/load checks
+  --allow-cluster-mutation  run bad-release/migration/load checks
   --load-command CMD        load generator command (200 users, 100 req/s profile)
   --dry-run                 print planned checks without cluster access
   --promotion               treat skipped checks as failures
@@ -253,39 +252,13 @@ mysql_row_hash() {
   fi
 }
 
-check_rollback_time() {
-  local name="rollback-time" check="promotion-gate"
-  if ! require_mutation; then
-    record "${name}" "skipped" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "mutation not allowed" "${check}"; return
-  fi
-  local previous start elapsed original
-  previous="$(helm history "${RELEASE}" -n "${NAMESPACE}" -o json 2>/dev/null \
-    | python3 -c 'import json,sys
-try:
-    rows=json.load(sys.stdin)
-    deployed=[r for r in rows if r.get("status")=="deployed"]
-    print(deployed[-2]["revision"])
-except Exception:
-    pass' 2>/dev/null || true)"
-  if [[ -z "${previous}" ]]; then
-    record "${name}" "skipped" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "no previous deployed revision" "${check}"; return
-  fi
-  original="$(current_revision)"
-  start="$(date +%s)"
-  if helm rollback "${RELEASE}" "${previous}" -n "${NAMESPACE}" --wait --timeout "${ROLLBACK_BUDGET_SECONDS}s" >/dev/null 2>&1; then
-    elapsed="$(( $(date +%s) - start ))"
-    # Do not leave the release on an older revision.
-    helm rollback "${RELEASE}" "${original}" -n "${NAMESPACE}" --wait --timeout "${ROLLBACK_BUDGET_SECONDS}s" >/dev/null 2>&1 \
-      || record "${name}" "fail" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "failed to roll forward to revision ${original}" "${check}"
-    if [[ "${elapsed}" -le "${ROLLBACK_BUDGET_SECONDS}" ]]; then
-      record "${name}" "pass" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "from=${original} to=${previous} elapsed=${elapsed}s rolled_forward=true" "${check}"
-    else
-      record "${name}" "fail" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "elapsed=${elapsed}s" "${check}"
-    fi
-  else
-    record "${name}" "fail" "rollback restores previous revision within ${ROLLBACK_BUDGET_SECONDS}s" "rollback failed" "${check}"
-  fi
-}
+# No automated rollback drill: the chart renders a migration Job on every
+# revision, so `helm rollback` recreates the previous revision's Job and can
+# re-run old Liquibase against a schema a later revision already changed.
+# Rollback timing (SC-004) is covered by the manual, migration-aware procedure
+# in specs/012-k8s-deployment/quickstart.md and
+# docs/deployment/kubernetes-runbook.md; this is a documented exception,
+# recorded in specs/028-platform-stabilization/evidence/approval.md.
 
 check_load_rollout() {
   local name="rolling-update-zero-failed-requests" check="rollout-timing"
@@ -357,7 +330,6 @@ main() {
   check_probe_configuration
   check_bad_release_rejected
   check_migration_gate
-  check_rollback_time
   check_load_rollout
 
   local failures=0

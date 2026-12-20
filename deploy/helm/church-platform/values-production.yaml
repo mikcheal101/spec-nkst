@@ -168,9 +168,12 @@ networkPolicy:
   enabled: true
   apiServer:
     # `kubernetes` Service ClusterIP of the production cluster (never
-    # 0.0.0.0/0; the render validator rejects a wide range). Replace with the
-    # cluster's actual value; a wrong CIDR fails closed.
+    # 0.0.0.0/0; the chart and the render validator reject a wide range).
+    # Replace with the cluster's actual value; a wrong CIDR fails closed.
     cidr: 10.96.0.1/32
+    # Keep the chart's own width guard on so a --set cidr override cannot
+    # silently widen the API egress.
+    enforceNarrow: true
 
 scheduling:
   topologySpreadConstraints:

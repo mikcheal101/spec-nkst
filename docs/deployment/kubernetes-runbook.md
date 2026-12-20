@@ -67,10 +67,15 @@ applied additive migration is not rerun destructively.
 
 1. Inspect `kubectl logs job/church-platform-mysql-migration -n church-platform`.
 2. Confirm the statement is additive/idempotent. Destructive DDL is not permitted.
-3. With `--atomic`, a failed migration fails the release and the previous app version keeps
-   serving. Verify row counts/checksums are unchanged.
-4. Fix the migration in the external change, re-run the upgrade. Do not delete the Job and
-   apply SQL manually in production.
+3. Do not roll the release back across the failed migration: `helm rollback` (or an
+   `--atomic` upgrade) re-applies the previous revision's Job and can re-run old Liquibase
+   against a partially migrated schema. Inspect instead: `helm status church-platform
+   -n church-platform`, `helm history ...`, and
+   `kubectl logs job/<migration-job> -n church-platform -c migrate`. Verify row
+   counts/checksums are unchanged.
+4. Fix the migration in the external change and re-run the upgrade (fix forward). Do not
+   delete the Job and apply SQL manually in production. Restore from backup only when the
+   schema cannot be fixed forward.
 
 ## Certificate expiry (FR-011, SC-012)
 

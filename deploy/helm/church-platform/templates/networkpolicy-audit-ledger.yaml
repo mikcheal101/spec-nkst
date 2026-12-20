@@ -103,6 +103,25 @@ spec:
         - protocol: TCP
           port: {{ .Values.networkPolicy.kafkaPort }}
 {{- if .Values.auditDb.migration.enabled }}
+    {{- $apiCidr := required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr -}}
+    {{- if .Values.networkPolicy.apiServer.enforceNarrow }}
+    {{- /* Production turns this on so a --set override cannot silently widen
+           the API server egress; the render validator additionally parses the
+           address itself. */ -}}
+    {{- if not (contains "/" $apiCidr) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be a CIDR when enforceNarrow is set: %q" $apiCidr) }}
+    {{- end }}
+    {{- $apiPrefix := int (last (splitList "/" $apiCidr)) }}
+    {{- if contains ":" $apiCidr }}
+    {{- if lt $apiPrefix 64 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv6 prefix >= 64) when enforceNarrow is set: got %q" $apiCidr) }}
+    {{- end }}
+    {{- else }}
+    {{- if lt $apiPrefix 24 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv4 prefix >= 24) when enforceNarrow is set: got %q" $apiCidr) }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
     # Kubernetes API: the wait-for-migration init container reads this
     # release's migration Job status. The API server is not a pod, so it can
     # only be scoped by CIDR: networkPolicy.apiServer.cidr must name the
@@ -112,7 +131,7 @@ spec:
     # `required` (fail closed, never 0.0.0.0/0 by default).
     - to:
         - ipBlock:
-            cidr: {{ required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr }}
+            cidr: {{ $apiCidr }}
       ports:
         - protocol: TCP
           port: {{ .Values.networkPolicy.apiServer.port }}

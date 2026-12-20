@@ -319,6 +319,12 @@ for env_name in ${ENVIRONMENTS}; do
     || fail "${env_name} audit-ledger rollout gate DB verification must bound the statement"
   grep -qF 'lock_wait_timeout=${db_timeout}' <<<"${migration_init}" \
     || fail "${env_name} audit-ledger rollout gate DB verification must bound metadata-lock waits"
+  # The 30 s clamp is what keeps the DB verification inside the gate budget
+  # even when WAIT_TIMEOUT_SECONDS is large; deleting it must not pass.
+  grep -qF 'db_timeout="${WAIT_TIMEOUT_SECONDS}"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate DB timeout must derive from WAIT_TIMEOUT_SECONDS"
+  grep -qF 'if [ "${db_timeout}" -gt 30 ]; then db_timeout=30; fi' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must clamp the DB timeout (30s) below WAIT_TIMEOUT_SECONDS"
   # KUBERNETES_SERVICE_HOST is a bare IPv6 literal on IPv6 clusters.
   grep -qF '*:*) api_host="[${api_host}]" ;;' <<<"${migration_init}" \
     || fail "${env_name} audit-ledger rollout gate must bracket an IPv6 API server host"
@@ -396,8 +402,23 @@ for env_name in ${ENVIRONMENTS}; do
   # and the wait is still running with no explanation.
   wait_timeout="$(awk '/- name: WAIT_TIMEOUT_SECONDS$/{f=1;next} f && /value:/{gsub(/[^0-9]/,""); print; exit}' "${ledger_deployment}")"
   job_deadline="$(awk '/^  activeDeadlineSeconds:/{print $2; exit}' "${ledger_migration}")"
+  # The 30 s DB verification clamp must stay strictly inside the gate wait.
+  [[ "${wait_timeout}" -gt 30 ]] \
+    || fail "${env_name} audit-ledger WAIT_TIMEOUT_SECONDS (${wait_timeout}) must exceed the 30s DB verification timeout clamp"
   [[ -n "${wait_timeout}" && -n "${job_deadline}" && "${wait_timeout}" -gt "${job_deadline}" ]] \
     || fail "${env_name} audit-ledger gate waitTimeoutSeconds (${wait_timeout:-none}) must exceed the migration Job activeDeadlineSeconds (${job_deadline:-none})"
+
+  # The content hash must actually depend on the Job inputs. A constant hash
+  # still matches every name-shape assertion above, but would let `kubectl
+  # apply` keep a previous revision's immutable Job after a spec change.
+  hash_probe="${WORK_DIR}/${env_name}-hash-probe.yaml"
+  helm template "${RELEASE}" "${CHART_DIR}" \
+    --namespace "${ns}" \
+    --values "${values_file}" ${render_args[@]+"${render_args[@]}"} \
+    --set "auditDb.migration.activeDeadlineSeconds=$(( job_deadline + 1 ))" > "${hash_probe}"
+  hash_probe_job="$(awk '/^kind: Job$/{job=1} job && /^  name: .*audit-ledger-migration-/{print $2; exit}' "${hash_probe}")"
+  [[ -n "${hash_probe_job}" && "${hash_probe_job}" != "${job_name}" ]] \
+    || fail "${env_name} audit-ledger migration Job content hash does not change when a Job input changes (name stays ${job_name:-none})"
 
   # Least privilege: get exactly this release's migration Job.
   grep -q 'apiGroups: \["batch"\]' "${ledger_role}" \
@@ -487,6 +508,20 @@ for env_name in ${ENVIRONMENTS}; do
     case "${api_cidr}" in
       0.0.0.0/0|::/0) fail "production must narrow networkPolicy.apiServer.cidr (got ${api_cidr})" ;;
     esac
+    # A prefix-length check alone accepts nonsense such as 999.1.1.1/32.
+    command -v python3 >/dev/null 2>&1 \
+      || fail "python3 is required to validate networkPolicy.apiServer.cidr"
+    if ! python3 - "${api_cidr}" <<'PY'
+import ipaddress
+import sys
+try:
+    ipaddress.ip_network(sys.argv[1], strict=False)
+except ValueError:
+    sys.exit(1)
+PY
+    then
+      fail "production networkPolicy.apiServer.cidr is not a valid IPv4/IPv6 CIDR: ${api_cidr}"
+    fi
     api_prefix="${api_cidr##*/}"
     [[ "${api_prefix}" =~ ^[0-9]+$ ]] \
       || fail "production networkPolicy.apiServer.cidr is not a CIDR: ${api_cidr}"

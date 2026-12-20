@@ -165,9 +165,12 @@ run_case job-marker-reintroduced \
   "must not publish a database marker" \
   "mutate ${JOB} 'echo \"migration identity verified' 'echo \"schema_migration_gate'"
 
-run_case job-name-no-content-hash \
-  "missing the audit-ledger migration Job" \
-  "mutate ${HELPERS} '%s-audit-ledger-migration-%d-%s' '%s-audit-ledger-migration-%d-x%s'"
+# A constant hash still matches every name-shape assertion: the Job name must
+# change when a Job input changes, or `kubectl apply` can keep a previous
+# revision's immutable Job after a spec change.
+run_case job-name-constant-content-hash \
+  "content hash does not change when a Job input changes" \
+  "mutate ${HELPERS} '{{- \$material | toJson | sha256sum | trunc 10 -}}' '{{- \"deadbeef00\" -}}'"
 
 run_case job-istio-db-port-not-excluded \
   "must exclude the audit DB port from Istio redirection" \
@@ -285,6 +288,14 @@ run_case deployment-gate-db-lock-unbounded \
   "must bound metadata-lock waits" \
   "mutate ${DEPLOYMENT} 'lock_wait_timeout=\${db_timeout}' 'lock_wait_timeout=999999999'"
 
+run_case deployment-gate-db-timeout-unclamped \
+  "must clamp the DB timeout" \
+  "mutate ${DEPLOYMENT} 'if [ \"\${db_timeout}\" -gt 30 ]; then db_timeout=30; fi' ':'"
+
+run_case gate-timeout-below-db-clamp \
+  "must exceed the 30s DB verification timeout clamp" \
+  "mutate ${VALUES} '    waitTimeoutSeconds: 900' '    waitTimeoutSeconds: 20'"
+
 run_case deployment-gate-ipv6-unbracketed \
   "must bracket an IPv6 API server host" \
   "mutate ${DEPLOYMENT} '*:*) api_host=\"[\${api_host}]\" ;;' '*:*) ;;'"
@@ -325,14 +336,43 @@ run_case networkpolicy-api-egress-missing \
   "mutate ${LEDGER_POLICY} '        - ipBlock:' '        - ipBlockX:'"
 
 run_case production-api-server-wide-open \
-  "must narrow networkPolicy.apiServer.cidr" \
+  "must be host-scale" \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 0.0.0.0/0'" \
+  production
+
+run_case production-api-server-invalid-address \
+  "is not a valid IPv4/IPv6 CIDR" \
+  "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 999.999.999.999/32'" \
   production
 
 run_case production-api-server-unset \
   "networkPolicy.apiServer.cidr is required" \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: \"\"'" \
   production
+
+# A --set override must not widen the production API server egress: the chart
+# itself refuses a wide prefix while values-production.yaml keeps
+# networkPolicy.apiServer.enforceNarrow=true, before the render validator runs.
+prod_digest_args=(
+  --set "images.web.digest=sha256:$(printf 'a%.0s' {1..64})"
+  --set "images.apiService.digest=sha256:$(printf 'b%.0s' {1..64})"
+  --set "images.auth.digest=sha256:$(printf 'c%.0s' {1..64})"
+  --set "images.auditLedger.digest=sha256:$(printf 'd%.0s' {1..64})"
+)
+if helm template church-platform "${CHART_SRC}" --namespace church-platform \
+  --values "${CHART_SRC}/values-production.yaml" \
+  "${prod_digest_args[@]}" \
+  --set networkPolicy.apiServer.cidr=0.0.0.0/0 >/dev/null 2>"${TMP}/api-server-set.err"; then
+  echo "NOT-REJECTED production-api-server-wide-open-set-override"
+  failed=$((failed + 1))
+elif grep -qF "must be host-scale" "${TMP}/api-server-set.err"; then
+  echo "REJECTED    production-api-server-wide-open-set-override -> must be host-scale"
+  pass=$((pass + 1))
+else
+  echo "NOT-REJECTED production-api-server-wide-open-set-override (unexpected error)"
+  tail -4 "${TMP}/api-server-set.err"
+  failed=$((failed + 1))
+fi
 
 # --- behavioral proofs: execute the rendered wait script against stubbed
 # --- API-server and MySQL responses (no cluster, no database, no network)

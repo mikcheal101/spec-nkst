@@ -113,6 +113,90 @@ Fully qualified in-cluster service names.
 {{- end }}
 
 {{/*
+Audit database address. Empty auditDb.host renders the in-namespace service
+name. Shared by the runtime ConfigMap and the migration Job so the two can
+never target different endpoints.
+*/}}
+{{- define "church-platform.auditDbHost" -}}
+{{- $ns := include "church-platform.namespace" . -}}
+{{- default (printf "audit-db.%s.svc.cluster.local" $ns) .Values.auditDb.host -}}
+{{- end }}
+
+{{/*
+JDBC TLS parameters for the MySQL-compatible databases. Encrypted transport is
+mandatory when required: reject plaintext at the connector as well as at the
+server. Public-key retrieval is only needed for the unencrypted local path.
+*/}}
+{{- define "church-platform.mysqlSslParams" -}}
+{{- $sslMode := .Values.mysql.tls.sslMode | default "DISABLED" -}}
+{{- ternary (printf "sslMode=%s&requireSSL=true&allowPublicKeyRetrieval=false&enabledTLSProtocols=TLSv1.2,TLSv1.3" $sslMode) "useSSL=false&allowPublicKeyRetrieval=true" .Values.mysql.tls.required -}}
+{{- end }}
+
+{{/*
+Audit ledger JDBC URL. One definition for the runtime ConfigMap and the
+migration Job: endpoint, port, database, and TLS parameters cannot drift.
+*/}}
+{{- define "church-platform.auditDbUrl" -}}
+{{- printf "jdbc:mysql://%s:%v/%s?%s&serverTimezone=UTC&useLegacyDatetimeCode=false" (include "church-platform.auditDbHost" .) .Values.auditDb.port .Values.auditDb.database (include "church-platform.mysqlSslParams" .) -}}
+{{- end }}
+
+{{/*
+Revision- and content-scoped audit-ledger migration Job name. The ledger
+rollout gate reads this exact Job's status through the Kubernetes API, and the
+Role that authorizes the read is scoped to the same name, so the three
+references are rendered from this one helper and can never drift.
+
+The content hash makes a changed Job a new object: `helm template | kubectl
+apply` cannot keep a previous revision's immutable Job under the same name, and
+two long release names no longer collide after the base name is truncated. A
+template-only change that does not alter the material below still reuses the
+name; a Helm upgrade bumps the revision anyway, and a plain `kubectl apply`
+then fails visibly on the immutable Job fields instead of silently admitting
+pods on the old Job.
+*/}}
+{{- define "church-platform.auditMigrationJobName" -}}
+{{- $base := include "church-platform.fullname" . | trunc 18 | trimSuffix "-" -}}
+{{- $hash := include "church-platform.auditMigrationSpecHash" . -}}
+{{- printf "%s-audit-ledger-migration-%d-%s" $base (int .Release.Revision) $hash -}}
+{{- end }}
+
+{{/*
+Content fingerprint of everything the audit-ledger migration Job consumes.
+Every value that can change the Job spec MUST be listed here; omitting one
+would let a spec change reuse the previous Job name. Maps serialize with sorted
+keys (encoding/json), so the digest is stable across renders.
+*/}}
+{{- define "church-platform.auditMigrationSpecHash" -}}
+{{- $material := dict
+      "revision" (int .Release.Revision)
+      "releaseKey" (include "church-platform.auditGateReleaseKey" .)
+      "auditDbUrl" (include "church-platform.auditDbUrl" .)
+      "auditDb" .Values.auditDb
+      "migration" .Values.auditDb.migration
+      "ledgerImage" (include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger))
+      "mysqlImage" (include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image))
+      "imagePullPolicy" .Values.images.pullPolicy
+      "imagePullSecrets" .Values.imagePullSecrets
+      "podSecurityContext" .Values.podSecurityContext
+      "containerSecurityContext" .Values.containerSecurityContext
+      "ledgerResources" .Values.workloads.auditLedger.resources
+      "mesh" (dict "enabled" .Values.mesh.enabled "injectSidecar" .Values.mesh.injectSidecar)
+      "springProfiles" .Values.config.springProfiles
+      "kafkaBootstrapServers" .Values.config.kafkaBootstrapServers
+-}}
+{{- $material | toJson | sha256sum | trunc 10 -}}
+{{- end }}
+
+{{/*
+Identity of the audit-ledger gate in the external audit database. The run
+record is keyed by this value, so two releases sharing one database can never
+satisfy each other's rollout gate.
+*/}}
+{{- define "church-platform.auditGateReleaseKey" -}}
+{{- printf "%s/%s" (include "church-platform.namespace" .) .Release.Name -}}
+{{- end }}
+
+{{/*
 Secret name helpers.
 */}}
 {{- define "church-platform.dbSecretName" -}}
@@ -271,7 +355,7 @@ This guard runs from NOTES.txt so `helm template` surfaces it too.
 {{- fail "production requires observability.alerts.certificateExpiryDays >= 14" }}
 {{- end }}
 {{- $missing := list }}
-{{- range $name := list "web" "apiService" "auth" }}
+{{- range $name := list "web" "apiService" "auth" "auditLedger" }}
 {{- $img := index $.Values.images $name }}
 {{- if or (not $img.digest) (not (regexMatch "^sha256:[a-f0-9]{64}$" $img.digest)) }}
 {{- $missing = append $missing $name }}

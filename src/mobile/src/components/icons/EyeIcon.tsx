@@ -8,7 +8,7 @@ const DEFAULT_TEST_ID = 'icon-eye';
  * 24x24 outline paths: eye outline, pupil.
  * Stroke: `color`. Rendered by `IconBase`.
  */
-export const EYE_PATHS: readonly string[] = [
+const EYE_PATHS: readonly string[] = [
   'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z',
   'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
 ];

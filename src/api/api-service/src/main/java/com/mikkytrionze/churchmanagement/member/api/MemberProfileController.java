@@ -170,7 +170,7 @@ public class MemberProfileController {
                     fileType, (int) validated.sizeBytes(), validated.storageReference());
             MediaAsset saved = mediaAssetRepository.saveAndFlush(staged);
             log.info("Photo uploaded for member {} asset {}", memberId, saved.getId());
-            return ResponseEntity.status(HttpStatus.CREATED).body(photoBody(saved));
+            return ResponseEntity.status(HttpStatus.CREATED).body(uploadedPhoto(saved, member));
         }
         // Keyed uploads serialize on the stripe lock; validation runs inside
         // after the lock re-check so a profile that locked between the first
@@ -196,7 +196,7 @@ public class MemberProfileController {
                         replayed.get().getId(), photoTokenForKey(scopedKey));
                 log.info("Photo upload replay for member {}", memberId);
                 return ResponseEntity.status(HttpStatus.CREATED)
-                        .body(photoBody(replayed.get()));
+                        .body(uploadedPhoto(replayed.get(), member));
             }
             // T103 (FR-116): pre-ledger keyed rows keep a random reference the
             // ledger lookup above cannot see. Adopt-or-migrate the single
@@ -210,7 +210,7 @@ public class MemberProfileController {
                         migrated.get().getId(), photoTokenForKey(scopedKey));
                 log.info("Photo upload legacy key migrated for member {}", memberId);
                 return ResponseEntity.status(HttpStatus.CREATED)
-                        .body(photoBody(migrated.get()));
+                        .body(uploadedPhoto(migrated.get(), member));
             }
             MediaAsset.FileType fileType = MediaAsset.FileType.valueOf(validated.mediaType());
             String durableReference = mediaService.buildStorageReference(
@@ -231,7 +231,7 @@ public class MemberProfileController {
                     .orElse(saved);
             photoIdempotency.putIfAbsent(scopedKey, effective.getId());
             log.info("Photo uploaded for member {} asset {}", memberId, effective.getId());
-            return ResponseEntity.status(HttpStatus.CREATED).body(photoBody(effective));
+            return ResponseEntity.status(HttpStatus.CREATED).body(uploadedPhoto(effective, member));
         }
     }
 
@@ -491,5 +491,59 @@ public class MemberProfileController {
         body.put("storageReference", asset.getStorageReference());
         body.put("previewReference", asset.getStorageReference());
         return body;
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Self-service profile (028 US1: GET/PATCH /api/v1/members/me/profile)
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Reads the member's own profile (FR-016) in the same principal-scoped
+     * contract view the update returns. Identity and church scope come from
+     * server claims only: the path and body carry no member or church
+     * identifier, and the body exposes no administered or secret fields.
+     */
+    @GetMapping
+    @Transactional(readOnly = true)
+    public ResponseEntity<Map<String, Object>> getMyProfile() {
+        return ResponseEntity.ok(profileService.getSelfProfile());
+    }
+
+    /**
+     * Updates the member's own contact fields (FR-016). The service owns the
+     * allow-list, normalization, and uniqueness; the principal's member row is
+     * the only scope, so no member or church identifier is accepted here.
+     */
+    @org.springframework.web.bind.annotation.PatchMapping
+    public ResponseEntity<Map<String, Object>> updateMyProfile(
+            @RequestBody(required = false) Map<String, Object> body) {
+        return ResponseEntity.ok(
+                profileService.updateSelfProfile(body == null ? Map.of() : body));
+    }
+
+    /**
+     * Links a stored photo to the member's own profile row (replace
+     * semantics) and renders the P3 body. A missing profile row is fine: the
+     * onboarding draft or submit links the photo later. A profile row from
+     * another church is never touched.
+     */
+    private Map<String, Object> uploadedPhoto(MediaAsset asset, Member member) {
+        linkProfilePhoto(member, asset.getId());
+        return photoBody(asset);
+    }
+
+    private void linkProfilePhoto(Member member, Long assetId) {
+        if (member == null || member.getId() == null || member.getChurch() == null
+                || member.getChurch().getId() == null || assetId == null) {
+            return;
+        }
+        Long churchId = member.getChurch().getId();
+        memberProfileRepository.findByMemberId(member.getId()).ifPresent(profile -> {
+            if (!churchId.equals(profile.getChurchId())) {
+                return;
+            }
+            profile.setPhotoAssetId(assetId);
+            memberProfileRepository.saveAndFlush(profile);
+        });
     }
 }

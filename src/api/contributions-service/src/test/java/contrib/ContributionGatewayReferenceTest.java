@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import contrib.config.FlywayMigrationConfig;
 import contrib.domain.Contribution;
 import contrib.domain.ContributionCategory;
 import contrib.repository.ContributionCategoryRepository;
@@ -19,7 +18,6 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.MySQLContainer;
@@ -34,13 +32,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 class ContributionGatewayReferenceTest {
 
-  // Minimal data slice: entities, repositories, and Flyway only. Sibling
+  // Minimal data slice: entities, repositories, and Liquibase only. Sibling
   // service and controller work never blocks data-layer verification.
   @Configuration
   @EnableAutoConfiguration
   @EntityScan(basePackages = "contrib.domain")
   @EnableJpaRepositories(basePackages = "contrib.repository")
-  @Import(FlywayMigrationConfig.class)
   static class DataSlice {
   }
 

@@ -44,7 +44,7 @@ rendered manifests and images for secret material, privileged containers, and we
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
-  --atomic --timeout 15m
+  --timeout 15m
 
 kubectl rollout status deployment/church-platform-web -n church-platform
 kubectl rollout status deployment/church-platform-api-service -n church-platform
@@ -127,7 +127,8 @@ LOAD_COMMAND='<k6/hey 200 users, 100 req/s>' \
 receive no traffic; the revision-scoped migration Job (`church-platform-mysql-migration`)
 commits the `schema_migration_gate` marker that the api-service/auth `wait-for-migration`
 init containers require; a failed migration leaves the new pods in `Init` and blocks
-promotion; a bad release is rejected by `--atomic` with the previous revision serving; a
+promotion; a bad release is rejected without `--atomic` rollback - the release stays failed
+while the previous revision keeps serving, and it is fixed forward; a
 rolling update at 200 concurrent users / 100 req/s has 0 failed requests; release ≤15m,
 rollback ≤5m, with elapsed evidence.
 
@@ -184,12 +185,21 @@ FR-055/T134/T136 follows the canonical contract only.
 
 ## Rollback
 
+Roll back only when the failed revision ran no migration, or the migration is documented as
+backward compatible. The chart renders the migration Job on every revision, so `helm rollback`
+recreates the previous revision's Job and can re-run old Liquibase against a schema the failed
+revision already changed. If any migration ran, fix forward instead.
+
 ```bash
 helm history church-platform --namespace church-platform
+# Only when the failed revision ran no migration, or the migration is documented backward compatible:
 helm rollback church-platform <previous-revision> --namespace church-platform --wait --timeout 5m
 kubectl rollout status deployment/church-platform-web --namespace church-platform
+# Collects post-restore promotion evidence; it no longer performs a rollback drill.
 deploy/scripts/verify-rollout.sh --environment production --allow-cluster-mutation --promotion
 ```
 
-**Expected**: Previous known-good version serving within 5 minutes; no image rebuild; an
-already-applied additive migration is not rerun destructively.
+**Expected**: Previous known-good version serving within 5 minutes; no image rebuild. Rollback
+is NOT migration-safe: it recreates the previous revision's migration Job and can re-run old
+Liquibase against a schema the failed revision already changed; if any migration ran, fix
+forward instead.

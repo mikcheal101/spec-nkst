@@ -37,21 +37,22 @@ class TokenRevocationBranchCoverageGapTest {
     void missingRedisFailsClosed() {
         TokenRevocationService service = serviceWith(null);
 
-        assertThat(service.isBlacklisted("jti-1")).isFalse();
-        assertThat(service.isEpochStale(9L, 3L)).isFalse();
+        assertThat(service.isBlacklisted("jti-1")).isTrue();
+        assertThat(service.isEpochStale(9L, 3L)).isTrue();
+        assertThat(service.isEpochStale(9L, null)).isFalse();
     }
 
     @Test
     void nullIdentifiersFailClosed() {
         TokenRevocationService service = serviceWith(redis);
 
-        assertThat(service.isBlacklisted(null)).isFalse();
-        assertThat(service.isEpochStale(null, 3L)).isFalse();
+        assertThat(service.isBlacklisted(null)).isTrue();
+        assertThat(service.isEpochStale(null, 3L)).isTrue();
         assertThat(service.isEpochStale(9L, null)).isFalse();
     }
 
     @Test
-    void blacklistReflectsRedisAndSurvivesRedisFailures() {
+    void blacklistReflectsRedis() {
         TokenRevocationService service = serviceWith(redis);
         when(redis.hasKey("blacklist:revoked")).thenReturn(true);
         when(redis.hasKey("blacklist:active")).thenReturn(false);
@@ -61,11 +62,19 @@ class TokenRevocationBranchCoverageGapTest {
     }
 
     @Test
+    void nullBlacklistLookupFailsClosed() {
+        TokenRevocationService service = serviceWith(redis);
+        when(redis.hasKey(anyString())).thenReturn(null);
+
+        assertThat(service.isBlacklisted("any")).isTrue();
+    }
+
+    @Test
     void blacklistLookupFailureFailsClosed() {
         TokenRevocationService service = serviceWith(redis);
         when(redis.hasKey(anyString())).thenThrow(new RuntimeException("redis down"));
 
-        assertThat(service.isBlacklisted("any")).isFalse();
+        assertThat(service.isBlacklisted("any")).isTrue();
     }
 
     @Test
@@ -80,7 +89,7 @@ class TokenRevocationBranchCoverageGapTest {
     }
 
     @Test
-    void missingOrMalformedEpochFailsClosed() {
+    void missingEpochRecordIsNotStale() {
         TokenRevocationService service = serviceWith(redis);
         when(redis.opsForValue()).thenReturn(operations);
         when(operations.get("user:perm_epoch:9")).thenReturn(null);
@@ -93,7 +102,7 @@ class TokenRevocationBranchCoverageGapTest {
         TokenRevocationService service = serviceWith(redis);
         when(redis.opsForValue()).thenThrow(new RuntimeException("redis down"));
 
-        assertThat(service.isEpochStale(9L, 1L)).isFalse();
+        assertThat(service.isEpochStale(9L, 1L)).isTrue();
     }
 
     @Test
@@ -102,7 +111,7 @@ class TokenRevocationBranchCoverageGapTest {
         when(redis.opsForValue()).thenReturn(operations);
         when(operations.get("user:perm_epoch:9")).thenReturn("not-a-number");
 
-        assertThat(service.isEpochStale(9L, 1L)).isFalse();
+        assertThat(service.isEpochStale(9L, 1L)).isTrue();
     }
 
     @Test

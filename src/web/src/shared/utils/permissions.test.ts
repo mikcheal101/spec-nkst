@@ -6,6 +6,13 @@ describe('permissions utils', () => {
     expect(normalizePermission('CAN_READ_MEMBERS')).toBe('MEMBERS:READ')
     expect(normalizePermission('can_update_church')).toBe('CHURCHES:UPDATE')
     expect(normalizePermission('CAN_MANAGE_USERS')).toBe('USERS:UPDATE')
+    expect(normalizePermission('CAN_READ_AUDIT')).toBe('AUDIT:READ')
+  })
+
+  it('maps the roles view alias required by the roles list endpoint', () => {
+    expect(normalizePermission('CAN_VIEW_ROLES')).toBe('ROLES:VIEW')
+    expect(normalizePermission('can_view_roles')).toBe('ROLES:VIEW')
+    expect(hasPermission(['can_view_roles'], 'ROLES:VIEW')).toBe(true)
   })
 
   it('normalizes object and canonical forms', () => {

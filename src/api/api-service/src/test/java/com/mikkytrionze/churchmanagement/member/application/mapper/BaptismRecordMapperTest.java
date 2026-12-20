@@ -1,6 +1,8 @@
 package com.mikkytrionze.churchmanagement.member.application.mapper;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.mikkytrionze.churchmanagement.member.application.dto.BaptismRecordDTO;
 import com.mikkytrionze.churchmanagement.member.domain.model.BaptismRecord;

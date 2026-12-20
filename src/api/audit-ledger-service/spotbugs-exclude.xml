@@ -53,4 +53,12 @@
     <Field name="egress"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- 2026-12-20 R7: RuntimeGrantGuard is a Spring singleton that reads its
+    own grants at startup. JdbcTemplate is a framework-managed, thread-safe
+    bean injected by the container and never mutated by the guard. -->
+  <Match>
+    <Class name="ledger.security.RuntimeGrantGuard"/>
+    <Field name="jdbc"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
 </FindBugsFilter>

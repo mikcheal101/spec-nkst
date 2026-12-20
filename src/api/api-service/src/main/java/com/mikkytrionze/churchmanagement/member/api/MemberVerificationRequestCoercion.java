@@ -41,10 +41,7 @@ public final class MemberVerificationRequestCoercion {
     }
 
     public static String toText(Object raw) {
-        if (raw instanceof String text && !text.isBlank()) {
-            return text;
-        }
-        return null;
+        return raw instanceof String text && !text.isBlank() ? text : null;
     }
 
     public static List<String> toTextList(Object raw) {
@@ -84,22 +81,15 @@ public final class MemberVerificationRequestCoercion {
      * path church, so cross-church codes stay not found with zero leak.
      */
     public static Integer submissionAliasIndex(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String clean = raw.trim();
-        if (!clean.regionMatches(true, 0, "sub_", 0, 4)) {
+        if (raw == null || !raw.trim().regionMatches(true, 0, "sub_", 0, 4)) {
             return null;
         }
         try {
-            int index = Integer.parseInt(clean.substring(4));
-            if (index >= 1 && index <= MAX_ALIAS_INDEX) {
-                return index;
-            }
+            int index = Integer.parseInt(raw.trim().substring(4));
+            return index >= 1 && index <= MAX_ALIAS_INDEX ? index : null;
         } catch (NumberFormatException notAnAlias) {
             return null;
         }
-        return null;
     }
 
     public static String toQueueState(String raw) {
@@ -137,27 +127,23 @@ public final class MemberVerificationRequestCoercion {
     }
 
     public static int toQueuePage(String raw) {
-        try {
-            int page = Integer.parseInt(String.valueOf(raw).trim());
-            if (page >= 1) {
-                return page;
-            }
-        } catch (NumberFormatException notANumber) {
-            // fall through to the contract 400 below
-        }
-        throw new BadRequestException("Invalid page");
+        return boundedInt(raw, 1, Integer.MAX_VALUE, "Invalid page");
     }
 
     public static int toQueueSize(String raw) {
+        return boundedInt(raw, 1, 100, "Invalid size");
+    }
+
+    private static int boundedInt(String raw, int min, int max, String message) {
         try {
-            int size = Integer.parseInt(String.valueOf(raw).trim());
-            if (size >= 1 && size <= 100) {
-                return size;
+            int value = Integer.parseInt(String.valueOf(raw).trim());
+            if (value >= min && value <= max) {
+                return value;
             }
         } catch (NumberFormatException notANumber) {
             // fall through to the contract 400 below
         }
-        throw new BadRequestException("Invalid size");
+        throw new BadRequestException(message);
     }
 
     public static Integer toReviewVersion(Object raw) {
@@ -187,7 +173,8 @@ public final class MemberVerificationRequestCoercion {
         return payload;
     }
 
-    public static int toRevokeVersion(Object raw) {        if (raw instanceof Number number) {
+    public static int toRevokeVersion(Object raw) {
+        if (raw instanceof Number number) {
             return number.intValue();
         }
         if (raw instanceof String text && !text.isBlank()) {
@@ -205,9 +192,6 @@ public final class MemberVerificationRequestCoercion {
             return null;
         }
         String clean = text.trim();
-        if (clean.length() < 10 || clean.length() > 500) {
-            return null;
-        }
-        return clean;
+        return clean.length() < 10 || clean.length() > 500 ? null : clean;
     }
 }

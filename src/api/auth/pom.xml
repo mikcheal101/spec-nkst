@@ -309,7 +309,6 @@
 								<exclude>com/mikkytrionze/auth/user/application/service/UserGovernanceService.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/application/service/UserLookupServiceImpl.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/infrastructure/config/LiquibaseConfig.class</exclude>
-								<exclude>com/mikkytrionze/auth/user/infrastructure/database/Seeder.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/infrastructure/database/seed/CanonicalBaselineLoader.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/infrastructure/database/seed/SeedReconciliationReport.class</exclude>
 								<exclude>com/mikkytrionze/auth/user/infrastructure/security/AuthEntryPoint.class</exclude>

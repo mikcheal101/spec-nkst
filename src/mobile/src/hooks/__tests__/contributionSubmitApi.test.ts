@@ -7,32 +7,38 @@
  * relative and no token ever appears in a URL). Strict TS: no `any`.
  */
 
-import type { ContributionRequest } from '../contributionSubmitState';
-import type { ContributionSubmitInput } from '../contributionSubmitState';
+import type { ContributionRequest } from '../../features/contributions/api/contributionSubmitState';
 import {
   CONTRIBUTION_BANK_TRANSFER_PATH,
   CONTRIBUTION_CATEGORIES_PATH,
   CONTRIBUTION_RECEIPT_PREFIX,
   CONTRIBUTION_SUBMIT_PATH,
   categoryOf,
-  delay,
   fetchCategories,
-  postContribution,
-  readReceipt,
   receiptPathOf,
   submitPathOf,
   transferOf,
-} from '../contributionSubmitApi';
+} from '../../features/contributions/api/contributionSubmitApi';
 
-const INPUT: ContributionSubmitInput = { categoryId: 'category-1', amountMinor: 125000, currency: 'NGN' };
-const RECEIPT_BODY = { id: 'contribution-1', category_id: 'category-1', amountMinor: 125000, currency: 'NGN', status: 'pending' };
 const TRANSFER_BODY = {
-  contribution_id: 'contribution-1',
-  account_number: '0123456789',
-  bank_name: 'Example Bank',
+  id: 'contribution-1',
+  church_id: 'church-1',
+  category_id: 'category-1',
+  member_id: 'member-1',
   amountMinor: 125000,
   currency: 'NGN',
-  reference: 'gateway-ref-1',
+  status: 'pending',
+  channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+  gateway_reference: 'gateway-ref-1',
+  createdAt: '2026-12-10T00:00:00.000Z',
+  account: {
+    accountNumber: '0123456789',
+    bankName: 'Example Bank',
+    accountName: 'Example Member',
+    amountMinor: 125000,
+    currency: 'NGN',
+    reference: 'gateway-ref-1',
+  },
   expires_at: '2026-12-12T00:00:00.000Z',
 };
 
@@ -66,7 +72,7 @@ describe('contributionSubmitApi paths', () => {
   });
 });
 
-describe('categoryOf / fetchCategories', () => {
+describe('categoryOf', () => {
   it('normalizes numeric and string ids and reads both key styles', () => {
     expect(categoryOf({ id: 7, name: ' Tithe ', currency: 'NGN' })).toEqual({ id: '7', name: 'Tithe', currency: 'NGN' });
     expect(
@@ -86,7 +92,9 @@ describe('categoryOf / fetchCategories', () => {
     expect(categoryOf({ id: 1, name: 'x', currency: '   ' })).toBeNull();
     expect(categoryOf({ id: 1, name: 'x', currency: 'NGN', min_amount_minor: -1, maxAmountMinor: 'abc' })).toEqual({ id: '1', name: 'x', currency: 'NGN' });
   });
+});
 
+describe('fetchCategories: envelope and path', () => {
   it('GETs the relative categories path and parses the data envelope', async () => {
     const request = requestOf({ data: [{ id: 7, name: 'Tithe', currency: 'NGN' }, { id: '8', name: 'Offering', currency: 'USD' }] });
     expect(await fetchCategories(asRequest(request))).toEqual({
@@ -116,7 +124,9 @@ describe('categoryOf / fetchCategories', () => {
       message: 'Unexpected response. Try again.',
     });
   });
+});
 
+describe('fetchCategories: denials', () => {
   it('denies a thrown coded error with the server message', async () => {
     const request = throwingRequestOf({ message: 'Service down', code: 'DOWN' });
     expect(await fetchCategories(asRequest(request))).toEqual({
@@ -149,7 +159,7 @@ describe('transferOf', () => {
     for (const value of [null, undefined, 'text', 42, true]) expect(transferOf(value)).toBeNull();
   });
 
-  it('parses snake_case virtual-account details', () => {
+  it('maps the nested canonical account to the transfer view', () => {
     expect(transferOf(TRANSFER_BODY)).toEqual({
       contributionId: 'contribution-1',
       accountNumber: '0123456789',
@@ -161,185 +171,55 @@ describe('transferOf', () => {
     });
   });
 
-  it('accepts camelCase keys and defaults expiresAt to null', () => {
+  it('accepts snake_case account aliases and defaults expiresAt to null', () => {
     const parsed = transferOf({
-      contributionId: 'contribution-2',
-      accountNumber: '9876543210',
-      bankName: 'Camel Bank',
-      gateway_reference: 'gateway-ref-2',
-      amountMinor: 500,
-      currency: 'USD',
+      id: 'contribution-2',
+      account: {
+        account_number: '9876543210',
+        bank_name: 'Camel Bank',
+        reference: 'gateway-ref-2',
+        amountMinor: 500,
+        currency: 'USD',
+      },
     });
     expect(parsed?.contributionId).toBe('contribution-2');
-    expect(parsed?.reference).toBe('gateway-ref-2');
+    expect(parsed?.bankName).toBe('Camel Bank');
     expect(parsed?.expiresAt).toBeNull();
     expect(transferOf({ ...TRANSFER_BODY, expires_at: 12345 })?.expiresAt).toBeNull();
   });
 
-  it('rejects missing, empty or non-string required text fields', () => {
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: '' })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: 42 })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, account_number: undefined })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, bank_name: null })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, reference: '' })).toBeNull();
+});
+
+describe('transferOf: rejections', () => {
+  function withAccount(overrides: Record<string, unknown>): unknown {
+    return { ...TRANSFER_BODY, account: { ...TRANSFER_BODY.account, ...overrides } };
+  }
+
+  it('is not a transfer without a nested account (canonical receipt row)', () => {
+    expect(transferOf({ ...TRANSFER_BODY, account: undefined })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, account: 'unexpected' })).toBeNull();
+  });
+
+  it('rejects a missing, empty or non-string outer contribution id', () => {
+    expect(transferOf({ ...TRANSFER_BODY, id: undefined })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, id: '' })).toBeNull();
+    expect(transferOf({ ...TRANSFER_BODY, id: 42 })).toBeNull();
+  });
+
+  it('rejects missing, empty or non-string account text fields', () => {
+    expect(transferOf(withAccount({ accountNumber: '' }))).toBeNull();
+    expect(transferOf(withAccount({ accountNumber: 42 }))).toBeNull();
+    expect(transferOf(withAccount({ bankName: undefined }))).toBeNull();
+    expect(transferOf(withAccount({ reference: null }))).toBeNull();
     // The snake_case slot (even empty) wins over the camelCase fallback.
-    expect(transferOf({ ...TRANSFER_BODY, contribution_id: '', contributionId: 'x' })).toBeNull();
+    expect(transferOf(withAccount({ account_number: '', accountNumber: 'x' }))).toBeNull();
   });
 
   it('rejects invalid amounts and unsupported currencies', () => {
     for (const amountMinor of ['125000', 1.5, 0, -10]) {
-      expect(transferOf({ ...TRANSFER_BODY, amountMinor })).toBeNull();
+      expect(transferOf(withAccount({ amountMinor }))).toBeNull();
     }
-    expect(transferOf({ ...TRANSFER_BODY, currency: 'GBP' })).toBeNull();
-    expect(transferOf({ ...TRANSFER_BODY, currency: undefined })).toBeNull();
-  });
-});
-
-describe('postContribution', () => {
-  it('posts minor units with the idempotency key and no church scope', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-1', INPUT);
-    expect(request).toHaveBeenCalledWith(CONTRIBUTION_SUBMIT_PATH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'key-1' },
-      body: JSON.stringify({ category_id: 'category-1', amountMinor: 125000, currency: 'NGN' }),
-    });
-  });
-
-  it('never sends church_id: scope derives from the session claims', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-2', INPUT);
-    const sent = JSON.parse(String(request.mock.calls[0][1].body)) as Record<string, unknown>;
-    expect(sent).not.toHaveProperty('church_id');
-    expect(sent).not.toHaveProperty('churchId');
-    expect(outcome.kind).toBe('receipt');
-  });
-
-  it('never places token material in the submit path', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'key-3', INPUT);
-    const path = String(request.mock.calls[0][0]);
-    expect(path).not.toMatch(/token|bearer|accessToken|session/i);
-  });
-
-  it('returns the receipt for a 2xx receipt body', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
-    expect(outcome.kind === 'receipt' && outcome.receipt.id).toBe('contribution-1');
-  });
-
-  it('returns the transfer on the bank-transfer path', async () => {
-    const request = requestOf(TRANSFER_BODY);
-    const outcome = await postContribution(asRequest(request), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT);
-    expect(outcome.kind === 'transfer' && outcome.transfer.bankName).toBe('Example Bank');
-  });
-
-  it('denies a thrown coded error with the server message', async () => {
-    const request = throwingRequestOf({ message: 'Amount too low', code: 'VALIDATION', correlationId: 'corr-1' });
-    const outcome = await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT);
-    expect(outcome).toEqual({ kind: 'denial', message: 'Amount too low (VALIDATION, corr-1)' });
-  });
-
-  it('falls back to a status message when the thrown body has no message', async () => {
-    const bare = throwingRequestOf(null);
-    expect(await postContribution(asRequest(bare), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
-      kind: 'denial',
-      message: 'Contribution failed. Try again.',
-    });
-    const coded = throwingRequestOf({ status: 500 });
-    expect(await postContribution(asRequest(coded), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
-      kind: 'denial',
-      message: 'Contribution failed (500).',
-    });
-  });
-
-  it('denies the rotation redirect without a network call', async () => {
-    const request = requestOf(undefined);
-    expect(await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
-      kind: 'denial',
-      message: 'Password rotation is required before continuing. Complete rotation to proceed.',
-    });
-  });
-
-  it('denies an unexpected 2xx body on both paths', async () => {
-    const transferOnCheckout = requestOf(TRANSFER_BODY);
-    expect(await postContribution(asRequest(transferOnCheckout), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
-      kind: 'denial',
-      message: 'Unexpected response. Try again.',
-    });
-    const badTransfer = requestOf({ ...TRANSFER_BODY, currency: 'GBP' });
-    expect(await postContribution(asRequest(badTransfer), CONTRIBUTION_BANK_TRANSFER_PATH, 'k', INPUT)).toEqual({
-      kind: 'denial',
-      message: 'Unexpected response. Try again.',
-    });
-  });
-
-  it('returns network when the gated transport rejects with an Error', async () => {
-    const request = throwingRequestOf(new Error('offline'));
-    expect(await postContribution(asRequest(request), CONTRIBUTION_SUBMIT_PATH, 'k', INPUT)).toEqual({
-      kind: 'network',
-    });
-  });
-});
-
-describe('readReceipt', () => {
-  it('GETs the encoded relative receipt path and returns the receipt', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    const outcome = await readReceipt(asRequest(request), 'a/b');
-    expect(request).toHaveBeenCalledWith(`${CONTRIBUTION_RECEIPT_PREFIX}a%2Fb`, { method: 'GET' });
-    expect(outcome.kind).toBe('receipt');
-  });
-
-  it('never places token material in the receipt path', async () => {
-    const request = requestOf(RECEIPT_BODY);
-    await readReceipt(asRequest(request), 'id-9');
-    const path = String(request.mock.calls[0][0]);
-    expect(path).not.toMatch(/token|bearer|accessToken|session/i);
-  });
-
-  it('denies a thrown coded error with the server message', async () => {
-    const request = throwingRequestOf({ message: 'Not found', code: 'NOT_FOUND' });
-    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
-      kind: 'denial',
-      message: 'Not found (NOT_FOUND)',
-    });
-    const bare = throwingRequestOf('nope');
-    expect(await readReceipt(asRequest(bare), 'id-1')).toEqual({
-      kind: 'denial',
-      message: 'Receipt failed. Try again.',
-    });
-  });
-
-  it('denies an unexpected 2xx body', async () => {
-    const request = requestOf({ id: '' });
-    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({
-      kind: 'denial',
-      message: 'Unexpected response. Try again.',
-    });
-  });
-
-  it('returns network when the gated transport rejects with an Error', async () => {
-    const request = throwingRequestOf(new Error('offline'));
-    expect(await readReceipt(asRequest(request), 'id-1')).toEqual({ kind: 'network' });
-  });
-});
-
-describe('delay', () => {
-  it('resolves after the requested wait', async () => {
-    jest.useFakeTimers();
-    try {
-      const pending = delay(1500);
-      jest.advanceTimersByTime(1499);
-      let settled = false;
-      void pending.then(() => {
-        settled = true;
-      });
-      await Promise.resolve();
-      expect(settled).toBe(false);
-      jest.advanceTimersByTime(1);
-      await expect(pending).resolves.toBeUndefined();
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(transferOf(withAccount({ currency: 'GBP' }))).toBeNull();
+    expect(transferOf(withAccount({ currency: undefined }))).toBeNull();
   });
 });

@@ -287,8 +287,12 @@ helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform-dev \
   --values deploy/helm/church-platform/values-dev.yaml \
   --values deploy/helm/church-platform/values-local.yaml \
-  --atomic --timeout 20m
+  --timeout 20m
 ```
+
+Deliberately no `--atomic`: the release runs migration Jobs, and an automatic rollback could
+re-run the previous revision's migration against a partially migrated schema. A failed
+release is fixed forward, never rolled back across a migration.
 
 `values-local.yaml` disables ingress, cert-manager, the mesh, NetworkPolicies, the
 Prometheus Operator, and backups, and scales every workload to one replica. MySQL, Redis,
@@ -458,8 +462,11 @@ expects, or override them on the command line. Then install:
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform-dev --create-namespace \
   --values deploy/helm/church-platform/values-dev.yaml \
-  --atomic --timeout 15m
+  --timeout 15m
 ```
+
+Deliberately no `--atomic` (migration Jobs run on every release): a failed release is fixed
+forward, never rolled back across a migration.
 
 Typical overrides for a real dev cluster:
 
@@ -507,8 +514,11 @@ release smoke checks. For a manual install:
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform-staging --create-namespace \
   --values deploy/helm/church-platform/values-staging.yaml \
-  --atomic --timeout 15m
+  --timeout 15m
 ```
+
+Deliberately no `--atomic`: a failed release stays failed for inspection and is fixed
+forward, never rolled back across a migration.
 
 ### Production
 
@@ -525,21 +535,30 @@ deploy/scripts/validate-security.sh --environment production
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
-  --atomic --timeout 15m
+  --timeout 15m
 ```
+
+Deliberately no `--atomic`: the chart always renders the MySQL migration Job (and by default
+the audit-ledger one). An automatic rollback would re-apply the previous revision's migration
+Job against a partially migrated schema and hide the failure. If the release fails, inspect
+it with `helm status`/`helm history`, fix the cause, and upgrade again (fix forward).
 
 A production release is not promotable just because Helm succeeded. Run the evidence
 collection and verification below before announcing the release.
 
 ### Roll back
 
+Rollback does not rebuild images. It is not migration-safe: it recreates the previous
+revision's migration Job and can re-run old Liquibase against a schema the failed revision
+already changed. If a migration ran, fix forward instead (see
+[Kubernetes deployment](docs/deployment/kubernetes.md)).
+
 ```bash
 helm history church-platform --namespace <namespace>
+# Only when the failed revision ran no migration, or it is documented backward compatible:
 helm rollback church-platform <previous-revision> \
   --namespace <namespace> --wait --timeout 5m
 ```
-
-Rollback does not rebuild images and does not rerun an already-applied additive migration.
 
 ### Verify a release
 

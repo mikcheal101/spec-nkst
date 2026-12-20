@@ -196,20 +196,25 @@ class AdminReportingControllerTest {
 
   @Test
   void bearerTokensResolveThroughGuard() {
-    when(reporting.records(anyMap(), any(ScopeResolver.VerifiedCaller.class)))
-        .thenReturn(List.of());
-    when(reporting.totals(any(ScopeResolver.VerifiedCaller.class)))
-        .thenReturn(Map.of("NGN", 1L));
+    contrib.controller.CallerBinding.setTestTokensEnabled(true);
+    try {
+      when(reporting.records(anyMap(), any(ScopeResolver.VerifiedCaller.class)))
+          .thenReturn(List.of());
+      when(reporting.totals(any(ScopeResolver.VerifiedCaller.class)))
+          .thenReturn(Map.of("NGN", 1L));
 
-    assertEquals(Map.of("NGN", 1L),
-        controller.totals(null, "Bearer test-admin-token"));
-    assertEquals(Map.of("NGN", 1L),
-        controller.totals(null, "Bearer test-super-admin-token"));
-    assertThrows(ErrorHandler.ForbiddenException.class,
-        () -> controller.totals(null, "Bearer test-member-token"));
+      assertEquals(Map.of("NGN", 1L),
+          controller.totals(null, "Bearer test-admin-token"));
+      assertEquals(Map.of("NGN", 1L),
+          controller.totals(null, "Bearer test-super-admin-token"));
+      assertThrows(ErrorHandler.ForbiddenException.class,
+          () -> controller.totals(null, "Bearer test-member-token"));
 
-    controller.records(null, null, null, null, admin("admin-9", "9"),
-        "Bearer unknown-token");
-    verify(reporting).records(anyMap(), any(ScopeResolver.VerifiedCaller.class));
+      controller.records(null, null, null, null, admin("admin-9", "9"),
+          "Bearer unknown-token");
+      verify(reporting).records(anyMap(), any(ScopeResolver.VerifiedCaller.class));
+    } finally {
+      contrib.controller.CallerBinding.setTestTokensEnabled(false);
+    }
   }
 }

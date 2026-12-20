@@ -12,6 +12,7 @@ import contrib.service.ContributionService;
 import contrib.service.ContributionService.SettleCommand;
 import contrib.service.ContributionService.SubmitCommand;
 import contrib.service.IdempotencyService;
+import contrib.gateway.CheckoutGateway;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
@@ -40,7 +41,7 @@ class ContributionServiceTest {
   private ContributionAuditEventRepository audits;
   private IdempotencyService idempotency;
   private OutboxRelay outbox;
-  private PaystackClient gateway;
+  private CheckoutGateway gateway;
   private VirtualAccountService accounts;
   private ContributionService service;
 
@@ -52,7 +53,8 @@ class ContributionServiceTest {
     audits = mock(ContributionAuditEventRepository.class);
     idempotency = mock(IdempotencyService.class);
     outbox = mock(OutboxRelay.class);
-    gateway = mock(PaystackClient.class);
+    gateway = mock(CheckoutGateway.class);
+    when(gateway.supports(anyString())).thenReturn(true);
     accounts = mock(VirtualAccountService.class);
     service = new ContributionService(contributions, categories, reconciliations, audits,
         idempotency, outbox, gateway, accounts);
@@ -96,7 +98,7 @@ class ContributionServiceTest {
 
   private void stubSubmit() {
     when(categories.findByChurchIdAndId(CHURCH, CATEGORY)).thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(CHURCH, KEY)).thenReturn(Optional.empty());
+    when(idempotency.findExisting(CHURCH, MEMBER, KEY)).thenReturn(Optional.empty());
     when(gateway.initialize(anyString(), anyLong(), anyString(), anyString(), anyMap(),
         anyString())).thenReturn(new PaystackClient.InitializeResult("https://pay.test/1", REF));
     when(contributions.save(any(Contribution.class))).thenAnswer(invocation -> {
@@ -120,6 +122,7 @@ class ContributionServiceTest {
     assertFalse(result.replayed());
     assertEquals("https://pay.test/1", result.checkoutUrl());
     assertEquals(Contribution.Status.PENDING, result.contribution().getStatus());
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, result.contribution().getChannel());
     verify(gateway).initialize(eq("giver@example.test"), eq(5_000L), eq("NGN"), anyString(),
         anyMap(), eq(CORR));
     ContributionAuditEvent audit = capturedAudit();
@@ -154,7 +157,7 @@ class ContributionServiceTest {
   void submitReplaysOrConflictsOnExistingKey() {
     Contribution original = contribution(REF);
     when(categories.findByChurchIdAndId(CHURCH, CATEGORY)).thenReturn(Optional.of(category(true)));
-    when(idempotency.findExisting(CHURCH, KEY)).thenReturn(Optional.of(original));
+    when(idempotency.findExisting(CHURCH, MEMBER, KEY)).thenReturn(Optional.of(original));
     when(idempotency.replayOrThrow(eq(CHURCH), eq(KEY),
         any(IdempotencyService.Attempt.class), eq(CORR))).thenReturn(Optional.of(original));
     ContributionService.SubmitResult result = service.submit(submit("NGN", 5_000L, null, null));
@@ -210,7 +213,6 @@ class ContributionServiceTest {
     when(contributions.findByChurchIdAndId(CHURCH, 11L)).thenReturn(Optional.empty());
     assertTrue(service.settle(settle(5_000L, "NGN", true)).isEmpty());
   }
-
   @Test
   void settleUnmatchedReferenceRecordsUnmatched() {
     when(contributions.findByChurchId(CHURCH)).thenReturn(List.of(contribution("ref-9")));
@@ -220,7 +222,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.UNMATCHED, row.getMatchResult());
     assertNull(row.getContributionId());
   }
-
   @Test
   void settleMismatchesVerificationAmountAndCurrency() {
     stubSettleMatch(contribution(REF));
@@ -270,7 +271,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.MATCHED,
         capturedReconciliation().getMatchResult());
   }
-
   @Test
   void settleAlreadySettledContributionChangesNothing() {
     Contribution row = persisted(REF);
@@ -284,7 +284,6 @@ class ContributionServiceTest {
     assertEquals(PaymentReconciliation.MatchResult.MATCHED,
         capturedReconciliation().getMatchResult());
   }
-
   @Test
   void settleMapsGatewayFaults() {
     stubSettleMatch(contribution(REF));

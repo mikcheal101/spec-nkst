@@ -1,19 +1,21 @@
 package contrib.controller;
 
+import contrib.config.CorrelationResolver;
 import contrib.config.ErrorHandler;
-import contrib.config.ExceptionScrubber;
+import contrib.domain.ContributionChannel;
+import contrib.security.AuthorityReader;
 import contrib.security.ScopeResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
-import java.util.Collection;
-import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 
 /** Server-side caller binding plus fail-closed request parsing. Owns no rules. */
 public final class CallerBinding {
@@ -45,13 +47,30 @@ public final class CallerBinding {
   }
 
   // Test profile gate: contract tokens resolve only when the property
-  // contrib.auth.test-tokens-enabled is true. Default false.
+  // contrib.auth.test-tokens-enabled is true AND an explicit non-production
+  // profile (e2e or test) is active. Default false, and no profile means
+  // inert even when the property is true, so a shipped deployment never
+  // accepts the documented test tokens.
   @Configuration
+  @Profile("e2e | test")
   @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
       havingValue = "true", matchIfMissing = false)
   public static class TestTokens {
     public TestTokens() {
       setTestTokensEnabled(true);
+    }
+  }
+
+  // Fail-fast guard: a production profile never starts with the seam enabled.
+  @Configuration
+  @Profile("prod | production")
+  @ConditionalOnProperty(prefix = "contrib.auth", name = "test-tokens-enabled",
+      havingValue = "true", matchIfMissing = false)
+  public static class ProductionTokenGuard implements InitializingBean {
+    @Override
+    public void afterPropertiesSet() {
+      throw new IllegalStateException(
+          "contrib.auth.test-tokens-enabled is forbidden in production");
     }
   }
 
@@ -89,49 +108,7 @@ public final class CallerBinding {
 
   // Collects verified church identifiers from authorities and details.
   static Set<String> churchIdsOf(Authentication caller) {
-    Set<String> churches = new HashSet<>();
-    if (caller.getAuthorities() != null) {
-      for (GrantedAuthority authority : caller.getAuthorities()) {
-        String church = churchOf(authority == null ? null : authority.getAuthority());
-        if (church != null) {
-          churches.add(church);
-        }
-      }
-    }
-    Object details = caller.getDetails();
-    if (details instanceof Map<?, ?> map) {
-      Object many = map.get("churchIds");
-      if (many instanceof Collection<?> items) {
-        for (Object item : items) {
-          if (item != null && !item.toString().isBlank()) {
-            churches.add(item.toString().trim());
-          }
-        }
-      }
-      for (String key : new String[] {"churchId", "church_id", "church"}) {
-        Object one = map.get(key);
-        if (one != null && !one.toString().isBlank()) {
-          churches.add(one.toString().trim());
-        }
-      }
-    }
-    return churches;
-  }
-
-  // Strips the church prefix from one authority name. Only a numeric
-  // suffix scopes: ROLE_CHURCH_ADMIN is a role, never church "ADMIN".
-  static String churchOf(String authority) {
-    if (authority == null || authority.isBlank()) {
-      return null;
-    }
-    String upper = authority.trim().toUpperCase();
-    for (String prefix : new String[] {"ROLE_CHURCH_", "ROLE_MEMBER_", "CHURCH_"}) {
-      if (upper.startsWith(prefix)) {
-        String church = authority.trim().substring(prefix.length()).trim();
-        return church.matches("\\d+") ? church : null;
-      }
-    }
-    return null;
+    return AuthorityReader.churchesOf(caller);
   }
 
   // Resolves the single caller church. Anything else fails closed.
@@ -188,10 +165,22 @@ public final class CallerBinding {
     return raw == null ? null : raw.toString();
   }
 
-  // Never derives correlation from Authorization. Accepts only a
-  // clean X-Correlation-Id value; anything else mints a server id.
-  public static String correlationOf(String correlationId) {
-    String safe = ExceptionScrubber.safeCorrelationId(correlationId);
-    return "unknown".equals(safe) ? UUID.randomUUID().toString() : safe;
+  // Parses the requested contribution channel; absent means hosted checkout.
+  public static ContributionChannel asChannel(Object raw) {
+    String channel = asString(raw);
+    if (channel == null || channel.isBlank()) {
+      return ContributionChannel.PAYSTACK_CHECKOUT;
+    }
+    try {
+      return ContributionChannel.valueOf(channel.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new ErrorHandler.ValidationFailedException("channel");
+    }
+  }
+
+  // Never derives correlation from Authorization. Resolves once per request
+  // so gateway, audit, outbox, and error-body readers share one id.
+  public static String correlationOf(HttpServletRequest request) {
+    return CorrelationResolver.resolve(request);
   }
 }

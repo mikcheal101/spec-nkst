@@ -89,59 +89,61 @@ public class DashboardServiceImpl implements DashboardService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         boolean superAdmin = securityUtils.isSuperAdmin();
         Set<Long> scopedIds = superAdmin ? Set.of() : securityUtils.getScopedChurchIds();
-
         CounterAvailability members = superAdmin
                 ? CounterAvailability.available(memberRepository.count())
                 : CounterAvailability.available(scopedIds.isEmpty() ? 0 : memberRepository.countByChurchIdIn(scopedIds));
         CounterAvailability churches = superAdmin
                 ? CounterAvailability.available(churchRepository.countByDeletedFalse())
                 : CounterAvailability.available(scopedIds.isEmpty() ? 0 : churchRepository.countByIdInAndDeletedFalse(scopedIds));
-
-        ExecutorService pool = dashboardExecutor;
-        RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
         try {
-            CompletableFuture<CounterAvailability> announcements = CompletableFuture.supplyAsync(
-                    () -> withRequestAttributes(requestAttributes, announcementClient::count), pool);
-            CompletableFuture<CounterAvailability> contributions = CompletableFuture.supplyAsync(
-                    () -> providerCount("contributions", authentication), pool);
-            CompletableFuture<CounterAvailability> projects = CompletableFuture.supplyAsync(
-                    () -> providerCount("projects", authentication), pool);
-
-            CompletableFuture.allOf(announcements, contributions, projects)
-                    .orTimeout(countersTimeoutMs, TimeUnit.MILLISECONDS)
-                    .join();
-
-            Map<String, CounterAvailability> availability = new LinkedHashMap<>();
-            availability.put("members", members);
-            availability.put("churches", churches);
-            availability.put("announcements", safeGet(announcements));
-            availability.put("contributions", safeGet(contributions));
-            availability.put("projects", safeGet(projects));
-
-            return DashboardResponse.builder()
-                    .members(intValue(members))
-                    .churches(intValue(churches))
-                    .contributions(longValue(availability.get("contributions")))
-                    .projects(intValue(availability.get("projects")))
-                    .announcements(intValue(availability.get("announcements")))
-                    .availability(availability)
-                    .build();
+            return liveResponse(authentication, members, churches);
         } catch (RuntimeException exception) {
             log.warn("Dashboard aggregation timed out; reporting unavailable external counters");
-            Map<String, CounterAvailability> availability = new LinkedHashMap<>();
-            availability.put("members", members);
-            availability.put("churches", churches);
-            availability.put("announcements", CounterAvailability.unavailable(CounterUnavailableReason.PROVIDER_TIMEOUT));
-            availability.put("contributions", CounterAvailability.unavailable(CounterUnavailableReason.PROVIDER_TIMEOUT));
-            availability.put("projects", CounterAvailability.unavailable(CounterUnavailableReason.PROVIDER_TIMEOUT));
-            return DashboardResponse.builder()
-                    .members(intValue(members))
-                    .churches(intValue(churches))
-                    .availability(availability)
-                    .build();
+            return timeoutResponse(members, churches);
         }
     }
 
+    private DashboardResponse liveResponse(Authentication authentication, CounterAvailability members,
+                                           CounterAvailability churches) {
+        RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
+        CompletableFuture<CounterAvailability> announcements = CompletableFuture.supplyAsync(
+                () -> withRequestAttributes(requestAttributes, announcementClient::count), dashboardExecutor);
+        CompletableFuture<CounterAvailability> contributions = CompletableFuture.supplyAsync(
+                () -> providerCount("contributions", authentication), dashboardExecutor);
+        CompletableFuture<CounterAvailability> projects =
+                CompletableFuture.supplyAsync(() -> providerCount("projects", authentication), dashboardExecutor);
+        CompletableFuture.allOf(announcements, contributions, projects)
+                .orTimeout(countersTimeoutMs, TimeUnit.MILLISECONDS)
+                .join();
+        Map<String, CounterAvailability> availability = new LinkedHashMap<>();
+        availability.put("members", members);
+        availability.put("churches", churches);
+        availability.put("announcements", safeGet(announcements));
+        availability.put("contributions", safeGet(contributions));
+        availability.put("projects", safeGet(projects));
+        return DashboardResponse.builder()
+                .members(intValue(members))
+                .churches(intValue(churches))
+                .contributions(longValue(availability.get("contributions")))
+                .projects(intValue(availability.get("projects")))
+                .announcements(intValue(availability.get("announcements")))
+                .availability(availability)
+                .build();
+    }
+
+    private DashboardResponse timeoutResponse(CounterAvailability members, CounterAvailability churches) {
+        Map<String, CounterAvailability> availability = new LinkedHashMap<>();
+        availability.put("members", members);
+        availability.put("churches", churches);
+        for (String provider : List.of("announcements", "contributions", "projects")) {
+            availability.put(provider, CounterAvailability.unavailable(CounterUnavailableReason.PROVIDER_TIMEOUT));
+        }
+        return DashboardResponse.builder()
+                .members(intValue(members))
+                .churches(intValue(churches))
+                .availability(availability)
+                .build();
+    }
     private CounterAvailability withRequestAttributes(RequestAttributes attributes,
                                                       java.util.function.Supplier<CounterAvailability> action) {
         if (attributes == null) {

@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mikkytrionze.churchmanagement.member.domain.enums.MemberTier;
-import com.mikkytrionze.churchmanagement.member.domain.model.MemberVerificationStatus;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberRepository;
 import com.mikkytrionze.churchmanagement.member.domain.repository.MemberVerificationStatusRepository;
 import com.mikkytrionze.churchmanagement.shared.security.SecurityUtils;

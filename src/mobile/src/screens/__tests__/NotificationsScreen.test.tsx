@@ -8,7 +8,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { NotificationsScreen } from '../NotificationsScreen';
+import { NotificationsScreen } from '../../features/announcements';
 
 const ROWS = [
   { id: 'n-1', title: 'Service reminder', body: 'Sunday at 10am.' },
@@ -31,24 +31,36 @@ describe('NotificationsScreen (Group F)', () => {
     expect(flat.minHeight).toBe(44);
   });
 
-  it('hides the unread dot when everything is read', () => {
+  });
+
+describe('NotificationsScreen 2', () => {
+it('hides the unread dot when everything is read', () => {
     render(<NotificationsScreen notifications={ROWS} />);
     expect(screen.queryByTestId('notifications-unread-dot')).toBeNull();
   });
 
-  it('renders the empty state with no rows', () => {
+  });
+
+describe('NotificationsScreen 3', () => {
+it('renders the empty state with no rows', () => {
     render(<NotificationsScreen notifications={[]} />);
     expect(screen.getByTestId('notifications-empty')).toBeTruthy();
     expect(screen.queryByTestId('notification-row-n-1')).toBeNull();
   });
 
-  it('renders loading with no content', () => {
+  });
+
+describe('NotificationsScreen 4', () => {
+it('renders loading with no content', () => {
     render(<NotificationsScreen notifications={[]} isLoading />);
     expect(screen.getByTestId('notifications-loading')).toBeTruthy();
     expect(screen.queryByTestId('notifications-content')).toBeNull();
   });
 
-  it('renders the success toast and warning banner notices', () => {
+  });
+
+describe('NotificationsScreen 5', () => {
+it('renders the success toast and warning banner notices', () => {
     const { rerender } = render(
       <NotificationsScreen notifications={ROWS} notice={{ variant: 'success', message: 'Marked all as read.' }} />,
     );
@@ -63,7 +75,10 @@ describe('NotificationsScreen (Group F)', () => {
     expect(screen.getByTestId('notification-row-n-1')).toBeTruthy();
   });
 
-  it('forwards bell, row, and retry presses', () => {
+  });
+
+describe('NotificationsScreen 6', () => {
+it('forwards bell, row, and retry presses', () => {
     const onBellPress: jest.Mock = jest.fn();
     const onOpenNotification: jest.Mock = jest.fn();
     const onRetry: jest.Mock = jest.fn();

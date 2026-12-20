@@ -27,7 +27,9 @@ describe('types violationMessagesOf (rule entries first, legacy `fields` next)',
       }),
     ).toEqual(['Password is too short.', 'Password needs a digit.']);
   });
+});
 
+describe('types violationMessagesOf: entry shapes', () => {
   it('accepts bare-string violation entries and skips empty strings', () => {
     expect(
       violationMessagesOf({ details: { violations: ['Too short.', ''] } }),
@@ -49,7 +51,9 @@ describe('types violationMessagesOf (rule entries first, legacy `fields` next)',
       }),
     ).toEqual(['usable']);
   });
+});
 
+describe('types violationMessagesOf: legacy `fields` fallback', () => {
   it('falls through to legacy `fields` when violations carry no usable message', () => {
     expect(
       violationMessagesOf({
@@ -80,7 +84,9 @@ describe('types violationMessagesOf (rule entries first, legacy `fields` next)',
       }),
     ).toEqual(['password: Too short.']);
   });
+});
 
+describe('types violationMessagesOf: precedence', () => {
   it('prefers violation messages over the legacy `fields` map', () => {
     expect(
       violationMessagesOf({
@@ -121,7 +127,9 @@ describe('types isApiErrorEnvelope (server and legacy shapes)', () => {
       }),
     ).toBe(true);
   });
+});
 
+describe('types isApiErrorEnvelope: tracing slots and rejections', () => {
   it('accepts a `code`-only body paired with either tracing slot', () => {
     expect(
       isApiErrorEnvelope({
@@ -132,7 +140,9 @@ describe('types isApiErrorEnvelope (server and legacy shapes)', () => {
       }),
     ).toBe(true);
   });
+});
 
+describe('types isApiErrorEnvelope: malformed envelopes', () => {
   it('rejects bodies missing the numeric status, message, or any code slot', () => {
     expect(
       isApiErrorEnvelope({
@@ -160,7 +170,9 @@ describe('types isApiErrorEnvelope (server and legacy shapes)', () => {
       }),
     ).toBe(false);
   });
+});
 
+describe('types isApiErrorEnvelope: tracing slot required', () => {
   it('rejects bodies missing both tracing slots', () => {
     expect(
       isApiErrorEnvelope({

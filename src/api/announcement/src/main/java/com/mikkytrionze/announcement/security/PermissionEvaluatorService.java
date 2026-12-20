@@ -11,19 +11,29 @@ import org.springframework.stereotype.Component;
 @Component("perm")
 public class PermissionEvaluatorService {
 
-    private static final String ROLE_MEMBER = "ROLE_MEMBER";
-    private static final String ROLE_SUPER_ADMIN = "ROLE_SUPER_ADMIN";
-    private static final String SUPER_ADMIN = "SUPER_ADMIN";
-
     public boolean has(Authentication authentication, String resource, String action) {
-        if (authentication == null) {
+        if (authentication == null || resource == null || action == null) {
             return false;
         }
         Set<String> auths = authorities(authentication);
+        Set<String> canonical = PrincipalAuthorities.canonicalAuthorities(authentication);
         if (grants(auths, resource, action)) {
-            return !isMemberShaped(auths) || grants(auths, resource, "READ");
+            return !isMemberShaped(canonical) || grants(auths, resource, "READ");
         }
-        return isPlatformSuperAdmin(auths) && !isMemberShaped(auths);
+        return isPlatformSuperAdmin(canonical);
+    }
+
+    /**
+     * True when the principal is a member account. Members hold no portal
+     * permission grants by default, so the member-facing announcement read
+     * gates on this identity instead of a permission they never receive.
+     * Scope, tier, audience, and per-item role checks stay in the service.
+     */
+    public boolean isMember(Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        return isMemberShaped(PrincipalAuthorities.canonicalAuthorities(authentication));
     }
 
     private static Set<String> authorities(Authentication authentication) {
@@ -45,10 +55,11 @@ public class PermissionEvaluatorService {
     }
 
     private static boolean isMemberShaped(Set<String> auths) {
-        return auths.contains(ROLE_MEMBER);
+        return PrincipalAuthorities.isMemberShaped(auths);
     }
 
+    /** Accepts ROLE_SUPER_ADMIN and the bare SUPER_ADMIN grant, never a member. */
     private static boolean isPlatformSuperAdmin(Set<String> auths) {
-        return auths.contains(ROLE_SUPER_ADMIN) || auths.contains(SUPER_ADMIN);
+        return PrincipalAuthorities.isSuperAdmin(auths);
     }
 }

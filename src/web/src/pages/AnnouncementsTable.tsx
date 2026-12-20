@@ -1,4 +1,5 @@
 import { EyeIcon, EditIcon, TrashIcon, MegaphoneIcon } from '../components/icons'
+import { Badge } from '../components/ui/Badge'
 
 export interface Announcement {
   id: string
@@ -17,9 +18,8 @@ export function formatDate(value?: string) {
 }
 
 export function AnnouncementPriorityBadge({ priority }: { priority: string }) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-pill px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${priority === 'HIGH' || priority === 'URGENT' ? ' bg-warning-surface text-warning' : ' border border-line bg-surface-muted text-ink-secondary'}`}>{priority}</span>
-  )
+  const tone = priority === 'HIGH' || priority === 'URGENT' ? 'warning' : 'neutral'
+  return <Badge tone={tone}>{priority}</Badge>
 }
 
 interface AnnouncementsTableProps {

@@ -128,6 +128,11 @@ public final class RedactionService {
     if (fieldName != null && isSensitiveName(fieldName)) {
       return marker();
     }
+    return scrubNested(value, depth);
+  }
+
+  // Nested containers recurse one level deeper; scalar leaks become markers.
+  private static JsonNode scrubNested(JsonNode value, int depth) {
     if (value.isObject() || value.isArray()) {
       scrub(value, depth + 1);
       return value;

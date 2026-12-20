@@ -36,6 +36,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 /**
  * Phase 15 Odin remediation pins (T172, T175, T176, T182-T185, T192-T194).
@@ -48,6 +50,11 @@ import org.springframework.test.web.servlet.MvcResult;
 @AutoConfigureMockMvc
 @Import(TestCacheConfig.class)
 class OdinPhase15RemediationIT {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     private static final String APPROVE_URL = "/api/v1/members/verification/approve";
     private static final String REJECT_URL = "/api/v1/members/verification/reject";

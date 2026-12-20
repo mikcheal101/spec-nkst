@@ -23,6 +23,10 @@ images:
     repository: nkst/auth
     tag: "1.0.0"
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  auditLedger:
+    repository: nkst/audit-ledger-service
+    tag: "1.0.0"
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 ingress:
   enabled: true
@@ -162,6 +166,16 @@ redis:
 
 networkPolicy:
   enabled: true
+  apiServer:
+    # `kubernetes` Service ClusterIP of the production cluster (never
+    # 0.0.0.0/0; the chart and the render validator reject a wide range).
+    # Replace with the cluster's actual value; a wrong CIDR fails closed.
+    cidr: 10.96.0.1/32
+    # Keep the chart's width guard on: while it stays true, a --set cidr
+    # override cannot widen the API egress or smuggle in a malformed
+    # address. Overriding this flag itself is an explicit opt-out, and the
+    # production render validator independently rejects a wide CIDR.
+    enforceNarrow: true
 
 scheduling:
   topologySpreadConstraints:

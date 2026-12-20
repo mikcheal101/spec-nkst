@@ -150,4 +150,30 @@
     <Field name="contribution"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- 2026-12-16 T054-T061: Spring-managed members, adapters, and read-only
+    projections. The container owns the lifecycle; injected singletons never
+    escape the module boundary. History rows and totals are consumed by the
+    controller inside the request and serialized, never retained. -->
+  <Match>
+    <Class name="contrib.controller.ContributionController"/>
+    <Field name="paging"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="contrib.gateway.PaystackCheckoutAdapter"/>
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+  <Match>
+    <Class name="contrib.webhook.PaystackWebhookController"/>
+    <Field name="consumer"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="contrib.repository.ContributionHistoryQuery$HistoryPage"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="contrib.repository.ContributionHistoryQuery$HistoryPage"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
 </FindBugsFilter>

@@ -77,7 +77,7 @@ class AuditReadControllerBranchesTest {
 
   @Test
   void listNullFilters_resolvesToEmptyMap() {
-    Authentication auth = churchCaller("reader", "ROLE_CHURCH_7");
+    Authentication auth = churchCaller("reader", "ROLE_CHURCH_7", "AUDIT:READ");
     when(readService.list(anyMap(), any(ScopeResolver.VerifiedCaller.class))).thenReturn(page(0));
     ResponseEntity<JsonNode> reply = controller.list((Map<String, String>) null, auth);
     assertEquals(200, reply.getStatusCode().value());
@@ -87,7 +87,8 @@ class AuditReadControllerBranchesTest {
 
   @Test
   void churchIdsOf_collectsAuthoritiesAndDetailsCollection() {
-    TestingAuthenticationToken auth = churchCaller("reader", "ROLE_CHURCH_7", "CHURCH_9", "ROLE_USER");
+    TestingAuthenticationToken auth =
+        churchCaller("reader", "ROLE_CHURCH_7", "CHURCH_9", "ROLE_USER", "AUDIT:READ");
     Map<String, Object> details = new HashMap<>();
     java.util.List<Object> many = new ArrayList<>();
     many.add("11");
@@ -107,7 +108,7 @@ class AuditReadControllerBranchesTest {
 
   @Test
   void churchIdsOf_collectsSingleValueKeysAndSkipsBlanks() {
-    TestingAuthenticationToken auth = churchCaller("reader");
+    TestingAuthenticationToken auth = churchCaller("reader", "AUDIT:READ");
     Map<String, Object> details = new HashMap<>();
     details.put("churchId", "21");
     details.put("church_id", "  ");
@@ -128,6 +129,7 @@ class AuditReadControllerBranchesTest {
     authorities.add(granted("   "));
     authorities.add(granted("ROLE_CHURCH_   "));
     authorities.add(granted("ROLE_USER"));
+    authorities.add(granted("AUDIT:READ"));
     when(auth.getAuthorities()).thenAnswer(inv -> authorities);
     when(auth.isAuthenticated()).thenReturn(true);
     when(auth.getName()).thenReturn("reader");
@@ -172,14 +174,17 @@ class AuditReadControllerBranchesTest {
   }
 
   @Test
-  void isSuperAdmin_nullAuthorities_returnsFalse() {
+  void isSuperAdmin_nullAuthoritiesDeniesWithoutPermission() {
     Authentication auth = mock(Authentication.class);
     when(auth.getAuthorities()).thenReturn(null);
     when(auth.isAuthenticated()).thenReturn(true);
     when(auth.getName()).thenReturn("reader");
-    when(readService.list(anyMap(), any(ScopeResolver.VerifiedCaller.class))).thenReturn(page(0));
-    controller.list(Map.of(), auth);
-    verify(readService).list(anyMap(), any(ScopeResolver.VerifiedCaller.class));
+    try {
+      controller.list(Map.of(), auth);
+    } catch (ErrorHandler.ForbiddenException expected) {
+      return;
+    }
+    throw new AssertionError("expected ForbiddenException");
   }
 
   @Test
@@ -187,6 +192,7 @@ class AuditReadControllerBranchesTest {
     Authentication auth = mock(Authentication.class);
     Collection<GrantedAuthority> authorities = new ArrayList<>();
     authorities.add(null);
+    authorities.add(granted("AUDIT:READ"));
     when(auth.getAuthorities()).thenAnswer(inv -> authorities);
     when(auth.isAuthenticated()).thenReturn(true);
     when(auth.getName()).thenReturn("reader");
@@ -262,7 +268,7 @@ class AuditReadControllerBranchesTest {
   }
 
   @Test
-  void serviceOnlyPrincipal_deniesWith403() throws Exception {
+  void serviceOnlyPrincipalWithAuditReadButNoChurchScope_denies403() throws Exception {
     ScopedAuditQuery scoped = mock(ScopedAuditQuery.class);
     RedactionEgressHook egress =
         new RedactionEgressHook(new RedactionService(mapper), mapper);
@@ -272,7 +278,7 @@ class AuditReadControllerBranchesTest {
         .setControllerAdvice(new ErrorHandler())
         .build();
     TestingAuthenticationToken service =
-        new TestingAuthenticationToken("svc-ledger", null, "ROLE_SERVICE");
+        new TestingAuthenticationToken("svc-ledger", null, "ROLE_SERVICE", "AUDIT:READ");
     service.setAuthenticated(true);
     String id = UUID.randomUUID().toString();
 
@@ -298,7 +304,8 @@ class AuditReadControllerBranchesTest {
   }
 
   private TestingAuthenticationToken superAdmin() {
-    TestingAuthenticationToken token = new TestingAuthenticationToken("boss", null, "ROLE_SUPER_ADMIN");
+    TestingAuthenticationToken token = new TestingAuthenticationToken(
+        "boss", null, "ROLE_SUPER_ADMIN", "AUDIT:READ");
     token.setAuthenticated(true);
     return token;
   }

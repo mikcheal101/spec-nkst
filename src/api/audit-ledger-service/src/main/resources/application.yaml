@@ -10,7 +10,7 @@ spring:
 
   # MySQL is the system of record for Audit Events and the fallback_buffer table.
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3310/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3311/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false}
     username: ${SPRING_DATASOURCE_USERNAME:sa}
     # Mandatory placeholder (no default): fail fast when unset, per repo
     # secrets rule (NoCommittedSecretsTest). Tests override via test resources.
@@ -26,7 +26,7 @@ spring:
     show-sql: false
     open-in-view: false
     hibernate:
-      # Flyway owns the schema. Hibernate never mutates it.
+      # Liquibase owns the schema. Hibernate never mutates it.
       ddl-auto: validate
     properties:
       hibernate:
@@ -40,10 +40,16 @@ spring:
             log:
               LOG_QUERIES_SLOWER_THAN_MS: ${SPRING_JPA_SLOW_QUERY_MS:200}
 
-  flyway:
-    enabled: ${SPRING_FLYWAY_ENABLED:true}
-    locations: classpath:db/migration
-    validate-on-migrate: true
+  liquibase:
+    enabled: ${SPRING_LIQUIBASE_ENABLED:true}
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    # Migration identity. DDL runs as the migrator, never the runtime user:
+    # compose sets SPRING_LIQUIBASE_USER/PASSWORD to the migrator secret.
+    # Blank fails closed in LiquibaseMigrationConfig; the URL falls back to
+    # the runtime data source when SPRING_LIQUIBASE_URL is unset.
+    url: ${SPRING_LIQUIBASE_URL:}
+    user: ${SPRING_LIQUIBASE_USER:}
+    password: ${SPRING_LIQUIBASE_PASSWORD}
 
   # Tolerant reader lives in JacksonConfig (FAIL_ON_UNKNOWN_PROPERTIES false,
   # ISO-8601 instants, UTC). No spring.jackson block: Jackson 3 moved date
@@ -69,7 +75,7 @@ spring:
         enable.idempotence: true
 
 server:
-  port: ${SERVER_PORT:84}
+  port: ${SERVER_PORT:86}
   forward-headers-strategy: framework
   # Mutual TLS terminates with verified service identity on ingestion paths.
   # Key/trust material arrives via mounted files only; passwords via env only.
@@ -104,6 +110,16 @@ management:
   info:
     env:
       enabled: false
+
+# One-shot migration mode for the deploy Job. When true the web server is
+# disabled and the context closes right after startup, so the process exits 0
+# once Liquibase has applied the changelog:
+#   java -jar app.jar --migration.only=true
+# The deploy Job also sets SPRING_LIQUIBASE_ENABLED=true and the migrator
+# identity; the normal runtime pod runs with Liquibase disabled and never
+# sets this flag.
+migration:
+  only: ${MIGRATION_ONLY:false}
 
 # Ledger policy knobs. Defaults encode the plan: 100 rows max per page,
 # 3 bounded retry attempts, verifier every 5 minutes with 5 minutes max lag.

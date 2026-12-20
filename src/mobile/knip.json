@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "App.tsx"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}"
+  ],
+  "ignore": [
+    ".expo/**",
+    "android/**",
+    "ios/**",
+    "artifacts/**",
+    "assets/**",
+    "coverage/**",
+    "e2e/**"
+  ]
+}

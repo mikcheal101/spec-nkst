@@ -1,4 +1,5 @@
-sha256=b4e54954b685a5ed1b4755c53ab5e66e9aa45c869f4df4ce32282b431c8d6dd9
+sha256=c0afa1b6968ace813ca4a74ccbf5c1f13d874a38c31aa81a32dc389dd44ac5ac
 manifest=src/api/auth/src/main/resources/seed/canonical-baseline.json
-capturedAt=2026-11-22T00:00:00Z
+capturedAt=2026-12-19T00:00:00Z
 source=identity-auth-db/church_auth_db
+note=revalidated after 028 added AUDIT:READ and the unmanagedPermissions declaration to the baseline

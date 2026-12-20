@@ -10,7 +10,7 @@
 
 import { render, screen } from '@testing-library/react-native';
 
-import { AnnouncementsScreen } from '../AnnouncementsScreen';
+import { AnnouncementsScreen } from '../../features/announcements';
 
 const ROWS = [
   {

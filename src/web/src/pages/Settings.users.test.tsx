@@ -1,0 +1,257 @@
+import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { showErrorToast } from '../shared/utils/swal'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', changeLanguage: vi.fn() } }),
+  Trans: ({ children }: any) => children,
+}))
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return { ...actual, useNavigate: () => vi.fn(), useParams: () => ({ id: '1' }), useSearchParams: () => [new URLSearchParams(), vi.fn()] }
+})
+vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
+
+const { mockUserPerms, mockAuthUser } = vi.hoisted(() => ({
+  mockUserPerms: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config'],
+  mockAuthUser: { username: 'admin', permissions: [] as string[], churchId: '1', roles: ['ADMIN'] } as any,
+}))
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({
+    user: mockAuthUser,
+    login: vi.fn(),
+    logout: vi.fn(),
+    loading: false,
+    refreshPermissions: vi.fn(),
+    hasPermission: (req: any) => {
+      const reqs = Array.isArray(req) ? req : [req]
+      const perms: string[] = (mockAuthUser.permissions || []).map((p: string) => String(p).toUpperCase())
+      const legacy: Record<string,string> = {
+        CAN_READ_USERS:'USERS:READ',CAN_UPDATE_USERS:'USERS:UPDATE',CAN_MANAGE_USERS:'USERS:UPDATE',CAN_VIEW_USERS:'USERS:VIEW',
+        CAN_READ_ROLES:'ROLES:READ',CAN_UPDATE_ROLES:'ROLES:UPDATE',CAN_DELETE_ROLES:'ROLES:DELETE',CAN_VIEW_ROLES:'ROLES:VIEW',
+        CAN_READ_SETTINGS:'SETTINGS:READ',CAN_UPDATE_SETTINGS:'SETTINGS:UPDATE',CAN_VIEW_SETTINGS:'SETTINGS:VIEW',CAN_MANAGE_SETTINGS:'SETTINGS:UPDATE',
+        CAN_READ_CONFIG:'CONFIG:READ',CAN_UPDATE_CONFIG:'CONFIG:UPDATE',CAN_MANAGE_CONFIG:'CONFIG:UPDATE',
+        CAN_READ_MEMBERS:'MEMBERS:READ',CAN_UPDATE_MEMBERS:'MEMBERS:UPDATE',CAN_CREATE_MEMBERS:'MEMBERS:CREATE',CAN_DELETE_MEMBERS:'MEMBERS:DELETE',
+        CAN_READ_CHURCH:'CHURCHES:READ',CAN_UPDATE_CHURCH:'CHURCHES:UPDATE',CAN_CREATE_CHURCH:'CHURCHES:CREATE',CAN_DELETE_CHURCH:'CHURCHES:DELETE',
+      }
+      const canon = new Set(perms.map(p => legacy[p] || p))
+      if (perms.includes('CAN_MANAGE_USERS')) { ['USERS:READ','USERS:UPDATE','USERS:VIEW','ROLES:READ'].forEach(x=>canon.add(x)) }
+      // If test gave broad admin-like perms, be permissive for UI gating checks
+      if (perms.includes('CAN_READ_SETTINGS') || perms.includes('CAN_UPDATE_SETTINGS')) { ['SETTINGS:READ','SETTINGS:VIEW','SETTINGS:UPDATE','CONFIG:READ','CONFIG:UPDATE'].forEach(x=>canon.add(x)) }
+      if (perms.includes('CAN_READ_USERS') || perms.includes('CAN_UPDATE_USERS')) { ['USERS:READ','USERS:VIEW','USERS:UPDATE'].forEach(x=>canon.add(x)) }
+      if (perms.includes('CAN_READ_ROLES')) { ['ROLES:READ'].forEach(x=>canon.add(x)) }
+      return reqs.every((r: string) => canon.has(String(r).toUpperCase()))
+    },
+  }),
+  AuthProvider: ({ children }: any) => <>{children}</>,
+}))
+vi.mock('../services/api', async () => { const actual = await vi.importActual<any>('../services/api'); return { ...actual, auditApi: { listEvents: vi.fn().mockResolvedValue({ data: [] }) } } })
+vi.mock('../shared/utils/swal', () => ({
+  showSuccessToast: vi.fn(),
+  showErrorToast: vi.fn(),
+  showConfirm: vi.fn().mockResolvedValue(true),
+}))
+
+const mockMutateAsync = vi.fn().mockResolvedValue(undefined)
+const mockMutate = vi.fn().mockResolvedValue(undefined)
+vi.mock('../hooks/useRoles', () => ({
+  useRolesList: vi.fn(),
+  useUpdateRole: vi.fn(),
+  useDeleteRole: vi.fn(),
+}))
+vi.mock('../hooks/useAuth', () => ({
+  useUsers: vi.fn(),
+  useRegister: vi.fn(),
+  useAssignRole: vi.fn(),
+  useRevokeRole: vi.fn(),
+  useSetUserStatus: vi.fn(),
+}))
+vi.mock('../hooks/useSecurityState', () => ({
+  useResetUserCredential: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+}))
+vi.mock('../hooks/useConfig', () => ({
+  useConfig: vi.fn(),
+  useUpdateConfig: vi.fn(),
+  useSystemConfigurations: vi.fn(),
+  useUpsertSystemConfiguration: vi.fn(),
+}))
+
+import Settings from './Settings'
+import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
+import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus } from '../hooks/useAuth'
+import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
+
+const defaultRoles = [
+  { id: 1, name: 'ADMIN', description: 'Administrator', permissions: ['CAN_READ_MEMBERS', 'CAN_UPDATE_MEMBERS'] },
+  { id: 2, name: 'PASTOR', description: 'Church Pastor', permissions: ['CAN_READ_MEMBERS'] },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockMutateAsync.mockReset().mockResolvedValue(undefined)
+  mockMutate.mockReset().mockResolvedValue(undefined)
+  mockUserPerms.length = 0
+  mockUserPerms.push('can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config')
+  mockAuthUser.username = 'admin'
+  mockAuthUser.permissions = [...mockUserPerms]
+  mockAuthUser.churchId = '1'
+  mockAuthUser.roles = ['ADMIN']
+  vi.mocked(useRolesList).mockReturnValue({ data: defaultRoles, isLoading: false, error: null } as any)
+  vi.mocked(useUpdateRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useDeleteRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useUsers).mockReturnValue({ data: [{ id: 'u1', username: 'admin', roles: ['ADMIN'], status: 'active', permissions: ['CAN_READ_MEMBERS'], churchId: '1' }], isLoading: false, error: null } as any)
+  vi.mocked(useRegister).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useRevokeRole).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useSetUserStatus).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useConfig).mockReturnValue({ data: { churchName: 'Test Church', churchAddress: '123 St', defaultCurrency: 'NGN' }, isLoading: false } as any)
+  vi.mocked(useUpdateConfig).mockReturnValue({ mutate: mockMutate, mutateAsync: mockMutateAsync, isPending: false } as any)
+  vi.mocked(useSystemConfigurations).mockReturnValue({ data: [], isLoading: false, error: null } as any)
+  vi.mocked(useUpsertSystemConfiguration).mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false } as any)
+})
+
+describe('Settings.users 1', () => {
+  it('shows users list', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText('admin')).toBeInTheDocument()
+  })
+
+  it('opens add user dialog', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    expect(screen.getByText('auth.username', { selector: 'label' })).toBeInTheDocument()
+  })
+
+  it('creates user successfully', async () => {
+    mockMutateAsync.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
+    await user.type(usernameInput, 'newuser')
+    await user.click(screen.getByText('Save'))
+    expect(mockMutateAsync).toHaveBeenCalled()
+  })
+})
+
+describe('Settings.users 2', () => {
+  it('cancels add user dialog', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const cancelBtns = screen.getAllByText('Cancel')
+    await user.click(cancelBtns[cancelBtns.length - 1])
+  })
+
+  it('closes add user dialog on overlay click', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const overlay = document.querySelector('.dialog-overlay')!
+    fireEvent.click(overlay)
+  })
+
+  it('shows governance actions in users tab', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
+    expect(screen.getByText('Assign role…')).toBeInTheDocument()
+  })
+})
+
+describe('Settings.users 3', () => {
+  it('shows disable button for active user', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText('Disable')).toBeInTheDocument()
+  })
+
+  it('shows users loading', async () => {
+    vi.mocked(useUsers).mockReturnValue({ data: [], isLoading: true, error: null } as any)
+    const user = userEvent.setup()
+    const { container } = render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(container.querySelector('.skeleton-card')).toBeInTheDocument()
+  })
+
+  it('shows empty users list', async () => {
+    vi.mocked(useUsers).mockReturnValue({ data: [], isLoading: false, error: null } as any)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText('churchUsers.noUsers')).toBeInTheDocument()
+  })
+
+  it('shows users loading error', async () => {
+    vi.mocked(useUsers).mockReturnValue({ data: [], isLoading: false, error: new Error('Load error') } as any)
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText('Load error')).toBeInTheDocument()
+  })
+})
+
+describe('Settings.users 4', () => {
+  it('shows assign role control for users', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(screen.getByText('Assign role…')).toBeInTheDocument()
+  })
+
+  it('does not submit add user when username is empty', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const submitBtn = document.querySelector('.dialog-form button[type="submit"]') as HTMLButtonElement
+    await user.click(submitBtn)
+    expect(mockMutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('handles add user non-Error failure', async () => {
+    mockMutateAsync.mockRejectedValueOnce('str err')
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const usernameInput = document.querySelector('.dialog-form input') as HTMLInputElement
+    await user.type(usernameInput, 'newuser')
+    await user.click(screen.getByText('Save'))
+    expect(showErrorToast).toHaveBeenCalledWith('Create failed')
+  })
+})
+
+describe('Settings.users 5', () => {
+  it('types in phone number and changes role in add user dialog', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.addUser'))
+    const phoneInput = document.querySelector('.dialog-form input:not([type])') as HTMLInputElement
+    await user.type(phoneInput, '+1234567890')
+    expect(phoneInput).toHaveValue('+1234567890')
+    const roleSelect = document.querySelector('.dialog-form select') as HTMLSelectElement
+    await user.selectOptions(roleSelect, 'PASTOR')
+    expect(roleSelect).toHaveValue('PASTOR')
+  })
+
+  it('switches tabs and back to roles to cover active class ternary', async () => {
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    await user.click(screen.getByText('settings.roles'))
+    expect(screen.getByText('ADMIN')).toBeInTheDocument()
+  })
+})

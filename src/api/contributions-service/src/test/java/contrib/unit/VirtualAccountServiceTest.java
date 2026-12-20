@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,16 +15,25 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.service.VirtualAccountService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // Dedicated virtual-account issuance rules (US4, FR-008). Mockito only.
 class VirtualAccountServiceTest {
 
   private final VirtualAccountService.Gateway gateway = mock(VirtualAccountService.Gateway.class);
+
+  @BeforeEach
+  void gatewaySupportsEveryKnownCurrency() {
+    when(gateway.supports(anyString())).thenReturn(true);
+  }
 
   @Test
   void constructor_rejectsNullGateway() {
@@ -95,9 +105,50 @@ class VirtualAccountServiceTest {
     VirtualAccountService accounts = new VirtualAccountService(gateway);
 
     assertThrows(IllegalArgumentException.class,
-        () -> accounts.issue(7L, 11L, 5000L, "GBP", "ref-001"));
+        () -> accounts.issue(7L, 11L, 5000L, "EUR", "ref-001"));
     assertThrows(IllegalArgumentException.class,
         () -> accounts.issue(7L, 11L, 5000L, "BTC", "ref-001"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"GBP", "gbp", "USD", "usd"})
+  void issue_rejectsNonNgnEvenWhenRailClaimsSupport(String currency) {
+    VirtualAccountService accounts = new VirtualAccountService(gateway);
+
+    CurrencyUnsupportedException ex = assertThrows(CurrencyUnsupportedException.class,
+        () -> accounts.issue(7L, 11L, 5000L, currency, "ref-001"));
+
+    assertEquals("currency", ex.fieldName());
+    verify(gateway, never()).request(any(), any(), anyLong(), any(), any());
+  }
+
+  @Test
+  void issue_rejectsGbpWhenRailReportsNgnOnly() {
+    VirtualAccountService accounts = new VirtualAccountService(gateway);
+    when(gateway.supports("NGN")).thenReturn(true);
+
+    assertThrows(CurrencyUnsupportedException.class,
+        () -> accounts.issue(7L, 11L, 5000L, "GBP", "ref-gbp"));
+    verify(gateway, never()).request(any(), any(), anyLong(), any(), any());
+  }
+
+  @Test
+  void issue_rejectsNgnWhenRailDoesNotSupportIt() {
+    when(gateway.supports("NGN")).thenReturn(false);
+    VirtualAccountService accounts = new VirtualAccountService(gateway);
+
+    assertThrows(CurrencyUnsupportedException.class,
+        () -> accounts.issue(7L, 11L, 5000L, "NGN", "ref-001"));
+    verify(gateway, never()).request(any(), any(), anyLong(), any(), any());
+  }
+
+  @Test
+  void requireSupported_rejectsNullAndUnknown() {
+    VirtualAccountService accounts = new VirtualAccountService(gateway);
+
+    assertThrows(IllegalArgumentException.class, () -> accounts.requireSupported(null));
+    assertThrows(IllegalArgumentException.class, () -> accounts.requireSupported("EUR"));
+    assertDoesNotThrow(() -> accounts.requireSupported("ngn"));
   }
 
   @Test

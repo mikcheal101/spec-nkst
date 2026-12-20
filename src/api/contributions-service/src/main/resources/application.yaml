@@ -26,7 +26,7 @@ spring:
     show-sql: false
     open-in-view: false
     hibernate:
-      # Flyway owns the schema. Hibernate never mutates it.
+      # Liquibase owns the schema. Hibernate never mutates it.
       ddl-auto: validate
     properties:
       hibernate:
@@ -40,10 +40,12 @@ spring:
             log:
               LOG_QUERIES_SLOWER_THAN_MS: ${SPRING_JPA_SLOW_QUERY_MS:200}
 
-  flyway:
-    enabled: ${SPRING_FLYWAY_ENABLED:true}
-    locations: classpath:db/migration
-    validate-on-migrate: true
+  # Schema migrations. Liquibase runs against the runtime datasource above:
+  # this service has no separate migration identity or database. The changelog
+  # baselines the legacy schema and is safe to run on an already-migrated DB.
+  liquibase:
+    enabled: ${SPRING_LIQUIBASE_ENABLED:true}
+    change-log: classpath:db/changelog/db.changelog-master.yaml
 
   # Tolerant reader lives in JacksonConfig (FAIL_ON_UNKNOWN_PROPERTIES false,
   # ISO-8601 instants, UTC). No spring.jackson block: Jackson 3 moved date
@@ -118,7 +120,8 @@ contributions:
     max-lag-ms: ${CONTRIBUTIONS_VERIFIER_MAX_LAG_MS:300000}
 
 # Test-token seam (T064). Off by default; e2e compose enables it with
-# CONTRIB_AUTH_TEST_TOKENS_ENABLED=true. Unknown tokens fail closed.
+# CONTRIB_AUTH_TEST_TOKENS_ENABLED=true. Unknown tokens fail closed, and a
+# production profile (prod/production) refuses to start while it is enabled.
 contrib:
   auth:
     test-tokens-enabled: ${CONTRIB_AUTH_TEST_TOKENS_ENABLED:false}
@@ -133,6 +136,8 @@ contrib:
 # tests point base-url at a local stub and inject test-only identity.
 paystack:
   base-url: ${PAYSTACK_BASE_URL:https://api.paystack.co}
+  # Empty by default: no stub host is trusted. E2E lists the compose stub.
+  allowed-stub-hosts: ${PAYSTACK_ALLOWED_STUB_HOSTS:}
   dedicated-account:
     preferred-bank: ${PAYSTACK_DVA_PREFERRED_BANK:}
     country: ${PAYSTACK_DVA_COUNTRY:NG}

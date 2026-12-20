@@ -35,7 +35,6 @@ jest.mock(
   // backed by native code that is not installed/resolvable in this runner,
   // and the mock fully stands in for it. Virtual mocking keeps the fail-first
   // signal focused on the missing `../CredentialStore` module (T015).
-  { virtual: true },
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -127,6 +126,13 @@ describe('CredentialStore (FR-010/FR-011, R-03)', () => {
     expect(JSON.stringify(session ?? null)).not.toMatch(/password/i);
   });
 
+});
+
+describe('CredentialStore: clearing (FR-010/FR-011)', () => {
+  beforeEach(() => {
+    resetBackingStore();
+  });
+
   it('clearSession removes every key written by saveSession', async () => {
     await saveSession(sessionInputWithSecrets());
     const writtenKeys = Array.from(
@@ -178,6 +184,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
     expect(setItemMock).not.toHaveBeenCalled();
   });
 
+});
+
+describe('CredentialStore: gate round-trip (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
+  });
+
   it('restores a full ACTIVE session exactly', async () => {
     await saveSession({
       accessToken: ACCESS_TOKEN,
@@ -208,6 +221,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
       rotationRequired: true,
       credentialState: 'ACTIVE',
     });
+  });
+
+});
+
+describe('CredentialStore: fail-closed gate defaults (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
   });
 
   it('defaults an ACTIVE save without rotationRequired to LIMITED (never escalate)', async () => {
@@ -241,6 +261,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
     });
   });
 
+});
+
+describe('CredentialStore: T186 invariant on save (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
+  });
+
   it('round-trips an EXPIRED session gate exactly', async () => {
     await saveSession({
       accessToken: ACCESS_TOKEN,
@@ -269,6 +296,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
       rotationRequired: true,
       credentialState: 'EXPIRED',
     });
+  });
+
+});
+
+describe('CredentialStore: invalid v2 blobs (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
   });
 
   it('returns null on a fresh install where neither slot holds a blob', async () => {
@@ -300,6 +334,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
     ]);
   });
 
+});
+
+describe('CredentialStore: versionless blobs (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
+  });
+
   it('returns null for a well-formed but versionless blob without consulting legacy', async () => {
     await saveSession(sessionInputWithSecrets());
     const key = String(setItemMock.mock.calls[0]?.[0]);
@@ -310,6 +351,13 @@ describe('CredentialStore branch coverage (T081 slice A)', () => {
     );
     expect(await readSession()).toBeNull();
     expect(getItemMock.mock.calls.map((call: Array<unknown>) => String(call[0]))).toEqual([key]);
+  });
+
+});
+
+describe('CredentialStore: legacy v1 blobs (T081 slice A)', () => {
+  beforeEach(() => {
+    resetBackingStore();
   });
 
   it('returns null when the legacy blob is not JSON', async () => {

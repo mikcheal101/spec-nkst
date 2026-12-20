@@ -3,6 +3,7 @@ package ledger.service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,28 +70,39 @@ public final class AuditReadService {
   public JsonNode readById(String eventId, ScopeResolver.VerifiedCaller caller) {
     requireWiring();
     UUID id = AuditReadGuard.eventUuid(eventId);
-    String subject = AuditReadGuard.verifiedSubject(caller);
-    String scope = AuditReadGuard.scopeOf(caller);
-    ScopeResolver.VerifiedCaller single = AuditReadGuard.singleChurch(subject, scope);
-    return presenter.snakeCase(scoped.findByEventIdInScope(single, id)
+    return presenter.snakeCase(scoped.findByEventIdInScope(
+        AuditReadGuard.verifiedSubtree(caller), id)
         .map(egress::fromEvent).orElseThrow(EventNotFoundException::new));
   }
 
   public JsonNode list(Map<String, String> filters, ScopeResolver.VerifiedCaller caller) {
     requireWiring();
-    String subject = AuditReadGuard.verifiedSubject(caller);
-    String scope = AuditReadGuard.scopeOf(caller);
+    ScopeResolver.VerifiedCaller subtree = AuditReadGuard.verifiedSubtree(caller);
     Map<String, String> query = filters == null ? Map.of() : filters;
     String requested = AuditReadGuard.requestedChurch(query);
-    if (requested != null && !requested.equals(scope)) {
+    if (requested != null && !subtree.churchIds().contains(requested)) {
       throw new ErrorHandler.ScopeDeniedException();
     }
     int[] window = windowOf(query);
-    ScopeResolver.VerifiedCaller single = AuditReadGuard.singleChurch(subject, scope);
     ScopedAuditQuery.Filters parsed = parsedFilters(query);
-    List<JsonNode> items = scoped.list(single, parsed, window[2], window[1]).stream()
-        .map(item -> presenter.snakeCase(egress.fromEvent(item))).toList();
-    return presenter.pageOf(items, scoped.count(single, parsed), window[0], window[1]);
+    List<JsonNode> items = deduplicateByEventId(scoped.list(subtree, parsed, window[2], window[1]))
+        .stream().map(item -> presenter.snakeCase(egress.fromEvent(item))).toList();
+    return presenter.pageOf(items, scoped.count(subtree, parsed), window[0], window[1]);
+  }
+
+  // One entry per event id. The first entry wins and ledger order is kept.
+  // The page total stays the exact scoped COUNT, not the deduplicated size.
+  private List<AuditEvent> deduplicateByEventId(List<AuditEvent> events) {
+    if (events == null || events.isEmpty()) {
+      return List.of();
+    }
+    Map<UUID, AuditEvent> unique = new LinkedHashMap<>();
+    for (AuditEvent event : events) {
+      if (event != null) {
+        unique.putIfAbsent(event.getEventId(), event);
+      }
+    }
+    return List.copyOf(unique.values());
   }
 
   // Probes the full grant cover set before returning. Every granted church

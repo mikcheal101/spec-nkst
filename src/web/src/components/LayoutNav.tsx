@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { SETTINGS_ROUTE_PERMISSIONS } from '../pages/settings/settingsAccess'
 import {
   DashboardIcon,
   ChurchIcon,
@@ -57,7 +58,7 @@ export interface NavItem {
   labelKey: string
   permission?: string | string[]
 }
-export const leadershipNavItems: NavItem[] = [
+const leadershipNavItems: NavItem[] = [
   { to: '/pastors', icon: 'cross', labelKey: 'nav.pastors', permission: 'can_read_pastor' },
   { to: '/elders', icon: 'user', labelKey: 'nav.elders', permission: 'can_read_elders' },
   { to: '/deacons', icon: 'handshake', labelKey: 'nav.deacons', permission: 'can_read_deacons' },
@@ -66,12 +67,14 @@ export const navItems: NavItem[] = [
   { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
   { to: '/churches', icon: 'church', labelKey: 'nav.churches', permission: 'can_read_church' },
   ...leadershipNavItems,
-  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: 'can_read_members' },
+  // Matches the /members list route (App.tsx): GET /members is MEMBERS:VIEW.
+  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: ['can_view_members', 'MEMBERS:VIEW'] },
   { to: '/projects', icon: 'clipboard', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: 'megaphone', labelKey: 'nav.announcements', permission: 'can_read_announcements' },
   { to: '/notifications', icon: 'bell', labelKey: 'nav.notifications', permission: 'can_read_notification' },
-  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: 'can_read_settings' },
+  // Matches the /settings route (App.tsx) and its tab authority model.
+  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: SETTINGS_ROUTE_PERMISSIONS },
 ]
 // Phone bottom bar shows this many primary destinations.
 export const BOTTOM_BAR_PRIMARY_COUNT = 4

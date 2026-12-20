@@ -1,0 +1,161 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: audit-ledger
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # The ledger read API is service-to-service only and is no longer routed
+    # through the web portal gateway, so the web tier has no ingress path here.
+    # Only the ingress/gateway path (when enabled) may reach the ledger
+    # directly; no monitoring scraper or other workload may open a connection.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressPodLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auditLedger.port }}
+{{- if .Values.ingress.gateway.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.gateway.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.ingress.gateway.podLabels | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.workloads.auditLedger.port }}
+{{- end }}
+  egress:
+{{- if and .Values.mesh.enabled (eq .Values.mesh.provider "istio") }}
+    # Istio control plane: sidecars cannot get xDS/certificates without it.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.mesh.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15010
+        - protocol: TCP
+          port: 15012
+{{- end }}
+    # Name resolution only; no other egress shares the DNS rule.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dnsPodLabels | nindent 14 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Audit database: the ledger's only data-store path.
+    - to:
+      {{- if .Values.networkPolicy.auditDbNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.auditDbNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.auditDbPodLabels | nindent 14 }}
+      {{- else }}
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.auditDbPodLabels | nindent 14 }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.auditDb.port }}
+    # Kafka: replay signal only. Ledger truth stays in MySQL.
+    - to:
+      {{- if .Values.networkPolicy.kafkaNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.kafkaNamespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.kafkaPodLabels | nindent 14 }}
+      {{- else }}
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.kafkaPodLabels | nindent 14 }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.kafkaPort }}
+{{- if .Values.auditDb.migration.enabled }}
+    {{- $apiCidr := required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr -}}
+    {{- /* Validate the CIDR syntax on every render, not only under
+           enforceNarrow: enforceNarrow gates the width policy, while a
+           malformed address must never reach the cluster. The render validator
+           additionally parses the address itself, but it only sees the
+           rendered values file, never a --set override. */ -}}
+    {{- $apiParts := splitList "/" $apiCidr }}
+    {{- if ne (len $apiParts) 2 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be a CIDR (exactly one '/'): %q" $apiCidr) }}
+    {{- end }}
+    {{- $apiAddr := first $apiParts }}
+    {{- $apiPrefixRaw := last $apiParts }}
+    {{- if not (regexMatch "^[0-9]{1,3}$" $apiPrefixRaw) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr has a non-numeric prefix: %q" $apiCidr) }}
+    {{- end }}
+    {{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])" }}
+    {{- $ipv4Re := printf "^%s(\\.%s){3}$" $octet $octet }}
+    {{- if contains ":" $apiAddr }}
+    {{- $ipv6Re := "^(([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4})$" }}
+    {{- if not (regexMatch $ipv6Re $apiAddr) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr is not a valid IPv6 CIDR: %q" $apiCidr) }}
+    {{- end }}
+    {{- else if not (regexMatch $ipv4Re $apiAddr) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr is not a valid IPv4 CIDR: %q" $apiCidr) }}
+    {{- end }}
+    {{- $apiPrefix := int $apiPrefixRaw }}
+    {{- if contains ":" $apiCidr }}
+    {{- if gt $apiPrefix 128 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr has an IPv6 prefix above 128: %q" $apiCidr) }}
+    {{- end }}
+    {{- if and .Values.networkPolicy.apiServer.enforceNarrow (lt $apiPrefix 64) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv6 prefix >= 64) when enforceNarrow is set: got %q" $apiCidr) }}
+    {{- end }}
+    {{- else }}
+    {{- if gt $apiPrefix 32 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr has an IPv4 prefix above 32: %q" $apiCidr) }}
+    {{- end }}
+    {{- if and .Values.networkPolicy.apiServer.enforceNarrow (lt $apiPrefix 24) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv4 prefix >= 24) when enforceNarrow is set: got %q" $apiCidr) }}
+    {{- end }}
+    {{- end }}
+    # Kubernetes API: the wait-for-migration init container reads this
+    # release's migration Job status. The API server is not a pod, so it can
+    # only be scoped by CIDR: networkPolicy.apiServer.cidr must name the
+    # `kubernetes` Service ClusterIP (/32) or the real API endpoint. A
+    # NetworkPolicy is pod-scoped, so the runtime container shares this egress;
+    # it has no API token and cannot authenticate. Empty is rejected by
+    # `required` (fail closed, never 0.0.0.0/0 by default).
+    - to:
+        - ipBlock:
+            cidr: {{ $apiCidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServer.port }}
+{{- end }}
+{{- end }}

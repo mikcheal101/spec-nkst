@@ -41,6 +41,8 @@ services:
       SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration,org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration
       # Deterministic Paystack stub (WireMock) instead of the real gateway.
       PAYSTACK_BASE_URL: http://paystack-stub:8080
+      # E2E-only: trust the stub host over http on port 8080. Never set outside E2E.
+      PAYSTACK_ALLOWED_STUB_HOSTS: paystack-stub
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-TEST-ONLY-sk_test_e2e_stub}
       PAYSTACK_WEBHOOK_SECRET: ${PAYSTACK_WEBHOOK_SECRET:-TEST-ONLY-whsec_test_e2e_stub}
       PAYSTACK_TIMEOUT_MS: 2000
@@ -48,7 +50,10 @@ services:
       # E2E-only identity seams. The backend reads contrib.auth.test-tokens-enabled
       # and contrib.mtls.trust-headers (both default false; the base stack never
       # sets them). Only this override enables the documented test bearer tokens
-      # and header-based mTLS identity. Never set these outside E2E.
+      # and header-based mTLS identity. The test-token bean itself requires the
+      # explicit e2e/test profile, so the profile is set here too. Never set
+      # these outside E2E.
+      SPRING_PROFILES_ACTIVE: "e2e"
       CONTRIB_AUTH_TEST_TOKENS_ENABLED: "true"
       CONTRIB_MTLS_TRUST_HEADERS: "true"
       # Fail-closed mTLS allow-list (contrib.mtls.allowed-services): an empty
@@ -102,3 +107,32 @@ services:
       - ./e2e/contributions/mobile-api-bridge.js:/app/mobile-api-bridge.js:ro
     command: ["node", "/app/mobile-api-bridge.js"]
     restart: unless-stopped
+
+  # Ledger stack for the E2E shape. The base file already defines all three
+  # services; these entries keep the E2E wiring explicit: the one-shot migration
+  # runs first as the migration identity, then the ledger starts through the
+  # runtime identity (with Liquibase disabled) once migration completed.
+  audit-ledger-service:
+    depends_on:
+      audit-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      audit-ledger-migration:
+        condition: service_completed_successfully
+    environment:
+      SERVER_PORT: 86
+      SPRING_DATASOURCE_URL: "jdbc:mysql://audit-db:3306/church_audit_ledger_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useLegacyDatetimeCode=false"
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env or your secret store}
+      SPRING_LIQUIBASE_ENABLED: "false"
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  audit-db:
+    container_name: identity-audit-db
+    environment:
+      MYSQL_DATABASE: church_audit_ledger_db
+    volumes:
+      - church_audit_ledger_db:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3311:3306"

@@ -10,71 +10,54 @@ public class BaptismRecordValidator implements ConstraintValidator<ValidateBapti
 
     @Override
     public boolean isValid(BaptismRequest baptismRequest, ConstraintValidatorContext constraintValidatorContext) {
-        if (Objects.isNull(baptismRequest)) {
+        if (Objects.isNull(baptismRequest) || Boolean.FALSE.equals(baptismRequest.getIsBaptised())) {
             return true;
         }
-
-        // if the member is not baptized then no need to validate
-        if (Boolean.FALSE.equals(baptismRequest.getIsBaptised())) {
-            return true;
-        }
-
-        boolean isValid = true;
         constraintValidatorContext.disableDefaultConstraintViolation();
+        boolean valid = true;
+        valid &= validateSerialNumber(baptismRequest, constraintValidatorContext);
+        valid &= validateDateOfBaptism(baptismRequest, constraintValidatorContext);
+        valid &= requireText(baptismRequest.getWorshipCenter(), "worshipCenter",
+                "Worship Center is required!", constraintValidatorContext);
+        valid &= requireText(baptismRequest.getBibleVerse(), "bibleVerse",
+                "Bible Verse is required!", constraintValidatorContext);
+        valid &= requireText(baptismRequest.getBaptisedBy(), "baptizedBy",
+                "Baptised By is required!", constraintValidatorContext);
+        valid &= requireText(baptismRequest.getAddress(), "address",
+                "Address is required!", constraintValidatorContext);
+        return valid;
+    }
 
-        if (baptismRequest.getSerialNumber() == null) {
-            addViolation(constraintValidatorContext,
-                    "serialNumber",
-                    "Serial Number is required!");
-            isValid = false;
-        } else if (baptismRequest.getSerialNumber() <= 0) {
-            addViolation(constraintValidatorContext,
-                    "serialNumber",
-                    "Serial Number cannot be less than 1!");
-            isValid = false;
+    private boolean validateSerialNumber(BaptismRequest request, ConstraintValidatorContext context) {
+        if (request.getSerialNumber() == null) {
+            addViolation(context, "serialNumber", "Serial Number is required!");
+            return false;
         }
-
-        if (baptismRequest.getDateOfBaptism() == null) {
-            addViolation(constraintValidatorContext,
-                    "dateOfBaptism",
-                    "Date of baptism is required!");
-            isValid = false;
-        } else if (baptismRequest.getDateOfBaptism().isAfter(LocalDate.now())) {
-            addViolation(constraintValidatorContext,
-                    "dateOfBaptism",
-                    "Date of baptism cannot be a date in the future");
-            isValid = false;
+        if (request.getSerialNumber() <= 0) {
+            addViolation(context, "serialNumber", "Serial Number cannot be less than 1!");
+            return false;
         }
+        return true;
+    }
 
-        if (isBlank(baptismRequest.getWorshipCenter())) {
-            addViolation(constraintValidatorContext,
-                    "worshipCenter",
-                    "Worship Center is required!");
-            isValid = false;
+    private boolean validateDateOfBaptism(BaptismRequest request, ConstraintValidatorContext context) {
+        if (request.getDateOfBaptism() == null) {
+            addViolation(context, "dateOfBaptism", "Date of baptism is required!");
+            return false;
         }
-
-        if (isBlank(baptismRequest.getBibleVerse())) {
-            addViolation(constraintValidatorContext,
-                    "bibleVerse",
-                    "Bible Verse is required!");
-            isValid = false;
+        if (request.getDateOfBaptism().isAfter(LocalDate.now())) {
+            addViolation(context, "dateOfBaptism", "Date of baptism cannot be a date in the future");
+            return false;
         }
+        return true;
+    }
 
-        if (isBlank(baptismRequest.getBaptisedBy())) {
-            addViolation(constraintValidatorContext,
-                    "baptizedBy",
-                    "Baptised By is required!");
-            isValid = false;
+    private boolean requireText(String value, String field, String message, ConstraintValidatorContext context) {
+        if (!isBlank(value)) {
+            return true;
         }
-
-        if (isBlank(baptismRequest.getAddress())) {
-            addViolation(constraintValidatorContext,
-                    "address",
-                    "Address is required!");
-            isValid = false;
-        }
-
-        return isValid;
+        addViolation(context, field, message);
+        return false;
     }
 
     private boolean isBlank(String value) {

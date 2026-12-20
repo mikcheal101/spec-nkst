@@ -70,11 +70,11 @@ export function useAllChurches(size = 200, enabled = true) {
 }
 
 /** Fixed page size for the member church selector. */
-export const CHURCH_SEARCH_PAGE_SIZE = 20
+const CHURCH_SEARCH_PAGE_SIZE = 20
 /** Maximum accepted query length after trimming, matching the API contract. */
-export const CHURCH_SEARCH_MAX_QUERY_LENGTH = 100
+const CHURCH_SEARCH_MAX_QUERY_LENGTH = 100
 /** Debounce applied to typed queries before they hit the scoped search endpoint. */
-export const CHURCH_SEARCH_DEBOUNCE_MS = 300
+const CHURCH_SEARCH_DEBOUNCE_MS = 300
 
 /**
  * Trims and length-caps a raw query so the selector never sends more than the
@@ -87,7 +87,7 @@ export function normalizeChurchSearchQuery(query: string | undefined | null): st
 }
 
 /** Debounces the normalized query; the first render fetches immediately. */
-export function useDebouncedChurchSearchQuery(query: string | undefined | null): string {
+function useDebouncedChurchSearchQuery(query: string | undefined | null): string {
   const normalized = normalizeChurchSearchQuery(query)
   const [debounced, setDebounced] = useState(normalized)
 

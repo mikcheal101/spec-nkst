@@ -61,14 +61,8 @@ public class MemberVerificationRevokeService {
         String cleanReason = guards.requireRevokeReason(reason);
         LocalDateTime now = MemberVerificationJson.effectiveNow();
         Long actorId = securityUtils.getCurrentUserIdOrNull();
-        final long auditId;
-        try {
-            auditId = audits.insertAuditGuarded(actorId, memberId, churchId, current,
-                    MemberVerificationStatus.PENDING_VERIFICATION,
-                    MemberVerificationJson.envelope(List.of(cleanReason), List.of(), null,
-                            null, churchId),
-                    key, now);
-        } catch (AuditDuplicateReplayException duplicate) {
+        Long auditId = insertRevokeAudit(actorId, memberId, churchId, current, cleanReason, key, now);
+        if (auditId == null) {
             Map<String, Object> raced = buildRevokeReplay(memberId, key);
             if (raced != null) {
                 return raced;
@@ -83,6 +77,19 @@ public class MemberVerificationRevokeService {
                 MemberVerificationStatus.PENDING_VERIFICATION);
         return revokeResult(memberId, churchId, current, actorId, now, cleanReason,
                 saved.getVersion());
+    }
+
+    private Long insertRevokeAudit(Long actorId, Long memberId, Long churchId, String current,
+            String cleanReason, String key, LocalDateTime now) {
+        try {
+            return audits.insertAuditGuarded(actorId, memberId, churchId, current,
+                    MemberVerificationStatus.PENDING_VERIFICATION,
+                    MemberVerificationJson.envelope(List.of(cleanReason), List.of(), null,
+                            null, churchId),
+                    key, now);
+        } catch (AuditDuplicateReplayException duplicate) {
+            return null;
+        }
     }
 
     private Map<String, Object> findRevokeReplay(Long memberId, String key,
@@ -113,7 +120,10 @@ public class MemberVerificationRevokeService {
         if (rows.isEmpty()) {
             return null;
         }
-        Map<String, Object> stored = rows.get(0);
+        return replayResult(rows.get(0), memberId);
+    }
+
+    private Map<String, Object> replayResult(Map<String, Object> stored, Long memberId) {
         Long subject = MemberVerificationJson.toLong(stored.get("subject_member_id"));
         Long scopedChurch = MemberVerificationJson.toLong(stored.get("church_id"));
         Long actorId = MemberVerificationJson.toLong(stored.get("actor_id"));

@@ -12,8 +12,23 @@ public record CanonicalBaseline(
         List<PermissionSeed> permissions,
         List<RolePermissionSeed> rolePermissions,
         List<UserRoleSeed> userRoles,
-        Map<String, Object> metadata
+        Map<String, Object> metadata,
+        /*
+         * Canonical permission keys whose grants the baseline does NOT own. The seed owns
+         * every grant of a catalogued permission except these: administrators own grants of
+         * an unmanaged permission (AUDIT:READ), so their grants survive reconciliation.
+         * Absent means empty, i.e. the seed owns every catalogued grant (fail-closed).
+         */
+        List<String> unmanagedPermissions
 ) {
+    /** Backwards-compatible shape: nothing is marked administrator-owned. */
+    public CanonicalBaseline(String version, String capturedAt, Map<String, Object> source,
+            List<UserSeed> users, List<RoleSeed> roles, List<PermissionSeed> permissions,
+            List<RolePermissionSeed> rolePermissions, List<UserRoleSeed> userRoles,
+            Map<String, Object> metadata) {
+        this(version, capturedAt, source, users, roles, permissions, rolePermissions, userRoles,
+                metadata, List.of());
+    }
     public record UserSeed(Long id, String username, String passwordHash, String accountStatus,
                            Boolean isRootSuperAdmin, Integer permissionEpoch, Boolean profileRequired,
                            String fullName, String email, String phoneNumber) {

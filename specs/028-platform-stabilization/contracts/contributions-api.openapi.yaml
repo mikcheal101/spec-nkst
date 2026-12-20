@@ -1,0 +1,547 @@
+openapi: 3.0.3
+info:
+  title: Member Contributions API
+  version: 1.0.0
+  description: >
+    Member contribution discovery, submission, history, and receipts.
+    The gateway adds the /api/v1 prefix. Guest accounts receive 403 on every path.
+servers:
+  - url: /
+paths:
+  /api/v1/contributions/categories:
+    get:
+      operationId: listCategories
+      summary: List active church-scoped categories
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Active categories of the caller church.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contributions:
+    post:
+      operationId: createContribution
+      summary: Start one contribution payment
+      description: >
+        The same idempotency key from the same member returns the first intent
+        (200); a new key creates one intent (201). A repeat with a different
+        payload is a 409. The DEDICATED_VIRTUAL_ACCOUNT channel issues a virtual
+        account instead of a checkout URL.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContributionRequest'
+      responses:
+        '201':
+          description: >
+            The created intent. The PAYSTACK_CHECKOUT channel adds
+            `checkoutUrl`; the DEDICATED_VIRTUAL_ACCOUNT channel adds the nested
+            `account` object.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribution'
+        '200':
+          description: >
+            The replayed intent for an existing idempotency key with the same
+            payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribution'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >
+            Conflict; the Error body code is the precise conflict.
+            REFERENCE_CONFLICT when the key is reused with a different payload.
+            On the DEDICATED_VIRTUAL_ACCOUNT channel also CONTRIBUTION_FINAL
+            (the replayed intent is already final; terminal - do not retry) or
+            VIRTUAL_ACCOUNT_UNAVAILABLE (the issued account is lost and cannot
+            be re-issued). KEY_CONFLICT is a reserved ErrorHandler mapping for
+            a key conflict raised on a future or edge path; the current
+            idempotency flow does not raise it - a same-payload reuse replays
+            as 200 and a different payload is REFERENCE_CONFLICT. Any other
+            409 is served as CONFLICT with a non-retryable message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/UnprocessableContribution'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      operationId: listMyContributions
+      summary: Paginated personal history
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: categoryId
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          description: Any contribution status; matching is case-insensitive.
+          schema:
+            type: string
+            enum: [PENDING, SETTLED, REVERSED, FAILED]
+        - name: currency
+          in: query
+          schema:
+            type: string
+            enum: [NGN, USD, GBP]
+        - name: from
+          in: query
+          description: Inclusive UTC calendar day.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Inclusive UTC calendar day (the whole day).
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          description: Zero-based page. A negative value reads page 0.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: >
+            Page size, clamped to 1..50 (or the deployment page cap when that
+            is lower).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of history with per-currency totals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contributions/{id}:
+    get:
+      operationId: getMyContribution
+      summary: Read one contribution
+      description: >
+        The owner check returns the same denial for a missing row and a foreign
+        row; neither is a 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The contribution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contribution'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contributions/{id}/receipt:
+    get:
+      operationId: getMyReceipt
+      summary: Read the receipt of a settled contribution
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >
+            The contribution is not settled. The Error body code is
+            CONTRIBUTION_NOT_SETTLED and the message says no receipt is
+            available; retrying the same read does not help until the
+            contribution settles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/contributions/bank-transfer/initiate:
+    post:
+      operationId: initiateBankTransfer
+      summary: Issue Dedicated Virtual Account details for one contribution
+      description: >
+        Persists a pending intent and issues a dedicated virtual account. A
+        replay of a pending intent returns the same account (200); a new intent
+        is 201.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BankTransferRequest'
+      responses:
+        '201':
+          description: The newly issued transfer intent with its account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContributionWithAccount'
+        '200':
+          description: The replayed transfer intent with its account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContributionWithAccount'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >
+            Conflict; the Error body code is the precise conflict.
+            REFERENCE_CONFLICT when the key is reused with a different payload,
+            CONTRIBUTION_FINAL when the replayed intent is already final
+            (terminal - do not retry), VIRTUAL_ACCOUNT_UNAVAILABLE when the
+            issued account is lost and cannot be re-issued. KEY_CONFLICT is a
+            reserved ErrorHandler mapping for a key conflict raised on a
+            future or edge path; the current idempotency flow does not raise
+            it - a same-payload reuse replays as 200 and a different payload
+            is REFERENCE_CONFLICT. Any other 409 is served as CONFLICT with a
+            non-retryable message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/UnprocessableContribution'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Numeric contribution id. A non-numeric value is denied with 403.
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Per-member submission key. The same key with the same payload replays
+        the first intent; the same key with a different payload is a 409.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9.\-=]{1,128}$'
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: >
+        Optional correlation id echoed in error bodies; an unsafe value is
+        replaced by a server-generated id.
+      schema:
+        type: string
+  responses:
+    Unauthorized:
+      description: >
+        Caller identity is missing or not verified (NO_IDENTITY), or a revoked
+        service identity is presented (REVOKED_IDENTITY). Both are served with
+        the Error body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: >
+        Not an eligible member, or an unresolved church scope, or a foreign or
+        missing resource. No state change.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: >
+        A field failed validation (VALIDATION_FAILED), the body was unreadable,
+        or a required header is missing.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableContribution:
+      description: >
+        The category is inactive (CATEGORY_INACTIVE) or the currency does not
+        match the category (CURRENCY_MISMATCH) - both served with code
+        UNPROCESSABLE_ENTITY - or the channel cannot carry the currency
+        (CURRENCY_UNSUPPORTED).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Unexpected server fault (INTERNAL_FAULT).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Transient gateway or persistence fault (RETRYABLE_FAULT); retry the request.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Category:
+      type: object
+      required: [id, name, type, currency, active]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          description: >
+            Lower-cased category type with underscores replaced by hyphens
+            (tithe, offering, custom-other).
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        active:
+          type: boolean
+    CreateContributionRequest:
+      type: object
+      required: [category_id, amountMinor, currency]
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          description: >
+            NGN only for new submissions; another declared code is rejected with
+            422 CURRENCY_UNSUPPORTED. Stored USD/GBP rows remain readable in
+            history.
+          enum: [NGN]
+        channel:
+          type: string
+          description: Defaults to PAYSTACK_CHECKOUT when absent.
+          enum: [PAYSTACK_CHECKOUT, DEDICATED_VIRTUAL_ACCOUNT]
+          default: PAYSTACK_CHECKOUT
+        email:
+          type: string
+          description: >
+            Optional gateway receipt email; when absent a non-routable
+            placeholder is derived.
+    BankTransferRequest:
+      type: object
+      required: [category_id, amountMinor, currency]
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          description: NGN only for new submissions.
+          enum: [NGN]
+    Contribution:
+      type: object
+      description: >
+        The served presentation of one contribution row (canonical presenter).
+        Ids are serialized as strings and the snake_case keys are the served
+        names. gateway_reference and checkoutUrl are always present but may be
+        null. `account` is present only on Dedicated Virtual Account responses.
+        Stored rows may still carry USD or GBP even though new submissions
+        accept NGN only.
+      required: [id, church_id, category_id, member_id, amountMinor, currency, status, channel, gateway_reference, checkoutUrl, createdAt]
+      properties:
+        id:
+          type: string
+        church_id:
+          type: string
+        category_id:
+          type: string
+        member_id:
+          type: string
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        status:
+          type: string
+          description: Lower-cased served status.
+          enum: [pending, settled, reversed, failed]
+        channel:
+          type: string
+          enum: [PAYSTACK_CHECKOUT, DEDICATED_VIRTUAL_ACCOUNT]
+        gateway_reference:
+          type: string
+          nullable: true
+        checkoutUrl:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        account:
+          $ref: '#/components/schemas/IssuedAccount'
+    ContributionWithAccount:
+      allOf:
+        - $ref: '#/components/schemas/Contribution'
+        - type: object
+          required: [account]
+          properties:
+            account:
+              $ref: '#/components/schemas/IssuedAccount'
+    IssuedAccount:
+      type: object
+      description: The Dedicated Virtual Account issued for one transfer intent.
+      required: [accountNumber, bankName, accountName, amountMinor, currency, reference]
+      properties:
+        accountNumber:
+          type: string
+        bankName:
+          type: string
+        accountName:
+          type: string
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        reference:
+          type: string
+    Totals:
+      type: object
+      description: >
+        One entry per currency present among settled matches. Amounts are never
+        added across currencies.
+      additionalProperties:
+        type: integer
+        format: int64
+    HistoryPage:
+      type: object
+      required: [items, page, size, totalItems, totals]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contribution'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+          format: int64
+        totals:
+          $ref: '#/components/schemas/Totals'
+    Receipt:
+      type: object
+      required: [reference, amountMinor, currency, settledAt, status, shareText]
+      properties:
+        reference:
+          type: string
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          enum: [NGN, USD, GBP]
+        settledAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [SETTLED]
+        shareText:
+          type: string
+    Error:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string

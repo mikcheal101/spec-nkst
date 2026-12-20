@@ -53,7 +53,7 @@ class ContributionCategoryTest {
     assertNotNull(saved.getCreatedAt());
     assertNotNull(saved.getUpdatedAt());
     assertEquals(3, CategoryType.values().length);
-    assertEquals(2, Currency.values().length);
+    assertEquals(3, Currency.values().length);
   }
 
   @Test
@@ -100,6 +100,18 @@ class ContributionCategoryTest {
     assertFalse(unset.isSubmittable());
     assertTrue(category(true, null, null).isSubmittable());
     assertFalse(category(false, null, null).isSubmittable());
+  }
+
+  @Test
+  void submittableRequiresAcceptedCurrency() throws Exception {
+    ContributionCategory bare = bare();
+    var active = ContributionCategory.class.getDeclaredField("active");
+    active.setAccessible(true);
+    active.setBoolean(bare, true);
+
+    assertFalse(bare.isSubmittable(), "a row without currency is never submittable");
+    assertFalse(new ContributionCategory(1L, "Mission", CategoryType.OFFERING,
+        Currency.USD, true, null, null).isSubmittable());
   }
 
   @Test

@@ -5,6 +5,8 @@
 spring:
   datasource:
     password:
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
 server:
   ssl:
     enabled: false

@@ -25,18 +25,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** Paystack webhook ingress: HMAC first, 200 fast, async settle. Amount/currency reconcile in applyTransfer. */
-@RestController
+/** Paystack webhook settlement engine: HMAC first, then async settle. Amount/currency reconcile in applyTransfer. */
+@Component
 public class ContributionWebhookConsumer {
   private static final Logger LOG = LoggerFactory.getLogger(ContributionWebhookConsumer.class);
-  private static final String SIGNATURE_HEADER = "X-Paystack-Signature";
   private static final String CHARGE_SUCCESS = "charge.success";
   private final ContributionRepository contributions;
   private final PaymentReconciliationRepository reconciliations;
@@ -49,8 +45,7 @@ public class ContributionWebhookConsumer {
     this.contributions = Objects.requireNonNull(contributions, "contributions");
     this.reconciliations = Objects.requireNonNull(reconciliations, "reconciliations");
   }
-  @PostMapping("/internal/webhooks/paystack")
-  public ResponseEntity<Void> receiveWebhook(@RequestHeader(value = SIGNATURE_HEADER, required = false) String signature, @RequestBody byte[] rawBody) {
+  public ResponseEntity<Void> receiveWebhook(String signature, byte[] rawBody) {
     verifySignature(signature, rawBody);
     WebhookEvent event = parseEvent(rawBody);
     if (shouldProcess(event)) {

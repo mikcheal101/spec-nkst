@@ -88,13 +88,15 @@ public class ReportingService {
       return false;
     }
     Instant created = gift.getCreatedAt();
+    return withinRange(created, from, to);
+  }
+
+  // True when one creation instant falls inside the active bounds.
+  private static boolean withinRange(Instant created, Instant from, Instant to) {
     if (from != null && (created == null || created.isBefore(from))) {
       return false;
     }
-    if (to != null && (created == null || created.isAfter(to))) {
-      return false;
-    }
-    return true;
+    return to == null || (created != null && !created.isAfter(to));
   }
 
   // Parses the category filter, blank means unfiltered.

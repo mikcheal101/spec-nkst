@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import contrib.config.CurrencyUnsupportedException;
 import contrib.config.ErrorHandler;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Collections;
@@ -75,6 +76,15 @@ class ErrorHandlerTest {
   }
 
   @Test
+  void currencyUnsupportedMaps422() {
+    ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleCurrencyUnsupported(
+        new CurrencyUnsupportedException("gbp"), requestWith("c-16"));
+    assertBody(res, HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_UNSUPPORTED",
+        "Payment channel does not support the requested currency.", "c-16");
+    assertEquals(null, new CurrencyUnsupportedException(null).currency());
+  }
+
+  @Test
   void beanValidationMaps400() throws Exception {
     ResponseEntity<ErrorHandler.ErrorResponse> res =
         handler.handleBeanValidation(beanValidationFailure(), requestWith("c-2"));
@@ -134,7 +144,7 @@ class ErrorHandlerTest {
     ResponseEntity<ErrorHandler.ErrorResponse> res = handler.handleReferenceConflict(
         new ErrorHandler.ReferenceConflictException(), requestWith("c-9"));
     assertBody(res, HttpStatus.CONFLICT, "REFERENCE_CONFLICT",
-        "Webhook event already processed.", "c-9");
+        "Idempotency key was already used with a different request payload.", "c-9");
   }
 
   @Test

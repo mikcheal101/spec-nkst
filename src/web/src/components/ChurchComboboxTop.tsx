@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import type { Church } from '../services/api'
 import { ClearIcon } from './icons'
 
-export interface SelectedBadgeProps {
+interface SelectedBadgeProps {
   church: Church
   disabled: boolean
   selectedLabel: string
@@ -12,7 +12,7 @@ export interface SelectedBadgeProps {
 }
 
 /** The selected-church pill rendered outside the result list. */
-export function SelectedChurchBadge({ church, disabled, selectedLabel, clearLabel, onClear }: SelectedBadgeProps) {
+function SelectedChurchBadge({ church, disabled, selectedLabel, clearLabel, onClear }: SelectedBadgeProps) {
   return (
     <div
       className="inline-flex items-center gap-1 rounded-pill bg-accent/10 px-2 py-0.5 text-xs text-accent-strong inline-flex! items-center! gap-1.5! mb-1.5! px-2! py-1! rounded-full! bg-tint-accent-strong-10! border! border-edge-accent-strong-30! text-xs! font-semibold!"
@@ -49,7 +49,7 @@ export interface ComboboxInputProps {
 }
 
 /** The combobox text input with its ARIA wiring and error message. */
-export function ComboboxInput(props: ComboboxInputProps) {
+function ComboboxInput(props: ComboboxInputProps) {
   const { inputRef, inputId } = props
   return (
     <>

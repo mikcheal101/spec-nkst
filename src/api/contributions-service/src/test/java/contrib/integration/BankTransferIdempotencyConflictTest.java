@@ -128,13 +128,15 @@ class BankTransferIdempotencyConflictTest {
     assertEquals(409, conflict.getResponse().getStatus());
     JsonNode denial = mapper.readTree(conflict.getResponse().getContentAsString());
     assertEquals("REFERENCE_CONFLICT", denial.path("code").asText());
+    assertEquals("Idempotency key was already used with a different request payload.",
+        denial.path("message").asText());
     assertFalse(denial.path("correlationId").asText().isBlank());
 
     List<Contribution> rows = contributions.findByChurchId(CHURCH_A);
     assertEquals(1, rows.stream().filter(row -> key.equals(row.getIdempotencyKey())).count());
     Contribution row = contributions.findByChurchIdAndId(CHURCH_A,
-        Long.valueOf(first.path("contribution_id").asText())).orElseThrow();
-    assertEquals(first.path("contribution_id").asText(), String.valueOf(row.getId()));
+        Long.valueOf(first.path("id").asText())).orElseThrow();
+    assertEquals(first.path("id").asText(), String.valueOf(row.getId()));
     assertEquals(AMOUNT, row.getAmountMinor());
     assertEquals(Contribution.Status.PENDING, row.getStatus());
   }
@@ -145,8 +147,8 @@ class BankTransferIdempotencyConflictTest {
     JsonNode churchA = initiate(CHURCH_A, key, AMOUNT, 201);
     JsonNode churchB = initiate(CHURCH_B, key, AMOUNT, 201);
 
-    String idA = churchA.path("contribution_id").asText();
-    String idB = churchB.path("contribution_id").asText();
+    String idA = churchA.path("id").asText();
+    String idB = churchB.path("id").asText();
     assertFalse(idA.isBlank());
     assertFalse(idB.isBlank());
     assertNotEquals(idA, idB);

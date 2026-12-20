@@ -111,10 +111,10 @@ class CategoryContractTest {
     MvcResult result = mvc.perform(post("/admin/categories")
             .headers(headers(SUPERADMIN_TOKEN))
             .contentType(MediaType.APPLICATION_JSON)
-            .content(categoryJson("Offering", "offering", "USD", null)))
+            .content(categoryJson("Offering", "offering", "NGN", null)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.type").value("offering"))
-        .andExpect(jsonPath("$.currency").value("USD"))
+        .andExpect(jsonPath("$.currency").value("NGN"))
         .andReturn();
     assertNoSecrets(result);
     assertAuditShape(captureAudit());
@@ -211,13 +211,18 @@ class CategoryContractTest {
         .andExpect(jsonPath("$.correlationId").exists());
   }
 
+  // USD and GBP stay in the stored vocabulary, but new categories are NGN only.
   @Test
-  void createWithGbpCurrency_rejected400() throws Exception {
-    mvc.perform(post("/admin/categories")
-            .headers(headers(ADMIN_TOKEN))
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(categoryJson("Harvest Giving", "custom-other", "GBP", null)))
-        .andExpect(status().isBadRequest());
+  void createWithStoredButNonNgnCurrency_isRejected422() throws Exception {
+    for (String currency : List.of("USD", "GBP")) {
+      mvc.perform(post("/admin/categories")
+              .headers(headers(ADMIN_TOKEN))
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(categoryJson("Harvest Giving", "custom-other", currency, null)))
+          .andExpect(status().isUnprocessableEntity())
+          .andExpect(jsonPath("$.code").value("CURRENCY_UNSUPPORTED"));
+    }
+    verify(audits, never()).save(any(ContributionAuditEvent.class));
   }
 
   private ContributionAuditEvent captureAudit() {

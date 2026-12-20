@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nkst.example/contracts/audit-event.schema.json",
+  "title": "Audit Event Envelope",
+  "description": "One event sent from a producer to the audit ledger. The event id is the dedup key. Producers write it to the outbox in the same transaction and publish after commit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "occurredAt",
+    "tenantId",
+    "actor",
+    "action",
+    "target",
+    "payload",
+    "producer"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique event identifier. The ledger rejects a second entry with the same value."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Event time in UTC."
+    },
+    "tenantId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Church or tenant identifier."
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Principal that caused the event."
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Action code, for example MEMBER_PROFILE_UPDATED."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Affected object reference."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Redacted event facts. No secret and no raw credential."
+    },
+    "producer": {
+      "type": "string",
+      "enum": ["auth", "announcement", "api-service", "contributions-service"],
+      "description": "Owning producer."
+    }
+  }
+}

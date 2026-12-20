@@ -1,0 +1,38 @@
+{{- if .Values.auditDb.migration.enabled }}
+{{- $jobName := include "church-platform.auditMigrationJobName" . -}}
+{{- $roleName := printf "%s-audit-ledger-gate" (include "church-platform.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- $saName := include "church-platform.workloadServiceAccountName" (dict "root" . "component" "audit-ledger") -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $roleName }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+rules:
+  # Least privilege: read exactly this release's revision-scoped migration
+  # Job (the gate in audit-ledger-deployment.yaml), nothing else.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    resourceNames:
+      - {{ $jobName | quote }}
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $roleName }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $roleName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $saName }}
+    namespace: {{ include "church-platform.namespace" . }}
+{{- end }}

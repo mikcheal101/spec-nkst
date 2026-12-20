@@ -44,6 +44,22 @@ public class SearchRoleFacetResolver {
         if (members == null || members.isEmpty()) {
             return rolesByMember;
         }
+        Set<Long> memberIds = collectMemberIds(members, rolesByMember);
+        if (memberIds.isEmpty()) {
+            return rolesByMember;
+        }
+        Set<Long> pastorIds = pastorIds(memberIds);
+        Set<Long> elderIds = elderIds(memberIds);
+        Set<Long> deaconIds = deaconIds(memberIds);
+        for (Member member : members) {
+            if (member != null && member.getId() != null) {
+                rolesByMember.put(member.getId(), rolesFor(member, pastorIds, elderIds, deaconIds));
+            }
+        }
+        return rolesByMember;
+    }
+
+    private static Set<Long> collectMemberIds(Collection<Member> members, Map<Long, List<String>> rolesByMember) {
         Set<Long> memberIds = new LinkedHashSet<>();
         for (Member member : members) {
             if (member != null && member.getId() != null) {
@@ -51,40 +67,42 @@ public class SearchRoleFacetResolver {
                 rolesByMember.put(member.getId(), new java.util.ArrayList<>());
             }
         }
-        if (memberIds.isEmpty()) {
-            return rolesByMember;
-        }
+        return memberIds;
+    }
 
-        Set<Long> pastorIds = pastorRepository == null
+    private Set<Long> pastorIds(Set<Long> memberIds) {
+        return pastorRepository == null
                 ? Set.of() : new LinkedHashSet<>(pastorRepository.findMemberIdsByMemberIdIn(memberIds));
-        Set<Long> elderIds = elderRepository == null
-                ? Set.of() : new LinkedHashSet<>(elderRepository.findMemberIdsByMemberIdIn(memberIds));
-        Set<Long> deaconIds = deaconRepository == null
-                ? Set.of() : new LinkedHashSet<>(deaconRepository.findMemberIdsByMemberIdIn(memberIds));
+    }
 
-        for (Member member : members) {
-            if (member == null || member.getId() == null) {
-                continue;
-            }
-            LinkedHashSet<String> roles = new LinkedHashSet<>();
-            if (member.isAdmin()) {
-                roles.add("ADMIN");
-            }
-            if (member.getUserType() != null && !member.getUserType().isBlank()) {
-                roles.add(member.getUserType().trim().toUpperCase(Locale.ROOT));
-            }
-            if (pastorIds.contains(member.getId())) {
-                roles.add("PASTOR");
-            }
-            if (elderIds.contains(member.getId())) {
-                roles.add("ELDER");
-            }
-            if (deaconIds.contains(member.getId())) {
-                roles.add("DEACON");
-            }
-            rolesByMember.put(member.getId(), List.copyOf(roles));
+    private Set<Long> elderIds(Set<Long> memberIds) {
+        return elderRepository == null
+                ? Set.of() : new LinkedHashSet<>(elderRepository.findMemberIdsByMemberIdIn(memberIds));
+    }
+
+    private Set<Long> deaconIds(Set<Long> memberIds) {
+        return deaconRepository == null
+                ? Set.of() : new LinkedHashSet<>(deaconRepository.findMemberIdsByMemberIdIn(memberIds));
+    }
+
+    private static List<String> rolesFor(Member member, Set<Long> pastorIds, Set<Long> elderIds, Set<Long> deaconIds) {
+        LinkedHashSet<String> roles = new LinkedHashSet<>();
+        if (member.isAdmin()) {
+            roles.add("ADMIN");
         }
-        return rolesByMember;
+        if (member.getUserType() != null && !member.getUserType().isBlank()) {
+            roles.add(member.getUserType().trim().toUpperCase(Locale.ROOT));
+        }
+        if (pastorIds.contains(member.getId())) {
+            roles.add("PASTOR");
+        }
+        if (elderIds.contains(member.getId())) {
+            roles.add("ELDER");
+        }
+        if (deaconIds.contains(member.getId())) {
+            roles.add("DEACON");
+        }
+        return List.copyOf(roles);
     }
 
 }

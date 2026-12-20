@@ -444,6 +444,14 @@
       "key": "PERMISSIONS:DELETE",
       "legacyAlias": "CAN_DELETE_PERMISSIONS",
       "resource": "PERMISSIONS"
+    },
+    {
+      "action": "READ",
+      "active": true,
+      "id": 56,
+      "key": "AUDIT:READ",
+      "legacyAlias": "CAN_READ_AUDIT",
+      "resource": "AUDIT"
     }
   ],
   "rolePermissions": [
@@ -900,6 +908,9 @@
       "profileRequired": true,
       "username": "super-admin"
     }
+  ],
+  "unmanagedPermissions": [
+    "AUDIT:READ"
   ],
   "version": "1.0.0"
 }

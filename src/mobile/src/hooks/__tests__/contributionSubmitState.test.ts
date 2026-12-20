@@ -16,7 +16,7 @@ import {
   isSupportedCurrency,
   newIdempotencyKey,
   receiptOf,
-} from '../contributionSubmitState';
+} from '../../features/contributions/api/contributionSubmitState';
 
 // --- Fixtures. ---
 
@@ -161,7 +161,28 @@ describe('receiptOf', () => {
       gatewayReference: null,
     });
   });
+});
 
+describe('receiptOf: bank-transfer presentation', () => {
+  it('never reads the nested account as a receipt', () => {
+    const dvaBody = {
+      ...receiptBody({ status: 'pending' }),
+      channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+      account: {
+        accountNumber: '0123456789',
+        bankName: 'Example Bank',
+        accountName: 'Example Member',
+        amountMinor: 5000,
+        currency: 'NGN',
+        reference: 'gw-1',
+      },
+    };
+    expect(receiptOf(dvaBody)).toBeNull();
+    expect(receiptOf({ ...dvaBody, account: 'unexpected' })).toBeNull();
+  });
+});
+
+describe('receiptOf: rejections', () => {
   it('returns null when the id is missing, empty, or not a string', () => {
     expect(receiptOf(receiptBody({ id: undefined }))).toBeNull();
     expect(receiptOf(receiptBody({ id: '' }))).toBeNull();

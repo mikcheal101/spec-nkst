@@ -62,6 +62,27 @@ class ScopeResolverTest {
     }
 
     @Test
+    void subtreeResolvesEveryVerifiedChurch() {
+        VerifiedCaller caller =
+            new VerifiedCaller("sub-1", Set.of(" 2 ", "church-1"), true);
+        assertEquals(Set.of("2", "church-1"), ScopeResolver.resolveChurchSubtree(caller));
+        assertEquals(Set.of("church-1"), ScopeResolver.resolveChurchSubtree(
+            new VerifiedCaller("sub-1", Set.of("church-1"), true)));
+    }
+
+    @Test
+    void subtreeDeniesMissingUnverifiedAndEmptyScope() {
+        assertThrows(ScopeDeniedException.class,
+            () -> ScopeResolver.resolveChurchSubtree(null));
+        assertThrows(ScopeDeniedException.class, () -> ScopeResolver.resolveChurchSubtree(
+            new VerifiedCaller("sub-1", Set.of("church-1"), false)));
+        assertThrows(ScopeDeniedException.class,
+            () -> ScopeResolver.resolveChurchSubtree(new VerifiedCaller("sub-1", Set.of(), true)));
+        assertThrows(ScopeDeniedException.class, () -> ScopeResolver.resolveChurchSubtree(
+            new VerifiedCaller("sub-1", Set.of("   ", ""), true)));
+    }
+
+    @Test
     void requireScopeMatchPassesOnEqual() {
         VerifiedCaller caller = new VerifiedCaller("sub-1", Set.of("church-1"), true);
         assertEquals("church-1", ScopeResolver.requireScopeMatch(caller, "church-1"));

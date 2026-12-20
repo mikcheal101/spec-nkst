@@ -56,6 +56,22 @@ const LEGACY_SESSION_KEY_V1 = 'nkst.member.session.v1';
 /** Every key this module may have written; `clearSession` deletes all of them. */
 const SESSION_KEYS: readonly string[] = [SESSION_KEY, LEGACY_SESSION_KEY_V1];
 
+/**
+ * Serializes keystore mutations (Odin round 8): a save issued while a clear
+ * is in flight runs after it, so a slow clear can never delete a newer
+ * session. Reads stay unserialized (they never mutate).
+ */
+let mutationQueue: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(operation);
+  mutationQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 interface SessionBlobV2 {
   readonly version: 2;
   readonly accessToken: string;
@@ -131,6 +147,11 @@ function gateOf(session: SaveSessionInput): { rotationRequired: boolean; credent
  * gate fields default fail-closed to LIMITED.
  */
 export async function saveSession(session: SaveSessionInput): Promise<void> {
+  await serialize(() => writeSession(session));
+}
+
+/** Queued write behind any in-flight clear (see {@link serialize}). */
+async function writeSession(session: SaveSessionInput): Promise<void> {
   if (!isNonEmptyString(session.accessToken) || !isNonEmptyString(session.refreshToken)) {
     throw new Error('saveSession requires non-empty accessToken and refreshToken; nothing was written.');
   }
@@ -148,49 +169,47 @@ export async function saveSession(session: SaveSessionInput): Promise<void> {
 /**
  * Read the persisted session, or `null` when absent/invalid/cleared.
  * A v2 blob restores its stored gate exactly; a legacy v1 tokens-only blob
- * hydrates to LIMITED fail-closed (T134: never escalate client-side — the
+ * hydrates to LIMITED fail-closed (T134: never escalate client-side - the
  * server corrects drift with authoritative `403 ROTATION_REQUIRED`).
- * Never returns password material — only tokens plus the gate are stored
+ * Never returns password material - only tokens plus the gate are stored
  * or returned.
  */
 export async function readSession(): Promise<PersistedSession | null> {
   const raw = await SecureStore.getItemAsync(SESSION_KEY);
-  if (raw !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw) as unknown;
-    } catch {
-      return null;
-    }
-    if (isSessionBlobV2(parsed)) {
-      return {
-        accessToken: parsed.accessToken,
-        refreshToken: parsed.refreshToken,
-        // T186: enforce the gate invariant on the read path too, so a stale
-        // blob pairing `rotationRequired: false` with a non-ACTIVE state
-        // hydrates as LIMITED.
-        rotationRequired: parsed.credentialState === 'ACTIVE' ? parsed.rotationRequired : true,
-        credentialState: parsed.credentialState,
-      };
-    }
-    return null;
-  }
+  if (raw !== null) return v2SessionOf(parseStored(raw));
   const legacyRaw = await SecureStore.getItemAsync(LEGACY_SESSION_KEY_V1);
-  if (legacyRaw === null) {
-    return null;
-  }
-  let legacyParsed: unknown;
+  if (legacyRaw === null) return null;
+  return legacySessionOf(parseStored(legacyRaw));
+}
+
+/** JSON parse that maps a malformed blob to null (treated as invalid). */
+function parseStored(raw: string): unknown {
   try {
-    legacyParsed = JSON.parse(legacyRaw) as unknown;
+    return JSON.parse(raw) as unknown;
   } catch {
     return null;
   }
-  if (!isSessionBlobV1(legacyParsed)) {
-    return null;
-  }
+}
+
+/** Restores a v2 blob, enforcing the T186 gate invariant on the read path. */
+function v2SessionOf(parsed: unknown): PersistedSession | null {
+  if (!isSessionBlobV2(parsed)) return null;
   return {
-    accessToken: legacyParsed.accessToken,
-    refreshToken: legacyParsed.refreshToken,
+    accessToken: parsed.accessToken,
+    refreshToken: parsed.refreshToken,
+    // T186: a stale blob pairing `rotationRequired: false` with a non-ACTIVE
+    // state hydrates as LIMITED.
+    rotationRequired: parsed.credentialState === 'ACTIVE' ? parsed.rotationRequired : true,
+    credentialState: parsed.credentialState,
+  };
+}
+
+/** Hydrates a legacy tokens-only blob as LIMITED, fail-closed. */
+function legacySessionOf(parsed: unknown): PersistedSession | null {
+  if (!isSessionBlobV1(parsed)) return null;
+  return {
+    accessToken: parsed.accessToken,
+    refreshToken: parsed.refreshToken,
     rotationRequired: true,
     credentialState: 'TEMPORARY',
   };
@@ -202,7 +221,9 @@ export async function readSession(): Promise<PersistedSession | null> {
  * returns null.
  */
 export async function clearSession(): Promise<void> {
-  for (const key of SESSION_KEYS) {
-    await SecureStore.deleteItemAsync(key);
-  }
+  await serialize(async () => {
+    for (const key of SESSION_KEYS) {
+      await SecureStore.deleteItemAsync(key);
+    }
+  });
 }

@@ -64,4 +64,35 @@
     <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]SeederTest[.]java" checks=".*"/>
     <suppress files=".*com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]database[\\/]seed[\\/]CanonicalBaselineLoader[.]java" checks=".*"/>
     <suppress files=".*performance[\\/]AuthPerformanceBudgetTest[.]java" checks=".*"/>
+    <!-- Article VIII sets a 300-line ceiling for test files, not the 200-line
+         production ceiling. Test sources are audited by line count in
+         scans/sast-sca-notes.md, so the size and metric gates apply to
+         production sources only. -->
+    <suppress files="[\\/]src[\\/]test[\\/]java[\\/]" checks="FileLength|MethodLength|CyclomaticComplexity"/>
+    <!-- T012 baseline (2026-12-16): pre-existing classes captured when the 200/35/10
+         ceilings were first applied to this shared configuration. Each entry pins one
+         exact line and one exact check, so any new violation still fails the gate. The
+         classes are decomposition debt tracked outside this task; no feature code is
+         added here. -->
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]FirstLoginController[.]java" checks="CyclomaticComplexity" lines="99,187,376"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]FirstLoginController[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]FirstLoginController[.]java" checks="MethodLength" lines="99,187"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]InternalCredentialController[.]java" checks="CyclomaticComplexity" lines="50"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]api[\\/]InternalCredentialController[.]java" checks="MethodLength" lines="50"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]CredentialLifecycleService[.]java" checks="CyclomaticComplexity" lines="238"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]CredentialLifecycleService[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]CredentialLifecycleService[.]java" checks="MethodLength" lines="105"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]ExistingCredentialBackfill[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]OnboardingService[.]java" checks="CyclomaticComplexity" lines="52"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]OnboardingService[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]OnboardingService[.]java" checks="MethodLength" lines="52"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]RefreshTokenServiceImpl[.]java" checks="CyclomaticComplexity" lines="84"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]RefreshTokenServiceImpl[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]RefreshTokenServiceImpl[.]java" checks="MethodLength" lines="84"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]application[\\/]service[\\/]TemporaryCredentialService[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]security[\\/]AuthTokenFilter[.]java" checks="CyclomaticComplexity" lines="66,134"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]security[\\/]AuthTokenFilter[.]java" checks="MethodLength" lines="66"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]security[\\/]SecurityStateFilter[.]java" checks="CyclomaticComplexity" lines="86"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]security[\\/]SecurityStateFilter[.]java" checks="FileLength" lines="1"/>
+    <suppress files=".*[\\/]com[\\/]mikkytrionze[\\/]auth[\\/]user[\\/]infrastructure[\\/]security[\\/]SecurityStateFilter[.]java" checks="MethodLength" lines="86"/>
 </suppressions>

@@ -58,6 +58,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import com.mikkytrionze.churchmanagement.member.domain.gateway.MemberEventPublisher;
 import com.mikkytrionze.churchmanagement.churchAdmin.domain.gateway.ChurchAdminEventPublisher;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK, properties = {
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -81,6 +82,10 @@ class SubChurchAdminAssignmentIntegrationTest {
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean MemberEventPublisher memberEventPublisher;
     @MockitoBean ChurchAdminEventPublisher churchAdminEventPublisher;
+    // Determinism: the token epoch check reads an ambient Redis when one is
+    // reachable, so leftover perm_epoch keys from other runs would 401 these
+    // fixed test claims. Revocation is covered by its own tests.
+    @MockitoBean TokenRevocationService tokenRevocationService;
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 

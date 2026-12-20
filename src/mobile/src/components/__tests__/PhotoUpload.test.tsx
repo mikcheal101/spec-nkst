@@ -30,8 +30,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -131,18 +130,27 @@ async function consentAndUpload(): Promise<void> {
   fireEvent.press(screen.getByTestId('photo-upload-button'));
 }
 
-describe('PhotoUpload gated transport (T106, FR-113)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+/** In-memory SecureStore so uploads can persist a session without a device. */
+function resetGatedKeystore(): void {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
+/** Replay tests start from an empty keystore. */
+function resetReplayKeystore(): void {
+  jest.clearAllMocks();
+  getItemMock.mockImplementation(async () => null);
+}
+
+describe('PhotoUpload gated transport (T106, FR-113): bearer header', () => {
+  beforeEach(resetGatedKeystore);
 
   it('posts through the gated client with the Authorization bearer header', async () => {
     const onPhotoUploaded = jest.fn();
@@ -162,6 +170,10 @@ describe('PhotoUpload gated transport (T106, FR-113)', () => {
       replayed: false,
     });
   });
+});
+
+describe('PhotoUpload gated transport (T106, FR-113): expiry', () => {
+  beforeEach(resetGatedKeystore);
 
   it('fires expiry fail-closed on 401 UNAUTHENTICATED with no preview and no callback', async () => {
     const onPhotoUploaded = jest.fn();
@@ -182,11 +194,8 @@ describe('PhotoUpload gated transport (T106, FR-113)', () => {
   });
 });
 
-describe('PhotoUpload idempotent replay matcher (T110, FR-116)', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    getItemMock.mockImplementation(async () => null);
-  });
+describe('PhotoUpload idempotent replay matcher (T110, FR-116): canonical code', () => {
+  beforeEach(resetReplayKeystore);
 
   it('adopts the first photoId when the canonical code slot carries UPLOAD_ALREADY_COMPLETED', async () => {
     const onPhotoUploaded = jest.fn();
@@ -204,6 +213,10 @@ describe('PhotoUpload idempotent replay matcher (T110, FR-116)', () => {
     });
     expect(screen.getByLabelText(PHOTO_CONSENT_LABEL)).toBeTruthy();
   });
+});
+
+describe('PhotoUpload idempotent replay matcher (T110, FR-116): legacy and near-miss', () => {
+  beforeEach(resetReplayKeystore);
 
   it('keeps legacy tolerance when the code arrives in the error slot', async () => {
     const onPhotoUploaded = jest.fn();
@@ -217,7 +230,9 @@ describe('PhotoUpload idempotent replay matcher (T110, FR-116)', () => {
     expect(onPhotoUploaded.mock.calls[0][0].replayed).toBe(true);
     expect(onPhotoUploaded.mock.calls[0][0].photoId).toBe('photo-t110-first');
   });
+});
 
+describe('PhotoUpload idempotent replay matcher (T110, FR-116): near-miss', () => {
   it('treats a near-miss code as an ordinary failure with no replay', async () => {
     const onPhotoUploaded = jest.fn();
     const { client } = makeGatedClient([
@@ -240,6 +255,10 @@ describe('PhotoUpload idempotent replay matcher (T110, FR-116)', () => {
     expect(screen.queryByTestId('photo-preview')).toBeNull();
     expect(onPhotoUploaded).not.toHaveBeenCalled();
   });
+});
+
+describe('PhotoUpload idempotent replay matcher (T110, FR-116): prechecks', () => {
+  beforeEach(resetReplayKeystore);
 
   it('T195 requires MIME AND extension both pass (text/plain named photo.jpg is rejected)', () => {
     expect(

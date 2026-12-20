@@ -36,6 +36,17 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Reconciles the persisted permission/role/user graph against the canonical baseline.
+ *
+ * <p>Seed ownership is explicit, never inferred from the current grant graph: the
+ * baseline owns every grant of a permission it catalogues unless that permission is
+ * listed in {@code unmanagedPermissions} (AUDIT:READ). Consequently a grant of a managed
+ * permission to a baseline role that the baseline does not declare is revoked at startup
+ * even when an administrator made it deliberately; the revocation is written to the
+ * reconciliation report as a warning. Grants of unmanaged permissions are
+ * administrator-owned and survive reconciliation.</p>
+ */
 @Slf4j
 @Configuration
 @RequiredArgsConstructor
@@ -153,6 +164,18 @@ public class Seeder {
         for (CanonicalBaseline.RolePermissionSeed rp : baseline.rolePermissions()) {
             rolePermIds.computeIfAbsent(rp.roleId(), k -> new HashSet<>()).add(rp.permissionId());
         }
+        Set<String> baselinePermissionKeys = baseline.permissions().stream()
+                .map(CanonicalBaseline.PermissionSeed::key)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        // Ownership is declared by the baseline, never inferred from the grant graph: a
+        // permission the baseline stops granting everywhere must stay managed, otherwise
+        // its last grants would silently survive. Only administrator-owned permissions
+        // (AUDIT:READ) are exempt.
+        Set<String> unmanagedPermissionKeys = baseline.unmanagedPermissions() == null ? Set.of()
+                : baseline.unmanagedPermissions().stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
         Map<Long, Role> byBaselineId = new HashMap<>();
         for (CanonicalBaseline.RoleSeed seed : baseline.roles()) {
             ERole erole = ERole.valueOf(seed.name());
@@ -161,17 +184,20 @@ public class Seeder {
             boolean isNew = role.getId() == null;
             Set<Permission> desired = rolePermIds.getOrDefault(seed.id(), Set.of()).stream()
                     .map(permissionsById::get).filter(Objects::nonNull).collect(Collectors.toSet());
+            Set<Permission> current = role.getPermissions() == null ? Set.of() : new HashSet<>(role.getPermissions());
+            Set<Permission> reconciled = reconcileRolePermissions(
+                    seed, current, desired, baselinePermissionKeys, unmanagedPermissionKeys, report);
             boolean changed = isNew
                     || !Objects.equals(role.getDisplayName(), seed.displayName())
                     || role.isSystem() != Boolean.TRUE.equals(seed.isSystem())
                     || role.isProtectedRole() != Boolean.TRUE.equals(seed.isProtected())
                     || role.isActive() != Boolean.TRUE.equals(seed.active())
-                    || !samePermissionIds(role.getPermissions(), desired);
+                    || !samePermissionIds(current, reconciled);
             role.setDisplayName(seed.displayName());
             role.setSystem(Boolean.TRUE.equals(seed.isSystem()));
             role.setProtectedRole(Boolean.TRUE.equals(seed.isProtected()));
             role.setActive(Boolean.TRUE.equals(seed.active()));
-            role.setPermissions(desired);
+            role.setPermissions(reconciled);
             if (role.getCreatedBy() == null) role.setCreatedBy("seed-baseline");
             Role saved = roleRepository.save(role);
             byBaselineId.put(seed.id(), saved);
@@ -180,6 +206,45 @@ public class Seeder {
             else report.addUnchanged("role:" + seed.name());
         }
         return byBaselineId;
+    }
+
+    /**
+     * Keeps administrator-owned grants, keeps still-desired baseline grants, adds desired
+     * baseline grants, and drops managed grants the baseline removed. Dropped grants are
+     * reported so a deliberate revocation is never silent.
+     */
+    private Set<Permission> reconcileRolePermissions(CanonicalBaseline.RoleSeed seed, Set<Permission> current,
+            Set<Permission> desired, Set<String> baselinePermissionKeys,
+            Set<String> unmanagedPermissionKeys, SeedReconciliationReport report) {
+        Set<Long> desiredIds = desired.stream()
+                .map(Permission::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Permission> reconciled = new HashSet<>(desired);
+        for (Permission existing : current) {
+            if (!isBaselineManagedGrant(existing, baselinePermissionKeys, unmanagedPermissionKeys)) {
+                reconciled.add(existing);
+            } else if (existing.getId() != null && !desiredIds.contains(existing.getId())) {
+                report.addWarning("role:" + seed.name() + ": revoked baseline permission "
+                        + permissionLabel(existing));
+            }
+        }
+        return reconciled;
+    }
+
+    private boolean isBaselineManagedGrant(Permission permission, Set<String> baselinePermissionKeys,
+            Set<String> unmanagedPermissionKeys) {
+        String key = permission.getKey();
+        if (key == null) return false;
+        if (baselinePermissionKeys.contains(key)) return !unmanagedPermissionKeys.contains(key);
+        // A permission the baseline used to catalogue but no longer lists was intentionally
+        // removed; its seed-created grants must not survive as if an administrator made them.
+        return "seed-baseline".equals(permission.getCreatedBy());
+    }
+
+    private String permissionLabel(Permission permission) {
+        if (permission.getKey() != null) return permission.getKey();
+        if (permission.getLegacyAlias() != null) return permission.getLegacyAlias();
+        if (permission.getName() != null) return permission.getName();
+        return String.valueOf(permission.getId());
     }
 
     private void reconcileUsers(CanonicalBaseline baseline, Map<Long, Role> rolesById, SeedReconciliationReport report) {
@@ -224,14 +289,19 @@ public class Seeder {
                 user.setProfileRequired(false);
             }
             AccountStatus status = seed.accountStatus() != null ? AccountStatus.valueOf(seed.accountStatus()) : AccountStatus.ACTIVE;
+            // permissionEpoch is a monotonic invalidation counter (session cutoff, token
+            // blacklist): seeding may initialise it but must never lower it, so the report
+            // counts the epoch only when it is actually applied.
+            boolean epochApplied = user.getPermissionEpoch() == 0L
+                    && seed.permissionEpoch() != null && seed.permissionEpoch() != 0L;
             boolean changed = isNew
                     || user.getAccountStatus() != status
                     || user.isRootSuperAdmin() != Boolean.TRUE.equals(seed.isRootSuperAdmin())
-                    || user.getPermissionEpoch() != (seed.permissionEpoch() == null ? 0L : seed.permissionEpoch().longValue())
+                    || epochApplied
                     || !sameRoleIds(user.getRoles(), desiredRoles);
             user.setAccountStatus(status);
             user.setRootSuperAdmin(Boolean.TRUE.equals(seed.isRootSuperAdmin()));
-            if (user.getPermissionEpoch() == 0L && seed.permissionEpoch() != null) user.setPermissionEpoch(seed.permissionEpoch());
+            if (epochApplied) user.setPermissionEpoch(seed.permissionEpoch());
             user.setRoles(desiredRoles);
             userRepository.save(user);
             if (isNew) report.addCreated("user:" + seed.username());

@@ -81,8 +81,8 @@ check is not acceptable evidence.
 | Item | Detail |
 |---|---|
 | Vector | App pods start before an additive migration completes, or a failed migration is bypassed, corrupting data or serving an inconsistent schema. |
-| Control | Pre-rollout migration Job/hook with additive/idempotent statements; `--atomic` release; failed migration blocks promotion; no destructive DDL. |
-| Negative test | Inject a failing migration in staging. Assert the Job fails, Helm release fails/rolls back, application pods do not roll forward, and existing rows/checksums are unchanged. Run migration twice and assert idempotent success. |
+| Control | Pre-rollout migration Job/hook with additive/idempotent statements; no `--atomic` (a failed release stays failed and is fixed forward, never rolled back across a migration); failed migration blocks promotion; no destructive DDL. |
+| Negative test | Inject a failing migration in staging. Assert the Job fails, the Helm release is left failed without rollback, application pods do not roll forward, and existing rows/checksums are unchanged. Run migration twice and assert idempotent success. |
 | Evidence | `verify-rollout.sh`; migration Job logs; data-integrity query; `helm history`. |
 
 ## 9. Revoked signing key / compromised credential

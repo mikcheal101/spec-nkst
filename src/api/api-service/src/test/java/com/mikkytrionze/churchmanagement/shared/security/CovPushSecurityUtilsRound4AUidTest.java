@@ -54,55 +54,77 @@ class CovPushSecurityUtilsRound4AUidTest {
 
     @Test
     void stringUidFallsBackToNullMember() {
-        // Non-numeric uid claim carries no identity.
+        // Non-numeric uid claim carries no identity and must never reach the identifier.
         authenticate("u1", Map.of("uid", "abc"));
-        when(memberRepository.findByIdentifier("u1")).thenReturn(Optional.empty());
 
         assertNull(utils().getCurrentMemberOrNull());
+        verify(memberRepository, never()).findByIdentifier(any());
     }
 
     @Test
     void numericUidResolvesLinkedMember() {
-        // Numeric uid claim answers identity via user id.
+        // Numeric uid claim answers identity via user id, ahead of the identifier.
         authenticate("u1", Map.of("uid", 42L));
-        when(memberRepository.findByIdentifier("u1")).thenReturn(Optional.empty());
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.of(member(5L, 42L)));
 
         assertEquals(42L, utils().getCurrentMemberOrNull().getUserId());
     }
 
     @Test
-    void numericUidWithoutRowResolvesToNull() {
-        // Unknown uid claims stay fail-closed.
-        authenticate("u1", Map.of("uid", 42L));
-        when(memberRepository.findByIdentifier("u1")).thenReturn(Optional.empty());
+    void numericUidWinsOverAMatchingIdentifier() {
+        // A stale identifier match must never shadow the immutable uid claim.
+        authenticate("old-tel", Map.of("uid", 42L));
+        when(memberRepository.findByUserId(42L)).thenReturn(Optional.of(member(5L, 42L)));
+
+        assertEquals(5L, utils().getCurrentMemberOrNull().getId());
+        verify(memberRepository, never()).findByIdentifier(any());
+    }
+
+    @Test
+    void uidWithoutMemberRowNeverFallsBackToIdentifier() {
+        // A uid-bearing token whose account has no member row fails closed: the
+        // unlinked-row string match is gone, reconciliation links it explicitly.
+        authenticate("new-tel", Map.of("uid", 42L));
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertNull(utils().getCurrentMemberOrNull());
+        verify(memberRepository, never()).findByIdentifier(any());
+    }
+
+    @Test
+    void numericUidWithoutRowResolvesToNull() {
+        // Unknown uid claims stay fail-closed.
+        authenticate("u1", Map.of("uid", 42L));
+        when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
+
+        assertNull(utils().getCurrentMemberOrNull());
+        verify(memberRepository, never()).findByIdentifier(any());
     }
 
     @Test
     void numericStringUidResolvesToUserId() {
-        // String-encoded uid claims parse to the same identity.
+        // String-encoded uid claims parse to the same identity as a Number.
         authenticate("u1", Map.of("uid", "42"));
+        when(memberRepository.findByUserId(42L)).thenReturn(Optional.of(member(5L, 42L)));
 
         assertEquals(42L, utils().getCurrentUidOrNull());
+        assertEquals(5L, utils().getCurrentMemberOrNull().getId());
+        verify(memberRepository, never()).findByIdentifier(any());
     }
 
     @Test
     void stringUidDeniesLoggedInUser() {
-        // Non-numeric uid claims cannot identify a row.
+        // Non-numeric uid claims cannot identify a row and never fall back.
         authenticate("ghost", Map.of("uid", "abc"));
-        when(memberRepository.findByIdentifier("ghost")).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> utils().getLoggedInUser());
+        verify(memberRepository, never()).findByIdentifier(any());
     }
 
     @Test
     void numericUidResolvesLoggedInUser() {
-        // Numeric uid claims identify the row by user id.
+        // Numeric uid claims identify the row by user id, ahead of the identifier.
         authenticate("ghost", Map.of("uid", 42L));
-        when(memberRepository.findByIdentifier("ghost")).thenReturn(Optional.empty());
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.of(member(5L, 42L)));
 
         assertEquals(42L, utils().getLoggedInUser().getUserId());
@@ -112,9 +134,9 @@ class CovPushSecurityUtilsRound4AUidTest {
     void numericUidWithoutRowDeniesLoggedInUser() {
         // Unknown uid claims disclose no row.
         authenticate("ghost", Map.of("uid", 42L));
-        when(memberRepository.findByIdentifier("ghost")).thenReturn(Optional.empty());
         when(memberRepository.findByUserId(42L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> utils().getLoggedInUser());
+        verify(memberRepository, never()).findByIdentifier(any());
     }
 }

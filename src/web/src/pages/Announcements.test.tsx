@@ -15,7 +15,7 @@ const mockAuthUser = vi.fn(() => ({
   user: { username: 'admin', permissions: ['can_read_members', 'can_read_announcements', 'can_create_announcements', 'can_update_announcements', 'can_delete_announcements'], churchId: '1', roles: ['ADMIN'] },
   login: vi.fn(), logout: vi.fn(), loading: false,
   refreshPermissions: vi.fn(),
-  hasPermission: (req: any) => { const reqs = Array.isArray(req) ? req : [req]; const perms = ['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW','ANNOUNCEMENTS:CREATE','ANNOUNCEMENTS:UPDATE','ANNOUNCEMENTS:DELETE','MEMBERS:READ']; return reqs.every((r: string) => perms.includes(String(r).toUpperCase())); },
+  hasPermission: (req: any) => { const reqs = Array.isArray(req) ? req : [req]; const perms = ['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW','ANNOUNCEMENTS:CREATE','ANNOUNCEMENTS:UPDATE','ANNOUNCEMENTS:DELETE','MEMBERS:READ','ROLES:VIEW']; return reqs.every((r: string) => perms.includes(String(r).toUpperCase())); },
 }))
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => mockAuthUser(),
@@ -61,7 +61,7 @@ beforeEach(() => {
     user: { username: 'admin', permissions: ['can_read_members', 'can_read_announcements', 'can_view_announcements', 'can_create_announcements', 'can_update_announcements', 'can_delete_announcements'], churchId: '1', roles: ['ADMIN'] },
     login: vi.fn(), logout: vi.fn(), loading: false,
     refreshPermissions: vi.fn(),
-    hasPermission: (req: any) => { const reqs = Array.isArray(req) ? req : [req]; const perms = ['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW','ANNOUNCEMENTS:CREATE','ANNOUNCEMENTS:UPDATE','ANNOUNCEMENTS:DELETE','MEMBERS:READ']; return reqs.every((r: string) => perms.includes(String(r).toUpperCase())); },
+    hasPermission: (req: any) => { const reqs = Array.isArray(req) ? req : [req]; const perms = ['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW','ANNOUNCEMENTS:CREATE','ANNOUNCEMENTS:UPDATE','ANNOUNCEMENTS:DELETE','MEMBERS:READ','ROLES:VIEW']; return reqs.every((r: string) => perms.includes(String(r).toUpperCase())); },
   } as any)
   vi.mocked(useAnnouncementsList).mockReturnValue({ data: announcements, isLoading: false } as any)
   vi.mocked(useCreateAnnouncement).mockReturnValue({ mutateAsync: mockAnnMutate, isPending: false } as any)

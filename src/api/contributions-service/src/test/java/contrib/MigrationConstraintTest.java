@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 // member reference, per-church webhook dedupe, and version columns.
 class MigrationConstraintTest {
 
-  static final String FILE = "/db/migration/V2__contribution_scope.sql";
+  static final String FILE = "/db/changelog/changes/002-contribution-scope.yaml";
 
   // Positive minor units only.
   @Test
@@ -91,7 +91,7 @@ class MigrationConstraintTest {
   @Test
   void failFastPrechecks() {
     assertTrue(sql().contains("SQLSTATE '45000'"));
-    assertThrows(IllegalStateException.class, () -> read("/db/migration/V9_missing.sql"));
+    assertThrows(IllegalStateException.class, () -> read("/db/changelog/changes/999-missing.yaml"));
   }
 
   static String sql() {

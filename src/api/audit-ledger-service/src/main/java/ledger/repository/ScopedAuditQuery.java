@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 import ledger.domain.AuditEvent;
 import ledger.config.ErrorHandler;
@@ -37,18 +38,20 @@ public class ScopedAuditQuery {
       UUID correlationId, Instant from, Instant to, Long afterSequence) {
   }
 
-  /**
-   * Resolves the caller church as a ledger church identifier.
-   * @param caller the verified caller, never null in valid flows
-   * @return the numeric church identifier
-   */
-  public long scopedChurchId(ScopeResolver.VerifiedCaller caller) {
-    String scope = ScopeResolver.resolveChurchScope(caller);
-    try {
-      return Long.parseLong(scope);
-    } catch (NumberFormatException ex) {
+  /** Resolves the caller church subtree in ascending ledger order, or denies. */
+  public List<Long> scopedChurchIds(ScopeResolver.VerifiedCaller caller) {
+    if (caller == null || !caller.verified() || caller.churchIds().isEmpty()) {
       throw new ScopeResolver.ScopeDeniedException();
     }
+    TreeSet<Long> ids = new TreeSet<>();
+    for (String church : caller.churchIds()) {
+      try {
+        ids.add(Long.parseLong(church.trim()));
+      } catch (NumberFormatException ex) {
+        throw new ScopeResolver.ScopeDeniedException();
+      }
+    }
+    return List.copyOf(ids);
   }
 
   /**
@@ -61,12 +64,12 @@ public class ScopedAuditQuery {
    */
   public List<AuditEvent> list(ScopeResolver.VerifiedCaller caller, Filters filters,
       int offset, int limit) {
-    long churchId = scopedChurchId(caller);
+    List<Long> churchIds = scopedChurchIds(caller);
     CriteriaBuilder builder = entities.getCriteriaBuilder();
     CriteriaQuery<AuditEvent> query = builder.createQuery(AuditEvent.class);
     Root<AuditEvent> root = query.from(AuditEvent.class);
     query.select(root);
-    query.where(scopedPredicates(builder, root, churchId, filters)
+    query.where(scopedPredicates(builder, root, churchIds, filters)
         .toArray(new Predicate[0]));
     query.orderBy(builder.asc(root.get("ledgerSequence")), builder.asc(root.get("eventId")));
     TypedQuery<AuditEvent> typed = entities.createQuery(query);
@@ -82,12 +85,12 @@ public class ScopedAuditQuery {
    * @return the exact scoped total
    */
   public long count(ScopeResolver.VerifiedCaller caller, Filters filters) {
-    long churchId = scopedChurchId(caller);
+    List<Long> churchIds = scopedChurchIds(caller);
     CriteriaBuilder builder = entities.getCriteriaBuilder();
     CriteriaQuery<Long> query = builder.createQuery(Long.class);
     Root<AuditEvent> root = query.from(AuditEvent.class);
     query.select(builder.count(root));
-    query.where(scopedPredicates(builder, root, churchId, filters)
+    query.where(scopedPredicates(builder, root, churchIds, filters)
         .toArray(new Predicate[0]));
     return entities.createQuery(query).getSingleResult();
   }
@@ -100,12 +103,12 @@ public class ScopedAuditQuery {
    */
   public Optional<AuditEvent> findByEventIdInScope(ScopeResolver.VerifiedCaller caller,
       UUID eventId) {
-    long churchId = scopedChurchId(caller);
+    List<Long> churchIds = scopedChurchIds(caller);
     CriteriaBuilder builder = entities.getCriteriaBuilder();
     CriteriaQuery<AuditEvent> query = builder.createQuery(AuditEvent.class);
     Root<AuditEvent> root = query.from(AuditEvent.class);
     query.select(root);
-    query.where(builder.equal(root.get("churchId"), churchId),
+    query.where(churchPredicate(builder, root, churchIds),
         builder.equal(root.get("eventId"), eventId));
     return entities.createQuery(query).getResultList().stream().findFirst();
   }
@@ -114,15 +117,15 @@ public class ScopedAuditQuery {
    * Builds the scoped WHERE. Church predicate stays first.
    * @param builder the criteria builder, never null
    * @param root the query root, never null
-   * @param churchId the resolved church identifier
+   * @param churchIds the resolved subtree identifiers
    * @param filters the optional filters, may be null
    * @return the predicates with church predicate first
    */
   private List<Predicate> scopedPredicates(CriteriaBuilder builder, Root<AuditEvent> root,
-      long churchId, Filters filters) {
+      List<Long> churchIds, Filters filters) {
     rejectInvertedRange(filters);
     List<Predicate> predicates = new ArrayList<>();
-    predicates.add(builder.equal(root.get("churchId"), churchId));
+    predicates.add(churchPredicate(builder, root, churchIds));
     if (filters == null) {
       return predicates;
     }
@@ -151,6 +154,16 @@ public class ScopedAuditQuery {
       predicates.add(builder.greaterThan(root.get("ledgerSequence"), filters.afterSequence()));
     }
     return predicates;
+  }
+
+  // One church uses equality for a direct index lookup. A subtree uses IN
+  // over the same leading column, so index A still applies.
+  private Predicate churchPredicate(CriteriaBuilder builder, Root<AuditEvent> root,
+      List<Long> churchIds) {
+    if (churchIds.size() == 1) {
+      return builder.equal(root.get("churchId"), churchIds.get(0));
+    }
+    return root.get("churchId").in(churchIds);
   }
 
   // Inverted ranges are client errors, so they fail with the validation

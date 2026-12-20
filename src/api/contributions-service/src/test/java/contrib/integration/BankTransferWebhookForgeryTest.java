@@ -120,8 +120,8 @@ class BankTransferWebhookForgeryTest {
   @Test
   void badSignatureLeavesPendingWithEmptyReconLookup() throws Exception {
     JsonNode issued = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
-    String id = field(issued, "contribution_id", "contributionId");
-    String reference = field(issued, "reference", "gateway_reference");
+    String id = issued.path("id").asText();
+    String reference = issued.path("account").path("reference").asText();
     String eventId = "evt-bt-forge-" + UUID.randomUUID();
 
     MvcResult denied = mvc.perform(post("/internal/webhooks/paystack")
@@ -143,8 +143,8 @@ class BankTransferWebhookForgeryTest {
   @Test
   void missingSignatureHeaderIsRejectedWith401() throws Exception {
     JsonNode issued = initiate("key-" + UUID.randomUUID(), AMOUNT, 201);
-    String id = field(issued, "contribution_id", "contributionId");
-    String reference = field(issued, "reference", "gateway_reference");
+    String id = issued.path("id").asText();
+    String reference = issued.path("account").path("reference").asText();
     String eventId = "evt-bt-missing-" + UUID.randomUUID();
 
     MvcResult denied = mvc.perform(post("/internal/webhooks/paystack")

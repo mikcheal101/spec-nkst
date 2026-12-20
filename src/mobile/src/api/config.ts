@@ -23,6 +23,24 @@ export function getApiBaseUrl(): string {
 }
 
 /**
+ * Replaces one origin's port only when it is exactly `from`. The origin is
+ * parsed first so a longer port (`:8200`, `:8100`) is never rewritten by a
+ * substring match; the authority is then rebuilt in place, keeping any path.
+ * Returns null when the origin has no such exact port (or is not a URL).
+ */
+function derivePort(origin: string, from: number, to: number): string | null {
+  if (origin.length === 0) return null;
+  // Parsed by hand: Hermes' URL support is partial, and this must work on
+  // device exactly as it does in tests.
+  const match = /^([a-zA-Z][a-zA-Z\d+.-]*:\/\/)([^/?#]*)(.*)$/.exec(origin);
+  if (match === null) return null;
+  const [, scheme, authority, rest] = match;
+  const portMatch = /^(.*):(\d+)$/.exec(authority);
+  if (portMatch === null || portMatch[2] !== String(from)) return null;
+  return `${scheme}${portMatch[1]}:${to}${rest}`;
+}
+
+/**
  * Auth-service origin for the `/api/v1/auth/*` paths (first-login, sign-in,
  * rotation, sign-out revocation).
  *
@@ -50,8 +68,37 @@ export function getAuthBaseUrl(apiBaseUrl?: string): string {
     return raw.replace(/\/+$/, '');
   }
   const api = apiBaseUrl ?? getApiBaseUrl();
-  if (api.includes(':82')) {
-    return api.replace(':82', ':81');
+  return derivePort(api, 82, 81) ?? api;
+}
+
+/**
+ * Announcement-service origin for the `/api/v1/announcements*` member reads.
+ *
+ * The app ships one origin env (`EXPO_PUBLIC_API_BASE_URL`) but api-service
+ * (`:82`) serves no announcement list route (it answers 404); the read lives
+ * on the announcement service (`:83`). Resolution order: the explicit
+ * `EXPO_PUBLIC_ANNOUNCEMENTS_BASE_URL` override first, else the `:82` -> `:83`
+ * derivation of the resolved API origin, else the `:81` -> `:83` derivation of
+ * the auth origin (the E2E stack points the app at the mobile bridge `:8088`
+ * while auth stays on the real `:81`), else the API origin itself (single
+ * gateway).
+ *
+ * @param apiBaseUrl Resolved API origin to derive from; defaults to
+ * {@link getApiBaseUrl()}.
+ * @param authBaseUrl Resolved auth origin to derive from; defaults to
+ * {@link getAuthBaseUrl} of the API origin.
+ */
+export function getAnnouncementsBaseUrl(apiBaseUrl?: string, authBaseUrl?: string): string {
+  const slot = globalThis as unknown as {
+    process?: { env?: Record<string, string | undefined> };
+  };
+  const raw = slot.process?.env?.EXPO_PUBLIC_ANNOUNCEMENTS_BASE_URL;
+  if (typeof raw === 'string' && raw.length > 0) {
+    return raw.replace(/\/+$/, '');
   }
-  return api;
+  const api = apiBaseUrl ?? getApiBaseUrl();
+  const fromApi = derivePort(api, 82, 83);
+  if (fromApi !== null) return fromApi;
+  const auth = authBaseUrl ?? getAuthBaseUrl(api);
+  return derivePort(auth, 81, 83) ?? api;
 }

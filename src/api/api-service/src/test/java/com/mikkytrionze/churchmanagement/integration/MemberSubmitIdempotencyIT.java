@@ -28,6 +28,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import com.mikkytrionze.churchmanagement.shared.security.TokenRevocationService;
 
 /**
  * T038 [US2] Fail-first integration test for FR-116: a member submits a complete
@@ -47,6 +49,11 @@ import org.springframework.test.web.servlet.MvcResult;
 @AutoConfigureMockMvc
 @Import(TestCacheConfig.class)
 class MemberSubmitIdempotencyIT {
+
+    // Redis-backed revocation checks. The real service fails closed when Redis is
+    // undeterminable; this context has no Redis, so stub the checks to stay deterministic.
+    @MockitoBean
+    private TokenRevocationService tokenRevocationService;
 
     private static final String PHOTO_URL = "/api/v1/members/me/profile/photo";
     private static final String SUBMIT_URL = "/api/v1/members/me/profile/submit";

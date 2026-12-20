@@ -181,6 +181,21 @@ class ReadContractTest {
                 .andExpect(jsonPath("$.code").exists());
     }
 
+    @Test
+    void listWithoutAuditReadPermission_returns403() throws Exception {
+        mockMvc.perform(get(LIST_PATH).principal(callerWithoutAuditRead()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void readOneWithoutAuditReadPermission_returns403() throws Exception {
+        mockMvc.perform(get(LIST_PATH + "/" + UUID.randomUUID())
+                        .principal(callerWithoutAuditRead()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
     private ObjectNode pageOf(int items, int total, int page, int size) {
         ArrayNode array = mapper.createArrayNode();
         for (int index = 0; index < items; index++) {
@@ -206,6 +221,13 @@ class ReadContractTest {
     }
 
     private TestingAuthenticationToken caller() {
+        TestingAuthenticationToken token = new TestingAuthenticationToken(
+                "reader", null, "ROLE_CHURCH_7", "AUDIT:READ");
+        token.setAuthenticated(true);
+        return token;
+    }
+
+    private TestingAuthenticationToken callerWithoutAuditRead() {
         TestingAuthenticationToken token = new TestingAuthenticationToken(
                 "reader", null, "ROLE_CHURCH_7");
         token.setAuthenticated(true);

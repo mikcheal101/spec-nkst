@@ -17,7 +17,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import * as SecureStore from 'expo-secure-store';
 
 import { ApiClient, type ApiFetcher } from '../../api/client';
-import { OnboardingScreen } from '../OnboardingScreen';
+import { OnboardingScreen } from '../../features/onboarding';
 import { PhotoUpload } from '../../components/PhotoUpload';
 
 jest.mock(
@@ -26,8 +26,7 @@ jest.mock(
     setItemAsync: jest.fn(),
     getItemAsync: jest.fn(),
     deleteItemAsync: jest.fn(),
-  }),
-  { virtual: true },
+  })
 );
 
 const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
@@ -93,18 +92,19 @@ function makeSilentClient(
   return { client, calls };
 }
 
-describe('injected-client callback forwarding (T144, FR-002)', () => {
-  beforeEach(() => {
-    const backingStore = new Map<string, string>();
-    jest.clearAllMocks();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
+beforeEach(() => {
+  const backingStore = new Map<string, string>();
+  jest.clearAllMocks();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
   });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+});
+
+describe('injected-client callback forwarding (T144, FR-002)', () => {
 
   it('forwards 401 UNAUTHENTICATED on save to the screen onSessionExpired prop', async () => {
     const onSessionExpired = jest.fn();
@@ -125,7 +125,10 @@ describe('injected-client callback forwarding (T144, FR-002)', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('forwards the client-side rotation redirect on save to the screen onRotationRequired prop', async () => {
+  });
+
+describe('injected-client callback forwarding 2', () => {
+it('forwards the client-side rotation redirect on save to the screen onRotationRequired prop', async () => {
     const onRotationRequired = jest.fn();
     const { client, calls } = makeSilentClient(LIMITED_SESSION, []);
     render(<OnboardingScreen client={client} onRotationRequired={onRotationRequired} />);
@@ -138,7 +141,10 @@ describe('injected-client callback forwarding (T144, FR-002)', () => {
     expect(onRotationRequired).toHaveBeenCalledWith('/rotation');
   });
 
-  it('forwards 401 UNAUTHENTICATED on upload to the PhotoUpload onSessionExpired prop', async () => {
+  });
+
+describe('injected-client callback forwarding 3', () => {
+it('forwards 401 UNAUTHENTICATED on upload to the PhotoUpload onSessionExpired prop', async () => {
     const onSessionExpired = jest.fn();
     const onPhotoUploaded = jest.fn();
     const { client } = makeSilentClient(GATED_SESSION, [
@@ -158,7 +164,10 @@ describe('injected-client callback forwarding (T144, FR-002)', () => {
     expect(onSessionExpired).toHaveBeenCalledTimes(1);
   });
 
-  it('forwards the client-side rotation redirect on upload to the PhotoUpload onRotationRequired prop', async () => {
+  });
+
+describe('injected-client callback forwarding 4', () => {
+it('forwards the client-side rotation redirect on upload to the PhotoUpload onRotationRequired prop', async () => {
     const onRotationRequired = jest.fn();
     const onPhotoUploaded = jest.fn();
     const { client, calls } = makeSilentClient(LIMITED_SESSION, []);

@@ -22,16 +22,6 @@ export interface SecurityState {
   credentialEpoch: number;
 }
 
-/** Why a parsed security state is unusable; absent/malformed states gate. */
-export type SecurityStateIssue = 'ABSENT' | 'UNSUPPORTED_VERSION' | 'MALFORMED';
-
-/** Security state plus the fail-closed gate decision for navigation. */
-export interface ParsedSecurityState {
-  state: SecurityState | null;
-  gated: boolean;
-  issue?: SecurityStateIssue;
-}
-
 /** Verification status values; exactly these four exist (verification-contract 2.1). */
 export type VerificationStatusValue =
   | 'onboarding_incomplete'
@@ -53,36 +43,6 @@ export interface VerificationStatusObject {
 }
 
 /**
- * Church scope reference. The server derives scope from verified principal
- * claims; the client never supplies `churchId` as scope (data-model ChurchScope).
- */
-export interface ChurchScope {
-  churchId: string;
-  churchName?: string;
-}
-
-/** Machine error codes across the auth, profile, and verification contracts. */
-export type ApiErrorCode =
-  | 'INVALID_CREDENTIALS'
-  | 'TEMPORARY_PASSWORD_EXPIRED'
-  | 'VALIDATION_FAILED'
-  | 'RATE_LIMITED'
-  | 'UNAUTHENTICATED'
-  | 'ROTATION_REQUIRED'
-  | 'ROTATION_NOT_REQUIRED'
-  | 'ROTATION_ALREADY_COMPLETED'
-  | 'STATUS_LOCKED'
-  | 'STATUS_GATED'
-  | 'ADMIN_ONLY'
-  | 'CROSS_CHURCH_DENIED'
-  | 'INVALID_TRANSITION'
-  | 'PHONE_CONFLICT'
-  | 'EMAIL_CONFLICT'
-  | 'FILE_TOO_LARGE'
-  | 'UNSUPPORTED_MEDIA_TYPE'
-  | 'UPLOAD_ALREADY_COMPLETED';
-
-/**
  * Error envelope shared by all endpoints (contracts 2.x), mirroring the
  * server `ApiErrorResponse` record: `status` repeats the numeric status code,
  * `error` is the HTTP reason phrase (e.g. `"Forbidden"`), `code` is the stable
@@ -100,7 +60,7 @@ export interface ApiErrorEnvelope {
   status: number;
   /** HTTP reason phrase on the server shape; legacy bodies carry the machine code here. */
   error: string;
-  /** Stable machine code (`ApiErrorCode`). Absent only on legacy bodies. */
+  /** Stable machine code. Absent only on legacy bodies. */
   code?: string;
   message: string;
   path?: string;
@@ -118,7 +78,7 @@ export interface ApiErrorEnvelope {
 }
 
 /** Machine-readable error context carried in `details`. */
-export interface ApiErrorDetails {
+interface ApiErrorDetails {
   /** One `{ code, message }` entry per violated rule (server 422 shape). */
   violations?: ReadonlyArray<ApiErrorViolation | string>;
   /** Wait guidance in seconds (server 429 shape). */
@@ -127,13 +87,13 @@ export interface ApiErrorDetails {
 }
 
 /** One violated rule inside `details.violations`. */
-export interface ApiErrorViolation {
+interface ApiErrorViolation {
   code: string;
   message: string;
 }
 
 /** Token pair issued on sign-in / rotation (auth-contract A1/A3). */
-export interface AuthTokens {
+interface AuthTokens {
   accessToken: string;
   refreshToken: string;
 }
@@ -210,31 +170,42 @@ export function retryAfterSecondsOf(value: unknown): number | undefined {
  */
 export function violationMessagesOf(value: unknown): string[] {
   if (!isRecord(value)) return [];
-  const messages: string[] = [];
   const details = isRecord(value.details) ? value.details : undefined;
-  const violations = details?.violations;
-  if (Array.isArray(violations)) {
-    for (const entry of violations) {
-      if (typeof entry === 'string') {
-        if (entry.length > 0) messages.push(entry);
-      } else if (isRecord(entry)) {
-        if (typeof entry.message === 'string' && entry.message.length > 0) {
-          messages.push(entry.message);
-        } else if (typeof entry.code === 'string' && entry.code.length > 0) {
-          messages.push(entry.code);
-        }
-      }
-    }
-    if (messages.length > 0) return messages;
+  const fromViolations = violationListMessages(details?.violations);
+  if (fromViolations.length > 0) return fromViolations;
+  return isRecord(value.fields) ? fieldViolationMessages(value.fields) : [];
+}
+
+/** Reads one `details.violations` entry as display text, or null when empty. */
+function violationEntryMessage(entry: unknown): string | null {
+  if (typeof entry === 'string') return entry.length > 0 ? entry : null;
+  if (!isRecord(entry)) return null;
+  if (typeof entry.message === 'string' && entry.message.length > 0) {
+    return entry.message;
   }
-  if (isRecord(value.fields)) {
-    for (const [field, fieldMessages] of Object.entries(value.fields)) {
-      if (!Array.isArray(fieldMessages)) continue;
-      const text = fieldMessages
-        .filter((message): message is string => typeof message === 'string')
-        .join(', ');
-      if (text.length > 0) messages.push(`${field}: ${text}`);
-    }
+  if (typeof entry.code === 'string' && entry.code.length > 0) return entry.code;
+  return null;
+}
+
+function violationListMessages(violations: unknown): string[] {
+  if (!Array.isArray(violations)) return [];
+  const messages: string[] = [];
+  for (const entry of violations) {
+    const message = violationEntryMessage(entry);
+    if (message !== null) messages.push(message);
+  }
+  return messages;
+}
+
+/** Flattens the legacy `fields` map (`{ field: string[] }`) into lines. */
+function fieldViolationMessages(fields: Record<string, unknown>): string[] {
+  const messages: string[] = [];
+  for (const [field, fieldMessages] of Object.entries(fields)) {
+    if (!Array.isArray(fieldMessages)) continue;
+    const text = fieldMessages
+      .filter((message): message is string => typeof message === 'string')
+      .join(', ');
+    if (text.length > 0) messages.push(`${field}: ${text}`);
   }
   return messages;
 }

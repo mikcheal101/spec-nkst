@@ -139,9 +139,9 @@ class ReconciliationRulesTest {
   }
 
   @Test
-  void validatorRejectsGbpBeforePayment() {
+  void validatorRejectsUnsupportedFiatBeforePayment() {
     ContributionValidator.SubmitRequest request = new ContributionValidator.SubmitRequest(
-        "GBP", 5000L, "NGN", null, null, "key-001", "ref-001");
+        "EUR", 5000L, "NGN", null, null, "key-001", "ref-001");
 
     List<ContributionValidator.Violation> violations =
         ContributionValidator.validateSubmit(request);

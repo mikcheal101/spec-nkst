@@ -22,10 +22,10 @@ alert names. Default runbook URL: `https://runbooks.example.org/church-platform`
 | Alert | Condition | Threshold / window | Owner / routing | First action |
 |---|---|---|---|---|
 | `ChurchPlatformAvailabilityBelowSLO` | `church_platform:availability:ratio30d < 0.999` | < 99.9% over rolling 30d | SRE / platform | Check synthetic probe, ingress, DNS, TLS; follow availability triage below. |
-| `ChurchPlatformHighErrorRate` | 5xx ratio | > 1% over 5m (for 10m) | App / platform | Inspect ingress and app logs by correlation ID; check recent release; roll back if new. |
+| `ChurchPlatformHighErrorRate` | 5xx ratio | > 1% over 5m (for 10m) | App / platform | Inspect ingress and app logs by correlation ID; check recent release; roll back only if the new revision ran no migration (otherwise fix forward). |
 | `ChurchPlatformHighLatency` | p95 request latency | > 1s over 5m (for 10m) | App / platform | Check DB/Redis saturation, pod CPU throttling, downstream timeouts. |
 | `ChurchPlatformPodRestarting` | container restarts | > 3 in 15m | App / platform | `kubectl describe pod`; check liveness/readiness and OOMKilled. |
-| `ChurchPlatformRolloutStuck` | Deployment `Progressing=false` | 15m | Release / platform | `kubectl rollout status`; inspect ReplicaSet events; rollback if not progressing. |
+| `ChurchPlatformRolloutStuck` | Deployment `Progressing=false` | 15m | Release / platform | `kubectl rollout status`; inspect ReplicaSet events; roll back only if the new revision ran no migration (otherwise fix forward). |
 | `ChurchPlatformProbeFailure` | scrape target `up == 0` | 5m | Platform | Check ServiceMonitor target, NetworkPolicy, pod readiness. |
 | `ChurchPlatformCertificateExpiring` | cert `notAfter - now` | < 14 days (336h) | Platform | Confirm cert-manager renewal; force reissue if stuck; escalate before 7 days. |
 | `ChurchPlatformSecretStoreFailure` | ExternalSecret `Ready=False` | 15m | Security / platform | Check store connectivity/path; do not create a manual Secret workaround. |
@@ -48,29 +48,39 @@ alert names. Default runbook URL: `https://runbooks.example.org/church-platform`
 
 | Symptom | Decision |
 |---|---|
-| New revision serves 5xx, fails readiness, or migration failed | Roll back immediately. |
+| New revision serves 5xx or fails readiness, and no migration ran | Roll back to the previous revision. |
+| Migration failed, or the failed revision already applied DDL | Do **not** roll back; fix forward (see [Migration gate failure](#migration-gate-failure-fr-031)). |
 | Latency/error regression without failed probes | Roll back if the regression started with the release; otherwise mitigate and observe. |
 | Certificate/secret/backup failure unrelated to app revision | Fix the platform control; do not roll back the app blindly. |
-| Data migration already applied | Roll back application images only if the migration is backward compatible; otherwise follow the data rollback plan. |
+| Data migration already applied | Roll back application images only if the migration is backward compatible; otherwise fix forward or follow the data rollback plan. |
 
 ```bash
 helm history church-platform -n church-platform
+# Only when the failed revision did not run a migration (or it is documented
+# as backward compatible):
 helm rollback church-platform <previous-revision> -n church-platform --wait --timeout 5m
 kubectl rollout status deployment/church-platform-web -n church-platform
 deploy/scripts/verify-rollout.sh --environment production --allow-cluster-mutation --promotion
 ```
 
-Rollback target: previous version serving within 5 minutes; no image rebuild; an already
-applied additive migration is not rerun destructively.
+Rollback target: previous version serving within 5 minutes; no image rebuild. A rollback is
+not migration-safe: `helm rollback` (and therefore `--atomic`) recreates the previous
+revision's migration Job under a new revision and can re-run old Liquibase against a schema
+the failed revision already changed. If any migration ran, fix forward instead.
 
 ## Migration gate failure (FR-031)
 
 1. Inspect `kubectl logs job/church-platform-mysql-migration -n church-platform`.
 2. Confirm the statement is additive/idempotent. Destructive DDL is not permitted.
-3. With `--atomic`, a failed migration fails the release and the previous app version keeps
-   serving. Verify row counts/checksums are unchanged.
-4. Fix the migration in the external change, re-run the upgrade. Do not delete the Job and
-   apply SQL manually in production.
+3. Do not roll the release back across the failed migration: `helm rollback` (or an
+   `--atomic` upgrade) re-applies the previous revision's Job and can re-run old Liquibase
+   against a partially migrated schema. Inspect instead: `helm status church-platform
+   -n church-platform`, `helm history ...`, and
+   `kubectl logs job/<migration-job> -n church-platform -c migrate`. Verify row
+   counts/checksums are unchanged.
+4. Fix the migration in the external change and re-run the upgrade (fix forward). Do not
+   delete the Job and apply SQL manually in production. Restore from backup only when the
+   schema cannot be fixed forward.
 
 ## Certificate expiry (FR-011, SC-012)
 
@@ -178,17 +188,22 @@ certificate rule, in `public-tls`.
 2. Render the restore Job only for the drill (never on a normal release):
 
 ```bash
-helm upgrade church-platform deploy/helm/church-platform \
+# --install: the drill namespace is destroyed after every drill, so the
+# release does not exist when the next drill starts.
+# --wait, deliberately no --atomic: a failed restore stays failed for
+# inspection instead of being rolled back (the drill namespace is scratch).
+helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform-drill --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
   --set restore.enabled=true \
   --set restore.sourceObject=s3://church-backups-prod/mysql/<path>/dump.sql.gz \
   --set restore.targetDatabase=church_api_restore \
-  --atomic --timeout 2h
+  --wait --timeout 2h
 ```
 
 3. Confirm the Job verifies at least one restored table and the row counts match the
-   verification query. Record elapsed time and the evidence path.
+   verification query. Record elapsed time and the evidence path. If the restore fails, read
+   the Job logs; do not roll the release back. Destroy the drill namespace and rerun.
 4. Destroy the drill namespace after retaining evidence.
 5. Verify with:
 
@@ -229,5 +244,5 @@ acceptable; correctness comes from MySQL.
 - Missing/invalid secret: follow [Secret management and rotation](kubernetes.md#secret-management-and-rotation-fr-015-fr-017-fr-018-fr-037).
 - Backup failure: check the CronJob logs, object-store credentials, bucket policy, and
   retention; a missed hourly backup consumes RPO margin. Escalate to Data Platform.
-- Restore drill: follow [Backup and restore](kubernetes.md#backup-and-restore) when available;
+- Restore drill: follow the backup and restore procedure documented in kubernetes.md;
   run at least quarterly and before the first production promotion.

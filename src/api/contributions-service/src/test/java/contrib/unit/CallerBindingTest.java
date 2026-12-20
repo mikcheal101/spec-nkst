@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import contrib.config.ErrorHandler;
 import contrib.controller.CallerBinding;
+import contrib.domain.ContributionChannel;
 import contrib.security.ScopeResolver;
 import java.security.Principal;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -248,12 +250,37 @@ class CallerBindingTest {
   }
 
   @Test
+  void asChannel_parsesKnownChannelsOrDefaults() {
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, CallerBinding.asChannel(null));
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT, CallerBinding.asChannel("  "));
+    assertEquals(ContributionChannel.PAYSTACK_CHECKOUT,
+        CallerBinding.asChannel("paystack_checkout"));
+    assertEquals(ContributionChannel.DEDICATED_VIRTUAL_ACCOUNT,
+        CallerBinding.asChannel(" dedicated_virtual_account "));
+    ErrorHandler.ValidationFailedException bad = assertThrows(
+        ErrorHandler.ValidationFailedException.class,
+        () -> CallerBinding.asChannel("cash"));
+    assertEquals("channel", bad.fieldName());
+  }
+
+  @Test
   void correlationOf_neverDerivesFromAuthorization() {
-    assertEquals("corr-123", CallerBinding.correlationOf("corr-123"));
-    assertTrue(CallerBinding.correlationOf(null).matches(UUID_PATTERN));
-    assertTrue(CallerBinding.correlationOf("   ").matches(UUID_PATTERN));
-    assertTrue(CallerBinding.correlationOf("Bearer test-member-token").matches(UUID_PATTERN));
-    assertTrue(CallerBinding.correlationOf("not valid!").matches(UUID_PATTERN));
-    assertTrue(CallerBinding.correlationOf("x".repeat(65)).matches(UUID_PATTERN));
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader("X-Correlation-Id", "corr-123");
+    assertEquals("corr-123", CallerBinding.correlationOf(request));
+
+    assertTrue(CallerBinding.correlationOf(new MockHttpServletRequest()).matches(UUID_PATTERN));
+
+    MockHttpServletRequest hostile = new MockHttpServletRequest();
+    hostile.addHeader("X-Correlation-Id", "Bearer test-member-token");
+    assertTrue(CallerBinding.correlationOf(hostile).matches(UUID_PATTERN));
+
+    MockHttpServletRequest invalid = new MockHttpServletRequest();
+    invalid.addHeader("X-Correlation-Id", "not valid!");
+    assertTrue(CallerBinding.correlationOf(invalid).matches(UUID_PATTERN));
+
+    MockHttpServletRequest oversized = new MockHttpServletRequest();
+    oversized.addHeader("X-Correlation-Id", "x".repeat(65));
+    assertTrue(CallerBinding.correlationOf(oversized).matches(UUID_PATTERN));
   }
 }

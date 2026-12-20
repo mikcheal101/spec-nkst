@@ -50,12 +50,10 @@ public class MemberServiceImpl implements MemberService {
     public MemberServiceImpl(MemberRepository memberRepository,
             BaptismRecordService baptismRecordService, ChurchRepository churchRepository,
             SecurityUtils securityUtils, MemberEventOutbox memberEventOutbox,
-            CredentialProvisioningClient credentialProvisioningClient,
-            PhoneNumberNormalizer phoneNumberNormalizer,
+            CredentialProvisioningClient credentialProvisioningClient, PhoneNumberNormalizer phoneNumberNormalizer,
             PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate,
             SelfTargetGuard selfTargetGuard, SecurityDenialAuditService denialAuditService,
-            IdentityDirectoryClient identityDirectoryClient,
-            UserChurchScopeRepository userChurchScopeRepository,
+            IdentityDirectoryClient identityDirectoryClient, UserChurchScopeRepository userChurchScopeRepository,
             SubChurchAdminAssignmentRepository assignmentRepository,
             com.mikkytrionze.churchmanagement.deacon.domain.repository.DeaconRepository deaconRepository,
             com.mikkytrionze.churchmanagement.elder.domain.repository.ElderRepository elderRepository,
@@ -64,10 +62,9 @@ public class MemberServiceImpl implements MemberService {
         this.selfTargetGuard = selfTargetGuard;
         this.supports = new MemberServiceCollaborators(memberRepository, baptismRecordService,
                 churchRepository, securityUtils, memberEventOutbox, credentialProvisioningClient,
-                phoneNumberNormalizer, transactionManager, jdbcTemplate, denialAuditService,
-                identityDirectoryClient, userChurchScopeRepository, assignmentRepository,
-                deaconRepository, elderRepository, tierScopeResolver, tierAuditEmitter,
-                () -> searchOutboxService);
+                phoneNumberNormalizer, transactionManager, jdbcTemplate, denialAuditService, identityDirectoryClient,
+                userChurchScopeRepository, assignmentRepository, deaconRepository, elderRepository,
+                tierScopeResolver, tierAuditEmitter, () -> searchOutboxService);
     }
 
     @Override

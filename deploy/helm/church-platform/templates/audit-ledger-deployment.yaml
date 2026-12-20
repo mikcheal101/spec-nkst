@@ -1,0 +1,350 @@
+{{- /*
+Dedicated workload identity for the ledger. The shared serviceaccount.yaml
+template is outside this change's file scope, so the identity is declared here
+with the same conventions (component annotations merge on top of global ones).
+*/ -}}
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "audit-ledger") }}
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+  {{- $annotations := dict "church-platform/workload-identity" "audit-ledger" }}
+  {{- $annotations = mergeOverwrite $annotations (default (dict) .Values.serviceAccount.annotations) }}
+  {{- $componentCfg := default (dict) (get (default (dict) .Values.serviceAccount.components) "auditLedger") }}
+  {{- $annotations = mergeOverwrite $annotations (default (dict) (get $componentCfg "annotations")) }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "church-platform.fullname" . }}-audit-ledger
+  namespace: {{ include "church-platform.namespace" . }}
+  labels:
+    {{- include "church-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit-ledger
+spec:
+  replicas: {{ .Values.workloads.auditLedger.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "church-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: audit-ledger
+  template:
+    metadata:
+      labels:
+        {{- include "church-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: audit-ledger
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-app.yaml") . | sha256sum }}
+        {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
+        sidecar.istio.io/inject: "true"
+        {{- if .Values.auditDb.migration.enabled }}
+        # The wait-for-migration init container talks to the API server and the
+        # audit database before the sidecar container exists; without these
+        # exclusions istio-init would redirect that traffic to a proxy that is
+        # not running yet. 443 is the `kubernetes` Service port; the audit DB
+        # port is excluded for the post-Complete run-record read. The exclusion
+        # is pod-wide, so the runtime container also bypasses the mesh for the
+        # DB port, which is intended: the DB is not a mesh workload and the
+        # ledger uses JDBC TLS.
+        traffic.sidecar.istio.io/excludeOutboundPorts: "443,{{ .Values.auditDb.port }}"
+        {{- end }}
+        {{- end }}
+        {{- if .Values.observability.metrics.podAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: {{ .Values.observability.metrics.path | quote }}
+        prometheus.io/port: {{ .Values.workloads.auditLedger.port | quote }}
+        {{- end }}
+        {{- with .Values.workloads.auditLedger.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "church-platform.workloadServiceAccountName" (dict "root" . "component" "audit-ledger") }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.auditDb.migration.enabled }}
+      initContainers:
+        # Explicit rollout gate: the pod cannot become ready until THIS
+        # release's revision-scoped migration Job reports Complete=True. The
+        # Job object is release-owned, so a stale marker from a previous
+        # lifecycle, another release sharing the audit database, or a database
+        # restore cannot satisfy the wait, and a failed or retried Job never
+        # does. The read is authorized by the Role/RoleBinding in
+        # audit-ledger-gate-rbac.yaml; the token is projected into this init
+        # container only (the pod still does not automount one).
+        - name: wait-for-migration
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command:
+            - sh
+            - -ec
+            - |
+              set -eu
+              sa_dir=/var/run/secrets/kubernetes.io/serviceaccount
+              # KUBERNETES_SERVICE_HOST is a bare IPv6 address on IPv6 clusters;
+              # a URL authority requires it bracketed.
+              api_host="${KUBERNETES_SERVICE_HOST}"
+              case "${api_host}" in
+                *:*) api_host="[${api_host}]" ;;
+              esac
+              api="https://${api_host}:${KUBERNETES_SERVICE_PORT}"
+              job_url="${api}/apis/batch/v1/namespaces/${POD_NAMESPACE}/jobs/${MIGRATION_JOB_NAME}"
+              deadline=$(( SECONDS + WAIT_TIMEOUT_SECONDS ))
+              next_report=30
+              last="no observation yet"
+              body=/tmp/job.json
+              err=/tmp/curl.err
+              while :; do
+                code="$(curl -sS --max-time 10 --cacert "${sa_dir}/ca.crt" \
+                  -H "Authorization: Bearer $(cat "${sa_dir}/token")" \
+                  -o "${body}" -w '%{http_code}' "${job_url}" 2>"${err}")" || code="curl-error"
+                case "${code}" in
+                  200)
+                    # Split the compact conditions array into one object per
+                    # line, then match type and status inside the same object.
+                    conditions="$(sed 's/},{"type":/}\n{"type":/g' "${body}")"
+                    complete="$(printf '%s\n' "${conditions}" | grep '"type":"Complete"' || true)"
+                    failed="$(printf '%s\n' "${conditions}" | grep '"type":"Failed"' || true)"
+                    if printf '%s\n' "${complete}" | grep -q '"status":"True"'; then
+                      # The Job is Complete, but the audit database may have
+                      # been restored underneath it. Require a run record from
+                      # this Job (recorded after its start, with a clock-skew
+                      # allowance); a restored or replaced database fails here.
+                      start_time="$(sed -n 's/.*"startTime":"\([^"]*\)".*/\1/p' "${body}" | head -1)"
+                      if [ -z "${start_time}" ]; then
+                        echo "migration Job ${MIGRATION_JOB_NAME} is Complete but exposes no startTime; cannot verify its run record" >&2
+                        exit 1
+                      fi
+                      start_sql="$(printf '%s' "${start_time}" | sed 's/T/ /; s/Z$//')"
+                      # Bound every client/server wait so a metadata lock or a
+                      # silent server cannot hold this init container past
+                      # WAIT_TIMEOUT_SECONDS: the client read timeout plus the
+                      # session statement and lock-wait limits all expire
+                      # within the gate budget.
+                      db_timeout="${WAIT_TIMEOUT_SECONDS}"
+                      if [ "${db_timeout}" -gt 30 ]; then db_timeout=30; fi
+                      runs="$(MYSQL_PWD="${AUDIT_DB_PASSWORD}" mysql --connect-timeout="${db_timeout}" \
+                        --read-timeout="${db_timeout}" \
+                        --init-command="SET SESSION max_execution_time=$(( db_timeout * 1000 )), lock_wait_timeout=${db_timeout}" \
+                        -h "${AUDIT_DB_HOST}" -P "${AUDIT_DB_PORT}" -u "${AUDIT_DB_USER}" -N \
+                        -e "SELECT COUNT(*) FROM \`${AUDIT_DB_DATABASE}\`.schema_migration_run WHERE release_key='${AUDIT_DB_RELEASE_KEY}' AND revision=${MIGRATION_REVISION} AND job_name='${MIGRATION_JOB_NAME}' AND recorded_at >= '${start_sql}' - INTERVAL 300 SECOND")" || {
+                        echo "migration Job ${MIGRATION_JOB_NAME} is Complete but the audit database could not be verified" >&2
+                        echo "check connectivity, the runtime credential, and SELECT on the run-record table" >&2
+                        exit 1
+                      }
+                      if [ "${runs:-0}" -lt 1 ]; then
+                        echo "migration Job ${MIGRATION_JOB_NAME} is Complete but the audit database holds no run record from it" >&2
+                        echo "the database was restored or replaced; re-run the migration before starting the ledger" >&2
+                        exit 1
+                      fi
+                      echo "migration Job ${MIGRATION_JOB_NAME} is Complete and its run record matches; admitting ledger pods"
+                      exit 0
+                    fi
+                    if printf '%s\n' "${failed}" | grep -q '"status":"True"'; then
+                      echo "migration Job ${MIGRATION_JOB_NAME} failed; the ledger will not start" >&2
+                      printf '  %s\n' "${failed}" >&2
+                      exit 1
+                    fi
+                    last="Job exists but has neither Complete=True nor Failed=True"
+                    ;;
+                  401|403)
+                    echo "cannot read migration Job ${MIGRATION_JOB_NAME} (HTTP ${code})" >&2
+                    echo "the Role/RoleBinding must grant get on this Job to the ledger ServiceAccount" >&2
+                    cat "${body}" >&2 || true
+                    exit 1
+                    ;;
+                  404)
+                    last="Job ${MIGRATION_JOB_NAME} does not exist yet"
+                    ;;
+                  *)
+                    last="API request failed (${code}): $(cat "${err}" 2>/dev/null || true)"
+                    ;;
+                esac
+                if (( SECONDS >= deadline )); then
+                  echo "timed out after ${WAIT_TIMEOUT_SECONDS}s waiting for migration Job ${MIGRATION_JOB_NAME}: ${last}" >&2
+                  echo "the Job is bounded by activeDeadlineSeconds; inspect it:" >&2
+                  echo "  kubectl -n ${POD_NAMESPACE} describe job ${MIGRATION_JOB_NAME}" >&2
+                  exit 1
+                fi
+                if (( SECONDS >= next_report )); then
+                  echo "waiting for migration Job ${MIGRATION_JOB_NAME}: ${last} (${SECONDS}s elapsed)" >&2
+                  next_report=$(( next_report + 30 ))
+                fi
+                sleep "${POLL_SECONDS}"
+              done
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: MIGRATION_JOB_NAME
+              value: {{ include "church-platform.auditMigrationJobName" . | quote }}
+            - name: MIGRATION_REVISION
+              value: {{ .Release.Revision | quote }}
+            # Bounded wait: waitTimeoutSeconds > activeDeadlineSeconds (enforced
+            # by validate-helm-render.sh), so the Job is always terminated
+            # before the gate gives up.
+            - name: WAIT_TIMEOUT_SECONDS
+              value: {{ .Values.auditDb.migration.waitTimeoutSeconds | quote }}
+            - name: POLL_SECONDS
+              value: "5"
+            # The post-Complete run-record check reads the audit database with
+            # the runtime identity; it never receives the migrator credential.
+            - name: AUDIT_DB_HOST
+              value: {{ include "church-platform.auditDbHost" . | quote }}
+            - name: AUDIT_DB_PORT
+              value: {{ .Values.auditDb.port | quote }}
+            - name: AUDIT_DB_DATABASE
+              value: {{ .Values.auditDb.database | quote }}
+            - name: AUDIT_DB_USER
+              value: {{ .Values.auditDb.username | quote }}
+            - name: AUDIT_DB_RELEASE_KEY
+              value: {{ include "church-platform.auditGateReleaseKey" . | quote }}
+            - name: AUDIT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
+                  key: AUDIT_DB_PASSWORD
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            # mysql:8.0 defaults to uid 0; the pod requires non-root.
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: kube-api-access
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+            # readOnlyRootFilesystem: curl and the response body need a
+            # writable scratch directory.
+            - name: tmp
+              mountPath: /tmp
+      {{- end }}
+      containers:
+        - name: audit-ledger
+          image: {{ include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.workloads.auditLedger.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-config
+            - configMapRef:
+                name: {{ include "church-platform.fullname" . }}-audit-ledger-config
+          env:
+            # Runtime append/read credential only. It is synced by the
+            # ExternalSecret in externalsecret-audit.yaml.
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ printf "%s-audit-db" (include "church-platform.fullname" .) }}
+                  key: AUDIT_DB_PASSWORD
+            # Schema migrations run in the revision-scoped Job
+            # (audit-ledger-migration-job.yaml) with the migration identity.
+            # This pod never runs Liquibase and never receives that credential;
+            # the wait-for-migration initContainer gates it on that Job's
+            # Complete condition.
+            - name: SPRING_LIQUIBASE_ENABLED
+              value: "false"
+          # Actuator health probes are the only unauthenticated paths. Startup
+          # fails fast when the datasource is unreachable (Hibernate schema
+          # validation), so an unready pod never enters the endpoints.
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.startup.failureThreshold }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.startup.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auditLedger.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auditLedger.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: {{ .Values.workloads.auditLedger.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.workloads.auditLedger.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.workloads.auditLedger.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.workloads.auditLedger.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.workloads.auditLedger.resources | nindent 12 }}
+          securityContext:
+            # Strengthen the chart default for this read-mostly service: the
+            # root filesystem is immutable and only /tmp is writable.
+            {{- $containerSecurityContext := mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "readOnlyRootFilesystem" true) }}
+            {{- toYaml $containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.auditDb.migration.enabled }}
+        # Projected API token for the gate init container only. The pod keeps
+        # automountServiceAccountToken=false, the main container has no token,
+        # and the Role grants get on exactly one Job.
+        - name: kube-api-access
+          projected:
+            defaultMode: 420
+            sources:
+              - serviceAccountToken:
+                  expirationSeconds: 3600
+                  path: token
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        {{- end }}
+      {{- with (default .Values.scheduling.nodeSelector .Values.workloads.auditLedger.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.tolerations .Values.workloads.auditLedger.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.affinity .Values.workloads.auditLedger.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (default .Values.scheduling.topologySpreadConstraints .Values.workloads.auditLedger.topologySpreadConstraints) }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

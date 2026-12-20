@@ -24,6 +24,7 @@ import {
   PagingNextIcon,
   PagingLastIcon,
 } from '../components/icons'
+import { ClearAction } from '../components/ui/ClearAction'
 
 const PAGE_SIZE = 15
 
@@ -183,7 +184,7 @@ export default function Pastors() {
         <div className="relative min-w-50 max-w-sm flex-1">
           <SearchIcon size={16} />
           <input type="text" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="Search pastors…" />
-          {query && <button className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-surface-muted text-ink-muted hover:bg-line search-clear" onClick={() => setQuery('')} aria-label="Clear search"><XIcon size={13} /></button>}
+          {query && <ClearAction onClear={() => setQuery('')} label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 search-clear" />}
         </div>
         <button className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-muted" onClick={toggleSort}>
           <DownloadIcon size={14} /> {sortAsc ? 'A–Z' : 'Z–A'}

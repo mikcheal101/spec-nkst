@@ -4,6 +4,7 @@ import { useModalFocus, type PositionKey } from './useChurchDetail'
 import { CollapsibleCard, SearchableTable, type Column, type Action } from './ChurchDetailAdminTable'
 import { inputCls, primaryBtn, ghostBtn } from './ChurchDetailAssignModal'
 import { CheckIcon, EditIcon, EyeIcon, ShieldIcon, TrashIcon } from '../components/icons'
+import { Badge } from '../components/ui/Badge'
 import type { Church, Person, PositionHolder } from '../services/api'
 
 // Workspace summary header. Borderless by design: the outer
@@ -14,12 +15,12 @@ export default function ChurchDetailSummary({ church, adminName, memberCount, su
     <div className="w-full min-w-0 max-w-full rounded-card bg-surface p-6 shadow-card cd-hero cd-summary">
       <div className="flex flex-wrap items-start justify-between gap-4 cd-hero-top">
         <h1 className="text-xl font-semibold text-ink cd-hero-title">{church.name}</h1>
-        <span className="inline-flex items-center rounded-pill bg-info-surface px-2.5 py-0.5 text-xs font-semibold text-info cd-hero-badge">#{church.id}</span>
+        <Badge tone="info" className="cd-hero-badge">#{church.id}</Badge>
         {adminName && (
-          <span className="inline-flex items-center rounded-pill bg-warning-surface px-2.5 py-0.5 text-xs font-semibold text-warning cd-hero-admin-badge">
+          <Badge tone="warning" className="cd-hero-admin-badge">
             <ShieldIcon filled size={11} />
             Admin: {adminName}
-          </span>
+          </Badge>
         )}
       </div>
       <p className="text-sm text-ink-secondary cd-hero-address">{church.address}</p>
@@ -40,12 +41,12 @@ export default function ChurchDetailSummary({ church, adminName, memberCount, su
     </div>
   )
 }
-export const positionCols: Column<PositionHolder>[] = [
+const positionCols: Column<PositionHolder>[] = [
   { key: 'name', header: 'Name' },
   { key: 'phoneNumber', header: 'Phone' },
   { key: 'email', header: 'Email' },
 ]
-export function positionActions(onEdit: (h: PositionHolder) => void, onRemove: (h: PositionHolder) => void): Action<PositionHolder>[] {
+function positionActions(onEdit: (h: PositionHolder) => void, onRemove: (h: PositionHolder) => void): Action<PositionHolder>[] {
   return [
     { label: 'Edit', icon: <EditIcon size={15} />, onClick: onEdit },
     { label: 'Remove', icon: <TrashIcon size={15} />, onClick: onRemove },
@@ -98,7 +99,7 @@ export function MembersCard({ members, onView }: { members: Person[]; onView: (p
           { key: 'emailAddress', header: 'Email', render: (p: Person) => p.emailAddress || '—' },
           { key: 'tel', header: 'Phone', render: (p: Person) => p.tel || '—' },
           { key: 'gender', header: 'Gender', render: (p: Person) => (<span className="text-xs text-ink-secondary">{p.gender}</span>) },
-          { key: 'status', header: 'Status', render: (p: Person) => (<span className={`inline-flex items-center rounded-pill px-2.5 py-0.5 text-xs font-semibold ${(p.isBaptised ?? p.baptised) ? ' bg-success-surface text-success' : ' bg-surface-muted text-ink-muted'}`}>{(p.isBaptised ?? p.baptised) ? 'Communicant Member' : 'Non Communicant Member'}</span>) },
+          { key: 'status', header: 'Status', render: (p: Person) => (<Badge tone={(p.isBaptised ?? p.baptised) ? 'success' : 'neutral'}>{(p.isBaptised ?? p.baptised) ? 'Communicant Member' : 'Non Communicant Member'}</Badge>) },
         ]}
         searchKeys={['firstName', 'lastName', 'emailAddress', 'tel']}
         searchPlaceholder="Search members…"

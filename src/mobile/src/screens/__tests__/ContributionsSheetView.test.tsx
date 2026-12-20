@@ -9,13 +9,13 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
-import type { UseContributionSubmitResult } from '../../hooks/useContributionSubmit';
+import type { UseContributionSubmitResult } from '../../features/contributions';
 import {
   ContributionsSheetView,
   formatMinor,
   parseAmountMinor,
   type ContributionsSheetViewProps,
-} from '../ContributionsSheetView';
+} from '../../features/contributions/components/ContributionsSheetView';
 
 const idle: UseContributionSubmitResult = {
   phase: 'idle',
@@ -27,6 +27,30 @@ const idle: UseContributionSubmitResult = {
   transfer: null,
   submit: jest.fn(),
   reset: jest.fn(),
+};
+
+const settledWithTransfer: UseContributionSubmitResult = {
+  ...idle,
+  phase: 'settled',
+  error: 'Partial failure',
+  receipt: {
+    id: 'contrib-1',
+    churchId: 'church-a',
+    categoryId: '7',
+    amountMinor: 1250,
+    currency: 'NGN',
+    status: 'settled',
+    gatewayReference: 'gw-1',
+  },
+  transfer: {
+    contributionId: 'contrib-bt-1',
+    accountNumber: '0123456789',
+    bankName: 'Gateway Bank',
+    amountMinor: 1250,
+    currency: 'NGN',
+    reference: 'gw-bt-1',
+    expiresAt: null,
+  },
 };
 
 function viewProps(overrides: Partial<ContributionsSheetViewProps> = {}): ContributionsSheetViewProps {
@@ -85,18 +109,27 @@ describe('ContributionsSheetView', () => {
     expect(props.onGiveNow).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults the header amount to zero when nothing is entered', () => {
+  });
+
+describe('ContributionsSheetView 2', () => {
+it('defaults the header amount to zero when nothing is entered', () => {
     render(<ContributionsSheetView {...viewProps({ amountMajor: '', amountMinor: null })} />);
     expect(screen.getByTestId('contributions-amount')).toHaveTextContent('NGN 0.00');
   });
 
-  it('shows the loading state without the empty copy', () => {
+  });
+
+describe('ContributionsSheetView 3', () => {
+it('shows the loading state without the empty copy', () => {
     render(<ContributionsSheetView {...viewProps({ categories: [], categoriesLoading: true })} />);
     expect(screen.getByTestId('contributions-categories-loading')).toBeTruthy();
     expect(screen.queryByTestId('contributions-categories-empty')).toBeNull();
   });
 
-  it('shows the error state and retries', () => {
+  });
+
+describe('ContributionsSheetView 4', () => {
+it('shows the error state and retries', () => {
     const props = viewProps({ categoriesError: 'Service down' });
     render(<ContributionsSheetView {...props} />);
     expect(screen.getByTestId('contributions-categories-error')).toHaveTextContent('Service down');
@@ -104,12 +137,18 @@ describe('ContributionsSheetView', () => {
     expect(props.onRetryCategories).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the empty copy when no category is active', () => {
+  });
+
+describe('ContributionsSheetView 5', () => {
+it('shows the empty copy when no category is active', () => {
     render(<ContributionsSheetView {...viewProps({ categories: [], categoryId: null })} />);
     expect(screen.getByTestId('contributions-categories-empty')).toBeTruthy();
   });
 
-  it('disables Give Now when no handler is available', () => {
+  });
+
+describe('ContributionsSheetView 6', () => {
+it('disables Give Now when no handler is available', () => {
     render(<ContributionsSheetView {...viewProps({ onGiveNow: undefined })} />);
     expect(screen.getByTestId('contributions-give-now').props.accessibilityState).toEqual({
       busy: false,
@@ -118,7 +157,10 @@ describe('ContributionsSheetView', () => {
     fireEvent.press(screen.getByTestId('contributions-give-now'));
   });
 
-  it('shows a busy Give Now while submitting', () => {
+  });
+
+describe('ContributionsSheetView 7', () => {
+it('shows a busy Give Now while submitting', () => {
     render(
       <ContributionsSheetView
         {...viewProps({
@@ -131,34 +173,13 @@ describe('ContributionsSheetView', () => {
     expect(screen.getByTestId('contributions-status')).toHaveTextContent('submitting');
   });
 
-  it('renders the transfer, error, and settled receipt blocks', () => {    render(
+  });
+
+describe('ContributionsSheetView 8', () => {
+it('renders the transfer, error, and settled receipt blocks', () => {
+    render(
       <ContributionsSheetView
-        {...viewProps({
-          channel: 'bank-transfer',
-          submission: {
-            ...idle,
-            phase: 'settled',
-            error: 'Partial failure',
-            receipt: {
-              id: 'contrib-1',
-              churchId: 'church-a',
-              categoryId: '7',
-              amountMinor: 1250,
-              currency: 'NGN',
-              status: 'settled',
-              gatewayReference: 'gw-1',
-            },
-            transfer: {
-              contributionId: 'contrib-bt-1',
-              accountNumber: '0123456789',
-              bankName: 'Gateway Bank',
-              amountMinor: 1250,
-              currency: 'NGN',
-              reference: 'gw-bt-1',
-              expiresAt: null,
-            },
-          },
-        })}
+        {...viewProps({ channel: 'bank-transfer', submission: settledWithTransfer })}
       />,
     );
     expect(screen.getByTestId('contributions-transfer-account')).toHaveTextContent('0123456789');
@@ -166,8 +187,12 @@ describe('ContributionsSheetView', () => {
     expect(screen.getByTestId('contributions-error')).toHaveTextContent('Partial failure');
     expect(screen.getByTestId('contributions-receipt')).toHaveTextContent('NGN 12.50');
   });
+;
 
-  it('dismisses the keyboard from the amount header in the E2E env', () => {
+  });
+
+describe('ContributionsSheetView 9', () => {
+it('dismisses the keyboard from the amount header in the E2E env', () => {
     process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS = 'verified';
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
     try {
@@ -180,7 +205,10 @@ describe('ContributionsSheetView', () => {
     }
   });
 
-  it('keeps the amount header non-interactive when the E2E env is unset', () => {
+  });
+
+describe('ContributionsSheetView 10', () => {
+it('keeps the amount header non-interactive when the E2E env is unset', () => {
     delete process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS;
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
     try {
@@ -192,7 +220,10 @@ describe('ContributionsSheetView', () => {
     }
   });
 
-  it('keeps the amount header non-interactive in a production build even with the env set', () => {
+  });
+
+describe('ContributionsSheetView 11', () => {
+it('keeps the amount header non-interactive in a production build even with the env set', () => {
     process.env.EXPO_PUBLIC_E2E_VERIFICATION_STATUS = 'verified';
     const slot = globalThis as unknown as { __DEV__?: unknown };
     const previous = slot.__DEV__;
@@ -209,7 +240,10 @@ describe('ContributionsSheetView', () => {
     }
   });
 
-  it('labels the amount input with its currency and uses the decimal keypad', () => {
+  });
+
+describe('ContributionsSheetView 12', () => {
+it('labels the amount input with its currency and uses the decimal keypad', () => {
     const props = viewProps({ currency: 'USD' });
     render(<ContributionsSheetView {...props} />);
     const input = screen.getByTestId('contributions-amount-input');
@@ -217,7 +251,10 @@ describe('ContributionsSheetView', () => {
     expect(input.props.keyboardType).toBe('decimal-pad');
   });
 
-  it('announces submission errors as a live alert region', () => {
+  });
+
+describe('ContributionsSheetView 13', () => {
+it('announces submission errors as a live alert region', () => {
     const failing = viewProps({
       submission: { ...idle, phase: 'error', error: 'Contribution denied' },
     });

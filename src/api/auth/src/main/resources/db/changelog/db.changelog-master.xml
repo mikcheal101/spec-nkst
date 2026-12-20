@@ -29,5 +29,12 @@
     <include file="v2/022-create-pending-role-grants.xml" relativeToChangelogFile="true"/>
     <include file="v2/017-member-temporary-credential-lifecycle.xml" relativeToChangelogFile="true"/>
 
+    <!--
+      023-audit-read-permission lived here and was removed in 3bc38b7. Databases that
+      already ran it keep its DATABASECHANGELOG row (never reuse the id); 024 repairs
+      the permissions_seq drift it could leave behind.
+    -->
+    <include file="v2/024-repair-audit-read-permission.xml" relativeToChangelogFile="true"/>
+
     <include file="db/changelog/v2/009-seed-system-configurations.xml"/>
 </databaseChangeLog>

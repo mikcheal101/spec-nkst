@@ -13,8 +13,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { ApiRequestOptions } from '../../api/client';
 import * as tierGuard from '../../security/tierGuard';
-import type { ContributionRequest } from '../../hooks/contributionSubmitState';
-import { ContributionsScreen } from '../ContributionsScreen';
+import type { ContributionRequest } from '../../features/contributions/api/contributionSubmitState';
+import { ContributionsScreen } from '../../features/contributions/components/ContributionsSheetScreen';
 
 const CATEGORIES_PATH = '/api/v1/contributions/categories';
 const ROWS = [
@@ -36,12 +36,20 @@ function receipt(): Record<string, unknown> {
 
 function transferBody(expiresAt: string | null): Record<string, unknown> {
   return {
-    contribution_id: 'contrib-bt-1',
-    account_number: '0123456789',
-    bank_name: 'Gateway Bank',
-    reference: 'gw-bt-1',
+    id: 'contrib-bt-1',
+    category_id: '7',
     amountMinor: 1250,
     currency: 'NGN',
+    status: 'pending',
+    channel: 'DEDICATED_VIRTUAL_ACCOUNT',
+    account: {
+      accountNumber: '0123456789',
+      bankName: 'Gateway Bank',
+      accountName: 'Gateway Member',
+      amountMinor: 1250,
+      currency: 'NGN',
+      reference: 'gw-bt-1',
+    },
     ...(expiresAt === null ? {} : { expires_at: expiresAt }),
   };
 }
@@ -113,7 +121,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     });
   });
 
-  it('sends the bearer session through the client, never a token in the URL', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 2', () => {
+it('sends the bearer session through the client, never a token in the URL', async () => {
     const request = routedRequest();
     renderSheet(request);
     await screen.findByTestId('contributions-fund-7');
@@ -126,7 +137,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     }
   });
 
-  it('keeps Give Now disabled until the amount is a positive number', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 3', () => {
+it('keeps Give Now disabled until the amount is a positive number', async () => {
     const request = routedRequest();
     renderSheet(request);
     await screen.findByTestId('contributions-fund-7');
@@ -142,7 +156,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(screen.getByTestId('contributions-give-now').props.accessibilityState.disabled).toBe(false);
   });
 
-  it('shows the loading state until the category read resolves', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 4', () => {
+it('shows the loading state until the category read resolves', async () => {
     const pending = deferred<unknown>();
     const request = routedRequest({ categories: [() => pending.promise] });
     renderSheet(request);
@@ -156,7 +173,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(screen.queryByTestId('contributions-categories-loading')).toBeNull();
   });
 
-  it('shows a coded denial and retries the read', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 5', () => {
+it('shows a coded denial and retries the read', async () => {
     const failing = jest.fn(async (path: string, options?: ApiRequestOptions) => {
       if (path === CATEGORIES_PATH) {
         const calls = failing.mock.calls.length;
@@ -173,7 +193,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(await screen.findByTestId('contributions-fund-7')).toBeTruthy();
   });
 
-  it('reports a network loss and retries', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 6', () => {
+it('reports a network loss and retries', async () => {
     const failing = jest.fn(async (path: string, options?: ApiRequestOptions) => {
       if (path === CATEGORIES_PATH) {
         if (failing.mock.calls.length === 1) throw new Error('offline');
@@ -190,13 +213,19 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(await screen.findByTestId('contributions-fund-7')).toBeTruthy();
   });
 
-  it('renders the empty state when no category is active', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 7', () => {
+it('renders the empty state when no category is active', async () => {
     renderSheet(routedRequest({ categories: [{ data: [] }] }));
     expect(await screen.findByTestId('contributions-categories-empty')).toBeTruthy();
     expect(screen.getByTestId('contributions-give-now').props.accessibilityState.disabled).toBe(true);
   });
 
-  it('serves the sheet with the documented default props', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 8', () => {
+it('serves the sheet with the documented default props', async () => {
     const failing = jest.fn(async () => {
       throw new Error('offline');
     });
@@ -208,7 +237,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(await screen.findByTestId('contributions-categories-error')).toBeTruthy();
   });
 
-  it('runs the inert guard navigate and the pill handlers', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 9', () => {
+it('runs the inert guard navigate and the pill handlers', async () => {
     const redirect = jest.spyOn(tierGuard, 'shouldRedirectToDenial').mockReturnValue(true);
     try {
       renderSheet(routedRequest());
@@ -227,7 +259,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     }
   });
 
-  it('keeps Give Now disabled while the submission is in flight', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 10', () => {
+it('keeps Give Now disabled while the submission is in flight', async () => {
     const pending = deferred<unknown>();
     const request: jest.Mock = jest.fn(async (path: string, options?: ApiRequestOptions) => {
       if (path === CATEGORIES_PATH) return { data: ROWS };
@@ -249,7 +284,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(await screen.findByTestId('contributions-receipt')).toBeTruthy();
   });
 
-  it('shows the error text when the gateway denies the contribution', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 11', () => {
+it('shows the error text when the gateway denies the contribution', async () => {
     const denying = jest.fn(async (path: string, options?: ApiRequestOptions) => {
       if (path === CATEGORIES_PATH) return { data: ROWS };
       if (options?.method === 'POST') throw { message: 'Contribution denied', code: 'AUTHZ_FORBIDDEN' };
@@ -265,7 +303,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(screen.getByTestId('contributions-status')).toHaveTextContent('error');
   });
 
-  it('renders bank transfer details with the gateway expiry', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 12', () => {
+it('renders bank transfer details with the gateway expiry', async () => {
     renderSheet(routedRequest({ post: transferBody('2026-12-12T10:00:00.000Z') }));
     await screen.findByTestId('contributions-fund-7');
     await enterAmount('12.50');
@@ -278,7 +319,10 @@ describe('ContributionsScreen categories and Give Now', () => {
     expect(screen.getByTestId('contributions-transfer-expiry')).toHaveTextContent('2026-12-12T10:00:00.000Z');
   });
 
-  it('falls back to the 24-hour transfer validity copy without an expiry', async () => {
+  });
+
+describe('ContributionsScreen categories and Give Now 13', () => {
+it('falls back to the 24-hour transfer validity copy without an expiry', async () => {
     renderSheet(routedRequest({ post: transferBody(null) }));
     await screen.findByTestId('contributions-fund-7');
     await enterAmount('12.50');

@@ -11,7 +11,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { ApiClient } from '../../api/client';
-import { ForcedRotationScreen } from '../ForcedRotationScreen';
+import { ForcedRotationScreen } from '../../features/rotation';
 
 function inertClient(): Pick<ApiClient, 'request'> {
   const request = jest.fn(<T,>(_path: string): Promise<T> => Promise.resolve({} as unknown as T));

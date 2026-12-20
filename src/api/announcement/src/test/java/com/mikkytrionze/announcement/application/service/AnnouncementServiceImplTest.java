@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -95,7 +96,7 @@ class AnnouncementServiceImplTest {
     @Test
     void superAdminSeesTheUnfilteredPage() {
         when(scopeService.isSuperAdmin(authentication)).thenReturn(true);
-        when(repository.findAll(any(PageRequest.class)))
+        when(repository.findAll(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L), announcement(2L, 2L))));
 
         var page = service.fetchAnnouncements(PageRequest.of(0, 20), authentication);
@@ -107,13 +108,27 @@ class AnnouncementServiceImplTest {
     void scopedUserOnlySeesAllowedChurchesAndDropsNullChurchIds() {
         when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
         when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
-        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any(PageRequest.class)))
+        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
 
         var page = service.fetchAnnouncements(PageRequest.of(0, 20), authentication);
 
         assertThat(page.getContent()).hasSize(1);
         assertThat(page.getContent().get(0).getId()).isEqualTo(1L);
+    }
+
+    @Test
+    void scannedPagesAreClearedFromThePersistenceContext() {
+        jakarta.persistence.EntityManager entityManager = mock(jakarta.persistence.EntityManager.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "entityManager", entityManager);
+        when(scopeService.isSuperAdmin(authentication)).thenReturn(false);
+        when(scopeService.scopedChurchIds(authentication)).thenReturn(List.of(1L));
+        when(repository.findVisible(any(), any(Boolean.class), any(Boolean.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(announcement(1L, 1L))));
+
+        service.fetchAnnouncements(PageRequest.of(0, 20), authentication);
+
+        verify(entityManager).clear();
     }
 
     @Test

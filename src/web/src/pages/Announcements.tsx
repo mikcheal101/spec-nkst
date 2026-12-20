@@ -31,15 +31,19 @@ export default function Announcements() {
   const canView = hasPermission(['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW'])
   const canUpdate = hasPermission(['ANNOUNCEMENTS:UPDATE'])
   const canDelete = hasPermission(['ANNOUNCEMENTS:DELETE'])
+  // GET /roles is authorized by can_view_roles (ROLES:VIEW); skip it otherwise.
+  const canViewRoles = hasPermission('ROLES:VIEW')
 
   const { data: announcementsData, isLoading: aLoading } = useAnnouncementsList()
-  const { data: rolesData } = useRolesList()
+  const { data: rolesData } = useRolesList({ enabled: canViewRoles })
   const createAnnMut = useCreateAnnouncement()
   const updateAnnMut = useUpdateAnnouncement()
   const deleteAnnMut = useDeleteAnnouncement()
 
   const announcements = Array.isArray(announcementsData) ? announcementsData as unknown as Announcement[] : []
-  const roles = Array.isArray(rolesData) ? (rolesData as { name: string }[]).map((r) => r.name) : []
+  // A cached QueryObserver still returns data after revocation: never consume
+  // the role list without ROLES:VIEW, even when it is cached.
+  const roles = canViewRoles && Array.isArray(rolesData) ? (rolesData as { name: string }[]).map((r) => r.name) : []
   const loading = aLoading
   const tier = useMemberTier()
   const tierKnown = tier.effectiveTier !== null

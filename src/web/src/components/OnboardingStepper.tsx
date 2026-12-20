@@ -1,7 +1,7 @@
 import { CheckIcon } from './icons'
 
 // One step in the onboarding flow.
-export interface OnboardingStep {
+interface OnboardingStep {
   id: string
   label: string
   state: 'completed' | 'active' | 'pending'

@@ -32,6 +32,12 @@ describe('useRolesList', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.data).toEqual([role])
   })
+
+  it('stays idle when disabled', () => {
+    const { result } = renderHook(() => useRolesList({ enabled: false }), { wrapper: createWrapper() })
+    expect(result.current.fetchStatus).toBe('idle')
+    expect(rolesApi.list).not.toHaveBeenCalled()
+  })
 })
 
 describe('useCreateRole', () => {

@@ -127,7 +127,9 @@ describe('rotation guard hook (T024; FR-002/FR-003)', () => {
       expect(shouldRedirectToRotation(state, route)).toBe(false);
     }
   });
+});
 
+describe('rotation guard hook edge shapes (T196, absent state)', () => {
   it('T196 strips #fragment: /rotation#reason is no-redirect', () => {
     const state = gatedState();
     expect(shouldRedirectToRotation(state, '/rotation#reason')).toBe(false);

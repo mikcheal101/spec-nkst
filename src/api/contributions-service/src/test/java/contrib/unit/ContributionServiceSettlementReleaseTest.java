@@ -22,6 +22,7 @@ import contrib.repository.PaymentReconciliationRepository;
 import contrib.service.ContributionService;
 import contrib.service.ContributionService.SettleCommand;
 import contrib.service.IdempotencyService;
+import contrib.gateway.CheckoutGateway;
 import contrib.service.PaystackClient;
 import contrib.service.VirtualAccountService;
 import java.time.Instant;
@@ -44,7 +45,7 @@ class ContributionServiceSettlementReleaseTest {
   private ContributionAuditEventRepository audits;
   private IdempotencyService idempotency;
   private OutboxRelay outbox;
-  private PaystackClient gateway;
+  private CheckoutGateway gateway;
   private VirtualAccountService accounts;
   private ContributionService service;
 
@@ -56,7 +57,7 @@ class ContributionServiceSettlementReleaseTest {
     audits = mock(ContributionAuditEventRepository.class);
     idempotency = mock(IdempotencyService.class);
     outbox = mock(OutboxRelay.class);
-    gateway = mock(PaystackClient.class);
+    gateway = mock(CheckoutGateway.class);
     accounts = mock(VirtualAccountService.class);
     service = new ContributionService(contributions, categories, reconciliations, audits,
         idempotency, outbox, gateway, accounts);

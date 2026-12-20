@@ -1,0 +1,16 @@
+databaseChangeLog:
+  # Contributions schema changelog. The 001..003 files are the frozen legacy
+  # baseline (formerly V1..V3), converted to Liquibase with the
+  # SQL preserved statement-for-statement. Each baseline changeset carries a
+  # MARK_RAN precondition keyed on the object its legacy version produced, so
+  # a database that already ran the legacy migrations is recorded as ran
+  # instead of replaying DDL. New schema work ships as separate changesets.
+  - include:
+      file: changes/001-contributions.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-contribution-scope.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/003-member-idempotency-and-gbp.yaml
+      relativeToChangelogFile: true

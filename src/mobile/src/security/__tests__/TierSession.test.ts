@@ -47,6 +47,26 @@ const deleteItemMock = SecureStore.deleteItemAsync as unknown as jest.Mock;
 
 const CHURCH_A = 'church-a';
 
+/**
+ * Per-test keystore reset: `mockReset` (not just `mockClear`) drops any
+ * implementation possibly left by an earlier test, then fresh
+ * implementations close over a fresh backing store, so no test can observe
+ * another test's writes.
+ */
+function resetKeystore(): void {
+  const backingStore = new Map<string, string>();
+  setItemMock.mockReset();
+  getItemMock.mockReset();
+  deleteItemMock.mockReset();
+  setItemMock.mockImplementation(async (key: string, value: string) => {
+    backingStore.set(key, value);
+  });
+  getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
+  deleteItemMock.mockImplementation(async (key: string) => {
+    backingStore.delete(key);
+  });
+}
+
 function verifiedSnapshot(): TierSnapshot {
   return { tier: 'VERIFIED_COMMUNICANT', churchId: CHURCH_A, version: 3, suspended: false, revoked: false };
 }
@@ -86,24 +106,7 @@ describe('parseTierSnapshot', () => {
 });
 
 describe('TierSession keystore (US4, FR-021, FR-022)', () => {
-  beforeEach(() => {
-    // Per-test keystore reset: `mockReset` (not just `mockClear`) drops any
-    // implementation possibly left by an earlier test, then fresh
-    // implementations close over a fresh backing store, so no test can
-    // observe another test's writes and every test starts from a known-good
-    // empty in-memory keystore.
-    const backingStore = new Map<string, string>();
-    setItemMock.mockReset();
-    getItemMock.mockReset();
-    deleteItemMock.mockReset();
-    setItemMock.mockImplementation(async (key: string, value: string) => {
-      backingStore.set(key, value);
-    });
-    getItemMock.mockImplementation(async (key: string) => backingStore.get(key) ?? null);
-    deleteItemMock.mockImplementation(async (key: string) => {
-      backingStore.delete(key);
-    });
-  });
+  beforeEach(resetKeystore);
 
   it('round-trips the snapshot through the encrypted keystore only', async () => {
     await saveTierSnapshot(verifiedSnapshot());
@@ -137,6 +140,11 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     await expect(clearTierSnapshot()).resolves.toBeUndefined();
   });
 
+});
+
+describe('TierSession refresh privilege (US4): downgrade and suspension', () => {
+  beforeEach(resetKeystore);
+
   it('reports privilege lost on downgrade and persists the fresh tier', async () => {
     const previous = verifiedSnapshot();
     await saveTierSnapshot(previous);
@@ -168,6 +176,11 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     expect(await readTierSnapshot()).toBeNull();
   });
 
+});
+
+describe('TierSession refresh privilege (US4): keep and rethrow', () => {
+  beforeEach(resetKeystore);
+
   it('keeps privilege on same-tier refresh and upgrades', async () => {
     const previous = verifiedSnapshot();
     const sameClient = { request: jest.fn(async () => ({ ...verifiedSnapshot(), version: 4 })) };
@@ -187,6 +200,68 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     expect(await readTierSnapshot()).toBeNull();
   });
 
+});
+
+describe('TierSession refresh privilege (US4): cancellation contract', () => {
+  beforeEach(resetKeystore);
+
+  it('resolves the cancelled shape and never fires the callback when cancelled during the denial clear', async () => {
+    const previous = verifiedSnapshot();
+    await saveTierSnapshot(previous);
+    const onPrivilegeLost = jest.fn();
+    const client = {
+      request: jest.fn(async () => {
+        throw denialBody();
+      }),
+    };
+    let cancelled = false;
+    deleteItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, onPrivilegeLost, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+    expect(onPrivilegeLost).not.toHaveBeenCalled();
+  });
+
+  it('resolves the cancelled shape and never fires the callback when cancelled during the privilege-loss save', async () => {
+    const previous = verifiedSnapshot();
+    await saveTierSnapshot(previous);
+    const onPrivilegeLost = jest.fn();
+    const client = { request: jest.fn(async () => standardBody()) };
+    let cancelled = false;
+    setItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, onPrivilegeLost, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+    expect(onPrivilegeLost).not.toHaveBeenCalled();
+  });
+});
+
+describe('TierSession refresh privilege (US4): cancellation on the keep path', () => {
+  beforeEach(resetKeystore);
+
+  it('resolves the cancelled shape when cancelled during the keep save', async () => {
+    const previous = verifiedSnapshot();
+    const client = { request: jest.fn(async () => ({ ...verifiedSnapshot(), version: 4 })) };
+    let cancelled = false;
+    setItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, undefined, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+  });
+});
+
+describe('TierSession parsing edge shapes (US4)', () => {
+  beforeEach(resetKeystore);
+
   it('parses numeric church ids and reports tier-null snapshots as lost', () => {
     expect(parseTierSnapshot({ tier: 'GUEST', churchId: 42 })).toMatchObject({ tier: 'GUEST', churchId: '42' });
     const previous = verifiedSnapshot();
@@ -199,6 +274,11 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     expect(hasLostPrivilege(null, verifiedSnapshot())).toBe(false);
     expect(hasLostPrivilege(verifiedSnapshot(), null)).toBe(true);
   });
+
+});
+
+describe('TierSession refresh privilege (US4): revoked and malformed bodies', () => {
+  beforeEach(resetKeystore);
 
   it('treats a revoked body as no tier and clears the stored snapshot', async () => {
     const previous = verifiedSnapshot();
@@ -225,6 +305,11 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     expect(await readTierSnapshot()).toBeNull();
   });
 
+});
+
+describe('TierSession refresh privilege (US4): gated reads', () => {
+  beforeEach(resetKeystore);
+
   it('fails closed on a gated (undefined) read: clears the snapshot and reports lost, never stale', async () => {
     // ASD-STE100 (020, N4): the rotation gate refused the read, so no
     // authoritative tier exists — keeping `previous` would surface a stale
@@ -240,6 +325,11 @@ describe('TierSession keystore (US4, FR-021, FR-022)', () => {
     expect(onPrivilegeLost).toHaveBeenCalledTimes(1);
     expect(await readTierSnapshot()).toBeNull();
   });
+
+});
+
+describe('TierSession refresh privilege (US4): first read', () => {
+  beforeEach(resetKeystore);
 
   it('fails closed on a gated first read without reporting privilege lost', async () => {
     const client = { request: jest.fn(async () => undefined) };

@@ -87,7 +87,7 @@ public class MemberVerificationQueueAuditSupport {
             if (subject == null) {
                 return;
             }
-            String detail = queueAuditDetail(roles, churchId, state, from, to,
+            String detail = QueueAuditDetail.of(roles, churchId, state, from, to,
                     page, size, correlation);
             insertQueueAudit(actor, subject, churchId, roles,
                     queueFilterContext(state, from, to, page, size, total),
@@ -120,6 +120,21 @@ public class MemberVerificationQueueAuditSupport {
             return joined;
         }
         return joined.substring(0, ACTOR_ROLES_MAX);
+    }
+
+    // JSON helpers mirroring QueueAuditDetail; resolved here by contract tests.
+    static String jsonEscape(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    static String jsonText(String raw) {
+        if (raw == null) {
+            return "null";
+        }
+        return "\"" + jsonEscape(raw) + "\"";
     }
 
     private static String queueFilterContext(String state, String from,
@@ -164,26 +179,6 @@ public class MemberVerificationQueueAuditSupport {
         }
     }
 
-    private String queueAuditDetail(List<String> roles, Long churchId, String state,
-            String from, String to, int page, int size, String correlation) {
-        StringBuilder flat = new StringBuilder(192);
-        flat.append("{\"roles\":[");
-        for (int i = 0; i < roles.size(); i++) {
-            if (i > 0) {
-                flat.append(',');
-            }
-            flat.append('"').append(jsonEscape(roles.get(i))).append('"');
-        }
-        flat.append("],\"scope\":\"church:").append(churchId).append('"');
-        flat.append(",\"state\":").append(jsonText(state));
-        flat.append(",\"from\":").append(jsonText(from));
-        flat.append(",\"to\":").append(jsonText(to));
-        flat.append(",\"page\":").append(page).append(",\"size\":").append(size);
-        flat.append(",\"correlationId\":\"").append(jsonEscape(correlation))
-                .append("\"}");
-        return flat.toString();
-    }
-
     private static List<String> currentRoles() {
         return SecurityContextHolder.getContext().getAuthentication() == null
                 ? List.of()
@@ -197,19 +192,5 @@ public class MemberVerificationQueueAuditSupport {
             correlation = UUID.randomUUID().toString();
         }
         return correlation;
-    }
-
-    private static String jsonText(String raw) {
-        if (raw == null) {
-            return "null";
-        }
-        return "\"" + jsonEscape(raw) + "\"";
-    }
-
-    private static String jsonEscape(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

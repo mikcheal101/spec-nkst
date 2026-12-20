@@ -1,6 +1,9 @@
 package com.mikkytrionze.churchmanagement.member.api;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.mikkytrionze.churchmanagement.member.application.service.MemberProfileService;
 import org.junit.jupiter.api.AfterEach;

@@ -22,10 +22,10 @@ alert names. Default runbook URL: `https://runbooks.example.org/church-platform`
 | Alert | Condition | Threshold / window | Owner / routing | First action |
 |---|---|---|---|---|
 | `ChurchPlatformAvailabilityBelowSLO` | `church_platform:availability:ratio30d < 0.999` | < 99.9% over rolling 30d | SRE / platform | Check synthetic probe, ingress, DNS, TLS; follow availability triage below. |
-| `ChurchPlatformHighErrorRate` | 5xx ratio | > 1% over 5m (for 10m) | App / platform | Inspect ingress and app logs by correlation ID; check recent release; roll back if new. |
+| `ChurchPlatformHighErrorRate` | 5xx ratio | > 1% over 5m (for 10m) | App / platform | Inspect ingress and app logs by correlation ID; check recent release; roll back only if the new revision ran no migration (otherwise fix forward). |
 | `ChurchPlatformHighLatency` | p95 request latency | > 1s over 5m (for 10m) | App / platform | Check DB/Redis saturation, pod CPU throttling, downstream timeouts. |
 | `ChurchPlatformPodRestarting` | container restarts | > 3 in 15m | App / platform | `kubectl describe pod`; check liveness/readiness and OOMKilled. |
-| `ChurchPlatformRolloutStuck` | Deployment `Progressing=false` | 15m | Release / platform | `kubectl rollout status`; inspect ReplicaSet events; rollback if not progressing. |
+| `ChurchPlatformRolloutStuck` | Deployment `Progressing=false` | 15m | Release / platform | `kubectl rollout status`; inspect ReplicaSet events; roll back only if the new revision ran no migration (otherwise fix forward). |
 | `ChurchPlatformProbeFailure` | scrape target `up == 0` | 5m | Platform | Check ServiceMonitor target, NetworkPolicy, pod readiness. |
 | `ChurchPlatformCertificateExpiring` | cert `notAfter - now` | < 14 days (336h) | Platform | Confirm cert-manager renewal; force reissue if stuck; escalate before 7 days. |
 | `ChurchPlatformSecretStoreFailure` | ExternalSecret `Ready=False` | 15m | Security / platform | Check store connectivity/path; do not create a manual Secret workaround. |
@@ -244,5 +244,5 @@ acceptable; correctness comes from MySQL.
 - Missing/invalid secret: follow [Secret management and rotation](kubernetes.md#secret-management-and-rotation-fr-015-fr-017-fr-018-fr-037).
 - Backup failure: check the CronJob logs, object-store credentials, bucket policy, and
   retention; a missed hourly backup consumes RPO margin. Escalate to Data Platform.
-- Restore drill: follow [Backup and restore](kubernetes.md#backup-and-restore) when available;
+- Restore drill: follow the backup and restore procedure documented in kubernetes.md;
   run at least quarterly and before the first production promotion.

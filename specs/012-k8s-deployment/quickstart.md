@@ -185,12 +185,21 @@ FR-055/T134/T136 follows the canonical contract only.
 
 ## Rollback
 
+Roll back only when the failed revision ran no migration, or the migration is documented as
+backward compatible. The chart renders the migration Job on every revision, so `helm rollback`
+recreates the previous revision's Job and can re-run old Liquibase against a schema the failed
+revision already changed. If any migration ran, fix forward instead.
+
 ```bash
 helm history church-platform --namespace church-platform
+# Only when the failed revision ran no migration, or the migration is documented backward compatible:
 helm rollback church-platform <previous-revision> --namespace church-platform --wait --timeout 5m
 kubectl rollout status deployment/church-platform-web --namespace church-platform
+# Collects post-restore promotion evidence; it no longer performs a rollback drill.
 deploy/scripts/verify-rollout.sh --environment production --allow-cluster-mutation --promotion
 ```
 
-**Expected**: Previous known-good version serving within 5 minutes; no image rebuild; an
-already-applied additive migration is not rerun destructively.
+**Expected**: Previous known-good version serving within 5 minutes; no image rebuild. Rollback
+is NOT migration-safe: it recreates the previous revision's migration Job and can re-run old
+Liquibase against a schema the failed revision already changed; if any migration ran, fix
+forward instead.

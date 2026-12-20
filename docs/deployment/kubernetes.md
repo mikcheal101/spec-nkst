@@ -202,7 +202,7 @@ Do not add secrets to values files; only external secret-manager references belo
 | `deploy/scripts/smoke-deploy.sh` | Clean-namespace install and Ready checks. |
 | `deploy/scripts/verify-network-tls.sh` | Public TLS, redirect, mTLS, DB transport, and exposure negative tests. |
 | `deploy/scripts/verify-secrets.sh` | ExternalSecret sync, fail-closed, rotation, and secret-scan evidence. |
-| `deploy/scripts/verify-rollout.sh` | Rollback, migration gate, and production-load rollout evidence. |
+| `deploy/scripts/verify-rollout.sh` | Migration gate and production-load rollout evidence (rollback timing is a documented exception; see the runbook). |
 | `deploy/scripts/verify-backup-restore.sh` | RPO/RTO, encryption, and restore-access evidence. |
 | `deploy/scripts/verify-redis-recovery.sh` | Cache-loss recovery evidence. |
 | `deploy/scripts/verify-authz-boundaries.sh` | Authz/church-scoping negative checks. |

@@ -548,16 +548,17 @@ collection and verification below before announcing the release.
 
 ### Roll back
 
-```bash
-helm history church-platform --namespace <namespace>
-helm rollback church-platform <previous-revision> \
-  --namespace <namespace> --wait --timeout 5m
-```
-
 Rollback does not rebuild images. It is not migration-safe: it recreates the previous
 revision's migration Job and can re-run old Liquibase against a schema the failed revision
 already changed. If a migration ran, fix forward instead (see
 [Kubernetes deployment](docs/deployment/kubernetes.md)).
+
+```bash
+helm history church-platform --namespace <namespace>
+# Only when the failed revision ran no migration, or it is documented backward compatible:
+helm rollback church-platform <previous-revision> \
+  --namespace <namespace> --wait --timeout 5m
+```
 
 ### Verify a release
 

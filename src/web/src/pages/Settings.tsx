@@ -6,8 +6,9 @@ import { DocumentIcon, SettingsIconVariant, ShieldIcon, UsersIcon } from '../com
 import RolesPanel from './settings/RolesPanel'
 import UsersPanel from './settings/UsersPanel'
 import ConfigPanel from './settings/ConfigPanel'
+import { canAccessSettingsTab, type SettingsTabKey } from './settings/settingsAccess'
 
-type SettingsTab = 'roles' | 'users' | 'config' | 'audit'
+type SettingsTab = SettingsTabKey
 
 const TAB_ACTIVE = 'settings-tab is-active inline-flex items-center gap-2 rounded-md bg-accent/10 px-3 py-2 text-sm font-medium text-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
 const TAB_IDLE = 'settings-tab inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-ink-secondary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2'
@@ -63,10 +64,11 @@ function SettingsTabs({ active, onChange, canViewRoles, canManageUsers, canManag
 export default function Settings() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
-  const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
-  const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
-  const canViewAudit = hasPermission(['AUDIT:READ'])
-  const canViewRoles = hasPermission(['ROLES:VIEW']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['ROLES:DELETE'])
+  // One authority model shared with the /settings route and nav item.
+  const canViewRoles = canAccessSettingsTab('roles', hasPermission)
+  const canManageUsers = canAccessSettingsTab('users', hasPermission)
+  const canManageConfig = canAccessSettingsTab('config', hasPermission)
+  const canViewAudit = canAccessSettingsTab('audit', hasPermission)
   // Re-derive the tab set on every render so a permission refresh can both
   // grant and revoke access. A selected tab that is no longer allowed falls
   // back to the first allowed one (audit-only principals land on audit).

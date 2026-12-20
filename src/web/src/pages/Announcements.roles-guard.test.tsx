@@ -2,7 +2,7 @@
 // authority GET /roles requires. A ROLES:READ-only principal must not fire a
 // request the backend rejects with 403.
 
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 const rolesView = vi.hoisted(() => ({ granted: false }))
 
@@ -43,12 +43,19 @@ vi.mock('../hooks/useMemberTier', () => ({
 vi.mock('../hooks/useTierSession', () => ({
   useTierSession: () => ({ state: null, refreshing: false, refresh: vi.fn() }),
 }))
+// Expose the roles the page hands to the dialogs: that is where the role
+// chips/options render.
+vi.mock('./AnnouncementsDialogsHost', () => ({
+  default: (props: { roles: string[] }) => <div data-testid="dialog-roles">{props.roles.join(',')}</div>,
+}))
 
 import Announcements from './Announcements'
 import { useRolesList } from '../hooks/useRoles'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  rolesView.granted = false
+  vi.mocked(useRolesList).mockReturnValue({ data: [] } as any)
 })
 
 describe('Announcements roles lookup guard', () => {
@@ -62,5 +69,22 @@ describe('Announcements roles lookup guard', () => {
     rolesView.granted = false
     render(<Announcements />)
     expect(useRolesList).toHaveBeenCalledWith({ enabled: false })
+  })
+
+  it('does not render cached role chips after ROLES:VIEW is revoked', () => {
+    // A cached QueryObserver still answers with data even though the query is
+    // disabled: the page must gate consumption on the authority, not the fetch.
+    vi.mocked(useRolesList).mockReturnValue({ data: [{ id: 1, name: 'ADMIN' }] } as any)
+    rolesView.granted = false
+    render(<Announcements />)
+    expect(useRolesList).toHaveBeenCalledWith({ enabled: false })
+    expect(screen.getByTestId('dialog-roles').textContent).toBe('')
+  })
+
+  it('renders role chips with ROLES:VIEW (positive control)', () => {
+    vi.mocked(useRolesList).mockReturnValue({ data: [{ id: 1, name: 'ADMIN' }] } as any)
+    rolesView.granted = true
+    render(<Announcements />)
+    expect(screen.getByTestId('dialog-roles').textContent).toBe('ADMIN')
   })
 })

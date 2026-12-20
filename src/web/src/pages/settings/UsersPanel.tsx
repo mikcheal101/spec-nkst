@@ -19,7 +19,9 @@ export default function UsersPanel() {
   // GET /roles is authorized by can_view_roles (ROLES:VIEW); skip it otherwise.
   const canViewRoles = hasPermission('ROLES:VIEW')
   const { data: rawRoles = [] } = useRolesList({ enabled: canViewRoles })
-  const roles = useMemo(() => rawRoles.map(normalizeRole), [rawRoles])
+  // A cached QueryObserver still returns data after the authority is revoked:
+  // never consume the role list without ROLES:VIEW, even when it is cached.
+  const roles = useMemo(() => (canViewRoles ? rawRoles.map(normalizeRole) : []), [rawRoles, canViewRoles])
   const userRows = useMemo(() => users.map(normalizeUserRow), [users])
   const admin = useUserAdminActions()
 
@@ -42,6 +44,7 @@ export default function UsersPanel() {
         roles={roles}
         canManageUsers={admin.canManageUsers}
         canAssignRoles={admin.canAssignRoles}
+        canListRoles={canViewRoles}
         canManageUserAccounts={admin.canManageUserAccounts}
         assignPending={admin.assignPending}
         resetPending={admin.resetPending}
@@ -53,7 +56,7 @@ export default function UsersPanel() {
 
       {admin.showAdd && (
         <AddUserDialog
-          canAssignRoles={admin.canAssignRoles}
+          canAssignRoles={admin.canAssignRoles && canViewRoles}
           roles={roles}
           registerPending={admin.registerPending}
           newUsername={admin.newUsername}

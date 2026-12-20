@@ -41,7 +41,9 @@ export default function Announcements() {
   const deleteAnnMut = useDeleteAnnouncement()
 
   const announcements = Array.isArray(announcementsData) ? announcementsData as unknown as Announcement[] : []
-  const roles = Array.isArray(rolesData) ? (rolesData as { name: string }[]).map((r) => r.name) : []
+  // A cached QueryObserver still returns data after revocation: never consume
+  // the role list without ROLES:VIEW, even when it is cached.
+  const roles = canViewRoles && Array.isArray(rolesData) ? (rolesData as { name: string }[]).map((r) => r.name) : []
   const loading = aLoading
   const tier = useMemberTier()
   const tierKnown = tier.effectiveTier !== null

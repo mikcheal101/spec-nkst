@@ -9,7 +9,7 @@ const { mockLogout, mockChangeLanguage, mockAuthData } = vi.hoisted(() => {
   const authData = {
     user: {
       username: 'admin',
-      permissions: ['can_read_church', 'can_read_members', 'can_read_contribution', 'can_read_announcements'] as string[],
+      permissions: ['can_read_church', 'can_view_members', 'can_read_contribution', 'can_read_announcements'] as string[],
       churchId: '1',
       roles: ['ADMIN'],
     },
@@ -66,7 +66,7 @@ describe('Layout', () => {
 
   it('matches permissions case-insensitively', () => {
     const saved = { ...mockAuthData.user }
-    mockAuthData.user = { ...saved, permissions: ['CAN_READ_ANNOUNCEMENTS', 'CAN_READ_MEMBERS', 'CAN_READ_CHURCH'] }
+    mockAuthData.user = { ...saved, permissions: ['CAN_READ_ANNOUNCEMENTS', 'CAN_VIEW_MEMBERS', 'CAN_READ_CHURCH'] }
     renderLayout()
     expect(screen.getAllByText('nav.announcements').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('nav.members').length).toBeGreaterThanOrEqual(1)
@@ -84,6 +84,14 @@ describe('Layout', () => {
   it('shows settings nav to an audit-only principal, matching the route', () => {
     const saved = { ...mockAuthData.user }
     mockAuthData.user = { ...saved, permissions: ['AUDIT:READ'] }
+    renderLayout()
+    expect(screen.getAllByText('nav.settings').length).toBeGreaterThanOrEqual(1)
+    mockAuthData.user = saved
+  })
+
+  it('shows settings nav to a roles-view principal, matching the route and tab', () => {
+    const saved = { ...mockAuthData.user }
+    mockAuthData.user = { ...saved, permissions: ['ROLES:VIEW'] }
     renderLayout()
     expect(screen.getAllByText('nav.settings').length).toBeGreaterThanOrEqual(1)
     mockAuthData.user = saved

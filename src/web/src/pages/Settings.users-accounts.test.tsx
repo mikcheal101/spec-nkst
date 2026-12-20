@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { showSuccessToast, showErrorToast } from '../shared/utils/swal'
 import userEvent from '@testing-library/user-event'
 
@@ -243,6 +243,44 @@ describe('Settings.users-accounts 5', () => {
     const form = document.querySelector('.dialog-form') as HTMLFormElement
     fireEvent.submit(form)
     expect(mockMutateAsync).not.toHaveBeenCalled()
+  })
+})
+
+describe('Settings.users-accounts roles authority', () => {
+  it('disables the assign select for ROLES:UPDATE without ROLES:VIEW (GET /roles needs VIEW)', async () => {
+    mockAuthUser.permissions = ['USERS:READ', 'ROLES:UPDATE']
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    const select = screen.getByLabelText('Assign role to admin')
+    expect(select).toBeDisabled()
+    expect(within(select).queryAllByRole('option')).toHaveLength(1)
+    // Revocation needs no role list, so the per-role revoke control stays usable.
+    expect(screen.getByLabelText('Revoke ADMIN')).toBeEnabled()
+  })
+
+  it('enables the assign select with options for ROLES:VIEW + ROLES:UPDATE', async () => {
+    mockAuthUser.permissions = ['USERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
+    const user = userEvent.setup()
+    render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    const select = screen.getByLabelText('Assign role to admin')
+    expect(select).toBeEnabled()
+    expect(within(select).getByRole('option', { name: 'ADMIN' })).toBeInTheDocument()
+  })
+
+  it('drops cached role options once ROLES:VIEW is revoked', async () => {
+    mockAuthUser.permissions = ['USERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
+    const user = userEvent.setup()
+    const { rerender } = render(<Settings />)
+    await user.click(screen.getByText('settings.manageUsers'))
+    expect(within(screen.getByLabelText('Assign role to admin')).getByRole('option', { name: 'ADMIN' })).toBeInTheDocument()
+    // The roles query observer keeps its cached data; only the authority is gone.
+    mockAuthUser.permissions = ['USERS:READ', 'ROLES:UPDATE']
+    rerender(<Settings />)
+    const select = screen.getByLabelText('Assign role to admin')
+    expect(select).toBeDisabled()
+    expect(within(select).queryByRole('option', { name: 'ADMIN' })).toBeNull()
   })
 })
 

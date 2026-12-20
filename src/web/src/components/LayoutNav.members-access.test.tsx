@@ -1,6 +1,7 @@
 // Proves the /members nav item admits exactly the authority set the /members
-// route admits (App.tsx), in both directions: every route authority shows the
-// nav item, and a principal with no members authority sees neither.
+// list route admits (App.tsx), in both directions: every list authority shows
+// the nav item, and a principal without it sees no nav item. MEMBERS:READ is a
+// detail authority only (GET /members/{id}); the list endpoint requires VIEW.
 
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -27,11 +28,19 @@ function renderWithPermissions(permissions: string[]) {
 }
 
 describe('/members nav matches the route authority set', () => {
-  it.each(['MEMBERS:VIEW', 'can_view_members', 'MEMBERS:READ', 'can_read_members'])(
-    'shows the members nav for %s',
+  it.each(['MEMBERS:VIEW', 'can_view_members'])(
+    'shows the members nav for the list authority %s',
     (permission) => {
       renderWithPermissions([permission])
       expect(screen.getAllByText('nav.members').length).toBeGreaterThanOrEqual(1)
+    },
+  )
+
+  it.each(['MEMBERS:READ', 'can_read_members'])(
+    'hides the members nav for the detail-only authority %s',
+    (permission) => {
+      renderWithPermissions([permission])
+      expect(screen.queryByText('nav.members')).not.toBeInTheDocument()
     },
   )
 

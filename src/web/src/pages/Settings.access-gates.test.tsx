@@ -216,14 +216,14 @@ describe('Settings.access-gates 3', () => {
 })
 
 describe('Settings.access-gates 4', () => {
-  it('assign handler invoked with gate false never calls the mutation', async () => {
+  it('assign select is disabled without assign authority, so no mutation can fire', async () => {
     mockAuthUser.permissions = ['CAN_UPDATE_USERS']
     const assignMutate = vi.fn().mockResolvedValue(undefined)
     vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
     await openUsersPanel()
     const select = screen.getByLabelText(/assign role to admin/i) as HTMLSelectElement
+    expect(select).toBeDisabled()
     fireEvent.change(select, { target: { value: 'PASTOR' } })
-    await waitFor(() => expect(showErrorToast).toHaveBeenCalledWith('Not authorized'))
     expect(assignMutate).not.toHaveBeenCalled()
   })
 

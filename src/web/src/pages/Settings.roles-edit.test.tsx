@@ -238,10 +238,16 @@ describe('Settings.roles-edit 5', () => {
     expect(screen.getByText('EMPTY')).toBeInTheDocument()
   })
 
-  it('save button disabled when user lacks update permission', () => {
+  it('save button disabled when update permission is revoked while editing', () => {
+    mockAuthUser.permissions = ['can_read_roles', 'can_view_roles', 'can_update_roles']
+    const { rerender } = render(<Settings />)
+    fireEvent.click(document.querySelector('[title="Edit"]') as HTMLElement)
+    const save = screen.getByRole('button', { name: 'Save Changes' }) as HTMLButtonElement
+    // Positive control: the save button is enabled with the update authority.
+    expect(save.disabled).toBe(false)
     mockAuthUser.permissions = ['can_read_roles', 'can_view_roles']
-    render(<Settings />)
-    expect(screen.getByText('ADMIN')).toBeInTheDocument()
+    rerender(<Settings />)
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
   })
 
   it('does not show edit button when no update permission', () => {

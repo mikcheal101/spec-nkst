@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { SETTINGS_ROUTE_PERMISSIONS } from '../pages/settings/settingsAccess'
 import {
   DashboardIcon,
   ChurchIcon,
@@ -66,14 +67,14 @@ export const navItems: NavItem[] = [
   { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
   { to: '/churches', icon: 'church', labelKey: 'nav.churches', permission: 'can_read_church' },
   ...leadershipNavItems,
-  // Matches the /members route (App.tsx) anyPermission set.
-  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: ['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ'] },
+  // Matches the /members list route (App.tsx): GET /members is MEMBERS:VIEW.
+  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: ['can_view_members', 'MEMBERS:VIEW'] },
   { to: '/projects', icon: 'clipboard', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: 'megaphone', labelKey: 'nav.announcements', permission: 'can_read_announcements' },
   { to: '/notifications', icon: 'bell', labelKey: 'nav.notifications', permission: 'can_read_notification' },
-  // Matches the /settings route (App.tsx): audit-only principals can open it.
-  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: ['can_read_settings', 'AUDIT:READ'] },
+  // Matches the /settings route (App.tsx) and its tab authority model.
+  { to: '/settings', icon: 'settings', labelKey: 'nav.settings', permission: SETTINGS_ROUTE_PERMISSIONS },
 ]
 // Phone bottom bar shows this many primary destinations.
 export const BOTTOM_BAR_PRIMARY_COUNT = 4

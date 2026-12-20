@@ -8,6 +8,8 @@ interface UsersTableProps {
   roles: RoleLike[]
   canManageUsers: boolean
   canAssignRoles: boolean
+  /** GET /roles authority (ROLES:VIEW). Without it the assign select has no options. */
+  canListRoles: boolean
   canManageUserAccounts: boolean
   assignPending: boolean
   resetPending: boolean
@@ -17,7 +19,7 @@ interface UsersTableProps {
   onResetCredential: (user: any) => void
 }
 
-export default function UsersTable({ users, roles, canManageUsers, canAssignRoles, canManageUserAccounts, assignPending, resetPending, onAssign, onRevoke, onStatus, onResetCredential }: UsersTableProps) {
+export default function UsersTable({ users, roles, canManageUsers, canAssignRoles, canListRoles, canManageUserAccounts, assignPending, resetPending, onAssign, onRevoke, onStatus, onResetCredential }: UsersTableProps) {
   const { t } = useTranslation()
   return (
     <div className="min-w-0 max-w-full overflow-x-auto settings-table-wrap">
@@ -60,7 +62,7 @@ export default function UsersTable({ users, roles, canManageUsers, canAssignRole
                 <td><span className={`settings-status inline-flex items-center rounded-pill px-2 py-0.5 text-xs font-semibold ${u.isActive ? 'is-active bg-success-surface text-success' : 'is-inactive bg-surface-muted text-ink-muted'}`}>{u.status}</span></td>
                 <td className="text-right settings-td-actions">
                   <div className="flex min-w-0 max-w-full flex-wrap gap-2">
-                    <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ onAssign(u,v); e.currentTarget.value=''} }} disabled={!canAssignRoles || isRoot || assignPending}>
+                    <select className="min-w-0 max-w-full rounded-md border border-line-strong bg-surface px-2 py-1.5 text-xs text-ink focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25" aria-label={`Assign role to ${u.username}`} defaultValue="" onChange={(e) => { const v=e.target.value; if(v){ onAssign(u,v); e.currentTarget.value=''} }} disabled={!canAssignRoles || !canListRoles || isRoot || assignPending} title={!canListRoles ? 'Role list requires ROLES:VIEW' : undefined}>
                       <option value="">Assign role…</option>
                       {roles.map(r => <option key={String(r.id ?? r.name)} value={r.name}>{r.displayName || r.name}</option>)}
                     </select>

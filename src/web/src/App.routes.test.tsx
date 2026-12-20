@@ -77,10 +77,13 @@ describe('013 route guards (/members)', () => {
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
-  it('reaches /members with only MEMBERS:READ and does not regress management users', () => {
+  it('denies /members for a MEMBERS:READ-only principal: the list endpoint needs VIEW', () => {
+    // MemberController GET /members is @perm.has(..., 'MEMBERS', 'VIEW'); READ alone
+    // gets a 403 and would land on an empty directory.
     mockUser = { username: 'manager', permissions: ['MEMBERS:READ'], roles: ['ADMIN'] }
     renderAt('/members')
-    expect(screen.getByTestId('members')).toBeInTheDocument()
+    expect(screen.queryByTestId('members')).not.toBeInTheDocument()
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
   })
 
   it('reaches /members with the legacy can_view_members alias alone', () => {
@@ -89,11 +92,10 @@ describe('013 route guards (/members)', () => {
     expect(screen.getByTestId('members')).toBeInTheDocument()
   })
 
-  it('keeps /members/:id on MEMBERS:VIEW and denies a READ-only user', () => {
+  it('admits /members/:id for a MEMBERS:READ-only user: GET /members/{id} needs READ', () => {
     mockUser = { username: 'manager', permissions: ['MEMBERS:READ'], roles: ['ADMIN'] }
     renderAt('/members/1')
-    expect(screen.queryByTestId('person-detail')).not.toBeInTheDocument()
-    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+    expect(screen.getByTestId('person-detail')).toBeInTheDocument()
   })
 
   it('allows /members/:id for a MEMBERS:VIEW viewer', () => {

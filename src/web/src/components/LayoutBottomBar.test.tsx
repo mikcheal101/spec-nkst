@@ -6,7 +6,7 @@ const { mockChangeLanguage, mockAuthData } = vi.hoisted(() => {
   const authData = {
     user: {
       username: 'admin',
-      permissions: ['can_read_church', 'can_read_members', 'can_read_contribution', 'can_read_announcements'] as string[],
+      permissions: ['can_read_church', 'can_view_members', 'can_read_contribution', 'can_read_announcements'] as string[],
       churchId: '1',
       roles: ['ADMIN'],
     },

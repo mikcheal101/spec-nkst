@@ -22,6 +22,7 @@ import Churches from './pages/Churches'
 import ChurchDetail from './pages/ChurchDetail'
 import Notifications from './pages/Notifications'
 import Settings from './pages/Settings'
+import { SETTINGS_ROUTE_PERMISSIONS } from './pages/settings/settingsAccess'
 import Profile from './pages/Profile'
 import FirstLogin, { FirstLoginRoute } from './pages/FirstLogin'
 import Onboarding, { OnboardingRoute } from './pages/Onboarding'
@@ -136,7 +137,7 @@ function PortalRoutes() {
       <Route path="/onboarding" element={<OnboardingRoute><Onboarding /></OnboardingRoute>} />
       <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
       <Route path="/search" element={<Protected><SearchResults /></Protected>} />
-      <Route path="/members" element={<Protected anyPermission={['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ']}><Members /></Protected>} />
+      <Route path="/members" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><Members /></Protected>} />
       <Route path="/announcements" element={<Protected permission="can_read_announcements"><Announcements /></Protected>} />
       <Route path="/contributions" element={<Protected permission="can_read_contribution"><TierGate blockedTiers={['GUEST', 'NONE']}><Contributions /></TierGate></Protected>} />
       <Route path="/communicant-approvals" element={<Protected anyPermission={['can_update_members', 'MEMBERS:UPDATE', 'MEMBERS:VIEW']}><CommunicantApprovalPage /></Protected>} />
@@ -149,11 +150,11 @@ function PortalRoutes() {
       <Route path="/elders/:id" element={<Protected permission="can_view_elders"><PersonDetail /></Protected>} />
       <Route path="/deacons" element={<Protected permission="can_read_deacons"><Deacons /></Protected>} />
       <Route path="/deacons/:id" element={<Protected permission="can_view_deacons"><PersonDetail /></Protected>} />
-      <Route path="/members/by-user/:userId" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
-      <Route path="/members/:id" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
+      <Route path="/members/by-user/:userId" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW', 'can_read_members', 'MEMBERS:READ']}><PersonDetail /></Protected>} />
+      <Route path="/members/:id" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW', 'can_read_members', 'MEMBERS:READ']}><PersonDetail /></Protected>} />
       <Route path="/projects" element={<Protected permission="can_read_projects"><Projects /></Protected>} />
       <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />
-      <Route path="/settings" element={<Protected anyPermission={['can_read_settings', 'AUDIT:READ']}><Settings /></Protected>} />
+      <Route path="/settings" element={<Protected anyPermission={SETTINGS_ROUTE_PERMISSIONS}><Settings /></Protected>} />
       <Route path="/profile" element={<Protected><Profile /></Protected>} />
       <Route path="/admins" element={<Navigate to="/dashboard" replace />} /><Route path="/invite-admin" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />

@@ -35,6 +35,7 @@ vi.mock('./components/TierSessionBootstrapper', () => ({ default: () => null }))
 vi.mock('./shared/components/LanguageSwitcher', () => ({ default: () => null }))
 
 import App from './App'
+import { SETTINGS_TAB_PERMISSIONS } from './pages/settings/settingsAccess'
 
 function renderAt(path: string) {
   return render(
@@ -68,10 +69,20 @@ describe('App /settings route guard', () => {
     expect(screen.getByTestId('settings-page')).toBeInTheDocument()
   })
 
-  it('still redirects a principal with neither permission', () => {
+  it('still redirects a principal with no settings authority', () => {
     mockUser = { username: 'member', permissions: ['MEMBERS:READ'], roles: ['ADMIN'], churchId: '1' }
     renderAt('/settings')
     expect(screen.queryByTestId('settings-page')).not.toBeInTheDocument()
     expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+  })
+
+  // One authority model: every authority that can mount a tab must also pass
+  // the route gate, otherwise the tab is unreachable for its own principal.
+  const TAB_AUTHORITIES = [...new Set(Object.values(SETTINGS_TAB_PERMISSIONS).flat())]
+  it.each(TAB_AUTHORITIES)('admits the tab authority %s', (permission) => {
+    mockUser = { username: 'authority', permissions: [permission], roles: ['ADMIN'], churchId: '1' }
+    renderAt('/settings')
+    expect(screen.getByTestId('settings-page')).toBeInTheDocument()
+    expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument()
   })
 })

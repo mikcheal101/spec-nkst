@@ -104,6 +104,18 @@ async function selectChurch(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Members directory list and empty states', () => {
+  it('renders the directory for a MEMBERS:VIEW-only principal (GET /members needs VIEW)', async () => {
+    mockAuthUser.mockReturnValue({
+      user: { username: 'viewer', permissions: ['MEMBERS:VIEW'], churchId: '1', roles: ['ELDER'] },
+      login: vi.fn(), logout: vi.fn(), loading: false, refreshPermissions: vi.fn(),
+      hasPermission: (req: any) => { const reqs = Array.isArray(req) ? req : [req]; return reqs.every((r: string) => String(r).toUpperCase() === 'MEMBERS:VIEW') },
+    })
+    render(<Members />)
+    await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })
+    expect(screen.queryByText('scoping.noAccessEmptyState')).not.toBeInTheDocument()
+    expect(document.querySelector('[data-tooltip="Edit"]')).not.toBeInTheDocument()
+  })
+
   it('renders members table with data', async () => {
     render(<Members />)
     await waitFor(() => { expect(screen.getByText(/John/)).toBeInTheDocument() })

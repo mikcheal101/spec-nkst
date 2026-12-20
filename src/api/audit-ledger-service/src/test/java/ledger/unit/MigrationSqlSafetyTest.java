@@ -135,13 +135,43 @@ class MigrationSqlSafetyTest {
   }
 
   @Test
-  void dbmsPreconditionRejectsMariaDbWithoutAContainer() {
+  void dbmsPreconditionRejectsMariaDbWithoutAContainer() throws Exception {
     DBMSPrecondition mysqlOnly = new DBMSPrecondition();
     mysqlOnly.setType("mysql");
 
     assertDoesNotThrow(() -> mysqlOnly.check(new MySQLDatabase(), null, null, null));
     assertThrows(PreconditionFailedException.class,
         () -> mysqlOnly.check(new MariaDBDatabase(), null, null, null));
+    // The class check above only proves what a "mysql" precondition does; the
+    // V7 changeset must actually declare that DBMS gate in the changelog.
+    String block = changeset(resource(CHANGELOG), "007-runtime-least-privilege");
+    assertTrue(block.contains("dbms:") && block.contains("type: mysql"),
+        "the V7 changeset must declare the MySQL DBMS, not just rely on the class");
+  }
+
+  @Test
+  void proxyTargetIsSizedForTheWorstCaseQuotedAccount() throws Exception {
+    String code = resource(V7_PROCEDURE).replaceAll("(?m)^\\s*--.*$", "");
+    // QUOTE() doubles every escape-worthy char and adds two quotes:
+    // host char(255) -> 512, user char(32) -> 66, plus '@' -> 579.
+    int worstCase = 2 + 2 * 255 + 1 + 2 + 2 * 32;
+    Matcher declared = Pattern.compile("v_proxied VARCHAR\\((\\d+)\\)").matcher(code);
+    assertTrue(declared.find(), "v_proxied declaration is missing");
+    assertTrue(Integer.parseInt(declared.group(1)) >= worstCase,
+        "v_proxied must hold the worst-case quoted target (" + worstCase + ")");
+  }
+
+  @Test
+  void schemaScopedSkipIsDocumentedAsAResidual() throws Exception {
+    String sql = resource(V7_PROCEDURE);
+    assertTrue(sql.contains("RESIDUAL"),
+        "the unreadable proxy/routine stores must be recorded as a residual");
+    assertTrue(sql.contains("StartupGrantGuard"),
+        "the runtime compensating control must be named");
+    assertTrue(sql.contains("v_pskip = 1") && sql.contains("v_rskip = 1"),
+        "the skip branches must be documented where they happen");
+    assertTrue(!sql.contains("deployment identity check owns that visibility"),
+        "no comment may claim a runtime-grant check that does not exist");
   }
 
   static void assertGrantOptionPostCheck(String code, String view) {

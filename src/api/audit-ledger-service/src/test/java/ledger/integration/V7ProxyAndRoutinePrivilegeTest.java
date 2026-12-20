@@ -1,7 +1,10 @@
 package ledger.integration;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -9,8 +12,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
+import ledger.security.RuntimeGrantGuard;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -50,17 +56,55 @@ class V7ProxyAndRoutinePrivilegeTest {
   }
 
   @Test
-  void proxyGrantIsRevokedAndTheSecondRunStaysClean() throws Exception {
-    execute("GRANT PROXY ON 'root'@'localhost' TO '" + RUNTIME + "'@'%'");
+  void proxyGrantWithGrantOptionIsRevokedAndTheSecondRunStaysClean() throws Exception {
+    execute("GRANT PROXY ON 'root'@'localhost' TO '" + RUNTIME
+        + "'@'%' WITH GRANT OPTION");
+    assertEquals(1, count("SELECT COUNT(*) FROM mysql.proxies_priv"
+        + " WHERE User = '" + RUNTIME + "' AND With_grant = 1"),
+        "precondition: the planted proxy grant carries GRANT OPTION");
 
     migrate();
 
     assertEquals(0, count("SELECT COUNT(*) FROM mysql.proxies_priv"
-        + " WHERE User = '" + RUNTIME + "'"), "the proxy grant must not survive V7");
+        + " WHERE User = '" + RUNTIME + "'"),
+        "the proxy grant and its grant option must not survive V7");
     assertFalse(grants().contains("PROXY"), "SHOW GRANTS still lists the proxy");
     migrate();
     assertEquals(0, count("SELECT COUNT(*) FROM mysql.proxies_priv"
         + " WHERE User = '" + RUNTIME + "'"), "a second V7 run must stay clean");
+  }
+
+  @Test
+  void longProxiedHostIsRevoked() throws Exception {
+    // QUOTE(host) can exceed the old VARCHAR(255) cursor variable, which
+    // truncated the target and made the REVOKE miss the real grant.
+    String longHost = "c".repeat(240) + ".example.com";
+    execute("CREATE USER IF NOT EXISTS 'proxied_long'@'" + longHost
+        + "' IDENTIFIED BY 'x'");
+    execute("GRANT PROXY ON 'proxied_long'@'" + longHost + "' TO '" + RUNTIME + "'@'%'");
+    assertTrue(count("SELECT COUNT(*) FROM mysql.proxies_priv WHERE User = '"
+        + RUNTIME + "' AND Proxied_user = 'proxied_long'") == 1,
+        "precondition: the long proxy target is planted");
+
+    migrate();
+
+    assertEquals(0, count("SELECT COUNT(*) FROM mysql.proxies_priv WHERE User = '"
+        + RUNTIME + "' AND Proxied_user = 'proxied_long'"),
+        "a quoted target longer than 255 chars must still be revoked");
+    migrate();
+  }
+
+  @Test
+  void startupGuardSeesTheProxyGrantTheMigratorCannot() throws Exception {
+    // The schema-scoped migrator cannot read mysql.proxies_priv, so V7 skips
+    // that block. The runtime's own SHOW GRANTS is the compensating control.
+    execute("GRANT PROXY ON 'root'@'localhost' TO '" + RUNTIME
+        + "'@'%' WITH GRANT OPTION");
+    RuntimeGrantGuard guard = new RuntimeGrantGuard(runtimeJdbc());
+    assertThrows(IllegalStateException.class, () -> guard.afterSingletonsInstantiated());
+
+    execute("REVOKE PROXY ON 'root'@'localhost' FROM '" + RUNTIME + "'@'%'");
+    assertDoesNotThrow(() -> guard.afterSingletonsInstantiated());
   }
 
   @Test
@@ -111,5 +155,10 @@ class V7ProxyAndRoutinePrivilegeTest {
   static Connection open() throws SQLException {
     return DriverManager.getConnection(
         MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+  }
+
+  static JdbcTemplate runtimeJdbc() {
+    return new JdbcTemplate(new DriverManagerDataSource(
+        MYSQL.getJdbcUrl(), RUNTIME, RUNTIME_PASSWORD));
   }
 }

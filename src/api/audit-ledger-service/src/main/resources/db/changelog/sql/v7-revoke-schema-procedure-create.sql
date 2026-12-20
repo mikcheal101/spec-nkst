@@ -45,8 +45,13 @@
 -- root), and EXECUTE on a single DEFINER routine can read mysql.user even
 -- after schema-level EXECUTE is revoked. Both stores are revoked per row for
 -- the reachable grantees and post-checked when that metadata is readable.
--- A schema-scoped migration identity cannot read them, exactly like
--- role_edges, so the deployment identity check owns that visibility.
+-- Under the production migration identity (schema-scoped) both blocks SKIP,
+-- exactly like role_edges: V7 does not certify these two stores there. That
+-- is a recorded RESIDUAL, not covered by a runtime-grant check inside the
+-- migration. Compensating controls: StartupGrantGuard fails runtime startup
+-- when the connected identity holds a PROXY or routine-level grant, and a
+-- DBA with global metadata access reviews role-held grants. A globally
+-- privileged migration identity certifies the stores here.
 --
 -- SQL SECURITY INVOKER keeps the procedure at the caller's privilege, so it
 -- can never be used as a definer-privilege gadget.
@@ -107,7 +112,8 @@ main: BEGIN
     -- Expand roles granted to the fixed grantees. mysql.role_edges is only
     -- readable with global metadata access; a schema-scoped migration
     -- identity skips this block, so role-held grants stay outside what it can
-    -- certify (the deployment identity check owns that visibility).
+    -- certify. RESIDUAL: StartupGrantGuard covers the runtime's direct grants
+    -- only; role-held grants need a DBA review with global metadata access.
     BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_added = 0;
         DROP TEMPORARY TABLE IF EXISTS v7_new_grantees;
@@ -469,8 +475,10 @@ main: BEGIN
     -- Proxy grants live outside every privilege view: a GRANT PROXY ON
     -- 'root'@'localhost' TO the runtime is stored in mysql.proxies_priv and
     -- USER_PRIVILEGES never shows it. The table is only readable with global
-    -- metadata access; a schema-scoped migrator skips it (the deployment
-    -- identity check owns that visibility), like role_edges above.
+    -- metadata access; a schema-scoped migrator gets 1142 here and skips the
+    -- block (v_pskip = 1), like role_edges above. RESIDUAL: under the
+    -- production identity V7 cannot certify proxy grants; StartupGrantGuard
+    -- checks the runtime's own direct grants at startup instead.
     SET v_pskip = 0;
     BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_pskip = 1;
@@ -479,7 +487,10 @@ main: BEGIN
     IF v_pskip = 0 THEN
         BEGIN
             DECLARE v_pdone INT DEFAULT 0;
-            DECLARE v_proxied VARCHAR(255);
+            -- Worst case is 579 chars: QUOTE() of a 255-char host is 512,
+            -- QUOTE() of a 32-char user is 66, plus '@'. 255 would truncate
+            -- the target and the REVOKE would miss the real grant.
+            DECLARE v_proxied VARCHAR(1024);
             DECLARE v_proxy_grantee VARCHAR(144);
             DECLARE cur_proxies CURSOR FOR
                 SELECT CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)),
@@ -530,7 +541,10 @@ main: BEGIN
 
     -- Routine-level grants are the same blind spot: EXECUTE on a single
     -- DEFINER procedure is stored in mysql.procs_priv, so revoking
-    -- schema-level EXECUTE leaves it callable through its definer.
+    -- schema-level EXECUTE leaves it callable through its definer. A
+    -- schema-scoped migrator gets 1142 here too and skips the block
+    -- (v_rskip = 1). RESIDUAL: V7 cannot certify routine grants under the
+    -- production identity; StartupGrantGuard covers the runtime's own.
     SET v_rskip = 0;
     BEGIN
         DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_rskip = 1;

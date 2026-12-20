@@ -78,6 +78,43 @@ class V7MigrationIdentityTest {
     }
   }
 
+  @Test
+  void schemaScopedMigratorSkipsProxyAndRoutineStoresCleanly() throws Exception {
+    // mysql.proxies_priv and mysql.procs_priv are unreadable to a schema-scoped
+    // migrator (1142), so the V7 blocks skip instead of failing. The skip is a
+    // documented residual: both grants survive a successful, repeatable run.
+    // The JDBC identity is root@'%', but the image entrypoint grants the PROXY
+    // grant option only to root@'localhost'; the ''@'' wildcard row is what
+    // authorizes granting proxy grants for other accounts.
+    MYSQL.execInContainer("mysql", "-uroot", "-ptest", "-e",
+        "GRANT PROXY ON ''@'' TO 'root'@'%' WITH GRANT OPTION");
+    try (Connection conn = root(); Statement stmt = conn.createStatement()) {
+      stmt.execute("CREATE PROCEDURE leak_credentials() SQL SECURITY DEFINER"
+          + " SELECT COUNT(*) FROM mysql.user");
+      stmt.execute("GRANT PROXY ON 'root'@'localhost' TO '" + RUNTIME + "'@'%'");
+      stmt.execute("GRANT EXECUTE ON PROCEDURE " + DATABASE
+          + ".leak_credentials TO '" + RUNTIME + "'@'%'");
+    }
+
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD);
+    LedgerSchema.migrate(MYSQL.getJdbcUrl(), MIGRATOR, MIGRATOR_PASSWORD);
+
+    assertEquals(1, rootCount("SELECT COUNT(*) FROM mysql.proxies_priv"
+        + " WHERE User = '" + RUNTIME + "' AND Proxied_user = 'root'"),
+        "documented residual: a schema-scoped migrator cannot revoke proxy grants");
+    assertEquals(1, rootCount("SELECT COUNT(*) FROM mysql.procs_priv"
+        + " WHERE User = '" + RUNTIME + "' AND Routine_name = 'leak_credentials'"),
+        "documented residual: a schema-scoped migrator cannot revoke routine grants");
+  }
+
+  static int rootCount(String sql) throws SQLException {
+    try (Connection conn = root(); Statement stmt = conn.createStatement();
+        ResultSet rows = stmt.executeQuery(sql)) {
+      rows.next();
+      return rows.getInt(1);
+    }
+  }
+
   static int deniedPrivileges(String grantee, String view) throws SQLException {
     try (Connection conn = root(); Statement stmt = conn.createStatement();
         ResultSet rows = stmt.executeQuery(

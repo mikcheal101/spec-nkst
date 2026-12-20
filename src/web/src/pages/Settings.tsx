@@ -66,7 +66,7 @@ export default function Settings() {
   const canManageUsers = hasPermission(['USERS:READ']) || hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
   const canManageConfig = hasPermission(['SETTINGS:READ']) || hasPermission(['SETTINGS:UPDATE']) || hasPermission(['CONFIG:READ']) || hasPermission(['CONFIG:UPDATE'])
   const canViewAudit = hasPermission(['AUDIT:READ'])
-  const canViewRoles = hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['ROLES:DELETE'])
+  const canViewRoles = hasPermission(['ROLES:VIEW']) || hasPermission(['ROLES:READ']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['ROLES:DELETE'])
   // Re-derive the tab set on every render so a permission refresh can both
   // grant and revoke access. A selected tab that is no longer allowed falls
   // back to the first allowed one (audit-only principals land on audit).

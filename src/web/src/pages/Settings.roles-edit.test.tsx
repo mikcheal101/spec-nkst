@@ -13,7 +13,7 @@ vi.mock('react-router-dom', async () => {
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 
 const { mockUserPerms, mockAuthUser } = vi.hoisted(() => ({
-  mockUserPerms: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config'],
+  mockUserPerms: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config'],
   mockAuthUser: { username: 'admin', permissions: [] as string[], churchId: '1', roles: ['ADMIN'] } as any,
 }))
 
@@ -92,7 +92,7 @@ beforeEach(() => {
   mockMutateAsync.mockReset().mockResolvedValue(undefined)
   mockMutate.mockReset().mockResolvedValue(undefined)
   mockUserPerms.length = 0
-  mockUserPerms.push('can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config')
+  mockUserPerms.push('can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config')
   mockAuthUser.username = 'admin'
   mockAuthUser.permissions = [...mockUserPerms]
   mockAuthUser.churchId = '1'
@@ -239,14 +239,14 @@ describe('Settings.roles-edit 5', () => {
   })
 
   it('save button disabled when user lacks update permission', () => {
-    mockAuthUser.permissions = ['can_read_roles']
+    mockAuthUser.permissions = ['can_read_roles', 'can_view_roles']
     render(<Settings />)
     expect(screen.getByText('ADMIN')).toBeInTheDocument()
   })
 
   it('does not show edit button when no update permission', () => {
     mockUserPerms.length = 0
-    mockUserPerms.push('can_read_members', 'can_read_settings', 'can_read_config', 'can_read_users', 'can_read_roles', 'can_delete_roles')
+    mockUserPerms.push('can_read_members', 'can_read_settings', 'can_read_config', 'can_read_users', 'can_read_roles', 'can_view_roles', 'can_delete_roles')
     mockAuthUser.permissions = [...mockUserPerms]
     vi.mocked(useRolesList).mockReturnValue({
       data: [{ id: 1, name: 'ADMIN', description: 'test', permissions: ['CAN_READ_MEMBERS'] }],

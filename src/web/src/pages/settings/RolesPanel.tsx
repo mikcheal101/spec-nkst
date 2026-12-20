@@ -11,9 +11,10 @@ import { normalizeRole, toPermNames, type RoleLike } from './permissionModel'
 export default function RolesPanel() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
-  const canReadRoles = hasPermission('ROLES:READ')
-  // Never issue GET /roles for a principal that cannot read roles.
-  const { data: rawRoles = [], isLoading, error: queryError } = useRolesList({ enabled: canReadRoles })
+  // GET /roles is authorized by can_view_roles (ROLES:VIEW). A READ-only
+  // principal would receive a 403, so never issue the request without VIEW.
+  const canViewRoles = hasPermission('ROLES:VIEW')
+  const { data: rawRoles = [], isLoading, error: queryError } = useRolesList({ enabled: canViewRoles })
   const updateMut = useUpdateRole()
   const deleteMut = useDeleteRole()
 
@@ -74,7 +75,7 @@ export default function RolesPanel() {
     }
   }
 
-  if (!canReadRoles) {
+  if (!canViewRoles) {
     return (
       <div className="rounded-card border border-line bg-surface shadow-card settings-panel">
         <div className="rounded-card border border-dashed border-line bg-surface p-10 text-center text-sm text-ink-muted px-0! py-12!" >

@@ -66,7 +66,8 @@ export const navItems: NavItem[] = [
   { to: '/dashboard', icon: 'dashboard', labelKey: 'nav.dashboard' },
   { to: '/churches', icon: 'church', labelKey: 'nav.churches', permission: 'can_read_church' },
   ...leadershipNavItems,
-  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: 'can_read_members' },
+  // Matches the /members route (App.tsx) anyPermission set.
+  { to: '/members', icon: 'users', labelKey: 'nav.members', permission: ['can_view_members', 'can_read_members', 'MEMBERS:VIEW', 'MEMBERS:READ'] },
   { to: '/projects', icon: 'clipboard', labelKey: 'nav.projects', permission: 'can_read_projects' },
   { to: '/contributions', icon: 'banknote', labelKey: 'nav.contributions', permission: 'can_read_contribution' },
   { to: '/announcements', icon: 'megaphone', labelKey: 'nav.announcements', permission: 'can_read_announcements' },

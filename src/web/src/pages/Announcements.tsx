@@ -31,9 +31,11 @@ export default function Announcements() {
   const canView = hasPermission(['ANNOUNCEMENTS:READ','ANNOUNCEMENTS:VIEW'])
   const canUpdate = hasPermission(['ANNOUNCEMENTS:UPDATE'])
   const canDelete = hasPermission(['ANNOUNCEMENTS:DELETE'])
+  // GET /roles is authorized by can_view_roles (ROLES:VIEW); skip it otherwise.
+  const canViewRoles = hasPermission('ROLES:VIEW')
 
   const { data: announcementsData, isLoading: aLoading } = useAnnouncementsList()
-  const { data: rolesData } = useRolesList()
+  const { data: rolesData } = useRolesList({ enabled: canViewRoles })
   const createAnnMut = useCreateAnnouncement()
   const updateAnnMut = useUpdateAnnouncement()
   const deleteAnnMut = useDeleteAnnouncement()

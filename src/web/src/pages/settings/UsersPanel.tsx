@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAuth } from '../../context/AuthContext'
 import CredentialReveal from '../../components/CredentialReveal'
 import { useUsers } from '../../hooks/useAuth'
 import { useRolesList } from '../../hooks/useRoles'
@@ -13,8 +14,11 @@ import { normalizeUserRow } from './userModel'
 
 export default function UsersPanel() {
   const { t } = useTranslation()
+  const { hasPermission } = useAuth()
   const { data: users = [], isLoading, error: queryError } = useUsers()
-  const { data: rawRoles = [] } = useRolesList()
+  // GET /roles is authorized by can_view_roles (ROLES:VIEW); skip it otherwise.
+  const canViewRoles = hasPermission('ROLES:VIEW')
+  const { data: rawRoles = [] } = useRolesList({ enabled: canViewRoles })
   const roles = useMemo(() => rawRoles.map(normalizeRole), [rawRoles])
   const userRows = useMemo(() => users.map(normalizeUserRow), [users])
   const admin = useUserAdminActions()

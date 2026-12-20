@@ -62,6 +62,14 @@ class TokenRevocationBranchCoverageGapTest {
     }
 
     @Test
+    void nullBlacklistLookupFailsClosed() {
+        TokenRevocationService service = serviceWith(redis);
+        when(redis.hasKey(anyString())).thenReturn(null);
+
+        assertThat(service.isBlacklisted("any")).isTrue();
+    }
+
+    @Test
     void blacklistLookupFailureFailsClosed() {
         TokenRevocationService service = serviceWith(redis);
         when(redis.hasKey(anyString())).thenThrow(new RuntimeException("redis down"));

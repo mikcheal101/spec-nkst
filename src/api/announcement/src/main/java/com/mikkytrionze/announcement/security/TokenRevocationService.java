@@ -11,11 +11,15 @@ import org.springframework.stereotype.Service;
  * <p>Both checks answer the "deny" question, so they fail closed: when the revocation
  * state cannot be determined (Redis absent, unreachable, or answering garbage; a token
  * with no {@code jti}; an epoch claim with no user to compare it against) they return
- * {@code true} and the caller denies the token. The one tolerated absence is a legacy
- * token with no {@code perm_epoch} claim at all: there is no epoch to compare, which is
- * a documented design decision in api-service's {@code AccessTokenGate}, not an
- * undeterminable state. This class mirrors api-service's service exactly so the two
- * edges cannot diverge.
+ * {@code true} and the caller denies the token. Two absences are tolerated by design,
+ * and neither is a freshness guarantee: a legacy token with no {@code perm_epoch} claim
+ * at all (nothing to compare, a documented decision in api-service's
+ * {@code AccessTokenGate}), and a present epoch claim whose per-user epoch key is
+ * missing from Redis. In the second case the stored epoch was never written, or a
+ * permission-epoch bump did not reach Redis (the auth-side write is best-effort), so an
+ * older token can stay accepted until the key is rewritten. Present-but-unusable
+ * claims are not tolerated here: the caller denies them before asking. This class
+ * mirrors api-service's service exactly so the two edges cannot diverge.
  */
 @Slf4j
 @Service

@@ -1,6 +1,8 @@
 package com.mikkytrionze.announcement.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,8 +23,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * Closes the {@link JwtAuthFilter} branches: token extraction variants, the
- * invalid/blacklisted/stale rejection bodies, and numeric versus non-numeric
- * {@code uid}/{@code perm_epoch} claims.
+ * invalid/blacklisted/stale rejection bodies, access-token type enforcement, and
+ * usable versus present-but-unusable {@code uid}/{@code perm_epoch} claims.
  */
 @ExtendWith(MockitoExtension.class)
 class JwtAuthFilterBranchCoverageTest {
@@ -116,7 +118,7 @@ class JwtAuthFilterBranchCoverageTest {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("uid", 5L, "perm_epoch", 3L));
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", 5L, "perm_epoch", 3L));
         when(revocationService.isEpochStale(5L, 3L)).thenReturn(true);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -132,7 +134,7 @@ class JwtAuthFilterBranchCoverageTest {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("uid", 5L, "perm_epoch", 9L));
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", 5L, "perm_epoch", 9L));
         when(revocationService.isEpochStale(5L, 9L)).thenReturn(false);
         when(jwtUtil.getSubject("tok")).thenReturn("alice");
         when(jwtUtil.getClaim("tok", "authorities", List.class)).thenReturn(List.of("ROLE_USER"));
@@ -146,20 +148,125 @@ class JwtAuthFilterBranchCoverageTest {
         assertThat(response.getHeader("X-Correlation-ID")).isEqualTo("cid-4");
     }
 
-    @Test
-    void nonNumericClaimsAreTreatedAsAbsent() throws Exception {
+    private void stubValidSignature(String jti) {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
-        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
-        when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("uid", "five", "perm_epoch", "nine"));
-        when(revocationService.isEpochStale(null, null)).thenReturn(false);
+        when(jwtUtil.getTokenIdFromToken("tok")).thenReturn(jti);
+        when(revocationService.isBlacklisted(jti)).thenReturn(false);
+    }
+
+    private void assertStaleDenial(MockHttpServletResponse response) throws Exception {
+        assertThat(chained).isFalse();
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("AUTH_TOKEN_STALE");
+    }
+
+    @Test
+    void missingTypeClaimIsDeniedLikeApiService() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("uid", 5L, "perm_epoch", 9L));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-5"), response, chain());
+
+        assertStaleDenial(response);
+        verify(revocationService, never()).isEpochStale(any(), any());
+    }
+
+    @Test
+    void refreshTokenTypeIsDenied() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "refresh", "uid", 5L));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-6"), response, chain());
+
+        assertStaleDenial(response);
+        verify(revocationService, never()).isEpochStale(any(), any());
+    }
+
+    @Test
+    void presentButUnusableUidIsDenied() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", "five"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-7"), response, chain());
+
+        assertStaleDenial(response);
+        verify(revocationService, never()).isEpochStale(any(), any());
+    }
+
+    @Test
+    void presentButUnusableEpochIsDenied() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", 5L, "perm_epoch", "nine"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-8"), response, chain());
+
+        assertStaleDenial(response);
+        verify(revocationService, never()).isEpochStale(any(), any());
+    }
+
+    @Test
+    void fractionalEpochIsDenied() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", 5L, "perm_epoch", 3.5d));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-9"), response, chain());
+
+        assertStaleDenial(response);
+    }
+
+    @Test
+    void nanEpochIsDenied() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", 5L, "perm_epoch", Double.NaN));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-10"), response, chain());
+
+        assertStaleDenial(response);
+    }
+
+    @Test
+    void malformedUidAndEpochAreDeniedIndependently() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", "five", "perm_epoch", "nine"));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(requestWithToken("tok", "cid-11"), response, chain());
+
+        assertStaleDenial(response);
+        verify(revocationService, never()).isEpochStale(any(), any());
+    }
+
+    @Test
+    void numericStringClaimsAreAccepted() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access", "uid", "5", "perm_epoch", "9"));
+        when(revocationService.isEpochStale(5L, 9L)).thenReturn(false);
         when(jwtUtil.getSubject("tok")).thenReturn("bob");
         when(jwtUtil.getClaim("tok", "authorities", List.class)).thenReturn(List.of("ROLE_USER"));
 
-        filter.doFilter(requestWithToken("tok", "cid-5"), new MockHttpServletResponse(), chain());
+        filter.doFilter(requestWithToken("tok", "cid-12"), new MockHttpServletResponse(), chain());
 
         assertThat(chained).isTrue();
-        verify(revocationService).isEpochStale(null, null);
+        verify(revocationService).isEpochStale(5L, 9L);
+    }
+
+    @Test
+    void legacyTokenWithoutEpochIsAdmitted() throws Exception {
+        stubValidSignature("jti-1");
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access"));
+        when(revocationService.isEpochStale(null, null)).thenReturn(false);
+        when(jwtUtil.getSubject("tok")).thenReturn("legacy");
+
+        filter.doFilter(requestWithToken("tok", "cid-13"), new MockHttpServletResponse(), chain());
+
+        assertThat(chained).isTrue();
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getName()).isEqualTo("legacy");
     }
 
     @Test
@@ -167,12 +274,12 @@ class JwtAuthFilterBranchCoverageTest {
         when(jwtUtil.validateJwt("tok")).thenReturn(true);
         when(jwtUtil.getTokenIdFromToken("tok")).thenReturn("jti-1");
         when(revocationService.isBlacklisted("jti-1")).thenReturn(false);
-        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of());
+        when(jwtUtil.getAllClaims("tok")).thenReturn(Map.of("type", "access"));
         when(revocationService.isEpochStale(null, null)).thenReturn(false);
         when(jwtUtil.getSubject("tok")).thenReturn("carol");
         when(jwtUtil.getClaim("tok", "authorities", List.class)).thenReturn(null);
 
-        filter.doFilter(requestWithToken("tok", "cid-6"), new MockHttpServletResponse(), chain());
+        filter.doFilter(requestWithToken("tok", "cid-14"), new MockHttpServletResponse(), chain());
 
         assertThat(chained).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities()).isEmpty();

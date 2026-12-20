@@ -3,12 +3,12 @@
 ## Purpose and Ownership
 - Purpose: Manage church-scoped announcements (create, update, soft-delete, list, read, count) for authenticated callers. (`src/api/announcement/src/main/java/com/mikkytrionze/announcement/api/AnnouncementController.java:31-85`, `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/service/AnnouncementServiceImpl.java:55-173`)
 - Ownership: Maven coordinates `com.mikkytrionze:announcement:0.0.1-SNAPSHOT`, Spring Boot `4.1.3`, Java `25`. (`src/api/announcement/pom.xml:5-30`)
-- Runtime role: HTTP REST service on port `83` with MySQL persistence, JWT auth, Redis-backed revocation/rate-limit checks, and outbound gRPC call to church-service for church identity resolution on create. (`src/api/announcement/src/main/resources/application.properties:1-33`, `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/GrpcConfig.java:12-33`, `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/SecurityConfig.java:21-43`)
+- Runtime role: HTTP REST service on port `83` with MySQL persistence, JWT auth, Redis-backed revocation/rate-limit checks, and outbound gRPC call to church-service for church identity resolution on create. (`src/api/announcement/src/main/resources/application.properties:1-40`, `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/GrpcConfig.java:12-33`, `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/SecurityConfig.java:21-43`)
 
 ## Directory Map
 - `src/api/announcement/pom.xml` — Maven build, dependencies, plugins (compiler/Lombok, Spring Boot, Checkstyle, JaCoCo, Surefire). (`pom.xml:31-281`)
 - `src/api/announcement/Dockerfile` — Multi-stage build/runtime image. (`Dockerfile:1-34`)
-- `src/api/announcement/src/main/resources/` — Runtime config (`application.properties`, `application.yml` CORS) and Liquibase changelogs. (`application.properties:1-49`, `application.yml:1-6`, `db/changelog/db.changelog-master.xml:1-15`)
+- `src/api/announcement/src/main/resources/` — Runtime config (`application.properties`, `application.yml` CORS) and Liquibase changelogs. (`application.properties:1-56`, `application.yml:1-6`, `db/changelog/db.changelog-master.xml:1-15`)
 - `src/api/announcement/src/main/java/.../api/` — REST controller, request/response DTOs, role validation annotation. (`api/AnnouncementController.java`)
 - `src/api/announcement/src/main/java/.../application/` — Service implementation, feed reader, idempotency guard, gRPC client adapter. (`application/service/AnnouncementServiceImpl.java`, `application/service/AnnouncementFeedReader.java`, `application/service/AnnouncementIdempotencyGuard.java`, `application/grpc/ChurchGrpcClientImpl.java`)
 - `src/api/announcement/src/main/java/.../domain/` — Model (`Announcement`, `Audience`, `Priority`), repository, service interface, validation, gRPC port. (`domain/model/Announcement.java`, `domain/repository/AnnouncementRepository.java`)
@@ -23,7 +23,7 @@
 ```mermaid
 flowchart LR
     Client[Client/Caller] -->|HTTP JSON + Bearer JWT| RL[RateLimitFilter]
-    RL -->|Redis INCR/EXPIRE or fail-open on Redis error [UNVERIFIED runtime behavior under outage]| JWT[JwtAuthFilter]
+    RL -->|Redis INCR/EXPIRE, fail-open on Redis error| JWT[JwtAuthFilter]
     JWT -->|validate/revocation/epoch checks| SEC[Spring Security @PreAuthorize @perm]
     SEC --> CTRL[AnnouncementController]
     CTRL --> SVC[AnnouncementServiceImpl]
@@ -37,7 +37,7 @@ flowchart LR
     SVC -->|create audit row + after-commit forward| AUD[AnnouncementAuditWriter]
     AUD --> DB
     AUD -->|optional post-commit forward; absent => outbox pending log| LEDGER[LedgerForwarder bean optional [UNVERIFIED implementation]]
-    JWT -.->|blacklist/perm epoch lookup| REDIS[(Redis)]
+    JWT -.->|blacklist/perm epoch lookup (fail closed)| REDIS[(Redis)]
     RL -.->|counter| REDIS
     GRPC -.->|unavailable/denied/invalid| ERR[GlobalExceptionHandler 4xx/5xx mapping]
     SVC -.->|scope denied/not found| ERR
@@ -111,9 +111,10 @@ sequenceDiagram
 - `server.port=83`, `spring.application.name=announcement`. (`application.properties:1-2`)
 - DB config: `spring.datasource.url` default `jdbc:mysql://localhost:3309/church_announcement_db?...`, username `sa`, password `${SPRING_DATASOURCE_PASSWORD}`; JPA `ddl-auto=none`, `show-sql=true`; Liquibase enabled `classpath:db/changelog/db.changelog-master.xml`. (`application.properties:4-17`)
 - JWT config: `jwt.secret=${JWT_SECRET}`, `jwt.expiration=3600000`, `jwt.refreshExpiration=86400000`. (`application.properties:19-22`)
-- gRPC config: `grpc.server.host/port=localhost:7075` and `grpc.church.server.host/port=localhost:7075`; code reads only `grpc.church.server.*` (`GrpcConfig`). (`application.properties:24-31`, `GrpcConfig.java:15-29`)
+- Redis config: `spring.data.redis.timeout=2000ms` bounds every Redis command; host/port come from the deployment environment (`SPRING_DATA_REDIS_HOST/PORT`, set to `redis:6379` by docker-compose). Redis is a mandatory auth dependency, not an optional cache: revocation/epoch checks fail closed, so a Redis outage 401s every bearer request (blast radius: all authenticated announcement traffic). (`application.properties:24-29`, `docker-compose.yaml:249-266`)
+- gRPC config: `grpc.server.host/port=localhost:7075` and `grpc.church.server.host/port=localhost:7075`; code reads only `grpc.church.server.*` (`GrpcConfig`). (`application.properties:31-38`, `GrpcConfig.java:15-29`)
 - CORS config: `cors.allowed-origins` from `application.yml` (localhost dev origins); `CorsConfig` sets `allowCredentials(false)`, methods `GET,POST,PUT,DELETE,OPTIONS`, headers `*`. (`application.yml:1-6`, `CorsConfig.java:26-45`)
-- Actuator exposure: `health,info,prometheus,metrics`; request latency histogram/percentiles enabled; SQL slow logging/metrics settings present. (`application.properties:39-49`)
+- Actuator exposure: `health,info,prometheus,metrics`; request latency histogram/percentiles enabled; SQL slow logging/metrics settings present. (`application.properties:46-56`)
 - Rate limit: `app.rate-limit.budget-per-minute` default `120`; Redis key `rl:ann:{remoteAddr}:{uri}`; retry `60s`. (`RateLimitFilter.java:21-59`)
 - Scope fallback URL: `api.service.url` default `http://localhost:82`; calls `/api/v1/internal/scopes` with forwarded bearer token. (`ScopeClient.java:25-49`)
 - Security behavior: stateless sessions, CSRF disabled, all requests authenticated at HTTP layer, JWT and rate-limit filters added before `UsernamePasswordAuthenticationFilter`. (`SecurityConfig.java:25-43`)
@@ -136,7 +137,7 @@ sequenceDiagram
 - Repository queries: active/visible/count queries filter by church ids and audience/tier flags; visible ordering `createdAt DESC, id DESC`. (`domain/repository/AnnouncementRepository.java:20-49`)
 - Runtime state:
   - MySQL is source of truth for announcements and audit rows.
-  - Redis used for rate-limit counters and token revocation/permission epoch checks when available; the revocation checks fail closed when Redis is absent or errors. (`RateLimitFilter.java:39-59`, `TokenRevocationService.java:31-52`)
+  - Redis is a mandatory auth dependency, not an optional cache: token revocation/permission-epoch checks fail closed when Redis is absent, unreachable, or answers garbage, so a Redis outage turns every bearer request into a 401. Rate-limit counters share the same Redis but fail open. (`TokenRevocationService.java:35-57`, `RateLimitFilter.java:43-61`)
   - In-memory idempotency cache: `ConcurrentHashMap` in `AnnouncementIdempotencyGuard` (process-local, non-persistent). (`AnnouncementIdempotencyGuard.java:31-56`)
 - Audit: create path writes `announcement_audit` row in transaction; forwards after commit via optional `LedgerForwarder` bean; no forwarder logs `ANNOUNCEMENT_AUDIT_OUTBOX_PENDING`. (`AnnouncementAuditWriter.java:125-190`)
 - `[TODO/GAP]` Migration `024` adds `idempotency_key` column but entity/repository/service do not read/write it; idempotency is memory-only.
@@ -154,11 +155,11 @@ sequenceDiagram
 - Expiry normalization: zoneless datetime treated as church operating zone (`Africa/Lagos` default); zoned/offset converted to zone wall time; unparsable fails with `IllegalArgumentException`. (`AnnouncementExpiryNormalizer.java:21-96`)
 - Date parsing: request deserializer accepts ISO local, offset datetime, `yyyy-MM-dd HH:mm:ss`, epoch seconds/millis (logs warn for lenient formats). (`CreateAnnouncementRequest.java:63-129`, `UpdateAnnouncementRequest.java:63-129`)
 - Error masking: not-found and access-denied both return `403 AUTHZ_FORBIDDEN` ("Access denied"). (`GlobalExceptionHandler.java:103-121`)
-- Rate-limit filter fails open on Redis errors (`catch Exception ignored`); token revocation fails closed (denies) when Redis is absent, errors, or returns an unparseable epoch, except a legacy token with no `perm_epoch` claim, which stays tolerated. (`RateLimitFilter.java:54-57`, `TokenRevocationService.java:31-52`)
+- Rate-limit filter fails open on Redis errors (`catch Exception ignored`); bearer admission fails closed. `JwtAuthFilter` denies with 401 a non-access `type`, a present-but-unusable `uid`/`perm_epoch`, a stale epoch, a blacklisted `jti`, or Redis being absent/erroring (`AUTH_TOKEN_STALE`/`AUTH_TOKEN_REVOKED`). Two epoch absences stay tolerated: a legacy token with no `perm_epoch` claim, and an epoch claim whose per-user key is missing from Redis - a permission-epoch bump that never reached Redis can therefore leave an older token accepted until natural expiry (see risk register). (`RateLimitFilter.java:54-57`, `JwtAuthFilter.java:56-81`, `TokenRevocationService.java:35-57`)
 - `[DEAD CODE]`/unused signal: `grpc.server.host/port` properties are not referenced by code. `[UNVERIFIED]` whether used by external tooling.
 
 ## Local Run, Build, and Test
-- Local prerequisites (from config): MySQL reachable at configured DSN, Redis optional but used for revocation/rate-limit when present, JWT secret and DB password env vars required, church gRPC endpoint reachable for create. (`application.properties:4-33`)
+- Local prerequisites (from config): MySQL reachable at configured DSN, Redis reachable (mandatory for authenticated use: revocation fails closed, so an outage 401s every bearer request; rate limiting alone degrades to fail-open), JWT secret and DB password env vars required, church gRPC endpoint reachable for create. (`application.properties:4-40`)
 - Run (Maven wrapper): `cd src/api/announcement && ./mvnw spring-boot:run` (requires env vars/secrets). [UNVERIFIED] no repo script documents a full local bootstrap beyond compose.
 - Build: `cd src/api/announcement && ./mvnw -B verify` (runs tests + Checkstyle + SpotBugs + JaCoCo check per pom). (`pom.xml:156-280`)
 - Tests present under `src/test/java` (controller/security/contract/config/exception/observability/perf budget). Surefire includes `**/*Test.java`; fails if no tests. (`pom.xml:251-263`)
@@ -168,8 +169,8 @@ sequenceDiagram
 - Dockerfile: `src/api/announcement/Dockerfile` (multi-stage).
   - Build stage: `maven:3.10.2-eclipse-temurin-25-noble`, copies `modules/jwt` and `modules/grpc-proto`, installs shared modules, builds `announcement` with `mvn ... clean package -Dmaven.test.skip=true -Djacoco.skip=true`. (`Dockerfile:3-15`)
   - Runtime stage: `eclipse-temurin:25.0.5.1_2-jre-noble`, non-root `app` user/group, copies jar to `/app/app.jar`, `EXPOSE 83`, `ENTRYPOINT ["java","-jar","/app/app.jar"]`. (`Dockerfile:17-33`)
-- docker-compose binding: service `announcement` builds `src/api/announcement/Dockerfile` with context `src/api`, depends on `announcement-db` healthy and `api-service` healthy, publishes `83:83`, sets `SERVER_PORT`, datasource/JWT/grpc/api-service env vars, rate-limit budget, healthcheck TCP port 83. (`docker-compose.yaml:240-276`)
-- docker-compose DB: `announcement-db` MySQL 8.0, db `church_announcement_db`, volume `church_announcement_db`, host port `127.0.0.1:3309:3306`. (`docker-compose.yaml:447-469`, `8-18`)
+- docker-compose binding: service `announcement` builds `src/api/announcement/Dockerfile` with context `src/api`, depends on `announcement-db` healthy, `api-service` healthy and `redis` healthy, publishes `83:83`, sets `SERVER_PORT`, datasource/JWT/Redis (`SPRING_DATA_REDIS_HOST/PORT`)/grpc/api-service env vars, rate-limit budget, healthcheck TCP port 83. (`docker-compose.yaml:240-277`)
+- docker-compose DB: `announcement-db` MySQL 8.0, db `church_announcement_db`, volume `church_announcement_db`, host port `127.0.0.1:3309:3306`. (`docker-compose.yaml:481-503`, `8-18`)
 - Compose integration references: api-service env includes `ANNOUNCEMENT_SERVICE_URL: http://announcement:83`. (`docker-compose.yaml:210-213`)
 - Helm chart binding (`deploy/helm/church-platform/`):
   - No dedicated announcement Deployment/Service template found in `deploy/helm/church-platform/templates` (only api/auth/audit/web components present). `[TODO/GAP]`
@@ -188,8 +189,9 @@ sequenceDiagram
 | High | Idempotency is process-local only (`ConcurrentHashMap`) while DB migration adds `idempotency_key` unique constraint not used by code; duplicate protection is not durable across instances/restarts and DB-level idempotency contract is incomplete. | `application/service/AnnouncementIdempotencyGuard.java:31-56`; `db/changelog/migrations/024-announcement-idempotency.xml:32-63`; `domain/model/Announcement.java` has no idempotency field; `AnnouncementServiceImpl.java:93-113` uses header/memory guard. |
 | High | Create flow depends on request-context bearer token extraction and outbound gRPC church lookup; missing header/context fails as 400 and gRPC failures map to 4xx/503, making create availability coupled to gateway/header propagation and church-service health. | `AnnouncementServiceImpl.java:164-173`, `88-92`; `GlobalExceptionHandler.java:59-91`, `103-106`. |
 | Medium | Scope fallback to api-service fails closed to empty scope on errors; outage/misconfig can deny legitimate access (availability/authz dependency). | `ScopeService.java:59-69`; `ScopeClient.java:29-49`. |
-| Medium | Rate-limit checks fail open when Redis access throws (token revocation now fails closed, trading availability during a Redis outage for denial instead of bypass). | `RateLimitFilter.java:39-59`; `TokenRevocationService.java:31-52`. |
+| Medium | Redis is a single mandatory dependency for bearer admission: revocation checks fail closed, so a Redis outage 401s every authenticated request (full denial of the announcement API), while rate limiting alone would fail open. | `TokenRevocationService.java:35-57`; `RateLimitFilter.java:43-61`; `docker-compose.yaml:249-266` |
+| Low | A missing per-user epoch key is treated as fresh, and the auth-side epoch write is best-effort (`catch Exception ignored`): a permission-epoch bump that fails to reach Redis is durably lost, so an older access token stays accepted until natural expiry. No DB fallback exists; documented, not fixed. | `TokenRevocationService.java:46-57`; `src/api/auth/src/main/java/com/mikkytrionze/auth/user/application/service/SessionCutoffService.java:27` |
 | Medium | Feed/count paths load/filter role-eligible rows in memory (`countVisible` uses `Pageable.unpaged()` and stream count; feed scans pages). Large datasets can increase latency/memory/DB load. | `AnnouncementServiceImpl.java:156-173`, `55-69`; `AnnouncementFeedReader.java:35-71`. |
 | Medium | Resource-not-found is masked as `403 AUTHZ_FORBIDDEN`, reducing observability/client correctness for missing IDs. | `GlobalExceptionHandler.java:115-118`; service throws `ResourceNotFoundException` in read/update/delete. (`AnnouncementServiceImpl.java:73-152`) |
-| Low | Config drift/noise: unused `grpc.server.*` properties; mixed `application.properties`/`application.yml`; CORS bean present but security CORS wiring not explicit. | `application.properties:25-27`; `GrpcConfig.java:15-19`; `application.yml:1-6`; `CorsConfig.java:21-45`; `SecurityConfig.java:33-43`. |
+| Low | Config drift/noise: unused `grpc.server.*` properties; mixed `application.properties`/`application.yml`; CORS bean present but security CORS wiring not explicit. | `application.properties:31-38`; `GrpcConfig.java:15-19`; `application.yml:1-6`; `CorsConfig.java:21-45`; `SecurityConfig.java:33-43`. |
 | Low | Update/delete operations do not write audit records; only create writes audit. `[TODO/GAP]` if audit completeness is required. | `AnnouncementServiceImpl.java:87-153`; `AnnouncementAuditWriter.java:125-138`. |

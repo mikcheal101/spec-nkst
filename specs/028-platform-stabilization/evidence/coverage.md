@@ -1,7 +1,7 @@
 # Coverage and Gate Evidence (T131)
 
-Date: 2026-12-20 (final refresh after the PR-review fixes and the
-Flyway-to-Liquibase conversion)
+Date: 2026-12-20 (final refresh after the PR-review fixes, the
+Flyway-to-Liquibase conversion and the Odin rounds 5-8 fix batches)
 Scope: final branch coverage for every required layer, measured after the last
 028 code change. Coverage was never skipped or disabled for these runs.
 
@@ -9,28 +9,28 @@ Scope: final branch coverage for every required layer, measured after the last
 
 | Layer | Test command | Tests | Branch coverage | Gate result |
 |---|---|---|---|---|
-| api-service | `./mvnw verify` | 2476 | JaCoCo module gate | MET (module branch 3858/3918 = 98.47%) |
-| auth | `./mvnw verify` | 778 | JaCoCo module gate | MET (not rerun this round - no auth code change; gate scope 900/930 = 96.77%, module-wide bundle 1327/1539 = 86.22%) |
+| api-service | `./mvnw verify` | 2477 | JaCoCo module gate | MET (module branch 3858/3918 = 98.47%) |
+| auth | `./mvnw verify` | 778 | JaCoCo module gate | MET on an idle host (gate scope 900/930 = 96.77%, module-wide bundle 1327/1539 = 86.22%) |
 | announcement | `./mvnw verify` | 287 | JaCoCo gate on 3 classes | MET (module branch 459/480 = 95.62%) |
-| contributions-service | `mvn -B verify` | 749 | JaCoCo gate | MET (branch 96.58%, 1018/1054) |
-| audit-ledger-service | `mvn -B verify` | 686 | 95% instruction/branch checks | MET (branch 96.42%, 862/894) |
-| web | `npx vitest run --coverage` | 2516 | 96.91% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1163 | 98.03% | MET (min 95) |
+| contributions-service | `mvn -B verify` | 750 | JaCoCo gate | MET (branch 96.58%, 1018/1054) |
+| audit-ledger-service | `mvn -B verify` | 690 | 95% instruction/branch checks | MET (branch 96.44%, 868/900) |
+| web | `npx vitest run --coverage` | 2534 | 96.91% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1165 | 97.99% (2444/2494) | MET (min 95) |
 
 Web also reports statements 98.40%, functions 98.58%, lines 98.87%.
-Mobile also reports statements 98.92%, functions 98.78%, lines 99.49%.
+Mobile also reports statements 98.92%, functions 98.80%, lines 99.50%.
 
 These are the final numbers from the full-tree matrix run on the final tree
-after the Odin round-7 fixes (2026-12-20). Each exact command ran on that tree
-and exited 0 - the four backend `verify` runs affected this round, the web
-gate, the mobile gate and the Helm gate (auth has no code change this round;
-its row is the round-6 result) - and the percentages below are corroborated by
-the retained JaCoCo/lcov/Istanbul reports (the branch figures in the table
-were read from the regenerated reports, not from memory). (Surefire report
-timestamps span several runs, so the exit codes, not artifact timestamps, are
-the evidence for "on the final tree".) Earlier rounds saw load-induced flakes
-(Kafka container startup race, 5s test timeouts); every one reproduced as a
-pass on isolated reruns, and the runs behind this table were all green.
+after the Odin round-8 fixes (2026-12-20). Each exact command ran on that tree
+and exited 0 - all five backend `verify` runs (auth on an idle host), the web
+gate, the mobile gate and the Helm gate - and the percentages below are
+corroborated by the retained JaCoCo/lcov/Istanbul reports (the branch figures
+in the table were read from the regenerated reports, not from memory).
+(Surefire report timestamps span several runs, so the exit codes, not artifact
+timestamps, are the evidence for "on the final tree".) Earlier rounds saw
+load-induced flakes (Kafka/MySQL container startup races, 5s test timeouts,
+auth performance budgets); every one reproduced as a pass on isolated or
+idle-host reruns, and the runs behind this table were all green.
 
 ## Notes and residual risks
 
@@ -67,6 +67,14 @@ pass on isolated reruns, and the runs behind this table were all green.
   web files (2498 tests). The contributions verify also hit one Kafka
   container-startup race under load (744 run, 1 error, "Text file busy"); the
   isolated class run passed 3/3 and the full rerun was green (746 tests).
+  Round 8 repeated the pattern: a concurrent web run timed out on 10
+  unrelated member tests (the deterministic `--maxWorkers=1` rerun passed
+  2534), the mobile full run hit 5s timeouts while a repo-wide secret scan ran
+  (the `--runInBand` reruns passed and the coverage run was green, 1165), the
+  audit-ledger verify hit 2 MySQL container-startup errors under load average
+  ~600 (isolated reruns 7/7 and 5/5, full rerun green at 690), and the auth
+  verify failed its performance budget and a MySQL handshake at load average
+  264-304 (the idle-host rerun passed all 778 with coverage checks met).
 - SC-003 (median contribution time) and the Detox E2E tasks are blocked by the
   environment (no Android emulator on this host; the iOS dev shell never
   idles). They are not coverage items, but they are the remaining unverified

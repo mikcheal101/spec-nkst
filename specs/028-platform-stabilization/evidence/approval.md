@@ -383,7 +383,7 @@ Required by `.specify/memory/constitution.md:129`. Counts transcribed from the r
 - Scope: `src/api/**` (api-service, announcement, audit-ledger-service, contributions-service), `src/web/**`, `src/mobile/**`, `deploy/**`, `docs/deployment/**`, `specs/010-church-search-live-sync/coverage-baseline.md`, `specs/028-platform-stabilization/**` (including `contracts/contributions-api.openapi.yaml` and `evidence/**`). EXCLUDED: tracked `.DS_Store` modifications (left unstaged). No auth code changed this round.
 - Approver: Hirekaan Micheal Hemen
 - Commit range authorized: `d133bca..91f0740` (the seven round-7 code/deploy/test commits: deploy, audit-ledger, contributions+OpenAPI, api-service, announcement, mobile, web). The record itself, `coverage.md`, `gate-summaries.md` and the 010 baseline note ride the trailing administrative docs commit outside the authorized range (a commit cannot name its own SHA).
-- Owner instructions (verbatim): "Fix everything again" (2026-12-20, choice on the question presenting the round-7 findings: 4 ISSUES - 2 Medium, ~23 Low; no Highs)
+- Owner instructions (verbatim): "Fix everything again" (2026-12-20, choice on the question presenting the round-7 findings: 4 ISSUES - 2 Medium, ~23 Low; no Highs). [Round-8 evidence-review annotation: only the option label was captured verbatim. The selected option's description also covered the full sweep, the matrix, push 7 and a re-review, but it was not retained word-for-word - round-8 records below quote both label and description to close this gap.]
 - Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (287 tests), api-service (2476), contributions-service `mvn -B verify` (749), audit-ledger-service `mvn -B verify` (686; the first run failed only the SpotBugs gate on the new guard, fixed by a justified exclusion and rerun green); auth not rerun (no code change - round-6 result stands: 778); web `npm run lint && npx tsc -b && npx vitest run --coverage` (272 files / 2516 tests, branches 96.91%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (124 suites / 1163 tests, branches 98.03%); `helm lint`, `helm template` (base values), `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK), `deploy/scripts/tests/test-helm-render-negative.sh` (62 mutations rejected / 0 not rejected; 16 wait-behavior cases passed / 0 failed), `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed).
 - Verify commands (run before and after the authorized action):
   ```bash
@@ -405,6 +405,37 @@ Required by `.specify/memory/constitution.md:129`. Transcribed from the round-7 
 | mobile cancelled contract | 3 shape/callback tests failed; double-tap signOut ran 2 times | 74 affected tests green; 4 mutations killed |
 | audit-ledger v_proxied | revert to 255 -> MysqlDataTruncation on a 252-char host | migration green; long host revoked |
 | deploy validators | constant hash NOT-REJECTED; invalid CIDR NOT-REJECTED; clamp cases NOT-REJECTED | 62 rejected / 0 |
+
+## Decision Record - 2026-12-20 (Odin round-8 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-8 review fixes on PR 25; eighth push)
+- Date: 2026-12-20
+- Scope: `src/api/**` (announcement doc, api-service, audit-ledger-service, contributions-service), `src/web/**`, `src/mobile/**`, `deploy/**`, `docs/deployment/**`, `README.md`, `specs/012-k8s-deployment/**`, `specs/028-platform-stabilization/**` (contracts/contributions-api.openapi.yaml and evidence/**). EXCLUDED: tracked `.DS_Store` modifications (left unstaged). No auth code changed this round.
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `a00503c..10094b3` (the seven round-8 code/deploy/test commits: deploy, audit-ledger, contributions+OpenAPI, api-service, announcement doc, mobile, web). The record itself, `coverage.md` and `gate-summaries.md` ride the trailing administrative docs commit outside the authorized range (a commit cannot name its own SHA).
+- Owner instructions (verbatim): "Fix everything, push 8, re-review (Recommended)" - the "(Recommended)" suffix is the question UI's marker, not part of the owner's words; the option label is "Fix everything, push 8, re-review". The description shown with that option (also verbatim) read: "Fan out fix workers in batches of max 4, rerun the full matrix on an idle host (including auth), push 8 with your approval recorded in approval.md, then run another Odin read-back." Also on the same day, changing worker concurrency: "please use 4 instead of 9 subagents its freezing the system" and "Please lets go back down to one subagent this project is really dragging the system to be very slow" - batch A ran 4 workers, every later worker ran one at a time.
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (287), api-service `./mvnw -B verify` (2477), auth `./mvnw -B verify` on an idle host (778; the round-8 environmental failures - AuthPerformanceBudgetTest p95 and CredentialSchemaMigrationTest MySQL handshake under load average 264-304 - both pass on the idle rerun; no auth source changed), contributions-service `mvn -B verify` (750), audit-ledger-service `mvn -B verify` (690 after the load-driven testcontainer errors passed on isolated and full reruns), web `npm run lint && npx tsc -b && npx vitest run --coverage --maxWorkers=1` (272 files / 2534 tests, branches 96.91%), mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (125 suites / 1165 tests, branches 97.99%), `helm lint`, `helm template` (base values), `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK), `deploy/scripts/tests/test-helm-render-negative.sh` (69 mutations rejected / 0 not rejected; 16 wait-behavior cases passed / 0 failed), `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+### Round-8 red-first proofs
+
+Required by `.specify/memory/constitution.md:129`. Transcribed from the round-8 fix reports (gate logs are ephemeral); the green side is corroborated by the final-tree verification above.
+
+| Fix area | Red - before the fix | Green - after the fix |
+|---|---|---|
+| web authority model | by-user route test failed (READ-only principal admitted); 13 tab-authority expectation cases failed against the old groups; users-gating test failed; add-user role gate failed; church-lookup test failed | 2534 tests green; branches 96.91% |
+| mobile sign-out | stalled-revoke test: session still readable and the guard latched (no timer existed); slow-clear test: `onCleared` called once (expected 0) and the new session was deleted | 1165 tests green; branches 97.99% |
+| audit-ledger global grant guard | `RuntimeGrantGuardTest` 10 run, 2 failures (`EXECUTE ON *.*` and `SELECT ON *.*` not rejected); integration guard test failed the same way | 690 tests green; `RuntimeGrantGuard` 20/20 branches |
+| api-service rate-limit TTL | `failedExpireNeverDeletesTheTtlAnotherRequestJustArmed` expected 2 got 0; `aKeyThatLostItsTtlIsHealedByTheNextRequest` expected 60 got -1 | 2477 tests green; 6 mutations killed |
+| contributions contract pin | a mutated 409 section with a trailing `# KEY_CONFLICT` comment failed the new section-scoped test (the old whole-document check passed); deny fallback expected "Request denied." got "" | 750 tests green; branches 96.58% |
+| deploy CIDR guard | `999.999.999.999/32` and `fd00:::1/64` via `--set` rendered before; `10.0.0.1/33` rendered before | 69 rejected / 0 not rejected; 5 valid renders accepted |
 
 ## Threat Notes (governance reviewer)
 

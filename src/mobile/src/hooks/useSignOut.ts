@@ -107,6 +107,28 @@ type FetchFn = (
 ) => Promise<FetchResponseShape>;
 
 /**
+ * Upper bound on the best-effort server revoke (Odin round 8). A transport
+ * that never settles must not latch the caller's in-flight guard forever:
+ * the local clear is authoritative and runs once this deadline passes.
+ */
+const REVOKE_TIMEOUT_MS = 5_000;
+
+/**
+ * Races the revoke against {@link REVOKE_TIMEOUT_MS}. Resolves undefined at
+ * the deadline even when the request never settles; a late rejection is
+ * swallowed so it can never surface as an unhandled rejection.
+ */
+function boundedRevoke(work: Promise<unknown>): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), REVOKE_TIMEOUT_MS);
+  });
+  return Promise.race([work.catch(() => undefined), deadline]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
+/**
  * Best-effort server revocation. Never throws: a missing fetch transport, a
  * network failure, or a non-2xx denial all resolve silently — the local
  * clear in the caller `finally` is authoritative for the device.
@@ -124,14 +146,14 @@ async function revokeServerSession(
   };
   try {
     if (options.fetcher !== undefined) {
-      await options.fetcher(url, init);
+      await boundedRevoke(options.fetcher(url, init));
       return;
     }
     const slot = globalThis as unknown as { fetch?: FetchFn };
     if (typeof slot.fetch !== 'function') {
       return;
     }
-    await slot.fetch(url, init);
+    await boundedRevoke(slot.fetch(url, init));
   } catch {
     // Best-effort only: the device may be offline and the server token may
     // already be expired or rotated. Local clear still runs in the caller.
@@ -155,6 +177,14 @@ interface ClearOptions {
   onCleared?: () => void;
   /** Checked just before the local clear: a stale callback must not wipe a newer session. */
   isStale?: () => Promise<boolean>;
+  /**
+   * Checked after the local clear (Odin round 8): the clear awaits the
+   * keystore, and auth success can clear the expiry state and save a new
+   * session inside that window. The newer session owns the store then, so
+   * the old callback must neither fire `onCleared` nor restore the expiry
+   * shell. Stored mutations are serialized, so that save survives the clear.
+   */
+  hasNewerSession?: () => Promise<boolean>;
 }
 
 /** Stored access token for the staleness check; a locked store reports null. */
@@ -166,6 +196,11 @@ async function storedAccessToken(): Promise<string | null> {
   }
 }
 
+/** Runs an optional async guard; absent means "not stale". */
+async function staleBy(check: (() => Promise<boolean>) | undefined): Promise<boolean> {
+  return check !== undefined && (await check());
+}
+
 async function signOutAndClear(resolved: ClearOptions): Promise<boolean> {
   let session: Awaited<ReturnType<typeof readSession>> = null;
   try {
@@ -175,12 +210,13 @@ async function signOutAndClear(resolved: ClearOptions): Promise<boolean> {
   }
   // M2: check before revoking as well: a stale callback must never spend the
   // newer session's tokens on the server, even though the clear is skipped.
-  if (resolved.isStale !== undefined && (await resolved.isStale())) return false;
+  if (await staleBy(resolved.isStale)) return false;
   if (session !== null) {
     await revokeServerSession(session.accessToken, session.refreshToken, resolved);
   }
-  if (resolved.isStale !== undefined && (await resolved.isStale())) return false;
+  if (await staleBy(resolved.isStale)) return false;
   if (!(await clearStoredSession())) return false;
+  if (await staleBy(resolved.hasNewerSession)) return false;
   resolved.onCleared?.();
   return true;
 }
@@ -241,6 +277,10 @@ export function useSignOut(options: UseSignOutOptions = {}): UseSignOutResult {
       fetcher: fetcherRef.current,
       onCleared: onClearedRef.current,
       isStale: async () => authEpochRef.current !== epoch || (await storedAccessToken()) !== token,
+      // Post-clear: an empty store is the expected end state, so only a
+      // changed epoch or a re-appeared session marks a newer owner.
+      hasNewerSession: async () =>
+        authEpochRef.current !== epoch || (await storedAccessToken()) !== null,
     });
     if (cleared) setSessionExpired(true);
   }, [authBaseUrl]);

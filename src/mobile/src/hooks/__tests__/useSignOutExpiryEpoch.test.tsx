@@ -27,8 +27,11 @@ const setItemMock = SecureStore.setItemAsync as unknown as jest.Mock;
 const getItemMock = SecureStore.getItemAsync as unknown as jest.Mock;
 const deleteItemMock = SecureStore.deleteItemAsync as unknown as jest.Mock;
 
+// Module scope so a test can interleave a save with a slow clear.
+let backingStore = new Map<string, string>();
+
 function resetKeystore(): void {
-  const backingStore = new Map<string, string>();
+  backingStore = new Map<string, string>();
   jest.clearAllMocks();
   setItemMock.mockImplementation(async (key: string, value: string) => {
     backingStore.set(key, value);
@@ -49,6 +52,20 @@ function deferred(): { promise: Promise<ApiFetcherResponse>; resolve: (value: Ap
 
 const OLD_SESSION = { accessToken: 'old-access', refreshToken: 'old-refresh' };
 const NEW_SESSION = { accessToken: 'new-access', refreshToken: 'new-refresh' };
+
+/** Holds the next keystore delete until the returned release runs. */
+function holdNextDelete(): () => void {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const realDelete = deleteItemMock.getMockImplementation() as (key: string) => Promise<void>;
+  deleteItemMock.mockImplementationOnce(async (key: string) => {
+    await gate;
+    await realDelete(key);
+  });
+  return release;
+}
 
 describe('useSignOut expiry epoch (M2)', () => {
   beforeEach(resetKeystore);
@@ -76,6 +93,43 @@ describe('useSignOut expiry epoch (M2)', () => {
     expect((await readSession())?.accessToken).toBe(NEW_SESSION.accessToken);
   });
 
+});
+
+describe('useSignOut slow clear (Odin round 8)', () => {
+  beforeEach(resetKeystore);
+
+  it('keeps a session saved during a slow clear and never fires onCleared', async () => {
+    await saveSession(OLD_SESSION);
+    const onCleared = jest.fn();
+    const fetcher = jest.fn(async (): Promise<ApiFetcherResponse> => ({ status: 200, body: {} }));
+    const { result } = renderHook(() =>
+      useSignOut({ baseUrl: 'https://api.test', fetcher, onCleared }),
+    );
+
+    // Hold the first keystore delete until the new session is saved, so the
+    // save lands exactly inside the clear window (auth success does this).
+    const releaseClear = holdNextDelete();
+
+    let expiry: Promise<void> = Promise.resolve();
+    act(() => {
+      expiry = result.current.handleSessionExpiry(OLD_SESSION.accessToken);
+    });
+    await waitFor(() => expect(deleteItemMock).toHaveBeenCalled());
+
+    act(() => {
+      result.current.clearExpiry();
+      void saveSession(NEW_SESSION);
+    });
+
+    await act(async () => {
+      releaseClear();
+      await expiry;
+    });
+
+    expect(onCleared).not.toHaveBeenCalled();
+    expect(result.current.sessionExpired).toBe(false);
+    expect((await readSession())?.accessToken).toBe(NEW_SESSION.accessToken);
+  });
 });
 
 describe('useSignOut expiry token identity (M2)', () => {

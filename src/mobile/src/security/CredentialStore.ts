@@ -56,6 +56,22 @@ const LEGACY_SESSION_KEY_V1 = 'nkst.member.session.v1';
 /** Every key this module may have written; `clearSession` deletes all of them. */
 const SESSION_KEYS: readonly string[] = [SESSION_KEY, LEGACY_SESSION_KEY_V1];
 
+/**
+ * Serializes keystore mutations (Odin round 8): a save issued while a clear
+ * is in flight runs after it, so a slow clear can never delete a newer
+ * session. Reads stay unserialized (they never mutate).
+ */
+let mutationQueue: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(operation);
+  mutationQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 interface SessionBlobV2 {
   readonly version: 2;
   readonly accessToken: string;
@@ -131,6 +147,11 @@ function gateOf(session: SaveSessionInput): { rotationRequired: boolean; credent
  * gate fields default fail-closed to LIMITED.
  */
 export async function saveSession(session: SaveSessionInput): Promise<void> {
+  await serialize(() => writeSession(session));
+}
+
+/** Queued write behind any in-flight clear (see {@link serialize}). */
+async function writeSession(session: SaveSessionInput): Promise<void> {
   if (!isNonEmptyString(session.accessToken) || !isNonEmptyString(session.refreshToken)) {
     throw new Error('saveSession requires non-empty accessToken and refreshToken; nothing was written.');
   }
@@ -200,7 +221,9 @@ function legacySessionOf(parsed: unknown): PersistedSession | null {
  * returns null.
  */
 export async function clearSession(): Promise<void> {
-  for (const key of SESSION_KEYS) {
-    await SecureStore.deleteItemAsync(key);
-  }
+  await serialize(async () => {
+    for (const key of SESSION_KEYS) {
+      await SecureStore.deleteItemAsync(key);
+    }
+  });
 }

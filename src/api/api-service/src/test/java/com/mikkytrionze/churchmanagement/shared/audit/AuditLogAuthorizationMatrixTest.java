@@ -79,6 +79,15 @@ class AuditLogAuthorizationMatrixTest {
         verifyNoInteractions(provenanceService);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ROLE_SUPER_ADMIN", "SUPER_ADMIN"})
+    void superAdminRolesDoNotOpenTheAuditTrail(String authority) throws Exception {
+        mockMvc.perform(get("/api/v1/audit-logs")
+                        .with(user("root").authorities(new SimpleGrantedAuthority(authority))))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(provenanceService);
+    }
+
     @Test
     void holdingBothGovernanceReadsStillDoesNotOpenTheAuditTrail() throws Exception {
         mockMvc.perform(get("/api/v1/audit-logs")

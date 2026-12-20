@@ -11,8 +11,9 @@ import static org.mockito.Mockito.*;
 /**
  * Pins the fail-closed contract of the token-revocation checks: when the revocation
  * state (blacklist membership or permission epoch) cannot be determined, the answer is
- * "deny" (true), never "allow" (false). The only tolerated absence is a legacy token
- * that carries no {@code perm_epoch} claim at all.
+ * "deny" (true), never "allow" (false). Two absences are tolerated: a legacy token with
+ * no {@code perm_epoch} claim, and a present epoch whose Redis key is missing (the
+ * documented residual - a missing key looks the same as an evicted one).
  */
 class TokenRevocationServiceTest {
 
@@ -128,7 +129,9 @@ class TokenRevocationServiceTest {
         when(redis.opsForValue()).thenReturn(ops);
         when(ops.get("user:perm_epoch:7")).thenReturn(null);
 
-        // Redis answered authoritatively that no revocation epoch exists for the user.
+        // A missing key is tolerated, but Redis cannot distinguish "no epoch was ever
+        // written" from an evicted key or a swallowed cutoff write. Documented residual:
+        // without a database fallback this check cannot deny here.
         assertFalse(serviceWith(redis).isEpochStale(7L, 2L));
     }
 }

@@ -11,9 +11,18 @@ import org.springframework.stereotype.Service;
  * <p>Both checks answer the "deny" question, so they fail closed: when the revocation
  * state cannot be determined (Redis absent, unreachable, or answering garbage; a token
  * with no {@code jti}; an epoch claim with no user to compare it against) they return
- * {@code true} and the caller denies the token. The one tolerated absence is a legacy
- * token with no {@code perm_epoch} claim at all: there is no epoch to compare, which is
- * a documented design decision in {@link AccessTokenGate}, not an undeterminable state.
+ * {@code true} and the caller denies the token.
+ *
+ * <p>Two absences are tolerated and allow the token instead:
+ * <ul>
+ *   <li>a legacy token with no {@code perm_epoch} claim at all: there is no epoch to
+ *       compare, a documented design decision in {@link AccessTokenGate};</li>
+ *   <li>a present epoch whose {@code user:perm_epoch:<uid>} key is missing from Redis:
+ *       a missing key is indistinguishable from an evicted key, a flushed database, or
+ *       a cutoff write that was swallowed, so a revoked token can pass until the key is
+ *       repopulated. This is a documented residual, not proof that no revocation
+ *       happened; closing it requires a database fallback for the epoch.
+ * </ul>
  */
 @Slf4j
 @Service

@@ -77,6 +77,7 @@ sequenceDiagram
 Notes:
 - `SecurityConfig` enforces stateless JWT security and method security; `/api/v1/members/me/verification/**` and `/api/v1/members/verification/**` are `permitAll` at HTTP layer so controllers return contract envelopes (`SecurityConfig.java`).
 - Rate limiting uses Redis key `rl:api:{actor}:{uri}` when Redis is available; failures in Redis increment/expire are swallowed (`RateLimitFilter.java`), which fails open on Redis errors. `[DRIFT]` (availability protection vs. fail-closed expectation is not documented).
+- Token revocation is the opposite policy: `TokenRevocationService` (used by `AccessTokenGate` on both the HTTP and gRPC edges) fails closed, and Redis commands time out after 2000 ms (`spring.data.redis.timeout`, same value as auth; Lettuce's default is 60 s). During a Redis outage or timeout every token-bearing request is denied: on the HTTP edge with `401 AUTH_TOKEN_REVOKED` (blacklist lookup failed) or `401 AUTH_TOKEN_STALE` (permission-epoch lookup failed), on the gRPC edge with the equivalent transport error. The blast radius is the entire authenticated surface (HTTP and gRPC), not just rate limiting - accepted to never admit revoked tokens. In the same outage the rate limiter above fails open, so throttling is lost while legitimate traffic is denied. A present `perm_epoch` whose `user:perm_epoch:<uid>` key is missing allows the token (indistinguishable from an evicted key or a swallowed cutoff write); documented residual that needs a database fallback to close.
 
 ## Interfaces and Contracts
 - HTTP base: `/api/v1/*` (controllers under `church`, `member`, `deacon`, `elder`, `pastor`, `profile`, `dashboard`, `search`, `shared/audit`, `shared/security`).
@@ -87,7 +88,7 @@ Notes:
   - Search: `GET /api/v1/search` (`SearchController.java`, `@PreAuthorize("isAuthenticated()")`).
   - Admin search: `POST /api/v1/admin/search/reindex`, `POST /api/v1/admin/search/outbox/requeue` (`AdminSearchReindexController.java`, super-admin only).
   - Internal scope API: `GET /api/v1/internal/scopes` (`ScopeController.java`) for sibling services; exposes unrestricted flag or scoped church IDs.
-  - Audit logs: `GET /api/v1/audit-logs` (`AuditLogController.java`, `AUDIT:READ` plus legacy aliases `CAN_READ_AUDIT`/`can_read_audit`; installation-wide read with no church predicate, so `SETTINGS:READ`/`ROLES:READ` are rejected, matching the auth-owned endpoint for the same path).
+  - Audit logs: `GET /api/v1/audit-logs` (`AuditLogController.java`, exactly `AUDIT:READ` plus legacy aliases `CAN_READ_AUDIT`/`can_read_audit`; no role bypass - `ROLE_SUPER_ADMIN`/`SUPER_ADMIN`, `SETTINGS:READ`/`ROLES:READ` are all rejected; installation-wide read with no church predicate, matching the auth-owned endpoint for the same path under FR-043a).
 - gRPC: server port configured (`grpc.server.port: 7075` / `GRPC_SERVER_PORT`), but gRPC service implementations are not documented in this file. `[UNVERIFIED]`
 - Error contracts:
   - Global JSON envelope via `GlobalExceptionHandler` + `ErrorResponse` (codes include `NOT_FOUND`, `BAD_REQUEST`, `VALIDATION_ERROR`, `AUTHZ_FORBIDDEN`, `AUTH_UNAUTHORIZED`, `RATE_LIMITED`, `CONFLICT`, etc.).
@@ -99,7 +100,7 @@ Notes:
 - Secrets / sensitive env vars (must be injected; do not commit): `SPRING_DATASOURCE_PASSWORD`, `JWT_SECRET`, `INTERNAL_AUTH_TOKEN`, `SEARCH_ELASTICSEARCH_PASSWORD` (code supports binding in `SearchProperties`), `METRICS_SCRAPE_TOKEN` (filter).
 - Selected env/config keys:
   - DB: `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `spring.jpa.hibernate.ddl-auto=update` (base properties).
-  - Redis: `SPRING_DATA_REDIS_HOST/PORT` (and SSL/password via Helm config/secret env).
+  - Redis: `SPRING_DATA_REDIS_HOST/PORT`, command timeout `spring.data.redis.timeout=2000ms` (and SSL/password via Helm config/secret env).
   - Kafka: `SPRING_KAFKA_BOOTSTRAP_SERVERS`, topics (`spring.kafka.topic.*`), consumer group `api-service-group`.
   - Auth integration: `services.auth.url`, `services.auth.internal-token`, timeout settings (`application.yml`).
   - Announcement/dashboard: `ANNOUNCEMENT_SERVICE_URL`, dashboard provider toggles/URLs/timeouts.
@@ -157,6 +158,8 @@ Notes:
 | Severity | Risk | Evidence | Impact |
 |---|---|---|---|
 | High | Rate limiter fails open when Redis errors occur | `src/api/api-service/src/main/java/.../shared/security/RateLimitFilter.java` catches Redis increment/expire exceptions and continues filter chain | Abuse/traffic spike can bypass API rate limiting during Redis degradation |
+| Medium | Token revocation fails closed with no Redis fallback: a Redis outage 401s all authenticated traffic | `TokenRevocationService.java` denies on Redis absence/timeout; `application.properties` sets `spring.data.redis.timeout=2000ms` | Full authenticated-surface outage (HTTP+gRPC) during Redis degradation; accepted tradeoff over admitting revoked tokens |
+| Low | A missing `user:perm_epoch:<uid>` key allows a present-epoch token | `TokenRevocationService.isEpochStale` returns `false` when the key is absent; indistinguishable from eviction or a swallowed cutoff write | A revoked token can pass after key eviction/flush until the epoch is rewritten; documented residual, needs a DB fallback |
 | High | DB schema auto-update enabled while Liquibase is also enabled | `application.properties`: `spring.jpa.hibernate.ddl-auto=update`, `spring.liquibase.enabled=true` | Schema drift/unintended DDL at runtime; migration discipline weakened |
 | Medium | PDB configured in values but no api-service PDB template rendered | `deploy/helm/church-platform/values.yaml` (`workloads.apiService.pdb.*`), no `deploy/helm/church-platform/templates/api-service-pdb.yaml` | Expected disruption protection may not exist in cluster |
 | Medium | HPA not defined for api-service | No `deploy/helm/church-platform/templates/api-service-hpa.yaml`; values contain no `apiService` autoscaling block | Manual scaling only; capacity risk under load |

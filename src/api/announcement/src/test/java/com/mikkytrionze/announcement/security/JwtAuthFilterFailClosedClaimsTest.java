@@ -2,6 +2,7 @@ package com.mikkytrionze.announcement.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,7 +67,9 @@ class JwtAuthFilterFailClosedClaimsTest {
 
     @Test
     void nullClaimsAreDenied() throws Exception {
-        // getAllClaims is unstubbed on purpose: a null claim map must deny, never NPE or allow.
+        // Mockito returns an empty map for Map-returning methods when unstubbed, which never
+        // reaches the claims == null guard, so the null map is forced explicitly.
+        doReturn(null).when(jwtUtil).getAllClaims("tok");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(requestWithToken(), response, chain());

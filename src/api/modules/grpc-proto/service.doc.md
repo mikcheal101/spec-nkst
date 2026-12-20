@@ -47,7 +47,7 @@ Evidence:
 - api-service dependency: `src/api/api-service/pom.xml:224-227` (`mikkytrionze-grpc-proto`).
 - api-service server implementation: `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:45-115` (`extends ChurchServiceGrpc.ChurchServiceImplBase`, implements `getChurchByToken` at `:54-74` and resolves identity in `resolveChurch` at `:76-109`).
 - announcement dependency: `src/api/announcement/pom.xml:99-102`.
-- announcement client: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:16-30` (blocking stub call).
+- announcement client: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:16-26` (blocking stub call).
 - announcement channel/stub config: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/config/GrpcConfig.java:14-29`.
 - No `MemberServiceGrpc`/`GetMember` references found outside proto module: `rg` search in `src/api` excluding `target/` returned only proto-module files. `[UNVERIFIED]` no runtime consumer/implementer.
 
@@ -77,7 +77,7 @@ sequenceDiagram
     S-->>A: GetChurchResponse{churchId, churchName}
 ```
 
-Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:20-30`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:55-109`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/IdentityResolver.java:75-81` (`findByUserId(uid)` at `:78`, identifier fallback only for uid-less tokens at `:80`).
+Evidence: `src/api/announcement/src/main/java/com/mikkytrionze/announcement/application/grpc/ChurchGrpcClientImpl.java:19-27`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/church/application/service/GrpcChurchService.java:55-109`; `src/api/api-service/src/main/java/com/mikkytrionze/churchmanagement/shared/security/IdentityResolver.java:75-81` (`findByUserId(uid)` at `:78`, identifier fallback only for uid-less tokens at `:80`).
 
 ### 3.3 Key Failure Path (Invalid/Missing Token)
 
@@ -123,7 +123,7 @@ Evidence: `church_service.proto:1-21`, `member_service.proto:1-22`.
 | Contract | Role | Evidence | Status |
 |---|---|---|---|
 | `ChurchService.GetChurchByToken` | Server implementation | `api-service/.../GrpcChurchService.java:45` extends `ChurchServiceGrpc.ChurchServiceImplBase` | Confirmed |
-| `ChurchService.GetChurchByToken` | Client caller | `announcement/.../ChurchGrpcClientImpl.java:16-29` uses `ChurchServiceBlockingStub` | Confirmed |
+| `ChurchService.GetChurchByToken` | Client caller | `announcement/.../ChurchGrpcClientImpl.java:16-26` uses `ChurchServiceBlockingStub` | Confirmed |
 | `MemberService.GetMember` | Any implementation/consumer | No `MemberServiceGrpc`/`GetMemberRequest`/`GetMemberResponse` reference outside proto module | `[UNVERIFIED]` / possible `[DEAD CODE]` contract |
 
 ## 5. Configuration, Secrets, and Feature Flags
@@ -169,7 +169,7 @@ Evidence: `church_service.proto:1-21`, `member_service.proto:1-22`.
 | Severity | Risk | Evidence | Impact | Status |
 |---|---|---|---|---|
 | High | `MemberService` proto has no confirmed consumer or server implementation in `src/api` | `member_service.proto:9-22`; `rg` found references only under `src/api/modules/grpc-proto/mikkytrionze-grpc-proto/src/main/proto` and generated `target/` | Contract can drift or remain dead; maintenance cost without runtime value | `[UNVERIFIED]` / `[DEAD CODE]` candidate |
-| High | Auth token is carried as raw string in gRPC request contract | `church_service.proto:14-16` (`GetChurchRequest.token`); client sends token (`ChurchGrpcClientImpl.java:24-29`) | Sensitive credential crosses service boundary; logging/interceptor mistakes can leak tokens | Confirmed contract design |
+| High | Auth token is carried as raw string in gRPC request contract | `church_service.proto:14-16` (`GetChurchRequest.token`); client sends token (`ChurchGrpcClientImpl.java:22-26`) | Sensitive credential crosses service boundary; logging/interceptor mistakes can leak tokens | Confirmed contract design |
 | Low | Server maps internal errors to gRPC `INTERNAL` with a generic description; exception detail stays in server logs | `GrpcChurchService.java:68-73` returns the fixed `INTERNAL_FAILURE` (`"Internal server error"`, `:48`) and logs the exception (`:69`); `CovPushAdminScopeRound4GrpcTest.java:188-198` asserts the description does not contain the cause message | Callers get no internal detail; residual risk is log-side exposure only | Mitigated in consumer implementation |
 | Medium | No automated tests for proto module | No `src/test` files; `pom.xml` has no test plugins/dependencies | Contract changes (field/type/RPC) can break consumers without module-level detection | `[TODO/GAP]` |
 | Medium | gRPC client channel uses plaintext | `announcement/.../GrpcConfig.java:21-24` uses `ManagedChannelBuilder.forAddress(...).usePlaintext()` | Token and response data can be exposed on untrusted networks | Confirmed in consumer config |

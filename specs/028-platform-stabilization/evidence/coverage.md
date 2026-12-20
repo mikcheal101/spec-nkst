@@ -9,32 +9,36 @@ Scope: final branch coverage for every required layer, measured after the last
 
 | Layer | Test command | Tests | Branch coverage | Gate result |
 |---|---|---|---|---|
-| api-service | `./mvnw verify` | 2467 | JaCoCo module gate | MET |
-| auth | `./mvnw verify` | 776 | JaCoCo module gate | MET |
-| announcement | `./mvnw verify` | 269 | JaCoCo gate on 3 classes | MET (module branch 431/452 = 95.35%) |
-| contributions-service | `mvn -B verify` | 734 | JaCoCo gate | MET (branch 96.60%, 1024/1060 at the round-4 run; gate met again at round 5) |
-| audit-ledger-service | `mvn -B verify` | 669 | 95% instruction/branch checks | MET (branch 96.36%, 848/880 at the round-4 run; gate met again at round 5) |
-| web | `npx vitest run --coverage` | 2485 | 96.87% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1153 | 98.13% | MET (min 95) |
+| api-service | `./mvnw verify` | 2469 | JaCoCo module gate | MET (module branch 3856/3916 = 98.47%) |
+| auth | `./mvnw verify` | 778 | JaCoCo module gate | MET (gate scope 898/928 = 96.77% at the round-5 measurement; module-wide bundle 1327/1539 = 86.22%) |
+| announcement | `./mvnw verify` | 281 | JaCoCo gate on 3 classes | MET (module branch 456/480 = 95.00%) |
+| contributions-service | `mvn -B verify` | 746 | JaCoCo gate | MET (branch 96.49%, 1017/1054) |
+| audit-ledger-service | `mvn -B verify` | 674 | 95% instruction/branch checks | MET (branch 96.36%, 848/880) |
+| web | `npx vitest run --coverage` | 2498 | 96.87% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1158 | 98.06% | MET (min 95) |
 
-Web also reports statements 98.39%, functions 98.58%, lines 98.87%.
-Mobile also reports statements 98.94%, functions 98.77%, lines 99.49%.
+Web also reports statements 98.40%, functions 98.58%, lines 98.87%.
+Mobile also reports statements 98.94%, functions 98.78%, lines 99.49%.
 
 These are the final numbers from the full-tree matrix run on the final tree
-after the Odin round-4 fixes (2026-12-19). Each exact command ran on that tree
+after the Odin round-6 fixes (2026-12-20). Each exact command ran on that tree
 and exited 0 - the five backend `verify` runs, the web gate, the mobile gate
 and the Helm gate - and the percentages below are corroborated by the retained
-JaCoCo/lcov/Istanbul reports. (Surefire report timestamps span several runs, so
-the exit codes, not artifact timestamps, are the evidence for "on the final
-tree".)
+JaCoCo/lcov/Istanbul reports (the branch figures in the table were read from
+the regenerated reports, not from memory). (Surefire report timestamps span
+several runs, so the exit codes, not artifact timestamps, are the evidence for
+"on the final tree".) The contributions and web/mobile first runs failed once
+under concurrent load (Kafka container startup race / 5s test timeouts); every
+one of those reproduced as a pass in the isolated reruns recorded below, and
+the reruns are the numbers above.
 
 ## Notes and residual risks
 
 - The announcement JaCoCo `check` covers the configured service/controller
   classes with 95% instruction and branch minimums, and it passes. The
-  module-wide bundle is branches 431/452 = 95.35% and lines 85%+ after the
-  final branch-coverage push (it was 78.60% when the review found it); the
-  remaining uncovered branches sit in reflective error-path fallbacks.
+  module-wide bundle is branches 456/480 = 95.00% after the round-6 fixes
+  (433/454 = 95.37% at round 5; it was 78.60% when the review first found it);
+  the remaining uncovered branches sit in reflective error-path fallbacks.
 - Auth's JaCoCo gate passes with the T102 baseline exclusions recorded in
   `specs/010-church-search-live-sync/coverage-baseline.md` (the threshold is
   not lowered). After the Odin round-5 fix, `Seeder.class` is no longer
@@ -50,13 +54,23 @@ tree".)
   load. Every load-induced timeout reproduced as a pass when the file ran in
   isolation, and the recorded runs above are the clean full-suite runs. A
   mobile coverage run during five concurrent Maven jobs failed 7 suites by
-  timeout; the same command on an idle machine passed the full suite (122
-  suites at the final count), and
-  both results are kept here on purpose.
+  timeout; the same command on an idle machine passed the full suite, and
+  both results are kept here on purpose. The same pattern repeated at round 6:
+  the concurrent mobile run failed 5 tests in 4 suites (all "Exceeded timeout
+  of 5000 ms") and the concurrent web run failed 14 tests in 9 files, while
+  the isolated reruns passed 124/124 mobile suites (1158 tests) and 272/272
+  web files (2498 tests). The contributions verify also hit one Kafka
+  container-startup race under load (744 run, 1 error, "Text file busy"); the
+  isolated class run passed 3/3 and the full rerun was green (746 tests).
 - SC-003 (median contribution time) and the Detox E2E tasks are blocked by the
   environment (no Android emulator on this host; the iOS dev shell never
   idles). They are not coverage items, but they are the remaining unverified
   gates. See `us1.md`, `us2.md`, and the T069 section of `us2.md`.
+- Gate logs are ephemeral: the matrix console logs live only in the session
+  temp directory and are not retained, so a recorded number cannot always be
+  re-audited against its log later. The authoritative record is this committed
+  evidence plus the retained JaCoCo/lcov/Istanbul reports in each module's
+  build output; the round-6 re-run is summarized in `gate-summaries.md`.
 - No threshold was lowered, and no coverage skip flag was used in these runs.
 
 ## Exact commands

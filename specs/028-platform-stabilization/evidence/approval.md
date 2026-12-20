@@ -315,7 +315,8 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
 - Date: 2026-12-19
 - Scope: `src/api/**` (api-service, announcement, auth, contributions-service, audit-ledger-service, `src/api/modules/grpc-proto/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**`, `.github/workflows/security.yml`, `specs/028-platform-stabilization/**`. EXCLUDED: tracked `.DS_Store` modifications (left unstaged). `specs/007-.../seed-baseline-checksum.txt` is unchanged this round and is not in the range.
 - Approver: Hirekaan Micheal Hemen
-- Commit range authorized: `b8651d4..<head>` (the round-5 code/deploy/test commits); the record and spec docs ride the last commit whose SHA cannot be self-referential
+- Commit range authorized: `b8651d4..7e186b7` (the round-5 code/deploy/test commits); the record and spec docs ride the last commit whose SHA cannot be self-referential
+- Commit range reconciliation (added 2026-12-19 after the round-6 evidence review): the field was left as the placeholder `b8651d4..<head>` when the record was written and is filled in here post-hoc. The pushed range is `b8651d4..7e186b7` (eight commits, remote tip `7e186b7`, confirmed with `git ls-remote origin refs/heads/028-platform-stabilization`). Every commit in the range is covered by this authorization.
 - Owner instructions (verbatim): "One more fix/push round (Recommended)" (2026-12-19, answer to the round-budget question after Odin round 5) and "else i approve and confirm push 5" (2026-12-19)
 - Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (269 tests), api-service (2467), auth (776, gate scope branch 96.77% with Seeder included), contributions-service `mvn -B verify` (734), audit-ledger-service `mvn -B verify` (669, branch 96.36%); web `npm run lint && npx tsc -b && npx vitest run --coverage` (270 files / 2485 tests, branches 96.87%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (124 suites / 1153 tests, branches 98.13%); `helm lint`, `helm template`, `deploy/scripts/validate-helm-render.sh`, `deploy/scripts/tests/test-helm-render-negative.sh` (45 static + 8 behavioral rejected, 0 not rejected) and `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed).
 - Verify commands (run before and after the authorized action):
@@ -324,6 +325,54 @@ Zero feature commits and zero pushes for `028-platform-stabilization`: no local 
   git log origin/028-platform-stabilization..HEAD --oneline
   git status --short | wc -l
   ```
+
+### Round-5 red-first proofs
+
+Required by `.specify/memory/constitution.md:129`: "The red-first proof MUST be recorded: the test MUST be shown to fail against the pre-fix code for the intended reason." The counts below are transcribed exactly from the round-5 fix reports; they are not re-derived here (the round-5 gate logs are ephemeral - see the note in `coverage.md`).
+
+| Fix area | Test run | Red - before the fix | Green - after the fix |
+|---|---|---|---|
+| api-service revocation tests | 23 run | 12 failures | 0 failures |
+| announcement revocation | 9 run | 5 failures | 0 failures |
+| audit authorization matrix | 7 run | 6 failures | 0 failures |
+| contributions 409 handler | 5 run | 4 failures | 0 failures |
+
+Source: round-5 fix reports (recorded by the fixing workers). The green side is corroborated by the round-5 final-tree verification above; the red side rests on the reports, since the failing runs were not retained as artifacts.
+
+## Decision Record - 2026-12-20 (Odin round-6 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-6 review fixes on PR 25; sixth push)
+- Date: 2026-12-20
+- Scope: `src/api/**` (announcement, api-service, audit-ledger-service, auth, contributions-service, `src/api/modules/grpc-proto/service.doc.md`), `src/web/**`, `src/mobile/**`, `deploy/**`, `docs/deployment/**`, `docker-compose.yaml` (announcement Redis), `specs/010-church-search-live-sync/coverage-baseline.md` (Seeder-exclusion note), `specs/028-platform-stabilization/**` (including `contracts/contributions-api.openapi.yaml` and `evidence/**`). EXCLUDED: tracked `.DS_Store` modifications (left unstaged).
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `7e186b7..4c57602` (the eight round-6 code/deploy/test commits: deploy, audit-ledger, contributions+OpenAPI, auth, api-service, announcement+compose, mobile, web). The record itself, `coverage.md`, `gate-summaries.md` and the grpc-proto doc ride the trailing administrative docs commit outside the authorized range (a commit cannot name its own SHA).
+- Owner instructions (verbatim): "Fix everything, push 6" (2026-12-20, choice on the question presenting the round-6 findings: 8 of 9 reviewers ISSUES, 1 High, ~12 Medium, ~26 Low). The 4-push cap had already been lifted once at round 5; this selection authorizes the sixth push explicitly.
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (281 tests), api-service (2469), auth (778), contributions-service `mvn -B verify` (746 after the load-flake rerun; the first run's single error was a Kafka container-startup race, isolated class 3/3 green), audit-ledger-service `mvn -B verify` (674); web `npm run lint && npx tsc -b && npx vitest run --coverage` (272 files / 2498 tests, branches 96.87%, isolated rerun after load timeouts); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (124 suites / 1158 tests, branches 98.06%, isolated rerun after load timeouts); `helm lint`, `helm template` (base values), `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK), `deploy/scripts/tests/test-helm-render-negative.sh` (58 mutations rejected / 0 not rejected; 16 wait-behavior cases passed / 0 failed), `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed), `docker compose config -q`.
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+### Round-6 red-first proofs
+
+Required by `.specify/memory/constitution.md:129`. Counts transcribed from the round-6 fix reports (the gate logs are ephemeral - see the note in `coverage.md`); the green side is corroborated by the final-tree verification above.
+
+| Fix area | Red - before the fix | Green - after the fix |
+|---|---|---|
+| announcement filter/revocation | `JwtAuthFilterBranchCoverageTest` 17 run, 7 failures + 1 error | 27/27 (security package 107/107) |
+| api-service audit matrix | 9 run, 2 failures (super-admin 200, expected 403) | 9/9 |
+| contributions 409 bodies | `ConflictWireBodyTest` 3 failures | 4/4 |
+| contributions correlation | `CorrelationConsistencyTest` 6 failures | 8/8 |
+| mobile clear->save race | keystore snapshot re-persisted (expected false, got true) | test passes; mutation-killed |
+| mobile expiry guard | `sessionExpired` expected true, got false | test passes; mutation-killed |
+| web roles guards | 9 failures across permissions/Announcements/LayoutNav/Settings | 23/23 targeted |
+| auth drift setters | 9 setters mutation-killed after strengthening | 30 targeted tests green |
+| audit-ledger V7 proxy/routine | `V7ProxyAndRoutinePrivilegeTest` 2/2 red | 2/2 green, idempotent second CALL |
+| deploy CIDR base render | `helm template` (base values) failed on required CIDR | renders 63 documents |
 
 ## Threat Notes (governance reviewer)
 

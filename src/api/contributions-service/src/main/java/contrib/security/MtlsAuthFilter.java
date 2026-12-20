@@ -51,6 +51,8 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
     private static final Map<String, String> DENY_MESSAGES = Map.of(
             "NO_IDENTITY", "Caller identity is missing.",
             "REVOKED_IDENTITY", "Caller identity is revoked.");
+    // The Error schema requires a non-null message for every served code.
+    private static final String DEFAULT_DENY_MESSAGE = "Request denied.";
 
     private final Set<String> allowedServices;
     private final Set<String> revokedServices;
@@ -184,13 +186,14 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
         return Set.copyOf(names);
     }
 
-    private void deny(HttpServletResponse response, String correlationId, String code)
+    // Package-private so the deny body can be unit-tested with an unmapped code.
+    void deny(HttpServletResponse response, String correlationId, String code)
             throws IOException {
         SecurityContextHolder.clearContext();
         LOG.warn("mTLS deny code={} corr={}", code, correlationId);
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.getWriter().write(MAPPER.writeValueAsString(
-                new DenyBody(code, DENY_MESSAGES.get(code), correlationId)));
+                new DenyBody(code, DENY_MESSAGES.getOrDefault(code, DEFAULT_DENY_MESSAGE), correlationId)));
     }
 }

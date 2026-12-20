@@ -80,9 +80,11 @@ paths:
             On the DEDICATED_VIRTUAL_ACCOUNT channel also CONTRIBUTION_FINAL
             (the replayed intent is already final; terminal - do not retry) or
             VIRTUAL_ACCOUNT_UNAVAILABLE (the issued account is lost and cannot
-            be re-issued). KEY_CONFLICT when the idempotency key already
-            exists. Any other 409 is served as CONFLICT with a non-retryable
-            message.
+            be re-issued). KEY_CONFLICT is a reserved ErrorHandler mapping for
+            a key conflict raised on a future or edge path; the current
+            idempotency flow does not raise it - a same-payload reuse replays
+            as 200 and a different payload is REFERENCE_CONFLICT. Any other
+            409 is served as CONFLICT with a non-retryable message.
           content:
             application/json:
               schema:
@@ -258,9 +260,12 @@ paths:
             REFERENCE_CONFLICT when the key is reused with a different payload,
             CONTRIBUTION_FINAL when the replayed intent is already final
             (terminal - do not retry), VIRTUAL_ACCOUNT_UNAVAILABLE when the
-            issued account is lost and cannot be re-issued, or KEY_CONFLICT
-            when the idempotency key already exists. Any other 409 is served
-            as CONFLICT with a non-retryable message.
+            issued account is lost and cannot be re-issued. KEY_CONFLICT is a
+            reserved ErrorHandler mapping for a key conflict raised on a
+            future or edge path; the current idempotency flow does not raise
+            it - a same-payload reuse replays as 200 and a different payload
+            is REFERENCE_CONFLICT. Any other 409 is served as CONFLICT with a
+            non-retryable message.
           content:
             application/json:
               schema:

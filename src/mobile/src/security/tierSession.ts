@@ -147,15 +147,20 @@ export async function clearTierSnapshot(): Promise<void> {
 /** Clears the snapshot and reports whether a previous tier was lost. */
 async function clearAndReportLost(
   previous: TierSnapshot | null,
-  onPrivilegeLost?: () => void,
+  onPrivilegeLost: (() => void) | undefined,
+  isCancelled: () => boolean,
 ): Promise<TierRefreshResult> {
   await clearTierSnapshot();
+  if (isCancelled()) return cancelledRefresh();
   const lost = previous !== null;
   if (lost) onPrivilegeLost?.();
   return { snapshot: null, privilegeLost: lost };
 }
 
-/** Superseded read: no snapshot authority, no keystore write, no callback. */
+/**
+ * Superseded read: no snapshot authority and no callback. A keystore write
+ * already in flight is healed by teardown's delete.
+ */
 function cancelledRefresh(): TierRefreshResult {
   return { snapshot: null, privilegeLost: false };
 }
@@ -168,7 +173,9 @@ function cancelledRefresh(): TierRefreshResult {
  * never silently keeping a stale previous. Fires `onPrivilegeLost` exactly
  * once when privilege is lost so the caller purges cached restricted data.
  * `isCancelled` (Odin round 5) makes a superseded read inert: it resolves
- * `cancelledRefresh()` without writing the keystore or firing the callback.
+ * `cancelledRefresh()` and never fires the callback. A keystore write already
+ * in flight when the switch lands can still complete; teardown's delete heals
+ * it.
  */
 export async function refreshTierSession(
   client: TierRequestClient,
@@ -182,7 +189,7 @@ export async function refreshTierSession(
   } catch (error: unknown) {
     if (isCancelled()) return cancelledRefresh();
     if (isTierDeniedError(error)) {
-      return clearAndReportLost(previous, onPrivilegeLost);
+      return clearAndReportLost(previous, onPrivilegeLost, isCancelled);
     }
     throw error;
   }
@@ -191,17 +198,18 @@ export async function refreshTierSession(
     // ASD-STE100 (020, N4): the rotation gate refused the read, so no
     // authoritative tier exists — keeping `previous` would surface a stale
     // tier (revoked reads as content, VERIFIED reads as denial). Fail closed.
-    return clearAndReportLost(previous, onPrivilegeLost);
+    return clearAndReportLost(previous, onPrivilegeLost, isCancelled);
   }
   const fresh = parseTierSnapshot(body);
   if (fresh === null) {
-    return clearAndReportLost(previous, onPrivilegeLost);
+    return clearAndReportLost(previous, onPrivilegeLost, isCancelled);
   }
   const privilegeLost = hasLostPrivilege(previous, fresh);
   if (privilegeLost) {
     return persistLostPrivilege(fresh, onPrivilegeLost, isCancelled);
   }
   await saveTierSnapshot(fresh);
+  if (isCancelled()) return cancelledRefresh();
   return { snapshot: fresh, privilegeLost };
 }
 
@@ -210,7 +218,8 @@ export async function refreshTierSession(
  * that await supersedes the read, so the save is skipped (it would queue
  * after the teardown delete and re-persist the previous account's snapshot).
  * A cancellation during the save await is self-healing: teardown's delete
- * queues after it. Resolves the cancelled shape when superseded.
+ * queues after it. Resolves the cancelled shape when superseded, without
+ * firing the callback.
  */
 async function persistLostPrivilege(
   fresh: TierSnapshot,
@@ -220,6 +229,7 @@ async function persistLostPrivilege(
   await clearTierSnapshot();
   if (isCancelled()) return cancelledRefresh();
   await saveTierSnapshot(fresh);
+  if (isCancelled()) return cancelledRefresh();
   onPrivilegeLost?.();
   return { snapshot: fresh, privilegeLost: true };
 }

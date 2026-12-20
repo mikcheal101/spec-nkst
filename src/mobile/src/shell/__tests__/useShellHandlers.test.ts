@@ -151,6 +151,45 @@ describe('useShellHandlers switch account', () => {
   });
 });
 
+describe('useShellHandlers switch account in-flight guard', () => {
+  it('ignores a second tap while the first switch is still in flight', async () => {
+    let resolveFirst: (cleared: boolean) => void = () => undefined;
+    const signOut = jest.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const { args, result } = setup({ signOut });
+    act(() => result.current.handleSwitchAccount());
+    act(() => result.current.handleSwitchAccount());
+    expect(signOut).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirst(true);
+    });
+    expect(args.setCurrentRoute).toHaveBeenCalledWith(SIGN_IN_ROUTE);
+    expect(result.current.switchAccountFailed).toBe(false);
+  });
+});
+
+describe('useShellHandlers switch account rejection', () => {
+  it('reports the failure, releases the guard, and allows a retry', async () => {
+    const signOut = jest.fn<Promise<boolean>, []>().mockRejectedValueOnce(new Error('boom'));
+    const { args, result } = setup({ signOut });
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+    expect(result.current.switchAccountFailed).toBe(true);
+    signOut.mockResolvedValueOnce(true);
+    await act(async () => {
+      result.current.handleSwitchAccount();
+    });
+    expect(signOut).toHaveBeenCalledTimes(2);
+    expect(args.setCurrentRoute).toHaveBeenCalledWith(SIGN_IN_ROUTE);
+  });
+});
+
 describe('useShellHandlers onboarding intents', () => {
   it('routes onboarding and resubmit intents to the onboarding screen', () => {
     const { args, result } = setup();

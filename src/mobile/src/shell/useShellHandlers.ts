@@ -1,7 +1,7 @@
 // Shell navigation handlers (028-platform-stabilization T009: extracted from
 // App.tsx).
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { ROTATION_ROUTE, type ApiClient } from '../api/client';
 import { saveSession } from '../security/CredentialStore';
@@ -52,6 +52,10 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
   // Odin round 6: a failed clear keeps the denial screen, so the switch
   // button must say why instead of looking inert. Reset on each retry.
   const [switchAccountFailed, setSwitchAccountFailed] = useState(false);
+  // Odin round 7: one sign-out at a time. Two rapid taps would race their
+  // clears, and a late failure could repaint the error after a successful
+  // switch already navigated away.
+  const switchInFlightRef = useRef(false);
   return {
     handleNavPress: (route: string): void =>
       args.setCurrentRoute(canAccessRestricted(args.verificationStatus) ? route : STATUS_ROUTE),
@@ -65,11 +69,19 @@ export function useShellHandlers(args: ShellHandlerArgs): ShellHandlers {
     // of implying a sign-out that did not happen.
     // Odin round 6: that retry path now reports the failure visibly.
     handleSwitchAccount: (): void => {
+      if (switchInFlightRef.current) return;
+      switchInFlightRef.current = true;
       setSwitchAccountFailed(false);
-      void args.signOut().then((cleared) => {
-        if (cleared) args.setCurrentRoute(SIGN_IN_ROUTE);
-        else setSwitchAccountFailed(true);
-      });
+      void args
+        .signOut()
+        .then((cleared) => {
+          if (cleared) args.setCurrentRoute(SIGN_IN_ROUTE);
+          else setSwitchAccountFailed(true);
+        })
+        .catch(() => setSwitchAccountFailed(true))
+        .finally(() => {
+          switchInFlightRef.current = false;
+        });
     },
     switchAccountFailed,
     handleSignIn: (): void =>

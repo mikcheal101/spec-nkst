@@ -202,6 +202,63 @@ describe('TierSession refresh privilege (US4): keep and rethrow', () => {
 
 });
 
+describe('TierSession refresh privilege (US4): cancellation contract', () => {
+  beforeEach(resetKeystore);
+
+  it('resolves the cancelled shape and never fires the callback when cancelled during the denial clear', async () => {
+    const previous = verifiedSnapshot();
+    await saveTierSnapshot(previous);
+    const onPrivilegeLost = jest.fn();
+    const client = {
+      request: jest.fn(async () => {
+        throw denialBody();
+      }),
+    };
+    let cancelled = false;
+    deleteItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, onPrivilegeLost, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+    expect(onPrivilegeLost).not.toHaveBeenCalled();
+  });
+
+  it('resolves the cancelled shape and never fires the callback when cancelled during the privilege-loss save', async () => {
+    const previous = verifiedSnapshot();
+    await saveTierSnapshot(previous);
+    const onPrivilegeLost = jest.fn();
+    const client = { request: jest.fn(async () => standardBody()) };
+    let cancelled = false;
+    setItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, onPrivilegeLost, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+    expect(onPrivilegeLost).not.toHaveBeenCalled();
+  });
+});
+
+describe('TierSession refresh privilege (US4): cancellation on the keep path', () => {
+  beforeEach(resetKeystore);
+
+  it('resolves the cancelled shape when cancelled during the keep save', async () => {
+    const previous = verifiedSnapshot();
+    const client = { request: jest.fn(async () => ({ ...verifiedSnapshot(), version: 4 })) };
+    let cancelled = false;
+    setItemMock.mockImplementation(async () => {
+      cancelled = true;
+    });
+
+    const result = await refreshTierSession(client, previous, undefined, () => cancelled);
+
+    expect(result).toEqual({ snapshot: null, privilegeLost: false });
+  });
+});
+
 describe('TierSession parsing edge shapes (US4)', () => {
   beforeEach(resetKeystore);
 

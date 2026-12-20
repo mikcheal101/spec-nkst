@@ -87,8 +87,10 @@ export interface UseSignOutResult {
    * `401 UNAUTHENTICATED`). `handleSessionExpiry` sets it `true` so the App
    * shell can pass it to `StatusScreen sessionExpired`, which requires
    * sign-in again and exposes no restricted data. Explicit `signOut` resets
-   * it to `false`. The `ApiClient onSessionExpired` callback is the prod
-   * trigger: wire it to `handleSessionExpiry` in the App shell.
+   * it to `false` only when the keystore clear succeeds; a failed clear keeps
+   * the expired session (and this expiry state) in place. The `ApiClient
+   * onSessionExpired` callback is the prod trigger: wire it to
+   * `handleSessionExpiry` in the App shell.
    */
   readonly sessionExpired: boolean;
 }

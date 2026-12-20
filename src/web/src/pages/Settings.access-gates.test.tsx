@@ -14,7 +14,7 @@ vi.mock('react-router-dom', async () => {
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }))
 
 const { mockUserPerms, mockAuthUser } = vi.hoisted(() => ({
-  mockUserPerms: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config'],
+  mockUserPerms: ['can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config'],
   mockAuthUser: { username: 'admin', permissions: [] as string[], churchId: '1', roles: ['ADMIN'] } as any,
 }))
 
@@ -79,6 +79,8 @@ vi.mock('../hooks/useConfig', () => ({
 }))
 
 import Settings from './Settings'
+import UsersPanel from './settings/UsersPanel'
+import RolesPanel from './settings/RolesPanel'
 import { useRolesList, useUpdateRole, useDeleteRole } from '../hooks/useRoles'
 import { useUsers, useRegister, useAssignRole, useRevokeRole, useSetUserStatus } from '../hooks/useAuth'
 import { useConfig, useUpdateConfig, useSystemConfigurations, useUpsertSystemConfiguration } from '../hooks/useConfig'
@@ -93,7 +95,7 @@ beforeEach(() => {
   mockMutateAsync.mockReset().mockResolvedValue(undefined)
   mockMutate.mockReset().mockResolvedValue(undefined)
   mockUserPerms.length = 0
-  mockUserPerms.push('can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config')
+  mockUserPerms.push('can_read_members', 'can_update_members', 'can_create_members', 'can_delete_members', 'can_read_church', 'can_update_church', 'can_read_pastor', 'can_read_elders', 'can_read_deacons', 'can_update_deacons', 'can_delete_deacons', 'can_read_settings', 'can_read_roles', 'can_view_roles', 'can_update_roles', 'can_delete_roles', 'can_read_users', 'can_update_users', 'can_read_config', 'can_update_config')
   mockAuthUser.username = 'admin'
   mockAuthUser.permissions = [...mockUserPerms]
   mockAuthUser.churchId = '1'
@@ -180,17 +182,30 @@ describe('Settings.access-gates 2', () => {
     expect(screen.queryByText('settings.addUser')).not.toBeInTheDocument()
   })
 
-  it('ROLES-only user is blocked from creating accounts', async () => {
+  it('ROLES-only user cannot reach the users tab: GET /users does not accept ROLES:*', () => {
     mockAuthUser.permissions = ['CAN_UPDATE_ROLES']
-    await openUsersPanel()
-    expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
-    expect(screen.queryByText('settings.addUser')).not.toBeInTheDocument()
+    render(<Settings />)
+    expect(screen.queryByText('settings.manageUsers')).not.toBeInTheDocument()
+    expect(useUsers).not.toHaveBeenCalled()
+  })
+
+  it('never fetches or renders users without a GET /users authority', () => {
+    // Cached ['users'] rows outlive a revocation; the panel must consume them
+    // only while the same authority set the backend checks is still held.
+    mockAuthUser.permissions = []
+    vi.mocked(useUsers).mockReturnValue({
+      data: [{ id: 'u1', username: 'cached-user', roles: [], status: 'ACTIVE', permissions: [], churchId: '1' }],
+      isLoading: false, error: null,
+    } as any)
+    render(<UsersPanel />)
+    expect(useUsers).toHaveBeenCalledWith({ enabled: false })
+    expect(screen.queryByText('cached-user')).not.toBeInTheDocument()
   })
 })
 
 describe('Settings.access-gates 3', () => {
   it('USERS-only submit with a picked role does not call assignRoleMut', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_USERS']
     const registerMutate = vi.fn().mockResolvedValue({ id: 'new-id', username: 'newuser' })
     const assignMutate = vi.fn().mockResolvedValue(undefined)
     vi.mocked(useRegister).mockReturnValue({ mutateAsync: registerMutate, isPending: false } as any)
@@ -208,7 +223,7 @@ describe('Settings.access-gates 3', () => {
   })
 
   it('USERS-only user sees the Add-dialog role picker disabled', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_USERS']
     const user = await openUsersPanel()
     await user.click(screen.getByText('settings.addUser'))
     expect(document.querySelector('#settings-new-role')).toBeDisabled()
@@ -217,7 +232,7 @@ describe('Settings.access-gates 3', () => {
 
 describe('Settings.access-gates 4', () => {
   it('assign select is disabled without assign authority, so no mutation can fire', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_USERS']
     const assignMutate = vi.fn().mockResolvedValue(undefined)
     vi.mocked(useAssignRole).mockReturnValue({ mutateAsync: assignMutate, isPending: false } as any)
     await openUsersPanel()
@@ -255,11 +270,16 @@ describe('Settings.access-gates 4', () => {
     expect(screen.queryByText('ADMIN')).not.toBeInTheDocument()
   })
 
-  it('disables the roles read when Roles is reachable without ROLES:READ', async () => {
+  it('does not mount the roles tab for ROLES:UPDATE-only: GET /roles needs ROLES:VIEW', () => {
     mockAuthUser.permissions = ['ROLES:UPDATE']
-    const user = userEvent.setup()
     render(<Settings />)
-    await user.click(screen.getByText('settings.roles'))
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(useRolesList).not.toHaveBeenCalled()
+  })
+
+  it('RolesPanel still denies the list without ROLES:VIEW when mounted directly', () => {
+    mockAuthUser.permissions = ['ROLES:UPDATE']
+    render(<RolesPanel />)
     expect(useRolesList).toHaveBeenCalledWith({ enabled: false })
     expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
   })

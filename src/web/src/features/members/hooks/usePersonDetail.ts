@@ -65,7 +65,11 @@ export function usePersonDetail() {
   const entityLabel = isDeacon ? 'Deacon' : isElder ? 'Elder' : 'Member'
   const kindLabel = isDeacon ? 'Deacons' : isElder ? 'Elders' : 'Members'
 
-  const { data: churchesData } = useAllChurches(200, !isReadOnlyDirectory && !isAccountDirectory)
+  // GET /churches is CHURCH:READ (legacy can_read_church). Skip the lookup when
+  // the principal cannot read churches: the selector just stays empty instead
+  // of firing a guaranteed 403.
+  const canReadChurches = hasPermission('can_read_church') || hasPermission('CHURCH:READ')
+  const { data: churchesData } = useAllChurches(200, !isReadOnlyDirectory && !isAccountDirectory && canReadChurches)
   const churches: Church[] = churchesData?.content ?? []
 
   const [deleteTarget, setDeleteTarget] = useState(false)

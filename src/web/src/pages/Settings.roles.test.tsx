@@ -118,13 +118,15 @@ describe('Settings.roles 1', () => {
     expect(container.querySelector('.skeleton-card')).toBeInTheDocument()
   })
 
-  it('shows no read roles permission', () => {
+  it('does not mount the roles tab without ROLES:VIEW (GET /roles requires it)', () => {
     mockUserPerms.length = 0
     mockUserPerms.push('can_update_roles')
     mockAuthUser.permissions = [...mockUserPerms]
     vi.mocked(useRolesList).mockReturnValue({ data: [], isLoading: false, error: null } as any)
     render(<Settings />)
-    expect(screen.getByText("You don't have permission to view roles.")).toBeInTheDocument()
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(screen.queryByText("You don't have permission to view roles.")).not.toBeInTheDocument()
+    expect(useRolesList).not.toHaveBeenCalled()
   })
 
   it('shows roles loading error', () => {

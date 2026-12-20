@@ -248,7 +248,7 @@ describe('Settings.users-accounts 5', () => {
 
 describe('Settings.users-accounts roles authority', () => {
   it('disables the assign select for ROLES:UPDATE without ROLES:VIEW (GET /roles needs VIEW)', async () => {
-    mockAuthUser.permissions = ['USERS:READ', 'ROLES:UPDATE']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'ROLES:UPDATE']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
@@ -260,7 +260,7 @@ describe('Settings.users-accounts roles authority', () => {
   })
 
   it('enables the assign select with options for ROLES:VIEW + ROLES:UPDATE', async () => {
-    mockAuthUser.permissions = ['USERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
@@ -270,13 +270,13 @@ describe('Settings.users-accounts roles authority', () => {
   })
 
   it('drops cached role options once ROLES:VIEW is revoked', async () => {
-    mockAuthUser.permissions = ['USERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'ROLES:VIEW', 'ROLES:UPDATE']
     const user = userEvent.setup()
     const { rerender } = render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
     expect(within(screen.getByLabelText('Assign role to admin')).getByRole('option', { name: 'ADMIN' })).toBeInTheDocument()
     // The roles query observer keeps its cached data; only the authority is gone.
-    mockAuthUser.permissions = ['USERS:READ', 'ROLES:UPDATE']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'ROLES:UPDATE']
     rerender(<Settings />)
     const select = screen.getByLabelText('Assign role to admin')
     expect(select).toBeDisabled()

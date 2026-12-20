@@ -25,6 +25,9 @@ export function useUserAdminActions() {
 
   const canManageUsers = hasPermission(['USERS:UPDATE']) || hasPermission(['ROLES:UPDATE']) || hasPermission(['SETTINGS:UPDATE'])
   const canAssignRoles = hasPermission(['ROLES:UPDATE'])
+  // The role picker is only usable when the role list can be read too
+  // (GET /roles needs ROLES:VIEW); never assign a role the picker hides.
+  const canAssignRolesOnCreate = canAssignRoles && hasPermission(['ROLES:VIEW'])
   const canManageUserAccounts = hasPermission(['USERS:UPDATE'])
 
   const [showAdd, setShowAdd] = useState(false)
@@ -43,7 +46,7 @@ export function useUserAdminActions() {
     try {
       const res = await registerMut.mutateAsync({ username: newUsername.trim() }) as ManagedUser
       const createdId = res?.id || (res as any)?.data?.id
-      if (createdId && newRole && canAssignRoles) {
+      if (createdId && newRole && canAssignRolesOnCreate) {
         try { await assignRoleMut.mutateAsync({ userId: String(createdId), roleId: newRole }) } catch { /* role can be assigned manually */ }
       } else if (createdId && newRole) {
         showErrorToast(t('settings.roleAssignSeparate'))
@@ -149,6 +152,7 @@ export function useUserAdminActions() {
   return {
     canManageUsers,
     canAssignRoles,
+    canAssignRolesOnCreate,
     canManageUserAccounts,
     stepUpOpen: stepUp.stepUpOpen,
     stepUpLoading: stepUp.stepUpLoading,

@@ -2,16 +2,30 @@
 // (LayoutNav.tsx) and the tab admission (Settings.tsx) all derive from these
 // groups, so a tab can never be declared legitimate for a principal the route
 // redirects. Each group is an OR-set: holding any one authority mounts the tab.
-// GET /roles is authorized by can_view_roles (ROLES:VIEW) only; GET /users by
-// MEMBERS:READ/VIEW, can_view_members, SETTINGS:READ or can_read_settings; the
-// remaining tabs follow the authorities their panels call.
+//
+// A group is exactly the read authority set of the endpoint its panel calls
+// first; action authorities (update/delete) stay inside the panels. Mounting a
+// tab for an authority the endpoint rejects is a guaranteed 403, and omitting an
+// authority the endpoint accepts makes the tab unreachable for its principal.
+//
+// Backend sources:
+// - GET /roles: RoleController#fetchRoles -> hasAuthority('can_view_roles')
+//   (normalized to ROLES:VIEW).
+// - GET /users: UserGovernanceController#listUsers -> MEMBERS:READ,
+//   MEMBERS:VIEW, can_view_members, SETTINGS:READ, can_read_settings.
+// - GET /system-configurations: SystemConfigurationController#list ->
+//   SETTINGS:READ, can_read_settings, SETTINGS:VIEW, can_view_settings.
+// - Audit log view: AUDIT:READ.
 
 export type SettingsTabKey = 'roles' | 'users' | 'config' | 'audit'
 
 export const SETTINGS_TAB_PERMISSIONS: Record<SettingsTabKey, readonly string[]> = {
-  roles: ['ROLES:VIEW', 'ROLES:READ', 'ROLES:UPDATE', 'ROLES:DELETE'],
-  users: ['USERS:READ', 'USERS:UPDATE', 'ROLES:READ', 'ROLES:UPDATE', 'SETTINGS:UPDATE'],
-  config: ['SETTINGS:READ', 'SETTINGS:UPDATE', 'CONFIG:READ', 'CONFIG:UPDATE'],
+  // GET /roles is authorized by can_view_roles (ROLES:VIEW) only.
+  roles: ['ROLES:VIEW'],
+  // GET /users: the user list is the panel's first unconditional call.
+  users: ['MEMBERS:READ', 'MEMBERS:VIEW', 'can_view_members', 'SETTINGS:READ', 'can_read_settings'],
+  // GET /system-configurations: SETTINGS:UPDATE only authorizes the PUT.
+  config: ['SETTINGS:READ', 'can_read_settings', 'SETTINGS:VIEW', 'can_view_settings'],
   audit: ['AUDIT:READ'],
 }
 

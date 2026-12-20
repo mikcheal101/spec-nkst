@@ -70,17 +70,15 @@ describe('Settings roles authority alignment', () => {
     expect(screen.queryByText(NO_ROLES_MESSAGE)).not.toBeInTheDocument()
   })
 
-  it('keeps the roles list disabled for a ROLES:READ-only holder', async () => {
+  it('does not mount the roles tab for a ROLES:READ-only holder (GET /roles needs VIEW)', () => {
     mockAuthUser.permissions = ['ROLES:READ']
-    const user = userEvent.setup()
     render(<Settings />)
-    await user.click(screen.getByText('settings.roles'))
-    expect(useRolesList).toHaveBeenLastCalledWith({ enabled: false })
-    expect(screen.getByText(NO_ROLES_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('settings.roles')).not.toBeInTheDocument()
+    expect(useRolesList).not.toHaveBeenCalled()
   })
 
   it('disables the users-panel roles read without ROLES:VIEW', async () => {
-    mockAuthUser.permissions = ['USERS:READ']
+    mockAuthUser.permissions = ['MEMBERS:READ']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))
@@ -88,7 +86,7 @@ describe('Settings roles authority alignment', () => {
   })
 
   it('enables the users-panel roles read with ROLES:VIEW', async () => {
-    mockAuthUser.permissions = ['USERS:READ', 'ROLES:VIEW']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'ROLES:VIEW']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText('settings.manageUsers'))

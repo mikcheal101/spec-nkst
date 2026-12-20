@@ -54,10 +54,11 @@ export function useConfirmPasswordReset() {
   })
 }
 
-export function useUsers() {
+export function useUsers(options?: { enabled?: boolean }) {
   return useQuery<ManagedUser[]>({
     queryKey: ['users'],
     queryFn: () => unwrap(authApi.listUsers()),
+    enabled: options?.enabled ?? true,
   })
 }
 

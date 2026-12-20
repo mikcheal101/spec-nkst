@@ -254,7 +254,7 @@ describe('Settings.users-access 5', () => {
   })
 
   it('ROLES:UPDATE-only user can revoke but the assign select stays disabled without the role list', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_ROLES']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_ROLES']
     await openUsersPanel()
     expect(screen.getByText(/churchUsers\.title/)).toBeInTheDocument()
     // GET /roles needs ROLES:VIEW: without the list the assign select has no options.

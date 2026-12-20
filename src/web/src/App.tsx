@@ -150,7 +150,7 @@ function PortalRoutes() {
       <Route path="/elders/:id" element={<Protected permission="can_view_elders"><PersonDetail /></Protected>} />
       <Route path="/deacons" element={<Protected permission="can_read_deacons"><Deacons /></Protected>} />
       <Route path="/deacons/:id" element={<Protected permission="can_view_deacons"><PersonDetail /></Protected>} />
-      <Route path="/members/by-user/:userId" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW', 'can_read_members', 'MEMBERS:READ']}><PersonDetail /></Protected>} />
+      <Route path="/members/by-user/:userId" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW']}><PersonDetail /></Protected>} />
       <Route path="/members/:id" element={<Protected anyPermission={['can_view_members', 'MEMBERS:VIEW', 'can_read_members', 'MEMBERS:READ']}><PersonDetail /></Protected>} />
       <Route path="/projects" element={<Protected permission="can_read_projects"><Projects /></Protected>} />
       <Route path="/notifications" element={<Protected permission="can_read_notification"><Notifications /></Protected>} />

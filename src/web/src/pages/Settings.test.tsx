@@ -240,8 +240,16 @@ describe('Settings 4', () => {
 })
 
 describe('Settings 5', () => {
-  it('hides config/users/audit tabs when user lacks governance permissions', () => {
+  it('shows only the users tab for a members reader: GET /users accepts MEMBERS:READ', () => {
     mockAuthUser.permissions = ['CAN_READ_MEMBERS']
+    render(<Settings />)
+    expect(screen.getByText('settings.manageUsers')).toBeInTheDocument()
+    expect(screen.queryByText('settings.systemConfig')).not.toBeInTheDocument()
+    expect(screen.queryByText('Audit Logs')).not.toBeInTheDocument()
+  })
+
+  it('hides config/users/audit tabs when user lacks governance permissions', () => {
+    mockAuthUser.permissions = ['PROJECTS:READ']
     render(<Settings />)
     expect(screen.queryByText('settings.manageUsers')).not.toBeInTheDocument()
     expect(screen.queryByText('settings.systemConfig')).not.toBeInTheDocument()

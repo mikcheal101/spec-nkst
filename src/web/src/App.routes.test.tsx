@@ -105,6 +105,29 @@ describe('013 route guards (/members)', () => {
   })
 })
 
+describe('by-user directory route guard (/members/by-user/:userId)', () => {
+  it('reaches the page with MEMBERS:VIEW: the directory endpoint needs VIEW', () => {
+    // MemberController GET /members/directory/by-user/{userId} is
+    // @perm.has(..., 'MEMBERS', 'VIEW'); READ alone is a guaranteed 403.
+    mockUser = { username: 'viewer', permissions: ['MEMBERS:VIEW'], roles: ['ADMIN'] }
+    renderAt('/members/by-user/7')
+    expect(screen.getByTestId('person-detail')).toBeInTheDocument()
+  })
+
+  it('reaches the page with the legacy can_view_members alias alone', () => {
+    mockUser = { username: 'legacy', permissions: ['can_view_members'], roles: ['ADMIN'] }
+    renderAt('/members/by-user/7')
+    expect(screen.getByTestId('person-detail')).toBeInTheDocument()
+  })
+
+  it('denies a MEMBERS:READ-only principal', () => {
+    mockUser = { username: 'manager', permissions: ['MEMBERS:READ'], roles: ['ADMIN'] }
+    renderAt('/members/by-user/7')
+    expect(screen.queryByTestId('person-detail')).not.toBeInTheDocument()
+    expect(screen.getByTestId('dashboard')).toBeInTheDocument()
+  })
+})
+
 describe('portal role gate and removed admins route', () => {
   it('blocks a plain member before permission checks with no portal data', () => {
     mockUser = { username: 'member', permissions: ['MEMBERS:VIEW'], roles: ['MEMBER'] }

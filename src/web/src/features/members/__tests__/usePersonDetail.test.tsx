@@ -148,6 +148,24 @@ describe('usePersonDetail route wiring', () => {
     })
   })
 
+  it('reads churches with the canonical CHURCH:READ authority on a member route', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      hasPermission: (req: string | string[]) => (Array.isArray(req) ? req : [req]).includes('CHURCH:READ') || (Array.isArray(req) ? req : [req]).includes('MEMBERS:READ'),
+      user: { userId: 'u2' },
+    } as never)
+    renderHook(() => usePersonDetail())
+    expect(useAllChurches).toHaveBeenCalledWith(200, true)
+  })
+
+  it('skips the church lookup on a member route without church authority', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      hasPermission: (req: string | string[]) => (Array.isArray(req) ? req : [req]).includes('MEMBERS:READ'),
+      user: { userId: 'u2' },
+    } as never)
+    renderHook(() => usePersonDetail())
+    expect(useAllChurches).toHaveBeenCalledWith(200, false)
+  })
+
 })
 
 describe('usePersonDetail edit and delete flows', () => {

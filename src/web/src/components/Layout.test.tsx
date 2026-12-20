@@ -78,7 +78,6 @@ describe('Layout', () => {
     renderLayout()
     expect(screen.queryByText('nav.pastors')).not.toBeInTheDocument()
     expect(screen.queryByText('nav.elders')).not.toBeInTheDocument()
-    expect(screen.queryByText('nav.settings')).not.toBeInTheDocument()
   })
 
   it('shows settings nav to an audit-only principal, matching the route', () => {

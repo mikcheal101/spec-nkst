@@ -9,13 +9,20 @@ import AddUserDialog from './AddUserDialog'
 import StepUpModal from './StepUpModal'
 import UsersTable from './UsersTable'
 import { normalizeRole } from './permissionModel'
+import { canAccessSettingsTab } from './settingsAccess'
 import { useUserAdminActions } from './useUserAdminActions'
 import { normalizeUserRow } from './userModel'
 
 export default function UsersPanel() {
   const { t } = useTranslation()
   const { hasPermission } = useAuth()
-  const { data: users = [], isLoading, error: queryError } = useUsers()
+  // GET /users authority set (members read/view or settings read); without it
+  // the request is a guaranteed 403.
+  const canViewUsers = canAccessSettingsTab('users', hasPermission)
+  const { data: rawUsers = [], isLoading, error: queryError } = useUsers({ enabled: canViewUsers })
+  // A cached QueryObserver still returns data after the authority is revoked:
+  // never consume the user list without a GET /users authority, even when cached.
+  const users = useMemo(() => (canViewUsers ? rawUsers : []), [rawUsers, canViewUsers])
   // GET /roles is authorized by can_view_roles (ROLES:VIEW); skip it otherwise.
   const canViewRoles = hasPermission('ROLES:VIEW')
   const { data: rawRoles = [] } = useRolesList({ enabled: canViewRoles })
@@ -56,7 +63,7 @@ export default function UsersPanel() {
 
       {admin.showAdd && (
         <AddUserDialog
-          canAssignRoles={admin.canAssignRoles && canViewRoles}
+          canAssignRoles={admin.canAssignRolesOnCreate}
           roles={roles}
           registerPending={admin.registerPending}
           newUsername={admin.newUsername}

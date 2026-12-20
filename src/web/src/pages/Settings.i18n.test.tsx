@@ -189,7 +189,7 @@ describe('Settings i18n copy confirms', () => {
   })
 
   it('explains a separately-assigned role with the en bundle text', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_USERS']
     const registerMutate = vi.fn().mockResolvedValue({ id: 'new-id', username: 'newuser' })
     vi.mocked(useRegister).mockReturnValue({ mutateAsync: registerMutate, isPending: false } as any)
     const user = userEvent.setup()
@@ -205,7 +205,7 @@ describe('Settings i18n copy confirms', () => {
 
 describe('Settings i18n copy role picker', () => {
   it('labels the gated role picker with the en bundle text', async () => {
-    mockAuthUser.permissions = ['CAN_UPDATE_USERS']
+    mockAuthUser.permissions = ['MEMBERS:READ', 'CAN_UPDATE_USERS']
     const user = userEvent.setup()
     render(<Settings />)
     await user.click(screen.getByText(en.settings.manageUsers))

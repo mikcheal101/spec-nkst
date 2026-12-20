@@ -102,6 +102,22 @@ describe('useUserAdminActions add user', () => {
     expect(showErrorToast).toHaveBeenCalledWith('settings.roleAssignSeparate')
   })
 
+  it('never assigns a role when the picker is unusable without ROLES:VIEW', async () => {
+    // ROLES:UPDATE alone leaves the picker disabled (GET /roles needs VIEW);
+    // assigning the default role anyway would grant a role the admin could
+    // not see or choose.
+    auth.hasPermission.mockImplementation((req: string | string[]) => {
+      const values = Array.isArray(req) ? req : [req]
+      return !values.includes('ROLES:VIEW')
+    })
+    mutations.register.mockResolvedValue({ id: 'u2' })
+    const { result } = renderHook(() => useUserAdminActions())
+    act(() => result.current.setNewUsername('new'))
+    await act(() => result.current.handleAddUser(submit))
+    expect(mutations.assign).not.toHaveBeenCalled()
+    expect(showErrorToast).toHaveBeenCalledWith('settings.roleAssignSeparate')
+  })
+
   it('reveals a one-time credential with fallback fields and dismisses it', async () => {
     mutations.register.mockResolvedValue({ id: 'u2', oneTimePassword: 'otp' })
     const { result } = renderHook(() => useUserAdminActions())

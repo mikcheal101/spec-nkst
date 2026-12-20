@@ -59,7 +59,7 @@
 
 **Goal**: Deliver a single Helm entry point that deploys web, api-service, auth, MySQL, and Redis with environment-specific values only.
 
-**Independent Test**: Run `helm lint` and `helm template` with dev/staging/production values, then perform `helm upgrade --install --atomic` into a clean namespace and confirm all workloads become Ready and public web/API endpoints are healthy with no manual per-service manifest edits.
+**Independent Test**: Run `helm lint` and `helm template` with dev/staging/production values, then perform `helm upgrade --install` into a clean namespace and confirm all workloads become Ready and public web/API endpoints are healthy with no manual per-service manifest edits.
 
 ### Implementation for User Story 1
 

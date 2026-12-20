@@ -340,9 +340,11 @@ run_case production-api-server-wide-open \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 0.0.0.0/0'" \
   production
 
+# enforceNarrow=false lets the render through, so this reaches the validator's
+# own Python parse (the chart guard rejects the same value first when narrow).
 run_case production-api-server-invalid-address \
   "is not a valid IPv4/IPv6 CIDR" \
-  "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 999.999.999.999/32'" \
+  "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 999.999.999.999/32' && mutate values-production.yaml '    enforceNarrow: true' '    enforceNarrow: false'" \
   production
 
 run_case production-api-server-unset \
@@ -350,29 +352,101 @@ run_case production-api-server-unset \
   "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: \"\"'" \
   production
 
-# A --set override must not widen the production API server egress: the chart
-# itself refuses a wide prefix while values-production.yaml keeps
-# networkPolicy.apiServer.enforceNarrow=true, before the render validator runs.
+# A --set override must not widen or corrupt the production API server egress:
+# the chart itself refuses it while values-production.yaml keeps
+# networkPolicy.apiServer.enforceNarrow=true, before the render validator runs
+# (the validator only sees the rendered values file, never the override).
 prod_digest_args=(
   --set "images.web.digest=sha256:$(printf 'a%.0s' {1..64})"
   --set "images.apiService.digest=sha256:$(printf 'b%.0s' {1..64})"
   --set "images.auth.digest=sha256:$(printf 'c%.0s' {1..64})"
   --set "images.auditLedger.digest=sha256:$(printf 'd%.0s' {1..64})"
 )
-if helm template church-platform "${CHART_SRC}" --namespace church-platform \
-  --values "${CHART_SRC}/values-production.yaml" \
-  "${prod_digest_args[@]}" \
-  --set networkPolicy.apiServer.cidr=0.0.0.0/0 >/dev/null 2>"${TMP}/api-server-set.err"; then
-  echo "NOT-REJECTED production-api-server-wide-open-set-override"
-  failed=$((failed + 1))
-elif grep -qF "must be host-scale" "${TMP}/api-server-set.err"; then
-  echo "REJECTED    production-api-server-wide-open-set-override -> must be host-scale"
-  pass=$((pass + 1))
-else
-  echo "NOT-REJECTED production-api-server-wide-open-set-override (unexpected error)"
-  tail -4 "${TMP}/api-server-set.err"
-  failed=$((failed + 1))
-fi
+
+run_set_case() { # name expected_fragment set_assignment
+  local name="$1" expected="$2" assignment="$3"
+  if helm template church-platform "${CHART_SRC}" --namespace church-platform \
+    --values "${CHART_SRC}/values-production.yaml" \
+    "${prod_digest_args[@]}" \
+    --set "${assignment}" >/dev/null 2>"${TMP}/${name}.err"; then
+    echo "NOT-REJECTED ${name}"
+    failed=$((failed + 1))
+  elif grep -qF -- "${expected}" "${TMP}/${name}.err"; then
+    echo "REJECTED    ${name} -> ${expected}"
+    pass=$((pass + 1))
+  else
+    echo "NOT-REJECTED ${name} (unexpected error)"
+    tail -4 "${TMP}/${name}.err"
+    failed=$((failed + 1))
+  fi
+}
+
+run_set_case production-api-server-wide-open-set-override \
+  "must be host-scale" \
+  "networkPolicy.apiServer.cidr=0.0.0.0/0"
+
+# The prefix width alone accepts nonsense such as 999.999.999.999/32: the
+# template guard must validate the address syntax too.
+run_set_case production-api-server-invalid-ipv4-set-override \
+  "is not a valid IPv4 CIDR" \
+  "networkPolicy.apiServer.cidr=999.999.999.999/32"
+
+run_set_case production-api-server-invalid-ipv6-set-override \
+  "is not a valid IPv6 CIDR" \
+  "networkPolicy.apiServer.cidr=fd00:::1/64"
+
+run_set_case production-api-server-no-slash-set-override \
+  "must be a CIDR" \
+  "networkPolicy.apiServer.cidr=10.96.0.1"
+
+# Dedicated proofs for the IPv6 width branch and the prefix upper bounds.
+run_set_case production-api-server-ipv6-wide-set-override \
+  "IPv6 prefix >= 64" \
+  "networkPolicy.apiServer.cidr=::/63"
+
+run_set_case production-api-server-ipv4-prefix-above-max-set-override \
+  "IPv4 prefix above 32" \
+  "networkPolicy.apiServer.cidr=10.0.0.1/33"
+
+run_set_case production-api-server-ipv6-prefix-above-max-set-override \
+  "IPv6 prefix above 128" \
+  "networkPolicy.apiServer.cidr=::1/129"
+
+# With enforceNarrow=false the chart admits a wide range again (dev), so the
+# render validator's own wide-range branch is reached with production values.
+run_case production-api-server-wide-range-unenforced \
+  "must narrow networkPolicy.apiServer.cidr" \
+  "mutate values-production.yaml '    cidr: 10.96.0.1/32' '    cidr: 0.0.0.0/0' && mutate values-production.yaml '    enforceNarrow: true' '    enforceNarrow: false'" \
+  production
+
+# The guard must keep accepting valid host-scale CIDRs: an over-tight address
+# pattern would otherwise only fail at deploy time on an IPv6 cluster.
+accepted=0
+accepted_failed=0
+expect_render() { # name set_assignment...
+  local name="$1" assignment
+  shift
+  local set_args=()
+  for assignment in "$@"; do set_args+=(--set "${assignment}"); done
+  if helm template church-platform "${CHART_SRC}" --namespace church-platform \
+    --values "${CHART_SRC}/values-production.yaml" \
+    "${prod_digest_args[@]}" ${set_args[@]+"${set_args[@]}"} >/dev/null 2>"${TMP}/${name}.err"; then
+    echo "ACCEPTED    ${name}"
+    accepted=$((accepted + 1))
+  else
+    echo "NOT-ACCEPTED ${name}"
+    tail -4 "${TMP}/${name}.err"
+    accepted_failed=$((accepted_failed + 1))
+  fi
+}
+
+expect_render valid-ipv4-host "networkPolicy.apiServer.cidr=10.96.0.1/32"
+expect_render valid-ipv4-subnet "networkPolicy.apiServer.cidr=10.0.0.0/24"
+expect_render valid-ipv6-host "networkPolicy.apiServer.cidr=fd00::1/128"
+expect_render valid-ipv6-subnet "networkPolicy.apiServer.cidr=::/64"
+expect_render valid-wide-range-unenforced \
+  "networkPolicy.apiServer.enforceNarrow=false" \
+  "networkPolicy.apiServer.cidr=0.0.0.0/0"
 
 # --- behavioral proofs: execute the rendered wait script against stubbed
 # --- API-server and MySQL responses (no cluster, no database, no network)
@@ -659,5 +733,6 @@ fi
 
 echo "----"
 echo "rejected: ${pass}, not rejected: ${failed}"
+echo "valid renders: ${accepted} accepted, ${accepted_failed} failed"
 echo "wait behavior: ${wait_pass} passed, ${wait_failed} failed"
-[[ ${failed} -eq 0 && ${wait_failed} -eq 0 ]]
+[[ ${failed} -eq 0 && ${wait_failed} -eq 0 && ${accepted_failed} -eq 0 ]]

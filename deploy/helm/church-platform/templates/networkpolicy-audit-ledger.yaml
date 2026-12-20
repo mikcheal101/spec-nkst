@@ -107,16 +107,34 @@ spec:
     {{- if .Values.networkPolicy.apiServer.enforceNarrow }}
     {{- /* Production turns this on so a --set override cannot silently widen
            the API server egress; the render validator additionally parses the
-           address itself. */ -}}
+           address itself, but it only sees the rendered values file, never a
+           --set override, so the address syntax is validated here too. */ -}}
     {{- if not (contains "/" $apiCidr) }}
     {{- fail (printf "networkPolicy.apiServer.cidr must be a CIDR when enforceNarrow is set: %q" $apiCidr) }}
     {{- end }}
+    {{- $apiAddr := first (splitList "/" $apiCidr) }}
+    {{- $octet := "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])" }}
+    {{- $ipv4Re := printf "^%s(\\.%s){3}$" $octet $octet }}
+    {{- if contains ":" $apiAddr }}
+    {{- $ipv6Re := "^(([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4})$" }}
+    {{- if not (regexMatch $ipv6Re $apiAddr) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr is not a valid IPv6 CIDR when enforceNarrow is set: %q" $apiCidr) }}
+    {{- end }}
+    {{- else if not (regexMatch $ipv4Re $apiAddr) }}
+    {{- fail (printf "networkPolicy.apiServer.cidr is not a valid IPv4 CIDR when enforceNarrow is set: %q" $apiCidr) }}
+    {{- end }}
     {{- $apiPrefix := int (last (splitList "/" $apiCidr)) }}
     {{- if contains ":" $apiCidr }}
+    {{- if gt $apiPrefix 128 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr has an IPv6 prefix above 128 when enforceNarrow is set: %q" $apiCidr) }}
+    {{- end }}
     {{- if lt $apiPrefix 64 }}
     {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv6 prefix >= 64) when enforceNarrow is set: got %q" $apiCidr) }}
     {{- end }}
     {{- else }}
+    {{- if gt $apiPrefix 32 }}
+    {{- fail (printf "networkPolicy.apiServer.cidr has an IPv4 prefix above 32 when enforceNarrow is set: %q" $apiCidr) }}
+    {{- end }}
     {{- if lt $apiPrefix 24 }}
     {{- fail (printf "networkPolicy.apiServer.cidr must be host-scale (IPv4 prefix >= 24) when enforceNarrow is set: got %q" $apiCidr) }}
     {{- end }}

@@ -48,20 +48,25 @@ alert names. Default runbook URL: `https://runbooks.example.org/church-platform`
 
 | Symptom | Decision |
 |---|---|
-| New revision serves 5xx, fails readiness, or migration failed | Roll back immediately. |
+| New revision serves 5xx or fails readiness, and no migration ran | Roll back to the previous revision. |
+| Migration failed, or the failed revision already applied DDL | Do **not** roll back; fix forward (see [Migration gate failure](#migration-gate-failure-fr-031)). |
 | Latency/error regression without failed probes | Roll back if the regression started with the release; otherwise mitigate and observe. |
 | Certificate/secret/backup failure unrelated to app revision | Fix the platform control; do not roll back the app blindly. |
-| Data migration already applied | Roll back application images only if the migration is backward compatible; otherwise follow the data rollback plan. |
+| Data migration already applied | Roll back application images only if the migration is backward compatible; otherwise fix forward or follow the data rollback plan. |
 
 ```bash
 helm history church-platform -n church-platform
+# Only when the failed revision did not run a migration (or it is documented
+# as backward compatible):
 helm rollback church-platform <previous-revision> -n church-platform --wait --timeout 5m
 kubectl rollout status deployment/church-platform-web -n church-platform
 deploy/scripts/verify-rollout.sh --environment production --allow-cluster-mutation --promotion
 ```
 
-Rollback target: previous version serving within 5 minutes; no image rebuild; an already
-applied additive migration is not rerun destructively.
+Rollback target: previous version serving within 5 minutes; no image rebuild. A rollback is
+not migration-safe: `helm rollback` (and therefore `--atomic`) recreates the previous
+revision's migration Job under a new revision and can re-run old Liquibase against a schema
+the failed revision already changed. If any migration ran, fix forward instead.
 
 ## Migration gate failure (FR-031)
 
@@ -183,17 +188,22 @@ certificate rule, in `public-tls`.
 2. Render the restore Job only for the drill (never on a normal release):
 
 ```bash
-helm upgrade church-platform deploy/helm/church-platform \
+# --install: the drill namespace is destroyed after every drill, so the
+# release does not exist when the next drill starts.
+# --wait, deliberately no --atomic: a failed restore stays failed for
+# inspection instead of being rolled back (the drill namespace is scratch).
+helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform-drill --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
   --set restore.enabled=true \
   --set restore.sourceObject=s3://church-backups-prod/mysql/<path>/dump.sql.gz \
   --set restore.targetDatabase=church_api_restore \
-  --atomic --timeout 2h
+  --wait --timeout 2h
 ```
 
 3. Confirm the Job verifies at least one restored table and the row counts match the
-   verification query. Record elapsed time and the evidence path.
+   verification query. Record elapsed time and the evidence path. If the restore fails, read
+   the Job logs; do not roll the release back. Destroy the drill namespace and rerun.
 4. Destroy the drill namespace after retaining evidence.
 5. Verify with:
 

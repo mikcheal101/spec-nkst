@@ -61,9 +61,13 @@ fi
 command -v helm >/dev/null 2>&1 || fail "helm is required"
 command -v kubectl >/dev/null 2>&1 || fail "kubectl is required"
 
+# No --atomic: the chart always renders the MySQL migration Job (and by
+# default the audit-ledger one), so an automatic rollback would re-apply the
+# previous revision's migration Job against a partially migrated schema.
+# --wait still surfaces a failed release; recover it by fixing forward.
 install_cmd=(helm upgrade --install "${RELEASE}" "${CHART_DIR}"
   --namespace "${NAMESPACE}" --create-namespace
-  --values "${VALUES_FILE}" --atomic --timeout "${TIMEOUT}")
+  --values "${VALUES_FILE}" --wait --timeout "${TIMEOUT}")
 
 if [[ "${DRY_RUN}" == "true" ]]; then
   printf '%q ' "${install_cmd[@]}"; printf '\n'
@@ -82,7 +86,9 @@ kubectl cluster-info >/dev/null 2>&1 || fail "no reachable Kubernetes cluster"
 
 start_epoch="$(date +%s)"
 log "installing ${RELEASE} (${ENVIRONMENT}) into ${NAMESPACE}"
-"${install_cmd[@]}"
+if ! "${install_cmd[@]}"; then
+  fail "helm upgrade failed; the release is left failed (no rollback). Inspect 'helm status ${RELEASE} -n ${NAMESPACE}', fix the cause, and re-run this script to fix forward. Never 'helm rollback' across a migration."
+fi
 
 for workload in \
   deployment/"${RELEASE}"-web \

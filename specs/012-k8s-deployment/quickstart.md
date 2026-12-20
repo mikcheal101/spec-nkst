@@ -44,7 +44,7 @@ rendered manifests and images for secret material, privileged containers, and we
 helm upgrade --install church-platform deploy/helm/church-platform \
   --namespace church-platform --create-namespace \
   --values deploy/helm/church-platform/values-production.yaml \
-  --atomic --timeout 15m
+  --timeout 15m
 
 kubectl rollout status deployment/church-platform-web -n church-platform
 kubectl rollout status deployment/church-platform-api-service -n church-platform
@@ -127,7 +127,8 @@ LOAD_COMMAND='<k6/hey 200 users, 100 req/s>' \
 receive no traffic; the revision-scoped migration Job (`church-platform-mysql-migration`)
 commits the `schema_migration_gate` marker that the api-service/auth `wait-for-migration`
 init containers require; a failed migration leaves the new pods in `Init` and blocks
-promotion; a bad release is rejected by `--atomic` with the previous revision serving; a
+promotion; a bad release is rejected without `--atomic` rollback - the release stays failed
+while the previous revision keeps serving, and it is fixed forward; a
 rolling update at 200 concurrent users / 100 req/s has 0 failed requests; release ≤15m,
 rollback ≤5m, with elapsed evidence.
 

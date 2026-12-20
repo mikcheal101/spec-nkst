@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Rollout safety, atomic rollback, migration-gate, and production-load
-# verification (FR-005, FR-006, FR-007, FR-031, SC-004, SC-005, SC-006).
+# Rollout safety, failed-release (fix-forward), migration-gate, and
+# production-load verification (FR-005, FR-006, FR-007, FR-031, SC-004,
+# SC-005, SC-006).
 #
 # Cluster-mutating checks are opt-in. Without --allow-cluster-mutation the
 # script records a skip and, in --promotion mode, blocks the gate.
@@ -99,6 +100,32 @@ except Exception:
     pass' 2>/dev/null || true
 }
 
+release_status() {
+  helm status "${RELEASE}" -n "${NAMESPACE}" -o json 2>/dev/null \
+    | python3 -c 'import json,sys
+try:
+    print(json.load(sys.stdin)["info"]["status"])
+except Exception:
+    pass' 2>/dev/null || true
+}
+
+latest_migration_job() {
+  kubectl get jobs -n "${NAMESPACE}" \
+    -l "app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=mysql-migration" \
+    --sort-by=.metadata.creationTimestamp \
+    -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | awk '{print $NF}'
+}
+
+# No --atomic anywhere in this script: the chart always renders the MySQL
+# migration Job (and by default the audit-ledger one), so an automatic rollback
+# re-applies the previous revision's migration Job against a partially migrated
+# schema and hides the failure. A failed release stays failed for inspection and
+# is recovered by fixing forward with the good values.
+fix_forward() {
+  helm upgrade "${RELEASE}" "${CHART_DIR}" --namespace "${NAMESPACE}" \
+    --values "${VALUES_FILE}" --wait --timeout 15m >/dev/null 2>&1
+}
+
 check_probe_configuration() {
   local name="probe-configuration" check="probe-behavior"
   if [[ "${DRY_RUN}" == "true" ]]; then
@@ -124,30 +151,41 @@ print(",".join(missing) if missing else "ok")' 2>/dev/null || true)"
   fi
 }
 
-check_bad_release_atomic() {
-  local name="bad-release-atomic" check="promotion-gate"
+check_bad_release_rejected() {
+  local name="bad-release-rejected" check="promotion-gate"
   if ! require_mutation; then
-    record "${name}" "skipped" "bad release rejected and previous revision restored" "mutation not allowed" "${check}"; return
+    record "${name}" "skipped" "bad release rejected, previous revision keeps serving, release stays failed" "mutation not allowed" "${check}"; return
   fi
-  local previous output rc start elapsed image
-  previous="$(current_revision)"
-  start="$(date +%s)"
+  local output rc status image available cleanup result
   set +e
   output="$(helm upgrade "${RELEASE}" "${CHART_DIR}" --namespace "${NAMESPACE}" \
     --values "${VALUES_FILE}" --set "images.web.digest=${BAD_DIGEST}" \
-    --atomic --timeout 5m 2>&1)"
+    --wait --timeout 5m 2>&1)"
   rc=$?
   set -e
-  elapsed="$(( $(date +%s) - start ))"
-  if ! image="$(kubectl get deployment "${RELEASE}-web" -n "${NAMESPACE}" \
-    -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)"; then
-    record "${name}" "fail" "bad release rejected and previous revision restored" "cannot read the web deployment image" "${check}"; return
+  status="$(release_status)"
+  image="$(kubectl get deployment "${RELEASE}-web" -n "${NAMESPACE}" \
+    -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
+  available="$(kubectl get deployment "${RELEASE}-web" -n "${NAMESPACE}" \
+    -o jsonpath='{.status.availableReplicas}' 2>/dev/null || true)"
+  # No rollback: the bad revision must stay visible as failed, the old
+  # ReplicaSet keeps serving, and the bad image stays in the spec for
+  # inspection. A silent rollback is what we are forbidding.
+  result="fail"
+  if [[ "${rc}" -ne 0 && "${status}" == "failed" \
+        && "${image}" == *"${BAD_DIGEST}"* && "${available:-0}" -ge 1 ]]; then
+    result="pass"
   fi
-  if [[ -n "${image}" && "${rc}" -ne 0 && "${image}" != *"${BAD_DIGEST}"* ]] \
-     && printf '%s' "${output}" | grep -qiE 'bad digest|rollback|failed'; then
-    record "${name}" "pass" "bad release rejected and previous revision restored" "helm_exit=${rc} revision=${previous:-unknown} elapsed=${elapsed}s" "${check}"
+  cleanup="not-run"
+  if [[ "${status}" == "failed" ]]; then
+    if fix_forward; then cleanup="fix-forward upgrade succeeded"; else cleanup="fix-forward upgrade FAILED"; fi
+  fi
+  if [[ "${result}" == "pass" && "${cleanup}" == "fix-forward upgrade succeeded" ]]; then
+    record "${name}" "pass" "bad release rejected, previous revision keeps serving, release stays failed" \
+      "helm_exit=${rc} release=failed bad_digest_applied=yes available_replicas=${available} cleanup=fix-forward" "${check}"
   else
-    record "${name}" "fail" "bad release rejected and previous revision restored" "helm_exit=${rc} image=${image}" "${check}"
+    record "${name}" "fail" "bad release rejected, previous revision keeps serving, release stays failed" \
+      "helm_exit=${rc} release=${status:-unknown} image=${image} available_replicas=${available:-0} cleanup=${cleanup} helm_output=$(printf '%s' "${output}" | tail -1)" "${check}"
   fi
 }
 
@@ -156,7 +194,7 @@ check_migration_gate() {
   if ! require_mutation; then
     record "${name}" "skipped" "failed migration blocks promotion and leaves data unchanged" "mutation not allowed" "${check}"; return
   fi
-  local before after output rc
+  local before after output rc status job_name job_failed cleanup result
   if ! before="$(mysql_row_hash)"; then
     record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" "cannot hash row counts before the migration" "${check}"; return
   fi
@@ -166,18 +204,37 @@ mysql:
     statements:
       - "THIS IS NOT VALID SQL"
 EOF
+  # No --atomic: the release must remain failed so the operator can inspect
+  # the failed migration Job. Rolling it back would re-apply the previous
+  # revision's migration Job against the schema this attempt touched.
   set +e
   output="$(helm upgrade "${RELEASE}" "${CHART_DIR}" --namespace "${NAMESPACE}" \
-    --values "${VALUES_FILE}" --values "${TMP_VALUES}" --atomic --timeout 5m 2>&1)"
+    --values "${VALUES_FILE}" --values "${TMP_VALUES}" --wait --timeout 5m 2>&1)"
   rc=$?
   set -e
-  if ! after="$(mysql_row_hash)"; then
-    record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" "cannot hash row counts after the migration" "${check}"; return
+  status="$(release_status)"
+  job_name="$(latest_migration_job)"
+  job_failed=""
+  if [[ -n "${job_name}" ]]; then
+    job_failed="$(kubectl get job "${job_name}" -n "${NAMESPACE}" \
+      -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)"
   fi
-  if [[ "${rc}" -ne 0 && "${before}" == "${after}" ]]; then
-    record "${name}" "pass" "failed migration blocks promotion and leaves data unchanged" "helm_exit=${rc} data_hash_unchanged=yes" "${check}"
+  after="$(mysql_row_hash)" || true
+  result="fail"
+  if [[ "${rc}" -ne 0 && "${status}" == "failed" && "${job_failed}" == "True" \
+        && -n "${after}" && "${before}" == "${after}" ]]; then
+    result="pass"
+  fi
+  cleanup="not-run"
+  if [[ "${status}" == "failed" ]]; then
+    if fix_forward; then cleanup="fix-forward upgrade succeeded"; else cleanup="fix-forward upgrade FAILED"; fi
+  fi
+  if [[ "${result}" == "pass" && "${cleanup}" == "fix-forward upgrade succeeded" ]]; then
+    record "${name}" "pass" "failed migration blocks promotion and leaves data unchanged" \
+      "helm_exit=${rc} release=failed job=${job_name} job_failed=True data_hash_unchanged=yes cleanup=fix-forward" "${check}"
   else
-    record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" "helm_exit=${rc} data_hash_unchanged=$([[ "${before}" == "${after}" ]] && echo yes || echo no)" "${check}"
+    record "${name}" "fail" "failed migration blocks promotion and leaves data unchanged" \
+      "helm_exit=${rc} release=${status:-unknown} job=${job_name:-none} job_failed=${job_failed:-no} data_hash_unchanged=$([[ -n "${after}" && "${before}" == "${after}" ]] && echo yes || echo no) cleanup=${cleanup} helm_output=$(printf '%s' "${output}" | tail -1)" "${check}"
   fi
 }
 
@@ -298,7 +355,7 @@ main() {
   command -v kubectl >/dev/null 2>&1 || fail "kubectl is required"
   log "verifying rollout behavior for ${RELEASE} (${ENVIRONMENT}) in ${NAMESPACE}"
   check_probe_configuration
-  check_bad_release_atomic
+  check_bad_release_rejected
   check_migration_gate
   check_rollback_time
   check_load_rollout

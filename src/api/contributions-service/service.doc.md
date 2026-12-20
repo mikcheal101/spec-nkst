@@ -112,7 +112,7 @@ sequenceDiagram
   - `POST {base}/transaction/initialize`, `GET {base}/transaction/verify/{reference}`, `POST {base}/dedicated_account/assign`.
   - Auth: `Authorization: Bearer <paystack.secret-key>`.
   - Base URL allowlist enforced by `PaystackHostAllowlist` (`paystack.base-url`/`paystack.allowed-stub-hosts`).
-- Error contract (`ErrorHandler.ErrorResponse`): `code`, `message`, `correlationId`. Codes include `VALIDATION_FAILED`, `NO_IDENTITY`, `FORBIDDEN`, `SCOPE_DENIED`, `KEY_CONFLICT`, `REFERENCE_CONFLICT`, `RATE_EXCEEDED`, `RETRYABLE_FAULT`, `VIRTUAL_ACCOUNT_UNAVAILABLE`, `INTERNAL_FAULT`, and framework status-name fallback.
+- Error contract (`ErrorHandler.ErrorResponse`): `code`, `message`, `correlationId`. Codes include `VALIDATION_FAILED`, `NO_IDENTITY`, `REVOKED_IDENTITY` (mTLS deny), `FORBIDDEN`, `SCOPE_DENIED`, `KEY_CONFLICT`, `REFERENCE_CONFLICT`, `CONTRIBUTION_FINAL`, `CONTRIBUTION_NOT_SETTLED`, `RATE_EXCEEDED`, `RETRYABLE_FAULT`, `VIRTUAL_ACCOUNT_UNAVAILABLE`, `INTERNAL_FAULT`, and framework status-name fallback. A 409 keeps its precise reason code with a non-retryable message (`ErrorCatalog`).
 
 # Configuration, Secrets, and Feature Flags
 
@@ -162,7 +162,7 @@ sequenceDiagram
 - Member eligibility: `MemberEligibilityGuard` denies guest role/tier and `onboarding_required=true`; unknown present tier fails closed; absent tier claim is allowed.
 - Scope model: `ScopeResolver` fail-closes on missing/ambiguous/unverified/mismatched church scope. `CallerBinding` accepts test bearer tokens only when `contrib.auth.test-tokens-enabled=true`.
 - Admin gates: `AdminRoleGuard` and `CategoryService` allow `church-admin` in same church or `super-admin` (including `SuperAdminGrantStore` grant). `AdminCategoryController` also has local role/scope parsing.
-- Error/log hygiene: `ErrorHandler` returns fixed messages/codes; correlation ID is sanitized (`ExceptionScrubber.safeCorrelationId`) and never taken from Authorization. Logs use codes/correlation IDs.
+- Error/log hygiene: `ErrorHandler` returns fixed messages/codes; the correlation id is resolved once per request (`CorrelationResolver`, sanitized by `ExceptionScrubber.safeCorrelationId`) and shared by the mTLS filter, gateway/audit/outbox logs, and error bodies; it is never taken from Authorization. Logs use codes/correlation IDs.
 - `[DEAD CODE]/[DRIFT]`: `contribution_outbox` table exists but no code writes/reads it; `OutboxRelay` publishes directly to Kafka after commit.
 - `[UNVERIFIED]`: no Spring `SecurityFilterChain` bean in code; endpoint authentication/authorization beyond controller guards and filter bean presence is not fully provable from this service alone.
 

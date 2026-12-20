@@ -13,6 +13,7 @@ import contrib.security.ScopeResolver;
 import contrib.service.BankTransferService;
 import contrib.service.ContributionService;
 import contrib.service.ReceiptService;
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -64,11 +65,11 @@ public class ContributionController {
       @RequestBody Map<String, Object> body,
       Principal principal,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+      HttpServletRequest request) {
     MemberEligibilityGuard.requireEligible(principal);
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
-    String corr = CallerBinding.correlationOf(correlationId);
+    String corr = CallerBinding.correlationOf(request);
     ContributionChannel channel = CallerBinding.asChannel(body.get("channel"));
     if (channel == ContributionChannel.DEDICATED_VIRTUAL_ACCOUNT) {
       BankTransferService.BankTransferResult result = transfers.submitBankTransfer(

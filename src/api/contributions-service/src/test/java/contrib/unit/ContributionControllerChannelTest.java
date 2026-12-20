@@ -26,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 
 // Channel routing: DVA creates a bank-transfer intent, checkout initializes the
@@ -59,7 +60,7 @@ class ContributionControllerChannelTest {
 
     ResponseEntity<Map<String, Object>> reply = controller.submit("key-dva",
         Map.of("category_id", 3, "amountMinor", 5_000, "currency", "NGN",
-            "channel", "DEDICATED_VIRTUAL_ACCOUNT"), member, null, null);
+            "channel", "DEDICATED_VIRTUAL_ACCOUNT"), member, null, new MockHttpServletRequest());
 
     assertEquals(201, reply.getStatusCode().value());
     assertEquals("11", reply.getBody().get("id"));
@@ -82,7 +83,7 @@ class ContributionControllerChannelTest {
 
     ResponseEntity<Map<String, Object>> reply = controller.submit("key-checkout",
         Map.of("category_id", 3, "amountMinor", 5_000, "currency", "NGN",
-            "channel", "PAYSTACK_CHECKOUT"), member, null, null);
+            "channel", "PAYSTACK_CHECKOUT"), member, null, new MockHttpServletRequest());
 
     assertEquals(201, reply.getStatusCode().value());
     assertEquals("PAYSTACK_CHECKOUT", reply.getBody().get("channel"));
@@ -98,7 +99,7 @@ class ContributionControllerChannelTest {
 
     ResponseEntity<Map<String, Object>> reply = controller.submit("key-default",
         Map.of("category_id", 3, "amountMinor", 5_000, "currency", "NGN"),
-        member, null, null);
+        member, null, new MockHttpServletRequest());
 
     assertEquals("https://pay.test/y", reply.getBody().get("checkoutUrl"));
   }
@@ -108,7 +109,7 @@ class ContributionControllerChannelTest {
     ErrorHandler.ValidationFailedException ex = assertThrows(
         ErrorHandler.ValidationFailedException.class,
         () -> controller.submit("key-bad", Map.of("category_id", 3, "amountMinor", 5_000,
-            "currency", "NGN", "channel", "CASH"), member, null, null));
+            "currency", "NGN", "channel", "CASH"), member, null, new MockHttpServletRequest()));
 
     assertEquals("channel", ex.fieldName());
   }

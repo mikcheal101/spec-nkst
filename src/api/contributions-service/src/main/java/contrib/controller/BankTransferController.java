@@ -3,6 +3,7 @@ package contrib.controller;
 import contrib.security.MemberEligibilityGuard;
 import contrib.security.ScopeResolver;
 import contrib.service.BankTransferService;
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,7 +31,7 @@ public class BankTransferController {
       @RequestBody Map<String, Object> body,
       Principal principal,
       @RequestHeader(value = "Authorization", required = false) String authorization,
-      @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+      HttpServletRequest request) {
     MemberEligibilityGuard.requireEligible(principal);
     ScopeResolver.VerifiedCaller caller = CallerBinding.caller(principal, authorization);
     Long churchId = CallerBinding.scopeOf(caller);
@@ -40,7 +41,7 @@ public class BankTransferController {
             CallerBinding.memberOf(caller),
             CallerBinding.asLong(body.get("amountMinor"), "amountMinor"),
             CallerBinding.asString(body.get("currency")), key, caller.subject(),
-            CallerBinding.correlationOf(correlationId));
+            CallerBinding.correlationOf(request));
     BankTransferService.BankTransferResult result = transfers.submitBankTransfer(command);
     HttpStatus status = result.replayed() ? HttpStatus.OK : HttpStatus.CREATED;
     return ResponseEntity.status(status).body(presentTransfer(result));

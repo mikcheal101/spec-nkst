@@ -1,15 +1,15 @@
 package contrib.controller;
 
+import contrib.config.CorrelationResolver;
 import contrib.config.ErrorHandler;
-import contrib.config.ExceptionScrubber;
 import contrib.domain.ContributionChannel;
 import contrib.security.AuthorityReader;
 import contrib.security.ScopeResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -178,10 +178,9 @@ public final class CallerBinding {
     }
   }
 
-  // Never derives correlation from Authorization. Accepts only a
-  // clean X-Correlation-Id value; anything else mints a server id.
-  public static String correlationOf(String correlationId) {
-    String safe = ExceptionScrubber.safeCorrelationId(correlationId);
-    return "unknown".equals(safe) ? UUID.randomUUID().toString() : safe;
+  // Never derives correlation from Authorization. Resolves once per request
+  // so gateway, audit, outbox, and error-body readers share one id.
+  public static String correlationOf(HttpServletRequest request) {
+    return CorrelationResolver.resolve(request);
   }
 }

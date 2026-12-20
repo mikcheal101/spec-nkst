@@ -1,6 +1,6 @@
 package contrib.security;
 
-import contrib.config.ExceptionScrubber;
+import contrib.config.CorrelationResolver;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
@@ -11,7 +11,6 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -45,7 +44,6 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
     static final String CERT_ATTRIBUTE = "jakarta.servlet.request.X509Certificate";
     static final String CN_HEADER = "X-Ssl-Client-CN";
     static final String VERIFIED_HEADER = "X-Ssl-Client-Verified";
-    static final String CORRELATION_HEADER = "X-Correlation-Id";
 
     private static final Pattern SERVICE_NAME = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}$");
     private static final String ROLE_SERVICE = "ROLE_SERVICE";
@@ -77,7 +75,7 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws ServletException, IOException {
-        String correlationId = correlationId(request);
+        String correlationId = CorrelationResolver.resolve(request);
         String serviceName = extractServiceName(request);
         if (serviceName == null) {
             deny(response, correlationId, "NO_IDENTITY");
@@ -180,11 +178,6 @@ public class MtlsAuthFilter extends OncePerRequestFilter {
             }
         }
         return Set.copyOf(names);
-    }
-
-    private String correlationId(HttpServletRequest request) {
-        String safe = ExceptionScrubber.safeCorrelationId(request.getHeader(CORRELATION_HEADER));
-        return "unknown".equals(safe) ? UUID.randomUUID().toString() : safe;
     }
 
     private void deny(HttpServletResponse response, String correlationId, String code)

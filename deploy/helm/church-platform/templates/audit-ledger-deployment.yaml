@@ -53,11 +53,15 @@ spec:
         {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
         sidecar.istio.io/inject: "true"
         {{- if .Values.auditDb.migration.enabled }}
-        # The wait-for-migration init container talks to the API server before
-        # the sidecar container exists; without this exclusion istio-init would
-        # redirect that traffic to a proxy that is not running yet. Only 443 is
-        # excluded (the `kubernetes` Service port), not the whole pod.
-        traffic.sidecar.istio.io/excludeOutboundPorts: "443"
+        # The wait-for-migration init container talks to the API server and the
+        # audit database before the sidecar container exists; without these
+        # exclusions istio-init would redirect that traffic to a proxy that is
+        # not running yet. 443 is the `kubernetes` Service port; the audit DB
+        # port is excluded for the post-Complete run-record read. The exclusion
+        # is pod-wide, so the runtime container also bypasses the mesh for the
+        # DB port, which is intended: the DB is not a mesh workload and the
+        # ledger uses JDBC TLS.
+        traffic.sidecar.istio.io/excludeOutboundPorts: "443,{{ .Values.auditDb.port }}"
         {{- end }}
         {{- end }}
         {{- if .Values.observability.metrics.podAnnotations }}
@@ -97,7 +101,13 @@ spec:
             - |
               set -eu
               sa_dir=/var/run/secrets/kubernetes.io/serviceaccount
-              api="https://${KUBERNETES_SERVICE_HOST}:${KUBERNETES_SERVICE_PORT}"
+              # KUBERNETES_SERVICE_HOST is a bare IPv6 address on IPv6 clusters;
+              # a URL authority requires it bracketed.
+              api_host="${KUBERNETES_SERVICE_HOST}"
+              case "${api_host}" in
+                *:*) api_host="[${api_host}]" ;;
+              esac
+              api="https://${api_host}:${KUBERNETES_SERVICE_PORT}"
               job_url="${api}/apis/batch/v1/namespaces/${POD_NAMESPACE}/jobs/${MIGRATION_JOB_NAME}"
               deadline=$(( SECONDS + WAIT_TIMEOUT_SECONDS ))
               next_report=30
@@ -126,9 +136,18 @@ spec:
                         exit 1
                       fi
                       start_sql="$(printf '%s' "${start_time}" | sed 's/T/ /; s/Z$//')"
-                      runs="$(MYSQL_PWD="${AUDIT_DB_PASSWORD}" mysql --connect-timeout=10 \
+                      # Bound every client/server wait so a metadata lock or a
+                      # silent server cannot hold this init container past
+                      # WAIT_TIMEOUT_SECONDS: the client read timeout plus the
+                      # session statement and lock-wait limits all expire
+                      # within the gate budget.
+                      db_timeout="${WAIT_TIMEOUT_SECONDS}"
+                      if [ "${db_timeout}" -gt 30 ]; then db_timeout=30; fi
+                      runs="$(MYSQL_PWD="${AUDIT_DB_PASSWORD}" mysql --connect-timeout="${db_timeout}" \
+                        --read-timeout="${db_timeout}" \
+                        --init-command="SET SESSION max_execution_time=$(( db_timeout * 1000 )), lock_wait_timeout=${db_timeout}" \
                         -h "${AUDIT_DB_HOST}" -P "${AUDIT_DB_PORT}" -u "${AUDIT_DB_USER}" -N \
-                        -e "SELECT COUNT(*) FROM \`${AUDIT_DB_DATABASE}\`.schema_migration_run WHERE release_key='${AUDIT_DB_RELEASE_KEY}' AND revision=${MIGRATION_REVISION} AND recorded_at >= '${start_sql}' - INTERVAL 300 SECOND")" || {
+                        -e "SELECT COUNT(*) FROM \`${AUDIT_DB_DATABASE}\`.schema_migration_run WHERE release_key='${AUDIT_DB_RELEASE_KEY}' AND revision=${MIGRATION_REVISION} AND job_name='${MIGRATION_JOB_NAME}' AND recorded_at >= '${start_sql}' - INTERVAL 300 SECOND")" || {
                         echo "migration Job ${MIGRATION_JOB_NAME} is Complete but the audit database could not be verified" >&2
                         echo "check connectivity, the runtime credential, and SELECT on the run-record table" >&2
                         exit 1

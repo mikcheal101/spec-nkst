@@ -77,6 +77,13 @@ redis:
     size: 5Gi
     encryptedAtRest: true
 
+networkPolicy:
+  apiServer:
+    # `kubernetes` Service ClusterIP of the staging cluster. Replace with the
+    # cluster's actual value; a wrong CIDR fails closed (the ledger gate
+    # cannot read its migration Job and the ledger never starts).
+    cidr: 10.96.0.1/32
+
 observability:
   alerts:
     certificateExpiryDays: 14

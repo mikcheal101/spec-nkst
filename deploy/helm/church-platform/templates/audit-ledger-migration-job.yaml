@@ -47,6 +47,10 @@ spec:
       {{- if and .Values.mesh.enabled .Values.mesh.injectSidecar }}
       annotations:
         sidecar.istio.io/inject: "true"
+        # istio-init redirects outbound traffic before the sidecar runs; every
+        # init container here talks to the audit DB, so that port must bypass
+        # redirection or the connections are blackholed.
+        traffic.sidecar.istio.io/excludeOutboundPorts: "{{ .Values.auditDb.port }}"
       {{- end }}
     spec:
       restartPolicy: Never
@@ -124,14 +128,14 @@ spec:
                 echo "cannot read the migration identity's grants from ${AUDIT_DB_HOST}:${AUDIT_DB_PORT}" >&2
                 exit 1
               }
-              if ! printf '%s\n' "$grants" | grep -q 'WITH GRANT OPTION'; then
+              if ! printf '%s\n' "$grants" | grep -qE "(ON \`${AUDIT_DB_DATABASE}\`\.\*|ON \*\.\*).*WITH GRANT OPTION$"; then
                 echo "migration identity ${AUDIT_DB_MIGRATOR_USER} lacks the privilege-delegation right (GRANT OPTION) on ${AUDIT_DB_DATABASE}." >&2
                 echo "The ledger changelog grants privileges to ${AUDIT_DB_USER}@'${AUDIT_DB_USER_HOST}' and revokes DDL from the application roles." >&2
                 echo "Grant the migrator ALL on the ledger schema with the delegation right. Current grants:" >&2
                 printf '%s\n' "$grants" >&2
                 exit 1
               fi
-              if ! printf '%s\n' "$grants" | grep -qE 'CREATE ROLE ON \*\.\*|ALL PRIVILEGES ON \*\.\*'; then
+              if ! printf '%s\n' "$grants" | grep -qE '^GRANT .*(CREATE ROLE|ALL PRIVILEGES).* ON \*\.\*'; then
                 echo "migration identity ${AUDIT_DB_MIGRATOR_USER} lacks the global role-creation privilege." >&2
                 echo "The ledger changelog creates its application roles. Current grants:" >&2
                 printf '%s\n' "$grants" >&2

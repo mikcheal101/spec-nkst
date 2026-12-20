@@ -166,6 +166,11 @@ redis:
 
 networkPolicy:
   enabled: true
+  apiServer:
+    # `kubernetes` Service ClusterIP of the production cluster (never
+    # 0.0.0.0/0; the render validator rejects a wide range). Replace with the
+    # cluster's actual value; a wrong CIDR fails closed.
+    cidr: 10.96.0.1/32
 
 scheduling:
   topologySpreadConstraints:

@@ -105,8 +105,11 @@ spec:
 {{- if .Values.auditDb.migration.enabled }}
     # Kubernetes API: the wait-for-migration init container reads this
     # release's migration Job status. The API server is not a pod, so it can
-    # only be scoped by CIDR; narrow networkPolicy.apiServer.cidr to the
-    # cluster's API server range whenever it is known.
+    # only be scoped by CIDR: networkPolicy.apiServer.cidr must name the
+    # `kubernetes` Service ClusterIP (/32) or the real API endpoint. A
+    # NetworkPolicy is pod-scoped, so the runtime container shares this egress;
+    # it has no API token and cannot authenticate. Empty is rejected by
+    # `required` (fail closed, never 0.0.0.0/0 by default).
     - to:
         - ipBlock:
             cidr: {{ required "networkPolicy.apiServer.cidr is required when auditDb.migration.enabled" .Values.networkPolicy.apiServer.cidr }}

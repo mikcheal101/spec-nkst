@@ -141,14 +141,50 @@ migration Job: endpoint, port, database, and TLS parameters cannot drift.
 {{- end }}
 
 {{/*
-Revision-scoped audit-ledger migration Job name. The ledger rollout gate
-reads this exact Job's status through the Kubernetes API, and the Role that
-authorizes the read is scoped to the same name, so the three references are
-rendered from this one helper and can never drift.
+Revision- and content-scoped audit-ledger migration Job name. The ledger
+rollout gate reads this exact Job's status through the Kubernetes API, and the
+Role that authorizes the read is scoped to the same name, so the three
+references are rendered from this one helper and can never drift.
+
+The content hash makes a changed Job a new object: `helm template | kubectl
+apply` cannot keep a previous revision's immutable Job under the same name, and
+two long release names no longer collide after the base name is truncated. A
+template-only change that does not alter the material below still reuses the
+name; a Helm upgrade bumps the revision anyway, and a plain `kubectl apply`
+then fails visibly on the immutable Job fields instead of silently admitting
+pods on the old Job.
 */}}
 {{- define "church-platform.auditMigrationJobName" -}}
-{{- $base := include "church-platform.fullname" . | trunc 34 | trimSuffix "-" -}}
-{{- printf "%s-audit-ledger-migration-%d" $base (int .Release.Revision) -}}
+{{- $base := include "church-platform.fullname" . | trunc 18 | trimSuffix "-" -}}
+{{- $hash := include "church-platform.auditMigrationSpecHash" . -}}
+{{- printf "%s-audit-ledger-migration-%d-%s" $base (int .Release.Revision) $hash -}}
+{{- end }}
+
+{{/*
+Content fingerprint of everything the audit-ledger migration Job consumes.
+Every value that can change the Job spec MUST be listed here; omitting one
+would let a spec change reuse the previous Job name. Maps serialize with sorted
+keys (encoding/json), so the digest is stable across renders.
+*/}}
+{{- define "church-platform.auditMigrationSpecHash" -}}
+{{- $material := dict
+      "revision" (int .Release.Revision)
+      "releaseKey" (include "church-platform.auditGateReleaseKey" .)
+      "auditDbUrl" (include "church-platform.auditDbUrl" .)
+      "auditDb" .Values.auditDb
+      "migration" .Values.auditDb.migration
+      "ledgerImage" (include "church-platform.image" (dict "root" . "image" .Values.images.auditLedger))
+      "mysqlImage" (include "church-platform.image" (dict "root" . "image" .Values.mysql.migration.image))
+      "imagePullPolicy" .Values.images.pullPolicy
+      "imagePullSecrets" .Values.imagePullSecrets
+      "podSecurityContext" .Values.podSecurityContext
+      "containerSecurityContext" .Values.containerSecurityContext
+      "ledgerResources" .Values.workloads.auditLedger.resources
+      "mesh" (dict "enabled" .Values.mesh.enabled "injectSidecar" .Values.mesh.injectSidecar)
+      "springProfiles" .Values.config.springProfiles
+      "kafkaBootstrapServers" .Values.config.kafkaBootstrapServers
+-}}
+{{- $material | toJson | sha256sum | trunc 10 -}}
 {{- end }}
 
 {{/*

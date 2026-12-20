@@ -82,6 +82,13 @@ command -v helm >/dev/null 2>&1 || fail "helm is required"
 [[ -d "${CHART_DIR}" ]] || fail "chart not found at ${CHART_DIR}"
 [[ -f "${CONTRACT}" ]] || fail "verification contract not found at ${CONTRACT}"
 
+# The chart must render with its default values: that is the pre-push command
+# in AGENTS.md and the baseline every environment values file builds on.
+helm lint "${CHART_DIR}" >/dev/null \
+  || fail "chart does not lint with the default values"
+helm template "${RELEASE}" "${CHART_DIR}" >/dev/null \
+  || fail "chart does not render with the default values"
+
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/church-helm-render.XXXXXX")"
 cleanup() {
   if [[ "${KEEP_RENDER}" == "true" ]]; then
@@ -192,7 +199,7 @@ for env_name in ${ENVIRONMENTS}; do
     || fail "${env_name} render is missing the audit-ledger Deployment"
   extract_doc "${rendered}" "ConfigMap" "-audit-ledger-config$" "${ledger_config}" \
     || fail "${env_name} render is missing the audit-ledger ConfigMap"
-  extract_doc "${rendered}" "Job" "-audit-ledger-migration-[0-9]+$" "${ledger_migration}" \
+  extract_doc "${rendered}" "Job" "-audit-ledger-migration-[0-9]+-[a-f0-9]+$" "${ledger_migration}" \
     || fail "${env_name} render is missing the audit-ledger migration Job"
   extract_doc "${rendered}" "NetworkPolicy" "-audit-ledger-migration$" "${ledger_migration_policy}" \
     || fail "${env_name} render is missing the audit-ledger migration NetworkPolicy"
@@ -288,6 +295,33 @@ for env_name in ${ENVIRONMENTS}; do
     || fail "${env_name} audit-ledger rollout gate must require a run record newer than the Job start"
   grep -qF 's/.*"startTime":"\([^"]*\)".*/\1/p' <<<"${migration_init}" \
     || fail "${env_name} audit-ledger rollout gate must compare the run record with the Job startTime"
+  # The run-record query is the gate's only evidence that THIS Job migrated
+  # THIS database. Every predicate is asserted: a query that dropped the
+  # release key, the revision, the Job identity, the Job start time, or that
+  # widened the clock-skew window would admit a record from another release,
+  # another Job, or a restored database.
+  grep -qF "release_key='\${AUDIT_DB_RELEASE_KEY}'" <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must scope the run record to this release"
+  grep -qF 'revision=${MIGRATION_REVISION}' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must scope the run record to this revision"
+  grep -qF "job_name='\${MIGRATION_JOB_NAME}'" <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must scope the run record to this Job"
+  grep -qF "recorded_at >= '\${start_sql}'" <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must compare the run record with the Job startTime"
+  grep -qF 'INTERVAL 300 SECOND' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must allow only the bounded clock-skew window"
+  # The DB verification must not be able to hang past the gate deadline: a
+  # metadata lock or a silent server is bounded by the client read timeout and
+  # the session statement/lock-wait limits.
+  grep -qF -- '--read-timeout="${db_timeout}"' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate DB verification must set a client read timeout"
+  grep -qF 'max_execution_time=$(( db_timeout * 1000 ))' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate DB verification must bound the statement"
+  grep -qF 'lock_wait_timeout=${db_timeout}' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate DB verification must bound metadata-lock waits"
+  # KUBERNETES_SERVICE_HOST is a bare IPv6 literal on IPv6 clusters.
+  grep -qF '*:*) api_host="[${api_host}]" ;;' <<<"${migration_init}" \
+    || fail "${env_name} audit-ledger rollout gate must bracket an IPv6 API server host"
 
   # The API token is projected into the gate init container only: the pod must
   # not automount one and the runtime container must not see it.
@@ -305,8 +339,8 @@ for env_name in ${ENVIRONMENTS}; do
   # istio-init redirects init-container egress to a proxy that is not running
   # yet; the API port must be excluded when a sidecar is injected.
   if grep -q 'sidecar.istio.io/inject: "true"' "${ledger_deployment}"; then
-    grep -q 'traffic.sidecar.istio.io/excludeOutboundPorts: "443"' "${ledger_deployment}" \
-      || fail "${env_name} audit-ledger gate needs the API port excluded from Istio redirection"
+    grep -qF "traffic.sidecar.istio.io/excludeOutboundPorts: \"443,${audit_port}\"" "${ledger_deployment}" \
+      || fail "${env_name} audit-ledger gate needs the API and audit DB ports excluded from Istio redirection"
   fi
 
   # Sequencing: Liquibase is an init container and the run recorder is the main
@@ -331,10 +365,12 @@ for env_name in ${ENVIRONMENTS}; do
     || fail "${env_name} audit-ledger migration must verify the migration identity before Liquibase"
   grep -q 'SHOW GRANTS' <<<"${gate_init}" \
     || fail "${env_name} audit-ledger migration must check the migrator's grants"
-  grep -q 'WITH GRANT OPTION' <<<"${gate_init}" \
+  grep -qF 'WITH GRANT OPTION$' <<<"${gate_init}" \
     || fail "${env_name} audit-ledger migration must require GRANT OPTION on the migration identity"
-  grep -q 'CREATE ROLE' <<<"${gate_init}" \
-    || fail "${env_name} audit-ledger migration must require CREATE ROLE on the migration identity"
+  grep -qF '(ON \`${AUDIT_DB_DATABASE}\`\.\*|ON \*\.\*)' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must scope the delegation right to the ledger schema"
+  grep -qF '^GRANT .*(CREATE ROLE|ALL PRIVILEGES).* ON \*\.\*' <<<"${gate_init}" \
+    || fail "${env_name} audit-ledger migration must require the global role-creation privilege"
 
   # The wait, the Job, and the Role must name the same Job object.
   job_name="$(awk '/^  name: /{print $2; exit}' "${ledger_migration}")"
@@ -425,6 +461,8 @@ for env_name in ${ENVIRONMENTS}; do
   [[ "${mesh_port_count}" -eq 0 || "${mesh_port_count}" -eq 2 ]] \
     || fail "${env_name} audit-ledger migration NetworkPolicy must allow both Istio control-plane ports or neither"
   if grep -q 'sidecar.istio.io/inject: "true"' "${ledger_migration}"; then
+    grep -qF "traffic.sidecar.istio.io/excludeOutboundPorts: \"${audit_port}\"" "${ledger_migration}" \
+      || fail "${env_name} audit-ledger migration Job must exclude the audit DB port from Istio redirection"
     [[ "${mesh_port_count}" -eq 2 ]] \
       || fail "${env_name} audit-ledger migration NetworkPolicy must allow Istio control-plane egress when the sidecar is injected"
   else
@@ -440,6 +478,24 @@ for env_name in ${ENVIRONMENTS}; do
     done
     if grep -qE 'image: [^[:space:]]+:latest([[:space:]]|$)' "${rendered}"; then
       fail "production render contains a floating :latest tag"
+    fi
+    # The ledger gate only needs the `kubernetes` Service (or the real API
+    # endpoint); a production render must never keep the wide-open default.
+    api_cidr="$(awk '$1 == "cidr:" {print $2; exit}' "${ledger_policy}")"
+    [[ -n "${api_cidr}" ]] \
+      || fail "production must set networkPolicy.apiServer.cidr for the ledger gate"
+    case "${api_cidr}" in
+      0.0.0.0/0|::/0) fail "production must narrow networkPolicy.apiServer.cidr (got ${api_cidr})" ;;
+    esac
+    api_prefix="${api_cidr##*/}"
+    [[ "${api_prefix}" =~ ^[0-9]+$ ]] \
+      || fail "production networkPolicy.apiServer.cidr is not a CIDR: ${api_cidr}"
+    if [[ "${api_cidr}" == *:* ]]; then
+      [[ "${api_prefix}" -ge 64 ]] \
+        || fail "production networkPolicy.apiServer.cidr must be host-scale (IPv6 prefix >= 64), got ${api_cidr}"
+    else
+      [[ "${api_prefix}" -ge 24 ]] \
+        || fail "production networkPolicy.apiServer.cidr must be host-scale (IPv4 prefix >= 24), got ${api_cidr}"
     fi
     grep -q "sslMode=REQUIRED" "${rendered}" \
       || fail "production render must require encrypted DB transport"

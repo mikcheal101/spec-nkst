@@ -621,12 +621,16 @@ networkPolicy:
   # Kubernetes API endpoint, needed only by the ledger rollout gate (the
   # wait-for-migration init container reads this release's migration Job
   # status). The API server runs outside the pod network, so it cannot be
-  # selected by namespace/pod labels: scope this to the cluster's API server
-  # CIDR whenever it is known (0.0.0.0/0 keeps every cluster working but is
-  # wider than necessary). The port is the `kubernetes` Service port seen by
-  # the pod before DNAT (443 on virtually every distribution).
+  # selected by namespace/pod labels: this must name the cluster's `kubernetes`
+  # Service ClusterIP (or the real API endpoint when the CNI enforces policy
+  # after DNAT), normally as a /32. The default is the common kubeadm Service
+  # address; replace it per cluster. A wrong value fails closed (the gate
+  # cannot read the Job and the ledger never starts) and production validation
+  # rejects wide ranges. The port is the `kubernetes` Service port seen by the
+  # pod before DNAT (443 on virtually every distribution). See
+  # docs/deployment/kubernetes.md for the CNI caveat.
   apiServer:
-    cidr: 0.0.0.0/0
+    cidr: 10.96.0.1/32
     port: 443
 
 observability:

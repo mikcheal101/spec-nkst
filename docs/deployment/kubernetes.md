@@ -263,6 +263,8 @@ Rules:
 
 ## Migration gate behavior (FR-031)
 
+### MySQL migration gate
+
 `templates/mysql-migration-job.yaml` is a revision-scoped Kubernetes `Job` (not a Helm hook).
 It waits for MySQL, creates any missing application databases idempotently, grants the
 application user access, and runs the configured additive/idempotent statements. It records
@@ -276,6 +278,64 @@ a marker row for `{{ .Release.Revision }}` in `schema_migration_gate`.
   the `migration-gate` verification check is what blocks promotion.
 - The `migration-gate` verification check records the Job log, gate status, and a
   data-integrity query. Promotion is blocked if this check does not pass.
+
+### Audit-ledger migration gate
+
+`templates/audit-ledger-migration-job.yaml` is a regular release resource (not a Helm hook),
+named `<fullname>-audit-ledger-migration-<revision>-<content-hash>`. The hash covers every
+value the Job consumes, so a changed Job is a new object and cannot be mistaken for the
+previous revision's immutable Job.
+
+- Liquibase runs in the `migrate` init container with the migrator identity; the
+  `record-migration-run` main container writes a `(release_key, revision, job_name,
+  recorded_at)` row into `schema_migration_run` only after Liquibase exited 0.
+- The ledger's `wait-for-migration` init container reads this Job through the Kubernetes API
+  and admits the pod only when the Job is `Complete=True` **and** the run record for this
+  release, revision and Job is at least as new as the Job's `startTime` (300s clock-skew
+  allowance). The query is bounded by client read timeouts and session statement/lock-wait
+  limits so a metadata lock cannot hold the init container past the gate deadline.
+- No `schema_migration_gate` marker is used for the audit ledger: a bare revision key in a
+  persistent external database can be inherited from another release, a previous lifecycle,
+  or a backup restore. The completed Job object is the gate record, so
+  `ttlSecondsAfterFinished` is deliberately not set.
+- The gate waits `auditDb.migration.waitTimeoutSeconds`, which the render validator requires
+  to exceed the Job's `activeDeadlineSeconds`.
+
+### GitOps and rollback caveat
+
+The content hash protects `helm template | kubectl apply` against silently reusing a previous
+Job name, but it cannot make a migration transactional:
+
+- A plain `kubectl apply` leaves the previous revision's completed Job in place. The gate
+  targets the new name and waits for the new Job. If only template code changed and the hash
+  material did not, apply fails on the immutable Job fields while the old Job stays Complete:
+  investigate the failed apply, never ignore it.
+- `helm rollback` restores the previous revision's Job name and its run record. If the failed
+  revision already applied non-transactional DDL, the old revision's gate can admit pods on
+  that historical record. Do not roll back across a failed migration: restore from backup or
+  fix forward, and treat the ledger schema as owned by the newest applied changelog.
+
+### Kubernetes API egress for the ledger gate
+
+`networkPolicy.apiServer.cidr` is required (empty fails the render) and must name the
+cluster's `kubernetes` Service ClusterIP, normally `/32`, with `port: 443`.
+
+- Egress NetworkPolicy is evaluated as the packet leaves the pod, before Service DNAT on
+  iptables-based CNIs, so the ClusterIP is the correct match. CNIs that enforce policy after
+  DNAT (for example Cilium in some datapath modes) need the real API endpoint CIDR instead;
+  verify with `kubectl get svc kubernetes -n default -o wide` and your CNI documentation.
+- A NetworkPolicy is pod-scoped: the runtime ledger container shares this API egress with the
+  gate init container. It has no API token (`automountServiceAccountToken: false`; the token
+  is projected into the init container only), so it cannot authenticate. Production
+  validation rejects `0.0.0.0/0`, `::/0`, and prefixes wider than /24 (IPv4) or /64 (IPv6).
+
+### Istio init-container redirection
+
+When a sidecar is injected, `istio-init` redirects outbound traffic before the sidecar is
+running. The ledger Deployment excludes 443 (the `kubernetes` Service) and the audit DB port;
+the migration Job excludes the audit DB port. Any other init-container destination (DNS when
+DNS capture is enabled, other services) must be excluded the same way or it is blackholed --
+review the exclusions whenever the mesh or the init containers change.
 
 ## Public edge TLS baseline (FR-009, FR-010)
 

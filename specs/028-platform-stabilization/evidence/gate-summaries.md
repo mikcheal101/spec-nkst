@@ -1,13 +1,28 @@
-# Gate Summaries - Round-6 Re-run
+# Gate Summaries - Durable Matrix Records
 
-Date: 2026-12-19
-Purpose: durable summary of the round-6 gate matrix. The console logs of the
-matrix runs are ephemeral (session temp directory, not retained), so this file
-plus the retained JaCoCo/lcov/Istanbul reports are the authoritative record.
+Date: 2026-12-20
+Purpose: durable summary of each Odin fix round's gate matrix. The console
+logs of the matrix runs are ephemeral (session temp directory, not retained),
+so this file plus the retained JaCoCo/lcov/Istanbul reports are the
+authoritative record.
 
-Status: FILLED from the round-6 final-tree matrix (2026-12-20).
+Status: round 7 is the latest matrix (2026-12-20). The round-6 table below is
+historical and kept for the record.
 
-## Round-6 matrix
+## Round-7 matrix (latest)
+
+| Layer | Exact command | Tests | Branch coverage | Exit code | Gate result | Notes |
+|---|---|---|---|---|---|---|
+| api-service | `cd src/api/api-service && ./mvnw verify` | 2476 | 98.47% module (3858/3918) | 0 | MET | JaCoCo/Checkstyle/SpotBugs |
+| announcement | `cd src/api/announcement && ./mvnw verify` | 287 | 95.62% module (459/480) | 0 | MET | JaCoCo/Checkstyle/SpotBugs |
+| contributions-service | `cd src/api/contributions-service && mvn -B verify` | 749 | 96.58% (1018/1054) | 0 | MET | JaCoCo/Checkstyle/SpotBugs |
+| audit-ledger-service | `cd src/api/audit-ledger-service && mvn -B verify` | 686 | 96.42% (862/894) | 0 | MET | first run failed the SpotBugs gate (EI_EXPOSE_REP2 on the new guard); exclusion with justification added; rerun green |
+| web | `cd src/web && npx vitest run --coverage` | 2516 (272 files) | 96.91% | 0 | MET | green on the first run |
+| mobile | `cd src/mobile && npx jest --coverage` | 1163 (124 suites) | 98.03% | 0 | MET | green on the first run |
+| helm | `helm lint deploy/helm/church-platform && helm template church-platform deploy/helm/church-platform` | 62 mutations rejected / 16 wait cases / 17 promotion | n/a | 0 | MET | validator OK for dev/staging/production; base render guarded |
+| auth | not rerun | 778 (round 6) | gate scope 900/930 = 96.77% | 0 (round 6) | MET (round 6) | no auth code change in round 7 |
+
+## Round-6 matrix (historical)
 
 | Layer | Exact command | Tests | Branch coverage | Exit code | Gate result | Notes |
 |---|---|---|---|---|---|---|
@@ -22,11 +37,10 @@ Status: FILLED from the round-6 final-tree matrix (2026-12-20).
 
 ## Filling rules
 
-- Replace `_pending_` with the numbers from the round-6 run output; read
-  branch coverage from the retained report, not from memory.
+- Read branch coverage from the retained report, not from memory.
 - A layer is only `MET` when the exact command exited 0 with the coverage gate
   enabled (no `-DskipTests`, no `-Djacoco.skip`, no `--coverage=false`).
 - If a run fails, record the exit code and the failing test(s) instead of a
   percentage, and leave the gate result as `FAILED`.
-- The per-layer test counts may legitimately differ from `coverage.md`; the
-  round-5 numbers there are historical and are not refreshed by this file.
+- The per-layer test counts match `coverage.md` for the same final-tree run; a
+  number is only current for the run it names.

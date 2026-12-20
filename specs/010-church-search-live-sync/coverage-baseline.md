@@ -112,10 +112,13 @@ Checkstyle baseline for the same pre-existing files.
 | `com/mikkytrionze/auth/user/infrastructure/security/AuthEntryPoint.class` | 89.5% | 50.0% | 57 |
 | `com/mikkytrionze/auth/user/infrastructure/security/AuthTokenFilter.class` | 95.0% | 75.0% | 199 |
 
-> **Update (2026-12-19, feature 028):** the `Seeder.class` row above is a historical
+> **Update (2026-12-20, feature 028):** the `Seeder.class` row above is a historical
 > 2026-12-02 measurement only. `Seeder` is **no longer excluded** from the auth JaCoCo
-> gate: the feature-028 Seeder branch-coverage tests raised it above the bar. The current
-> gate scope and measurement are recorded in
+> gate, but it does not itself clear the 95% bar: the retained 2026-12-20 report gives
+> `Seeder.class` 92.41% branch (146/158) and 94.9% line (205/216). The gate passes at
+> **bundle level** (the configured rule is `BUNDLE` with 95% instruction/line/branch
+> minimums): the feature-028 Seeder branch-coverage tests raised the auth bundle above
+> the bar, not the class. The current gate scope and measurement are recorded in
 > `specs/028-platform-stabilization/evidence/coverage.md`. The remaining rows are still
 > the T102 baseline.
 

@@ -374,6 +374,38 @@ Required by `.specify/memory/constitution.md:129`. Counts transcribed from the r
 | audit-ledger V7 proxy/routine | `V7ProxyAndRoutinePrivilegeTest` 2/2 red | 2/2 green, idempotent second CALL |
 | deploy CIDR base render | `helm template` (base values) failed on required CIDR | renders 63 documents |
 
+## Decision Record - 2026-12-20 (Odin round-7 fix batch)
+
+- Feature branch: `028-platform-stabilization`
+- Owner (sole decision-maker): Hirekaan Micheal Hemen
+- Decision: APPROVED - commit and push (Odin round-7 review fixes on PR 25; seventh push)
+- Date: 2026-12-20
+- Scope: `src/api/**` (api-service, announcement, audit-ledger-service, contributions-service), `src/web/**`, `src/mobile/**`, `deploy/**`, `docs/deployment/**`, `specs/010-church-search-live-sync/coverage-baseline.md`, `specs/028-platform-stabilization/**` (including `contracts/contributions-api.openapi.yaml` and `evidence/**`). EXCLUDED: tracked `.DS_Store` modifications (left unstaged). No auth code changed this round.
+- Approver: Hirekaan Micheal Hemen
+- Commit range authorized: `d133bca..91f0740` (the seven round-7 code/deploy/test commits: deploy, audit-ledger, contributions+OpenAPI, api-service, announcement, mobile, web). The record itself, `coverage.md`, `gate-summaries.md` and the 010 baseline note ride the trailing administrative docs commit outside the authorized range (a commit cannot name its own SHA).
+- Owner instructions (verbatim): "Fix everything again" (2026-12-20, choice on the question presenting the round-7 findings: 4 ISSUES - 2 Medium, ~23 Low; no Highs)
+- Final-tree verification before this approval (exact CI commands, all exit 0): announcement `./mvnw -B verify` (287 tests), api-service (2476), contributions-service `mvn -B verify` (749), audit-ledger-service `mvn -B verify` (686; the first run failed only the SpotBugs gate on the new guard, fixed by a justified exclusion and rerun green); auth not rerun (no code change - round-6 result stands: 778); web `npm run lint && npx tsc -b && npx vitest run --coverage` (272 files / 2516 tests, branches 96.91%); mobile `npx eslint . --max-warnings=0 && npx tsc --noEmit && npx jest --coverage` (124 suites / 1163 tests, branches 98.03%); `helm lint`, `helm template` (base values), `deploy/scripts/validate-helm-render.sh` (dev/staging/production OK), `deploy/scripts/tests/test-helm-render-negative.sh` (62 mutations rejected / 0 not rejected; 16 wait-behavior cases passed / 0 failed), `deploy/scripts/tests/test-promotion-gate.sh` (17 passed / 0 failed).
+- Verify commands (run before and after the authorized action):
+  ```bash
+  git branch --show-current
+  git log origin/028-platform-stabilization..HEAD --oneline
+  git status --short | wc -l
+  ```
+
+### Round-7 red-first proofs
+
+Required by `.specify/memory/constitution.md:129`. Transcribed from the round-7 fix reports (gate logs are ephemeral); the green side is corroborated by the final-tree verification above.
+
+| Fix area | Red - before the fix | Green - after the fix |
+|---|---|---|
+| api-service rate-limit budget | 4 failures (waited 2006ms; no EXPIRE retry; no DELETE; interrupt lost); config test got PT10S | 122 targeted tests green |
+| web authorities | assign-select test failed; 9 of 11 tab authorities could not reach /settings; cached-role tests failed; members route tests failed; save-button mutation failed | 350 affected tests green |
+| contributions messages | reason-null branch missed (1/2); REFERENCE_CONFLICT message mismatch; REVOKED_IDENTITY body mismatch; KEY_CONFLICT undocumented | 179 regression + 2 Testcontainers tests green |
+| announcement claim types | the null-map test passed with the guard removed; Short/Byte tests failed when parseIntegral was mutated | 26 targeted tests green; JwtAuthFilter 48/48 branches |
+| mobile cancelled contract | 3 shape/callback tests failed; double-tap signOut ran 2 times | 74 affected tests green; 4 mutations killed |
+| audit-ledger v_proxied | revert to 255 -> MysqlDataTruncation on a 252-char host | migration green; long host revoked |
+| deploy validators | constant hash NOT-REJECTED; invalid CIDR NOT-REJECTED; clamp cases NOT-REJECTED | 62 rejected / 0 |
+
 ## Threat Notes (governance reviewer)
 
 - The canonical range command failing on a missing ref is the expected pre-branch state, but it is a non-proof by itself — hence the five corroborating checks (remote reachability with empty ref list, no local branch, HEAD pinned to 026, reflog, read-only command discipline). Any future APPROVED record MUST re-run the range command after the branch exists, when it becomes a real proof.

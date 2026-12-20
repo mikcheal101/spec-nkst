@@ -1,6 +1,6 @@
 # Coverage and Gate Evidence (T131)
 
-Date: 2026-12-19 (final refresh after the PR-review fixes and the
+Date: 2026-12-20 (final refresh after the PR-review fixes and the
 Flyway-to-Liquibase conversion)
 Scope: final branch coverage for every required layer, measured after the last
 028 code change. Coverage was never skipped or disabled for these runs.
@@ -9,42 +9,47 @@ Scope: final branch coverage for every required layer, measured after the last
 
 | Layer | Test command | Tests | Branch coverage | Gate result |
 |---|---|---|---|---|
-| api-service | `./mvnw verify` | 2469 | JaCoCo module gate | MET (module branch 3856/3916 = 98.47%) |
-| auth | `./mvnw verify` | 778 | JaCoCo module gate | MET (gate scope 898/928 = 96.77% at the round-5 measurement; module-wide bundle 1327/1539 = 86.22%) |
-| announcement | `./mvnw verify` | 281 | JaCoCo gate on 3 classes | MET (module branch 456/480 = 95.00%) |
-| contributions-service | `mvn -B verify` | 746 | JaCoCo gate | MET (branch 96.49%, 1017/1054) |
-| audit-ledger-service | `mvn -B verify` | 674 | 95% instruction/branch checks | MET (branch 96.36%, 848/880) |
-| web | `npx vitest run --coverage` | 2498 | 96.87% | MET (min 95) |
-| mobile | `npx jest --coverage` | 1158 | 98.06% | MET (min 95) |
+| api-service | `./mvnw verify` | 2476 | JaCoCo module gate | MET (module branch 3858/3918 = 98.47%) |
+| auth | `./mvnw verify` | 778 | JaCoCo module gate | MET (not rerun this round - no auth code change; gate scope 900/930 = 96.77%, module-wide bundle 1327/1539 = 86.22%) |
+| announcement | `./mvnw verify` | 287 | JaCoCo gate on 3 classes | MET (module branch 459/480 = 95.62%) |
+| contributions-service | `mvn -B verify` | 749 | JaCoCo gate | MET (branch 96.58%, 1018/1054) |
+| audit-ledger-service | `mvn -B verify` | 686 | 95% instruction/branch checks | MET (branch 96.42%, 862/894) |
+| web | `npx vitest run --coverage` | 2516 | 96.91% | MET (min 95) |
+| mobile | `npx jest --coverage` | 1163 | 98.03% | MET (min 95) |
 
 Web also reports statements 98.40%, functions 98.58%, lines 98.87%.
-Mobile also reports statements 98.94%, functions 98.78%, lines 99.49%.
+Mobile also reports statements 98.92%, functions 98.78%, lines 99.49%.
 
 These are the final numbers from the full-tree matrix run on the final tree
-after the Odin round-6 fixes (2026-12-20). Each exact command ran on that tree
-and exited 0 - the five backend `verify` runs, the web gate, the mobile gate
-and the Helm gate - and the percentages below are corroborated by the retained
-JaCoCo/lcov/Istanbul reports (the branch figures in the table were read from
-the regenerated reports, not from memory). (Surefire report timestamps span
-several runs, so the exit codes, not artifact timestamps, are the evidence for
-"on the final tree".) The contributions and web/mobile first runs failed once
-under concurrent load (Kafka container startup race / 5s test timeouts); every
-one of those reproduced as a pass in the isolated reruns recorded below, and
-the reruns are the numbers above.
+after the Odin round-7 fixes (2026-12-20). Each exact command ran on that tree
+and exited 0 - the four backend `verify` runs affected this round, the web
+gate, the mobile gate and the Helm gate (auth has no code change this round;
+its row is the round-6 result) - and the percentages below are corroborated by
+the retained JaCoCo/lcov/Istanbul reports (the branch figures in the table
+were read from the regenerated reports, not from memory). (Surefire report
+timestamps span several runs, so the exit codes, not artifact timestamps, are
+the evidence for "on the final tree".) Earlier rounds saw load-induced flakes
+(Kafka container startup race, 5s test timeouts); every one reproduced as a
+pass on isolated reruns, and the runs behind this table were all green.
 
 ## Notes and residual risks
 
 - The announcement JaCoCo `check` covers the configured service/controller
   classes with 95% instruction and branch minimums, and it passes. The
-  module-wide bundle is branches 456/480 = 95.00% after the round-6 fixes
-  (433/454 = 95.37% at round 5; it was 78.60% when the review first found it);
-  the remaining uncovered branches sit in reflective error-path fallbacks.
+  module-wide bundle is branches 459/480 = 95.62% after the round-7 fixes
+  (456/480 = 95.00% at round 6, 433/454 = 95.37% at round 5; it was 78.60%
+  when the review first found it); the remaining uncovered branches sit in
+  reflective error-path fallbacks.
 - Auth's JaCoCo gate passes with the T102 baseline exclusions recorded in
   `specs/010-church-search-live-sync/coverage-baseline.md` (the threshold is
   not lowered). After the Odin round-5 fix, `Seeder.class` is no longer
-  excluded: its branch coverage rose from 71.15% (111/156) to 92.31%
-  (144/156) with the new Seeder tests, and the gate scope is now
-  898/928 = 96.77% (module-wide bundle branches 1325/1537 = 86.21%). Three
+  excluded. At that round-5 measurement its branch coverage had risen from
+  71.15% (111/156) to 92.31% (144/156) with the new Seeder tests, and the
+  round-5 gate scope was 898/928 = 96.77% (module-wide bundle branches
+  1325/1537 = 86.21%). The current retained auth report (jacoco.csv,
+  2026-12-20) gives `Seeder` 146/158 = 92.41% branch (line 205/216 = 94.9%),
+  gate scope 900/930 = 96.77% and module-wide bundle 1327/1539 = 86.22%
+  (the module figure in the table above). Three
   excluded classes were also modified on this branch - `AuditLogController`
   (branch 8/8), `PermissionServiceImpl` (22/32) and `CanonicalBaselineLoader`
   (56/84) - so the exclusions are NOT all pre-028 legacy classes; the

@@ -108,7 +108,7 @@ Notes:
   - Search: `search.elasticsearch.*`, `search.index.*`, `search.outbox.*`, `search.fallback.circuit-open-ms`.
   - Rate limit: `APP_RATE_LIMIT_BUDGET_PER_MINUTE`, `APP_RATE_LIMIT_SEARCH_BUDGET_PER_MINUTE`, `APP_RATE_LIMIT_REDIS_TIMEOUT_MS` (default 150 ms, bounds the whole rate-limit Redis operation).
   - Feature flags: `church.features.memberSelfService` / `FEATURE_MEMBER_SELF_SERVICE`, `FEATURE_MEMBERS_PROVISIONING_RECONCILIATION`, outbox/reconciliation toggles.
-  - Actuator: `management.endpoints.web.exposure.include=health,info,prometheus,metrics`, health probes/search group settings.
+  - Actuator: exposed endpoints are health, info, prometheus and metrics (`management.endpoints.web.exposure.include`), plus health probes/search group settings.
 - CORS defaults: localhost origins in `application.yml` (`CorsProperties`); Helm configmap sets `CORS_ALLOWED_ORIGINS` from values.
 
 ## State, Storage, and Migrations

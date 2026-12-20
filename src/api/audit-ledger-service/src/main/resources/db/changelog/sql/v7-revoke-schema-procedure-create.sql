@@ -39,6 +39,15 @@
 -- such as SYSTEM_USER are enumerated from USER_PRIVILEGES and revoked by
 -- name when the migration identity is allowed to revoke them.
 --
+-- Proxy grants (mysql.proxies_priv) and routine-level grants
+-- (mysql.procs_priv) are invisible to every information_schema privilege
+-- view: a GRANT PROXY lets the runtime act as another account (for example
+-- root), and EXECUTE on a single DEFINER routine can read mysql.user even
+-- after schema-level EXECUTE is revoked. Both stores are revoked per row for
+-- the reachable grantees and post-checked when that metadata is readable.
+-- A schema-scoped migration identity cannot read them, exactly like
+-- role_edges, so the deployment identity check owns that visibility.
+--
 -- SQL SECURITY INVOKER keeps the procedure at the caller's privilege, so it
 -- can never be used as a definer-privilege gadget.
 --
@@ -66,6 +75,10 @@ main: BEGIN
     DECLARE v_added INT DEFAULT 0;
     DECLARE v_remaining INT DEFAULT 0;
     DECLARE v_priv_count INT DEFAULT 0;
+    DECLARE v_pskip INT DEFAULT 0;
+    DECLARE v_proxy_count INT DEFAULT 0;
+    DECLARE v_rskip INT DEFAULT 0;
+    DECLARE v_routine_count INT DEFAULT 0;
     DECLARE cur_grantees CURSOR FOR
         SELECT grantee FROM v7_reachable ORDER BY grantee;
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_gdone = 1;
@@ -449,6 +462,152 @@ main: BEGIN
         IF v_remaining > 0 THEN
             SIGNAL SQLSTATE '45000'
                 SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: global privilege remains',
+                    MYSQL_ERRNO = 1644;
+        END IF;
+    END IF;
+
+    -- Proxy grants live outside every privilege view: a GRANT PROXY ON
+    -- 'root'@'localhost' TO the runtime is stored in mysql.proxies_priv and
+    -- USER_PRIVILEGES never shows it. The table is only readable with global
+    -- metadata access; a schema-scoped migrator skips it (the deployment
+    -- identity check owns that visibility), like role_edges above.
+    SET v_pskip = 0;
+    BEGIN
+        DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_pskip = 1;
+        SELECT COUNT(*) INTO v_proxy_count FROM mysql.proxies_priv;
+    END;
+    IF v_pskip = 0 THEN
+        BEGIN
+            DECLARE v_pdone INT DEFAULT 0;
+            DECLARE v_proxied VARCHAR(255);
+            DECLARE v_proxy_grantee VARCHAR(144);
+            DECLARE cur_proxies CURSOR FOR
+                SELECT CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)),
+                       CONCAT(QUOTE(p.Proxied_user), '@', QUOTE(p.Proxied_host))
+                FROM mysql.proxies_priv p
+                WHERE CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)) IN
+                      (SELECT grantee FROM v7_reachable)
+                ORDER BY p.User, p.Host, p.Proxied_user, p.Proxied_host;
+            DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_pdone = 1;
+            OPEN cur_proxies;
+            proxy_loop: LOOP
+                FETCH cur_proxies INTO v_proxy_grantee, v_proxied;
+                IF v_pdone = 1 THEN
+                    LEAVE proxy_loop;
+                END IF;
+                -- 1141 means the proxy grant is already gone: settled.
+                BEGIN
+                    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                    BEGIN
+                        GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                        IF v_errno <> 1141 THEN
+                            SIGNAL SQLSTATE '45000'
+                                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: cannot remove proxy',
+                                    MYSQL_ERRNO = 1644;
+                        END IF;
+                    END;
+                    SET @v7_sql = CONCAT('REVOKE PROXY ON ', v_proxied,
+                        ' FROM ', v_proxy_grantee);
+                    PREPARE v7_stmt FROM @v7_sql;
+                    EXECUTE v7_stmt;
+                    DEALLOCATE PREPARE v7_stmt;
+                END;
+            END LOOP;
+            CLOSE cur_proxies;
+        END;
+        SELECT COUNT(*) INTO v_proxy_count
+        FROM mysql.proxies_priv p
+        WHERE CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)) IN
+              (SELECT grantee FROM v7_reachable)
+           OR SUBSTRING_INDEX(CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)), '@', 1) IN
+              ('''audit_app''', '''audit_writer''', '''audit_reader''');
+        IF v_proxy_count > 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_GLOBAL: proxy grant remains',
+                    MYSQL_ERRNO = 1644;
+        END IF;
+    END IF;
+
+    -- Routine-level grants are the same blind spot: EXECUTE on a single
+    -- DEFINER procedure is stored in mysql.procs_priv, so revoking
+    -- schema-level EXECUTE leaves it callable through its definer.
+    SET v_rskip = 0;
+    BEGIN
+        DECLARE EXIT HANDLER FOR SQLEXCEPTION SET v_rskip = 1;
+        SELECT COUNT(*) INTO v_routine_count FROM mysql.procs_priv;
+    END;
+    IF v_rskip = 0 THEN
+        BEGIN
+            DECLARE v_rdone INT DEFAULT 0;
+            DECLARE v_routine_db VARCHAR(64);
+            DECLARE v_routine_name VARCHAR(64);
+            DECLARE v_routine_type VARCHAR(64);
+            DECLARE v_routine_grantee VARCHAR(144);
+            DECLARE cur_routines CURSOR FOR
+                SELECT CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)),
+                       p.Db, p.Routine_name, p.Routine_type
+                FROM mysql.procs_priv p
+                WHERE CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)) IN
+                      (SELECT grantee FROM v7_reachable)
+                ORDER BY p.User, p.Host, p.Db, p.Routine_name, p.Routine_type;
+            DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_rdone = 1;
+            OPEN cur_routines;
+            routine_loop: LOOP
+                FETCH cur_routines INTO v_routine_grantee, v_routine_db,
+                    v_routine_name, v_routine_type;
+                IF v_rdone = 1 THEN
+                    LEAVE routine_loop;
+                END IF;
+                -- GRANT OPTION is separate state: REVOKE ALL PRIVILEGES
+                -- leaves a Grant-only procs_priv row behind, so it is
+                -- revoked first in its own guarded block. 1403/1141 mean
+                -- the grant is already gone: settled.
+                BEGIN
+                    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                    BEGIN
+                        GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                        IF v_errno NOT IN (1141, 1403) THEN
+                            SIGNAL SQLSTATE '45000'
+                                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_ROUTINE: cannot remove routine grant option',
+                                    MYSQL_ERRNO = 1644;
+                        END IF;
+                    END;
+                    SET @v7_sql = CONCAT('REVOKE GRANT OPTION ON ', v_routine_type,
+                        ' `', REPLACE(v_routine_db, '`', '``'), '`.`',
+                        REPLACE(v_routine_name, '`', '``'), '` FROM ', v_routine_grantee);
+                    PREPARE v7_stmt FROM @v7_sql;
+                    EXECUTE v7_stmt;
+                    DEALLOCATE PREPARE v7_stmt;
+                END;
+                BEGIN
+                    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+                    BEGIN
+                        GET DIAGNOSTICS CONDITION 1 v_errno = MYSQL_ERRNO;
+                        IF v_errno NOT IN (1141, 1403) THEN
+                            SIGNAL SQLSTATE '45000'
+                                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_ROUTINE: cannot remove routine privilege',
+                                    MYSQL_ERRNO = 1644;
+                        END IF;
+                    END;
+                    SET @v7_sql = CONCAT('REVOKE ALL PRIVILEGES ON ', v_routine_type,
+                        ' `', REPLACE(v_routine_db, '`', '``'), '`.`',
+                        REPLACE(v_routine_name, '`', '``'), '` FROM ', v_routine_grantee);
+                    PREPARE v7_stmt FROM @v7_sql;
+                    EXECUTE v7_stmt;
+                    DEALLOCATE PREPARE v7_stmt;
+                END;
+            END LOOP;
+            CLOSE cur_routines;
+        END;
+        SELECT COUNT(*) INTO v_routine_count
+        FROM mysql.procs_priv p
+        WHERE CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)) IN
+              (SELECT grantee FROM v7_reachable)
+           OR SUBSTRING_INDEX(CONCAT(QUOTE(p.User), '@', QUOTE(p.Host)), '@', 1) IN
+              ('''audit_app''', '''audit_writer''', '''audit_reader''');
+        IF v_routine_count > 0 THEN
+            SIGNAL SQLSTATE '45000'
+                SET MESSAGE_TEXT = 'AUDIT_LEDGER_V7_DENY_ROUTINE: routine privilege remains',
                     MYSQL_ERRNO = 1644;
         END IF;
     END IF;

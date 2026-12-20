@@ -1,6 +1,8 @@
 package ledger.unit;
 
 import static java.util.Objects.requireNonNull;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
@@ -8,6 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import liquibase.database.core.MariaDBDatabase;
+import liquibase.database.core.MySQLDatabase;
+import liquibase.exception.PreconditionFailedException;
+import liquibase.precondition.core.DBMSPrecondition;
 import org.junit.jupiter.api.Test;
 
 // Static guarantees over the Liquibase changelog: a trigger is never dropped
@@ -97,12 +103,67 @@ class MigrationSqlSafetyTest {
         "schema post-check must count USAGE when it carries grant option");
     assertTrue(code.contains("(u.PRIVILEGE_TYPE <> 'USAGE' OR u.IS_GRANTABLE = 'YES')"),
         "global check must see a grant-option-only account");
-    assertTrue(code.contains(
-            "(PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')"),
-        "table post-check must flag grant option on allowed privileges");
-    assertTrue(code.contains(
+  }
+
+  @Test
+  void postChecksAreAssertedAgainstTheirOwnPrivilegeView() throws Exception {
+    String code = resource(V7_PROCEDURE).replaceAll("(?m)^\\s*--.*$", "");
+
+    assertGrantOptionPostCheck(code, "TABLE_PRIVILEGES");
+    assertGrantOptionPostCheck(code, "COLUMN_PRIVILEGES");
+    // Red discriminator: dropping the grant-option clause from the COLUMN
+    // block must fail even though TABLE_PRIVILEGES keeps the same text, so
+    // a revert of the column check can never pass on the table substring.
+    assertThrows(AssertionError.class, () -> assertGrantOptionPostCheck(
+        withoutGrantOptionClause(code, "COLUMN_PRIVILEGES"), "COLUMN_PRIVILEGES"));
+  }
+
+  @Test
+  void v7CertifiesProxyAndRoutineGrantStores() throws Exception {
+    String code = resource(V7_PROCEDURE).replaceAll("(?m)^\\s*--.*$", "");
+
+    assertTrue(code.contains("FROM mysql.proxies_priv"), "proxy grants must be read");
+    assertTrue(code.contains("REVOKE PROXY ON "), "proxy grants must be revoked");
+    assertTrue(code.contains("AUDIT_LEDGER_V7_DENY_GLOBAL: proxy grant remains"),
+        "a surviving proxy grant must fail the migration");
+    assertTrue(code.contains("FROM mysql.procs_priv"), "routine grants must be read");
+    assertTrue(code.contains("REVOKE ALL PRIVILEGES ON "), "routine grants must be revoked");
+    assertTrue(code.contains("'REVOKE GRANT OPTION ON ', v_routine_type"),
+        "a Grant-only routine row must be revoked too");
+    assertTrue(code.contains("AUDIT_LEDGER_V7_DENY_ROUTINE: routine privilege remains"),
+        "a surviving routine grant must fail the migration");
+  }
+
+  @Test
+  void dbmsPreconditionRejectsMariaDbWithoutAContainer() {
+    DBMSPrecondition mysqlOnly = new DBMSPrecondition();
+    mysqlOnly.setType("mysql");
+
+    assertDoesNotThrow(() -> mysqlOnly.check(new MySQLDatabase(), null, null, null));
+    assertThrows(PreconditionFailedException.class,
+        () -> mysqlOnly.check(new MariaDBDatabase(), null, null, null));
+  }
+
+  static void assertGrantOptionPostCheck(String code, String view) {
+    assertTrue(block(code, view).contains(
             "AND (PRIVILEGE_TYPE NOT IN ('SELECT', 'INSERT') OR IS_GRANTABLE = 'YES')"),
-        "column post-check must flag a column-only grant option");
+        view + " post-check must flag a grant option on an allowed privilege");
+  }
+
+  static String block(String code, String view) {
+    int start = code.indexOf("information_schema." + view);
+    assertTrue(start >= 0, view + " post-check is missing");
+    int end = code.indexOf("END IF;", start);
+    assertTrue(end > start, view + " post-check must end with a guarded signal");
+    return code.substring(start, end);
+  }
+
+  static String withoutGrantOptionClause(String code, String view) {
+    int start = code.indexOf("information_schema." + view);
+    int end = code.indexOf("END IF;", start);
+    return code.substring(0, start)
+        + code.substring(start, end).replace(" OR IS_GRANTABLE = 'YES'", "")
+        + code.substring(end);
   }
 
   @Test

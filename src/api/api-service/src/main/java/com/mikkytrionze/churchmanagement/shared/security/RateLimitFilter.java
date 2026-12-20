@@ -9,7 +9,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.connection.ExpirationOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.types.Expiration;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -34,6 +36,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String SEARCH_PATH = "/api/v1/search";
     /** Single definition of the retry policy: header, body, and expiry derive from this. */
     static final int RETRY_AFTER_SECONDS = 60;
+    /** Arm the window only when the key has no TTL: heals a lost TTL without touching an armed one. */
+    private static final Expiration WINDOW = Expiration.seconds(RETRY_AFTER_SECONDS);
+    private static final ExpirationOptions ONLY_IF_MISSING = ExpirationOptions.builder().nx().build();
     /**
      * The limiter fails open, so it gains nothing by waiting on a degraded Redis: bound the
      * whole INCR+EXPIRE operation (not one command) far below the shared 2000ms command timeout.
@@ -116,23 +121,24 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * INCR and arm the one-minute TTL. The TTL is armed on the first hit and retried while the
-     * actor is over budget, so a key that lost its TTL to a failed EXPIRE self-heals on the next
-     * limited request instead of locking the actor out of the URI forever; a failed EXPIRE also
-     * deletes the key so the untethered counter does not survive.
+     * INCR and arm the one-minute TTL. The first hit and every over-budget request arm it; a
+     * below-budget request arms it only when it is missing ({@code EXPIRE NX}), so a key that
+     * lost its TTL (a cancelled task between INCR and EXPIRE, or a failed EXPIRE) is healed by
+     * the next request instead of locking the actor out of the URI. A failed EXPIRE is
+     * swallowed and never deletes the key: a delete could drop the TTL a concurrent request
+     * just armed.
      */
     private static Long incrementAndArmTtl(StringRedisTemplate redis, String key, int budget) {
         Long c = redis.opsForValue().increment(key);
-        if (c != null && (c == 1 || c > budget)) {
-            try {
+        if (c == null) return null;
+        try {
+            if (c == 1 || c > budget) {
                 redis.expire(key, Duration.ofSeconds(RETRY_AFTER_SECONDS));
-            } catch (RuntimeException expireFailed) {
-                try {
-                    redis.delete(key);
-                } catch (RuntimeException deleteFailed) {
-                    // Redis is unhealthy; the next over-budget request retries arming the TTL.
-                }
+            } else {
+                redis.expire(key, WINDOW, ONLY_IF_MISSING);
             }
+        } catch (RuntimeException redisFailed) {
+            // Fail open; the next request retries arming the TTL.
         }
         return c;
     }

@@ -16,7 +16,6 @@ import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Proves the Redis thread-safety bounds declared in {@code application.properties} reach the
@@ -47,8 +46,9 @@ class RedisTimeoutConfigurationTest {
                 });
 
         long rateLimitBudgetMs = Long.parseLong(required(application, "app.rate-limit.redis-timeout-ms"));
-        assertTrue(rateLimitBudgetMs > 0 && rateLimitBudgetMs <= 500,
-                "the fail-open rate limiter must not wait a full command timeout: " + rateLimitBudgetMs + "ms");
+        assertEquals(150, rateLimitBudgetMs,
+                "the fail-open rate limiter budget is pinned at 150ms, far below the 2000ms command timeout: "
+                        + rateLimitBudgetMs + "ms");
     }
 
     private static Properties loadApplicationProperties() throws IOException {
